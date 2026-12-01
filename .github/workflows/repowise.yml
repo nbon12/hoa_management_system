@@ -44,8 +44,20 @@ jobs:
         run: |
           # Excludes come from .repowiseIgnore (read on init; persisted in config).
           # update only accepts --index-only — not -y or -x (repowise 0.16+).
+          #
+          # The index is cached and restored via restore-keys, so a warm cache may
+          # carry a sync base commit that is no longer reachable in this ref's history
+          # (e.g. after main advances or a branch rebases). `repowise update` fails hard
+          # in that case. Fall back to a full `repowise init` rebuild — the remedy the
+          # tool itself prescribes — so a stale cache self-heals instead of blocking
+          # every PR. Discard the stale index dir first so the rebuild is identical to the
+          # fresh-init path below and can't be refused or re-seeded from the bad base.
+          # This only changes how the index is (re)built, not what the gate checks.
           if [ -f .repowise/wiki.db ]; then
-            repowise update --index-only
+            repowise update --index-only || {
+              rm -rf .repowise
+              repowise init --index-only
+            }
           else
             repowise init --index-only
           fi
