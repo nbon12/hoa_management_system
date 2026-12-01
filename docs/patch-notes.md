@@ -6,6 +6,25 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-01 · Repowise health gate self-heals a stale index cache (unblocks all PR merges) · [#354](https://github.com/nbon12/hoa_management_system/pull/354)
+
+CI/tooling only; no application behavior change.
+
+**What was broken**
+
+- The required **Repowise health gate (no LLM)** check (`.github/workflows/repowise.yml`) was failing on every PR, so nothing could merge (e.g. the pyyaml bump in [#349](https://github.com/nbon12/hoa_management_system/pull/349) sat `blocked`).
+- **Root cause:** the job caches `.repowise/` and restores it with `restore-keys`, so a warm cache carried a sync-base commit no longer reachable in the PR ref's history (after `main` advanced). `repowise update --index-only` exits 1 with `Sync base '<sha>' is not in the git history`. The cache key is stable, so the stale index kept being restored — failing the gate for all PRs.
+
+**Fix**
+
+- The index step now runs `repowise update --index-only || repowise init --index-only`: when the incremental update can't diff from an unreachable base, it rebuilds the index from scratch (the remedy the tool itself prints). Only the index (re)build changed; the gate checks are unchanged.
+
+**Open follow-up**
+
+- The cache can still restore a stale index each run (the fallback just rebuilds it every time until the key rotates). If the init-rebuild time becomes a concern, drop `restore-keys` or key the cache on a reachable commit so warm caches stay valid.
+
+---
+
 ## 2026-11-13 · Backend host startup fixed: pin OpenTelemetry to 1.20.* (1.21.0 dropped net9.0) · [#332](https://github.com/nbon12/hoa_management_system/pull/332)
 
 Dependency pins; no application behavior change beyond restoring startup.
