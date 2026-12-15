@@ -1,7 +1,7 @@
 # NekoHOA (Angular)
 
 <!-- REPOWISE:START section=frontend-overview -->
-Angular 21 resident portal. Core routes under `src/app/features/` (auth, dashboard, payments, property, community). API base URL from `src/environments/` (development: backend at `http://localhost:5212`, `api/v1`). Run: `npm start` from this directory; E2E: `npx playwright test`.
+Angular 21 resident, board and company portal. Core routes under `src/app/features/` (auth, board, community, community-settings, company, dashboard, invitations, landing, payments, property). API base URL from `src/environments/` (development: backend at `http://localhost:5212`, `api/v1`). Run: `npm start` from this directory; E2E: `npx playwright test`.
 <!-- REPOWISE:END -->
 
 ## Development server
