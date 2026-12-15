@@ -128,7 +128,9 @@ public class ArcSettingsSectionTests(TestDatabaseFixture fixture) : CompanyTestB
         Assert.Empty(body.GetProperty("differsFromDefaults").EnumerateArray());
         var settings = await WithDbAsync(db => db.CommunityArcSettings.AsNoTracking().SingleAsync(s => s.CommunityId == community));
         var defaults = new CompanyDefaultSettings();
-        Assert.False(defaults.DiffersFrom(settings));
+        Assert.Equal(
+            (defaults.ReviewPeriodDays, defaults.LapseRule, defaults.DecisionRule, defaults.ReminderDays, defaults.TimeZoneId, defaults.FormalDisapprovalStatement),
+            (settings.ReviewPeriodDays, settings.LapseRule, settings.DecisionRule, settings.ReminderDays, settings.TimeZoneId, settings.FormalDisapprovalStatement));
         Assert.Equal(nextNumber, settings.NextApplicationNumber);
 
         // The application already received keeps its 45-day snapshot; the next one gets the next number.

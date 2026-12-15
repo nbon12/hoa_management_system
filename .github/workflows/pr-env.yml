@@ -43,7 +43,10 @@ jobs:
     if: >
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: the `ubuntu-latest` image rolled to Ubuntu 26.04, which Playwright 1.60.0
+    # cannot install browsers on ("Playwright does not support chromium on ubuntu26.04-x64"),
+    # failing the E2E step on every PR. 24.04 is the newest image Playwright 1.60.0 supports.
+    runs-on: ubuntu-24.04
     # No GitHub Environment gate: solo use shouldn't pause every run for manual approval. Fork safety is
     # already enforced by `pull_request` (secrets withheld from forks) + the head-repo guard above + the
     # repo's "Require approval for all external contributors" Actions setting. Infra secrets are repo-level.

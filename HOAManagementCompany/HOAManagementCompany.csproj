@@ -38,6 +38,14 @@
     <PackageReference Include="AWSSDK.S3" Version="3.7.511.8" />
     <PackageReference Include="AWSSDK.SimpleEmailV2" Version="3.7.509.10" />
 
+    <!-- Transitive security pin (011-trivy-security-scanning, FR-003/FR-005).
+         Microsoft.Bcl.Cryptography flows in transitively (AWS SDK / BCL crypto stack) at 10.0.2,
+         which Trivy flags in the image gate as CVE-2026-128145 (HIGH, .NET denial-of-service),
+         fixable in 10.0.16. Pinned forward to the fixed 10.0.x line to clear a FIXABLE HIGH rather
+         than allowlisting it. Deliberately kept on 10.0.* (NOT 11.0.1), to avoid pulling .NET 11
+         BCL assets into this net9.0 app for the same reason the OpenTelemetry pin below exists. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.*" />
+
     <!-- Payments & alerts (006-stripe-payments) -->
     <PackageReference Include="Stripe.net" Version="47.*" />
     <PackageReference Include="Twilio" Version="7.*" />

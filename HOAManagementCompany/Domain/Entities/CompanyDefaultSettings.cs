@@ -33,13 +33,4 @@ public class CompanyDefaultSettings
         TimeZoneId = TimeZoneId,
         FormalDisapprovalStatement = FormalDisapprovalStatement,
     };
-
-    /// <summary>True when any of the six rule fields differs from <paramref name="settings"/>.</summary>
-    public bool DiffersFrom(CommunityArcSettings settings) =>
-        ReviewPeriodDays != settings.ReviewPeriodDays
-        || LapseRule != settings.LapseRule
-        || DecisionRule != settings.DecisionRule
-        || ReminderDays != settings.ReminderDays
-        || TimeZoneId != settings.TimeZoneId
-        || FormalDisapprovalStatement != settings.FormalDisapprovalStatement;
 }

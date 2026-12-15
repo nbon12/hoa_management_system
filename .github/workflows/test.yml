@@ -297,7 +297,11 @@ jobs:
 
   deploy-dev:
     name: Deploy to Dev
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: the Playwright smoke gate below runs `npx playwright install` (step at the
+    # end of this job), and Playwright 1.60.0 cannot install browsers on the Ubuntu 26.04 that
+    # `ubuntu-latest` now resolves to. 24.04 is the newest image Playwright 1.60.0 supports. See the
+    # matching pin in pr-env.yml. (The Cypress jobs need no pin — Cypress bundles its own browser.)
+    runs-on: ubuntu-24.04
     needs: [docker-push]
     # Auto-deploy to the isolated Dev environment on merge to main (009-dev-auto-deploy). Reuses the
     # image docker-push already published, so the deployed artifact == the one CI validated.
