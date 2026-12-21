@@ -25,30 +25,22 @@ jobs:
     defaults:
       run:
         working-directory: infra/environments/dev
-    env:
-      # Non-GCP provider credentials + non-ADC inputs come in as TF_VAR_* from GitHub secrets.
-      TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
-      TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }} # non-secret (browser-safe)
-      TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
-      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-      TF_VAR_deploy_alert_webhook_url: ${{ secrets.DEPLOY_ALERT_WEBHOOK_URL }}
-      # operator_secrets is a map → supply as a single JSON-encoded secret.
-      TF_VAR_operator_secrets: ${{ secrets.TF_VAR_OPERATOR_SECRETS }}
-      # 013: account-level billing budget for PR ephemeral envs (no default in dev/budget.tf).
-      TF_VAR_billing_account_id: ${{ secrets.TF_VAR_BILLING_ACCOUNT_ID }}
+    # 021-E FR-E3/FR-E4: no job-level secret env. The plan runs PR-authored configuration, so only the
+    # tofu steps get provider inputs (step env below), and the operator-secret payloads are NEVER passed:
+    # the plan uses placeholders for them. That is safe because secret versions ignore secret_data
+    # after their first version (modules/environment/secrets.tf), and the alert webhook only feeds an
+    # output, so the plan shows no diff from a placeholder.
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # WIF: impersonate the deployer SA via the repo-scoped provider. No long-lived keys (FR-027).
       - id: auth
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
 
-      - uses: opentofu/setup-opentofu@v2
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: "1.8.0"
 
@@ -65,13 +57,25 @@ jobs:
       # (cancel-in-progress above) would otherwise strand the Dev lock and block infra-apply (#236).
       - name: tofu plan
         id: plan
+        env:
+          TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }} # non-secret (browser-safe)
+          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          # 013: account-level billing budget for PR ephemeral envs (no default in dev/budget.tf).
+          TF_VAR_billing_account_id: ${{ secrets.TF_VAR_BILLING_ACCOUNT_ID }}
+          # Placeholders, never the real operator secrets (FR-E3); see the job comment above.
+          TF_VAR_deploy_alert_webhook_url: "https://placeholder.invalid/plan-only"
+          TF_VAR_operator_secrets: '{"jwt-secret":"plan-placeholder","sentry-dsn":"plan-placeholder","stripe-secret-key":"plan-placeholder","stripe-webhook-secret":"plan-placeholder","storage-service-url":"plan-placeholder","storage-access-key":"plan-placeholder","storage-secret-key":"plan-placeholder","scheduler-secret":"plan-placeholder"}'
         run: |
           set -o pipefail
           tofu plan -input=false -no-color -lock=false -out tf.plan | tee plan.txt
 
       - name: Post plan summary to PR
         if: always()
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const fs = require('fs');

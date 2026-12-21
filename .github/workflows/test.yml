@@ -44,6 +44,17 @@ jobs:
       # Scan runs after tests so coverage.opencover.xml exists; properties come
       # from sonar-project.properties at the repo root.
       # Steps are skipped (not failed) when SONAR_HOST_URL is not configured.
+      # 021-E (US4 scenario 3): the branch name is PR-controlled. It reaches the shell only as data (env),
+      # is validated against a safe pattern, and only the validated value is passed to the scanner.
+      - name: Validate branch name for Sonar
+        id: sonar_branch
+        if: env.SONAR_HOST_URL != ''
+        env:
+          RAW_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          name="$(.github/scripts/safe-branch-name.sh)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
       - name: SonarQube scan
         if: env.SONAR_HOST_URL != ''
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
@@ -51,7 +62,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
         with:
-          args: -Dsonar.branch.name=${{ github.head_ref || github.ref_name }}
+          args: -Dsonar.branch.name=${{ steps.sonar_branch.outputs.name }}
 
       - name: Check SonarQube quality gate
         if: env.SONAR_HOST_URL != ''

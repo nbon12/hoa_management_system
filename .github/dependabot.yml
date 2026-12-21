@@ -2,8 +2,12 @@ version: 2
 updates:
   # Keep SHA-pinned GitHub Actions current (FR-008). Bumps arrive as PRs that themselves
   # pass the Trivy security scan before merge.
+  # 021-E T014: `directories` also covers the composite actions under .github/actions, whose `uses:`
+  # pins the root scan does not see.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
     commit-message:
@@ -15,6 +19,29 @@ updates:
   # The documentation test harness (Sybil, pytest, PyYAML) is version-pinned.
   - package-ecosystem: pip
     directory: /docs-tests
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+
+  # 021-E FR-E9 / T014: Dockerfile base images and compose images are digest-pinned; these keep the
+  # digests (and tags) current.
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /HOAManagementCompany
+      - /neko-hoa
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+
+  - package-ecosystem: docker-compose
+    directory: /
     schedule:
       interval: weekly
     commit-message:

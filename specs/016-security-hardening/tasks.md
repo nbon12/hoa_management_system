@@ -46,24 +46,24 @@
 **Independent Test**: Apply identity cannot be assumed from a non-`main` ref; deployer holds no `roles/owner`; PR plan/install/e2e steps have no write-capable secrets; every action is SHA-pinned; merge to `main` blocked without required checks; containers non-root.
 
 ### Tests / assertions for US1
-- [ ] T006 [P] [US1] Add a CI-config assertion (script in `.github/scripts/assert-actions-pinned.py` or a workflow lint step) that fails if any `uses:` in `.github/workflows/*.yml` or `.github/actions/**` is not a 40-char SHA.
-- [ ] T007 [P] [US1] Add an assertion that `.github/workflows/infra-plan.yml` and `pr-env.yml` define no job-level secret env (secrets only at step level) — script in `.github/scripts/assert-secret-scoping.py`.
-- [ ] T008 [P] [US1] Add a Dockerfile lint assertion (all Dockerfiles declare a non-root `USER` and digest-pinned base) in `.github/scripts/assert-container-hardening.py`.
+- [x] T006 [P] [US1] Add a CI-config assertion (script in `.github/scripts/assert-actions-pinned.py` or a workflow lint step) that fails if any `uses:` in `.github/workflows/*.yml` or `.github/actions/**` is not a 40-char SHA. — 021-E
+- [x] T007 [P] [US1] Add an assertion that `.github/workflows/infra-plan.yml` and `pr-env.yml` define no job-level secret env (secrets only at step level) — script in `.github/scripts/assert-secret-scoping.py`. — 021-E
+- [x] T008 [P] [US1] Add a Dockerfile lint assertion (all Dockerfiles declare a non-root `USER` and digest-pinned base) in `.github/scripts/assert-container-hardening.py`. — 021-E
 
 ### Implementation for US1
 - [ ] T009 [US1] Split the deployer identity in `infra/modules/environment/iam.tf`: replace the `roles/owner` grant (deployer_owner) with an enumerated least-privilege role set for the apply SA; add a read-only plan SA.
 - [ ] T010 [US1] Ref-scope WIF in `infra/modules/environment/iam.tf`: add `attribute.ref` mapping and set the apply provider `attribute_condition` to require `assertion.ref == "refs/heads/main"`; the plan SA provider stays repo-scoped/any-ref.
-- [ ] T011 [P] [US1] Move `TF_VAR_*`/Neon/Cloudflare secrets from job-level `env:` to step-level on the tofu steps only in `.github/workflows/infra-plan.yml` (lines ~28–38); plan job uses placeholder/read-only creds; gate behind a required-reviewer Environment.
-- [ ] T012 [P] [US1] Scope secrets to tofu steps only (not `npm ci`/e2e) in `.github/workflows/pr-env.yml` (job `env:` ~45–62 → step env); same for `pr-env-teardown.yml`/`pr-env-sweep.yml`.
-- [ ] T013 [P] [US1] SHA-pin all mutable-tag actions in `.github/workflows/infra-apply.yml`, `pr-env.yml`, `pr-env-teardown.yml`, `pr-env-sweep.yml`, `repowise.yml`, and `.github/actions/pr-env-tofu-init/action.yml`.
-- [ ] T014 [P] [US1] Extend `.github/dependabot.yml` github-actions ecosystem to keep the new digest pins current.
-- [ ] T015 [US1] Fix `.github/workflows/lock-merged-branch.yml`: remove the invalid `administration: write` permission; either use an appropriately-scoped credential or remove in favor of native branch protection (T016).
+- [ ] T011 [P] [US1] Move `TF_VAR_*`/Neon/Cloudflare secrets from job-level `env:` to step-level on the tofu steps only in `.github/workflows/infra-plan.yml` (lines ~28–38); plan job uses placeholder/read-only creds; gate behind a required-reviewer Environment. *(Partial, 021-E: secrets step-scoped and operator secrets replaced by placeholders; the required-reviewer gate is superseded by constitution §14; read-only provider tokens and plan SA remain with T009.)*
+- [x] T012 [P] [US1] Scope secrets to tofu steps only (not `npm ci`/e2e) in `.github/workflows/pr-env.yml` (job `env:` ~45–62 → step env); same for `pr-env-teardown.yml`/`pr-env-sweep.yml`. — 021-E
+- [x] T013 [P] [US1] SHA-pin all mutable-tag actions in `.github/workflows/infra-apply.yml`, `pr-env.yml`, `pr-env-teardown.yml`, `pr-env-sweep.yml`, `repowise.yml`, and `.github/actions/pr-env-tofu-init/action.yml`. — 021-E
+- [x] T014 [P] [US1] Extend `.github/dependabot.yml` github-actions ecosystem to keep the new digest pins current. — 021-E
+- [x] T015 [US1] Fix `.github/workflows/lock-merged-branch.yml`: remove the invalid `administration: write` permission; either use an appropriately-scoped credential or remove in favor of native branch protection (T016). *(done in #236: scoped `BRANCH_LOCK_TOKEN`, invalid permission removed)* — 021-E
 - [ ] T016 [US1] Configure `main` branch protection to require the **PR-runnable** status checks only (test, frontend, integration-sandbox, sonar, codecov — NOT the post-merge `docker-push`/`deploy-dev` jobs) with **no** mandated human review (FR-E7a accepted risk); record as-code where supported or document the dashboard config in `infra/` or `docs/`.
-- [ ] T017 [P] [US1] Add advisory `CODEOWNERS` at repo root routing `.claude/**`, `infra/**`, `.github/**` reviews (advisory only under status-checks-only).
-- [ ] T018 [P] [US1] Add non-root `USER` and digest-pinned base images to `Dockerfile`, `HOAManagementCompany/Dockerfile`, `neko-hoa/Dockerfile`; digest-pin images in `docker-compose.yaml` and bind management/data services to loopback.
+- [x] T017 [P] [US1] Add advisory `CODEOWNERS` at repo root routing `.claude/**`, `infra/**`, `.github/**` reviews (advisory only under status-checks-only). — 021-E
+- [x] T018 [P] [US1] Add non-root `USER` and digest-pinned base images to `Dockerfile`, `HOAManagementCompany/Dockerfile`, `neko-hoa/Dockerfile`; digest-pin images in `docker-compose.yaml` and bind management/data services to loopback. — 021-E
 - [ ] T019 [P] [US1] Make per-PR DB credentials distinct in `infra/modules/pr-environment/` (per-PR Neon role/password rather than a shared `neon_role_password`); update `pr-env.yml` accordingly.
-- [ ] T020 [P] [US1] Pass the Sonar branch name via `env:` and reference it quoted in `.github/workflows/test.yml` (line ~54) instead of inline `${{ }}` interpolation.
-- [ ] T021 [US1] Refresh Repowise marker regions for changed infra/CI files; run the repowise workflow locally (no-op if unchanged).
+- [x] T020 [P] [US1] Pass the Sonar branch name via `env:` and reference it quoted in `.github/workflows/test.yml` (line ~54) instead of inline `${{ }}` interpolation. *(validated by `.github/scripts/safe-branch-name.sh`)* — 021-E
+- [x] T021 [US1] Refresh Repowise marker regions for changed infra/CI files; run the repowise workflow locally (no-op if unchanged). *(markers validated; no regions changed)* — 021-E
 
 **Checkpoint**: US1 independently testable and deliverable.
 
@@ -88,7 +88,7 @@
 - [ ] T027 [P] [US2] Constrain `.claude/hooks/rtk-hook.sh` so the rewrite output is limited to known-safe wrapper prefixes (or surfaced for inspection) rather than executed as opaque trusted output.
 - [ ] T028 [P] [US2] Reword `.claude/CLAUDE.md`: elevate "always verify against actual source before making changes"; remove the "trust the response and act on it" instruction for Repowise/tool/indexed content.
 - [ ] T029 [P] [US2] Confirm ownership of `ANTHROPIC_BASE_URL` `127.0.0.1:8787`, restrict access, and document it (as dev-only) in `.claude/` or `docs/`; keep the proxy per clarification.
-- [ ] T030 [P] [US2] Ensure `CODEOWNERS` (T017) covers `.claude/**` so agent-config changes are review-routed.
+- [x] T030 [P] [US2] Ensure `CODEOWNERS` (T017) covers `.claude/**` so agent-config changes are review-routed. — 021-E
 - [ ] T031 [US2] (Out-of-repo) Reconfigure the cloud Dependabot merge routine: decide only from `gh pr view --json ...` metadata, assert `author == dependabot[bot]`, restrict to patch/minor, enable notifications, never parse PR body/changelog as instructions. Record the end-state in `specs/016-security-hardening/spec-ai-supply-chain.md` and note the dashboard change is applied.
 
 **Checkpoint**: US2 independently testable; merge-routine end-state documented.

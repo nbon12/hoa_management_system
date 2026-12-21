@@ -6,6 +6,30 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-21 · CI/CD and container least privilege, part 1 (021-E) · PR link below
+
+Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98). Supersedes the spec-only draft [#104](https://github.com/nbon12/hoa_management_system/pull/104).
+
+**Behavior and contract changes**
+
+- Every third-party action is pinned to a commit SHA. New check **ci-hardening** (`.github/workflows/ci-hardening.yml`) fails a PR that adds a tag-pinned action, a job-level secret in `infra-plan`/`pr-env`/teardown/sweep, operator secrets in the infra plan, a root or tag-pinned container image, or a compose port bound to all interfaces.
+- `infra-plan` no longer receives `TF_VAR_OPERATOR_SECRETS` or `DEPLOY_ALERT_WEBHOOK_URL`: it plans with placeholders (no resource diff; secret versions ignore `secret_data`). Provider inputs are on the tofu steps only.
+- `pr-env`, `pr-env-teardown` and `pr-env-sweep`: `TF_VAR_*` moved from job env to the tofu steps. In `pr-env` the frontend build (`npm ci`) is split from the Pages deploy, which alone gets the Cloudflare token.
+- Containers: the API images run as the non-root `app` user (`USER $APP_UID`); the UI image is now `nginx-unprivileged` and **listens on 8080** (compose maps `127.0.0.1:4200:8080`). All base and compose images are digest-pinned; Dependabot's `docker` and `docker-compose` ecosystems keep them current.
+- Local compose ports bind to `127.0.0.1` only. Reaching Postgres/MinIO/the dashboard from another machine on your network no longer works.
+- Sonar's branch argument is validated by `.github/scripts/safe-branch-name.sh` before use.
+- Advisory `CODEOWNERS` added (review routing only; not a merge gate).
+
+**Assumptions**
+
+- FR-E5's required-reviewer environment is superseded by constitution section 14 (no human gates); automated guards stand in.
+
+**Open follow-ups (issue #98)**
+
+- T009/T010: drop `roles/owner`, split read-only plan SA and main-only apply SA (ref-scoped WIF). T011 remainder: read-only Neon/Cloudflare tokens for the plan. T019: distinct per-PR Neon roles. T016: `main` branch protection (admin setting).
+
+---
+
 ## 2026-12-01 · Repowise health gate self-heals a stale index cache (unblocks all PR merges) · [#354](https://github.com/nbon12/hoa_management_system/pull/354)
 
 CI/tooling only; no application behavior change.
