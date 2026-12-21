@@ -24,7 +24,6 @@ public static class ManagerRule
     {
         public static Change End(Guid rowId) => new(ChangeKind.End, rowId, null);
         public static Change Downgrade(Guid rowId) => new(ChangeKind.End, rowId, null);
-        public static Change Deactivate(Guid rowId) => new(ChangeKind.End, rowId, null);
         public static Change SetEndDate(Guid rowId, DateOnly? endDate) => new(ChangeKind.SetEndDate, rowId, endDate);
         /// <summary>A direct appointment, a re-appointment, or a manager invitation being accepted.</summary>
         public static Change Appoint(DateOnly? endDate) => new(ChangeKind.Appoint, null, endDate);

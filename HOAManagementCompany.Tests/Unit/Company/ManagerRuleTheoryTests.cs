@@ -22,10 +22,10 @@ public class ManagerRuleTheoryTests
 
     public static IEnumerable<object[]> Cases() =>
     [
-        // US2-S9: the only open-ended manager can't be ended, downgraded or deactivated.
+        // US2-S9: the only open-ended manager can't be ended or downgraded. Deactivating a manager is ending
+        // the membership (Status Inactive), so "end" covers it.
         ["only open-ended · end", new[] { OpenEnded(A) }, ManagerRule.Change.End(A), false],
         ["only open-ended · downgrade", new[] { OpenEnded(A) }, ManagerRule.Change.Downgrade(A), false],
-        ["only open-ended · deactivate", new[] { OpenEnded(A) }, ManagerRule.Change.Deactivate(A), false],
         // US2-S10: nor given an end date.
         ["only open-ended · set end date", new[] { OpenEnded(A) }, ManagerRule.Change.SetEndDate(A, Today.AddMonths(2)), false],
         // One of two open-ended managers can go.
