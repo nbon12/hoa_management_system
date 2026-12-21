@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-21 · CI/CD and container least privilege, part 1 (021-E) · PR link below
+## 2026-12-21 · CI/CD and container least privilege, part 1 (021-E) · [#388](https://github.com/nbon12/hoa_management_system/pull/388)
 
 Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98). Supersedes the spec-only draft [#104](https://github.com/nbon12/hoa_management_system/pull/104).
 
