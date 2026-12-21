@@ -13,7 +13,7 @@ namespace HOAManagementCompany.Features.Community;
 
 public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 {
-    public async Task<AnnouncementListResponse> GetAnnouncementsAsync(string communityId, AnnouncementListRequest req, CancellationToken ct = default)
+    public async Task<AnnouncementListResponse> GetAnnouncementsAsync(Guid communityId, AnnouncementListRequest req, CancellationToken ct = default)
     {
         var query = db.Announcements.Where(a => a.CommunityId == communityId).AsQueryable();
 
@@ -34,7 +34,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         return new AnnouncementListResponse(items, total, req.Page, req.PageSize);
     }
 
-    public async Task<AnnouncementDto> GetAnnouncementAsync(string communityId, Guid id, CancellationToken ct = default)
+    public async Task<AnnouncementDto> GetAnnouncementAsync(Guid communityId, Guid id, CancellationToken ct = default)
     {
         var a = await db.Announcements.FirstOrDefaultAsync(a => a.CommunityId == communityId && a.Id == id, ct)
             ?? throw new DomainException("NOT_FOUND", "Announcement not found.", 404);
@@ -62,7 +62,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         return new ViolationListResponse(items, total, req.Page, req.PageSize);
     }
 
-    public async Task<EventListResponse> GetEventsAsync(string communityId, EventListRequest req, CancellationToken ct = default)
+    public async Task<EventListResponse> GetEventsAsync(Guid communityId, EventListRequest req, CancellationToken ct = default)
     {
         var query = db.CalendarEvents.Where(e => e.CommunityId == communityId).AsQueryable();
 
@@ -72,8 +72,14 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         if (!string.IsNullOrWhiteSpace(req.EndDate) && DateTimeOffset.TryParse(req.EndDate, out var end))
             query = query.Where(e => e.EventDate <= end);
 
-        if (!string.IsNullOrWhiteSpace(req.Category) && Enum.TryParse<EventCategory>(req.Category, true, out var cat))
-            query = query.Where(e => e.Category == cat);
+        // 003 FR-034: `category` is repeatable (?category=Board&category=Social returns the union).
+        var categories = (req.Category ?? [])
+            .Select(c => Enum.TryParse<EventCategory>(c, true, out var v) ? v : (EventCategory?)null)
+            .Where(v => v.HasValue)
+            .Select(v => v!.Value)
+            .ToList();
+        if (categories.Count > 0)
+            query = query.Where(e => categories.Contains(e.Category));
 
         var total = await query.CountAsync(ct);
         var items = await query
@@ -86,7 +92,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         return new EventListResponse(items, total, req.Page, req.PageSize);
     }
 
-    public async Task RsvpEventAsync(string communityId, Guid eventId, string userId, bool attending, CancellationToken ct = default)
+    public async Task RsvpEventAsync(Guid communityId, Guid eventId, string userId, bool attending, CancellationToken ct = default)
     {
         var ev = await db.CalendarEvents.FirstOrDefaultAsync(e => e.CommunityId == communityId && e.Id == eventId, ct)
             ?? throw new DomainException("NOT_FOUND", "Event not found.", 404);
@@ -109,7 +115,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<DocumentListResponse> GetDocumentsAsync(string communityId, DocumentListRequest req, CancellationToken ct = default)
+    public async Task<DocumentListResponse> GetDocumentsAsync(Guid communityId, DocumentListRequest req, CancellationToken ct = default)
     {
         var query = db.HoaDocuments.Where(d => d.CommunityId == communityId).AsQueryable();
 
@@ -118,6 +124,10 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 
         if (!string.IsNullOrWhiteSpace(req.Search))
             query = query.Where(d => d.Name.Contains(req.Search));
+
+        // 003 FR-036: optional pinned filter.
+        if (req.Pinned.HasValue)
+            query = query.Where(d => d.Pinned == req.Pinned.Value);
 
         var total = await query.CountAsync(ct);
         var items = await query
@@ -131,7 +141,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         return new DocumentListResponse(items, total, req.Page, req.PageSize);
     }
 
-    public async Task<CommunityDirectoryResponse> GetCommunityDirectoryAsync(string communityId, Guid currentPropertyId, CancellationToken ct = default)
+    public async Task<CommunityDirectoryResponse> GetCommunityDirectoryAsync(Guid communityId, Guid currentPropertyId, CancellationToken ct = default)
     {
         var totalHouseholds = await db.Properties.CountAsync(p => p.CommunityId == communityId, ct);
 
@@ -165,7 +175,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         return new CommunityDirectoryResponse(neighbors, neighbors.Count, totalHouseholds);
     }
 
-    public async Task<DocumentDownloadResponse> GetDocumentDownloadUrlAsync(string communityId, Guid id, CancellationToken ct = default)
+    public async Task<DocumentDownloadResponse> GetDocumentDownloadUrlAsync(Guid communityId, Guid id, CancellationToken ct = default)
     {
         var doc = await db.HoaDocuments.FirstOrDefaultAsync(d => d.CommunityId == communityId && d.Id == id, ct)
             ?? throw new DomainException("NOT_FOUND", "Document not found.", 404);

@@ -75,6 +75,8 @@ h1.page-title {
   &.btn--primary { background: var(--rose); color: var(--paper); }
   &.btn--ghost   { border-style: dashed; color: var(--ink-soft); }
   &.btn--violet  { background: var(--violet); color: var(--paper); }
+  // 031: destructive actions (e.g. "Withdraw request").
+  &.btn--danger  { background: var(--warn-bg); border-color: oklch(0.55 0.16 28); color: oklch(0.42 0.15 28); font-weight: 600; }
   &.btn--block   { width: 100%; justify-content: center; }
 }
 
@@ -102,6 +104,45 @@ h1.page-title {
   &::placeholder { color: var(--ink-mute); }
   &:focus { outline: none; border-color: var(--violet); }
   &.field--dashed { border-style: dashed; }
+  // 031: a hover tint so it's clear the box takes typing.
+  &:hover:not(:disabled):not(:focus) { border-color: var(--violet); background: var(--pink); cursor: text; }
+}
+
+/* ── 031: vote choice toggles (pick one, then Submit/Save) ── */
+.vote-choice {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 11px; border-radius: 999px;
+  border: 1.5px solid var(--line); background: var(--paper); color: var(--ink);
+  font-size: 11.5px; font-weight: 500; font-family: inherit; cursor: pointer;
+  transition: background .12s, border-color .12s;
+  &:hover:not(:disabled) { background: var(--pink); border-color: var(--rose); }
+  &:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+  &[aria-pressed='true'] { background: var(--lav-2); border-color: var(--violet); font-weight: 600; }
+  &[aria-pressed='true']::before { content: '●'; font-size: 8px; color: var(--violet); }
+}
+
+/* ── 031: skeleton screens ── */
+.skeleton {
+  display: block; border-radius: 6px; height: 12px; margin: 8px 0;
+  background: linear-gradient(90deg, var(--line-soft) 25%, var(--lav) 50%, var(--line-soft) 75%);
+  background-size: 200% 100%; animation: skeleton-shimmer 1.2s ease-in-out infinite;
+  &.skeleton--title { height: 18px; width: 55%; margin-bottom: 14px; }
+  &.skeleton--block { height: 64px; }
+  &.skeleton--short { width: 35%; }
+  &.skeleton--mid { width: 70%; }
+}
+@keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ── 031: final decision marks ── */
+.final-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%; font-size: 13px; font-weight: 700; border: 1.5px solid var(--ink);
+  &.final-mark--approved { background: var(--ok-bg); border-color: oklch(0.55 0.12 160); color: oklch(0.40 0.10 160); }
+  &.final-mark--denied { background: var(--warn-bg); border-color: oklch(0.55 0.16 28); color: oklch(0.42 0.15 28); }
+  &.final-mark--revisions { background: oklch(0.93 0.09 95); border-color: oklch(0.70 0.14 85); color: oklch(0.45 0.10 75); }
+  &.final-mark--withdrawn { background: var(--line-soft); border-color: var(--line); color: var(--ink-mute); }
 }
 
 /* ── tables ── */
@@ -284,4 +325,141 @@ h1.page-title {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ── 030 shared UI: elements created by directives (no component style encapsulation) ── */
+/* DisabledReasonDirective: the control stays focusable; the reason shows on hover and focus. */
+.btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.disabled-reason-tip {
+  position: fixed; z-index: 1000; max-width: 280px;
+  padding: 8px 10px; border-radius: 8px;
+  background: var(--ink); color: var(--paper);
+  font-size: 12px; line-height: 1.4; font-weight: 400;
+  &[hidden] { display: none; }
+}
+/* AutosaveFieldDirective: "Saving…" / "✓ Saved" beside the label, errors under the field. */
+.autosave-status {
+  display: inline-block; margin-left: 8px;
+  font-size: 11px; font-weight: 500; color: var(--ink-soft);
+  text-transform: none; letter-spacing: 0;
+}
+.autosave-error {
+  font-size: 12px; color: var(--ink); margin-top: 4px;
+  border-left: 3px solid var(--rose); padding-left: 6px;
+}
+.autosave-retry { background: none; border: none; font: inherit; padding: 0; }
+
+/* ── 030 forms: helper text, field errors and the error summary (conventions §6.3, §7.5) ── */
+.field-help { font-size: 11px; color: var(--ink-soft); margin-top: 4px; }
+.field-error {
+  font-size: 12px; color: var(--ink); margin-top: 4px;
+  border-left: 3px solid var(--rose); padding-left: 6px;
+}
+.field[aria-invalid="true"] { border-color: var(--ink); border-width: 2px; }
+.error-summary {
+  border: 2px solid var(--rose); border-radius: 12px; padding: 12px 14px; background: var(--paper);
+  ul { margin: 6px 0 0 18px; }
+  a { color: var(--ink); }
+}
+
+/* ── 030 dialogs (conventions §7.4): consequences, what doesn't change, refusals, buttons ── */
+.dlg-section { margin-top: 12px; }
+.dlg-section h3 { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.dlg-section ul { margin-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.dlg-refusal { margin-top: 10px; }
+.dlg-form { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.dlg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+.dlg-actions .btn { min-height: 40px; }
+fieldset.dlg-fieldset { border: none; display: flex; flex-direction: column; gap: 8px; }
+fieldset.dlg-fieldset legend { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.dlg-radio { display: flex; gap: 8px; align-items: flex-start; }
+.dlg-radio input { margin-top: 3px; }
+
+
+/* ── App shell frame (025; moved here from ShellComponent in 030 T150 so the phone layout fits the
+   component style budget). Class names are the shell's own BEM block. ── */
+.shell {
+  display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  font-family: 'Geist', system-ui, sans-serif;
+}
+
+/* top bar */
+.shell__top {
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 22px;
+  border-bottom: 1.5px dashed var(--line);
+  background: linear-gradient(180deg, var(--pink) 0%, var(--paper) 100%);
+  flex-shrink: 0;
+}
+.shell__logo {
+  display: flex; align-items: center; gap: 8px; color: var(--ink);
+}
+
+/* property strip */
+.shell__strip {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 22px;
+  background: var(--lav); border-bottom: 1.5px solid var(--line-soft);
+  font-size: 12px; color: var(--ink-soft); flex-shrink: 0;
+  b { color: var(--ink); font-weight: 600; }
+}
+
+/* sidebar + content */
+.shell__body { display: flex; flex: 1; min-height: 0; }
+
+.shell__side {
+  width: 180px; background: var(--lav);
+  border-right: 1.5px dashed var(--line);
+  padding: 18px 10px; display: flex; flex-direction: column; gap: 2px;
+  flex-shrink: 0; overflow-y: auto;
+}
+.shell__side-group {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-mute); padding: 10px 12px 4px; font-weight: 600;
+}
+.shell__side-item {
+  display: block; padding: 8px 12px; border-radius: 10px;
+  color: var(--ink-soft); font-size: 12.5px; text-decoration: none;
+  transition: background .1s; border: 1.5px solid transparent;
+  &:hover { background: var(--lav-2); }
+}
+.shell__side-item--active {
+  background: var(--paper); color: var(--ink); font-weight: 500;
+  border-color: var(--ink);
+}
+.shell__side-item--disabled {
+  display: flex; align-items: center; gap: 6px;
+  color: var(--ink-mute); cursor: default;
+  &:hover { background: transparent; }
+}
+.shell__side-item--locked { color: var(--ink-mute); }
+.shell__side-soon {
+  font-size: 9px; padding: 1px 6px; border-radius: 999px;
+  background: var(--lav-2); border: 1px solid var(--line); color: var(--ink-mute);
+}
+
+.shell__nav { display: flex; flex-direction: column; gap: 2px; }
+.shell__content {
+  flex: 1; overflow: auto; padding: 22px 24px;
+  display: flex; flex-direction: column; gap: 16px;
+  /* Positioned, so absolutely positioned descendants (the sr-only text in tables) stay inside
+     this scroll container instead of widening the page (030 T150). */
+  position: relative; min-width: 0;
+}
+.shell__account { flex-wrap: wrap; justify-content: flex-end; }
+
+/* 030 T150 / conventions §2, §8: below 768 px the side nav becomes a strip above the content that
+   scrolls inside itself, and the top bar and strip wrap, so no page scrolls sideways at 320 px. */
+@media (max-width: 767.98px) {
+  .shell__top { flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
+  .shell__strip { flex-wrap: wrap; padding: 8px 16px; }
+  .shell__body { flex-direction: column; }
+  .shell__side {
+    width: auto; padding: 6px 10px; border-right: none; border-bottom: 1.5px dashed var(--line);
+    overflow-x: auto; overflow-y: hidden;
+  }
+  .shell__nav { flex-direction: row; align-items: center; }
+  .shell__side-group { display: none; }
+  .shell__side-item { white-space: nowrap; }
+  .shell__content { padding: 16px; }
 }

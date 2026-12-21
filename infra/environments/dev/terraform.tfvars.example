@@ -12,7 +12,7 @@ github_repository = "nbon12/hoa_management_system"
 api_dns_proxied = false
 
 # --- Container image: placeholder for first create; the 009 pipeline owns it afterward (FR-007) ---
-container_image = "sakurapatch/nekohoa-api:latest"
+container_image = "us-docker.pkg.dev/cloudrun/container/hello"
 
 # --- Stripe publishable key (non-secret; set as a Cloud Run env var, NOT Secret Manager) ---
 stripe_publishable_key = "pk_test_REPLACE"
@@ -40,3 +40,7 @@ operator_secrets = {
 
 # --- Deploy alert webhook the 009 job posts to ---
 deploy_alert_webhook_url = "REPLACE_WITH_DEPLOY_ALERT_WEBHOOK_URL"
+
+# --- 013: PR-environment cost guardrail (budget.tf, SC-008). In CI: the TF_VAR_BILLING_ACCOUNT_ID secret ---
+billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
+# pr_env_monthly_budget = 25   # optional; USD/month, alerts at 80% and 100%

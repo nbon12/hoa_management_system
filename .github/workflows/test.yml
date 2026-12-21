@@ -17,13 +17,13 @@ jobs:
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # diff-cover needs the base branch history to compute changed lines
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -35,7 +35,7 @@ jobs:
 
       - name: Test
         # Exclude the Stage-2 sandbox tier (007) so PRs and non-main pushes stay hermetic —
-        # no provider secrets, no real Stripe/SendGrid/Twilio calls. The sandbox tier runs
+        # no provider secrets, no real Stripe/SES/Twilio calls. The sandbox tier runs
         # only in the `integration-sandbox` job on push to main.
         run: dotnet test --no-build --configuration Release --filter "Category!=Sandbox" --collect:"XPlat Code Coverage" --results-directory ./coverage
         env:
@@ -46,7 +46,7 @@ jobs:
       # Steps are skipped (not failed) when SONAR_HOST_URL is not configured.
       - name: SonarQube scan
         if: env.SONAR_HOST_URL != ''
-        uses: SonarSource/sonarqube-scan-action@713881670b6b3676cda39549040e2d88c70d582e # v8.2.0
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -55,13 +55,13 @@ jobs:
 
       - name: Check SonarQube quality gate
         if: env.SONAR_HOST_URL != ''
-        uses: SonarSource/sonarqube-quality-gate-action@cf038b0e0cdecfa9e56c198bbb7d21d751d62c3b # v1.2.0
+        uses: SonarSource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa # v1.2.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           directory: ./coverage
           fail_ci_if_error: false
@@ -70,7 +70,7 @@ jobs:
 
       - name: Setup Python
         if: github.event_name == 'pull_request'
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.x'
 
@@ -106,6 +106,29 @@ jobs:
           path: diff-coverage.html
           if-no-files-found: ignore
 
+  ops-scripts:
+    name: Ops scripts (shellcheck + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck
+        run: >-
+          shellcheck scripts/pr-env-reap.sh scripts/pr-env-clear-stale-lock.sh scripts/pr-env-audit.sh
+          scripts/pr-env-verify-ro.sh scripts/pr-env-policy-gate.sh scripts/prod-promotion-gate.sh
+          scripts/docs-test.sh
+          scripts/tests/pr-env-reap.test.sh scripts/tests/pr-env-ops.test.sh scripts/tests/prod-promotion-gate.test.sh
+          scripts/tests/pr-env-verify-ro.test.sh scripts/spec-test-review.sh scripts/tests/spec-test-review.test.sh
+      - name: pr-env-reap tests (stubbed providers, no network)
+        run: bash scripts/tests/pr-env-reap.test.sh
+      - name: pr-env lock, audit + policy gate tests (stubbed providers, no network)
+        run: bash scripts/tests/pr-env-ops.test.sh
+      - name: pr-env-verify-ro tests (stubbed providers, no network)
+        run: bash scripts/tests/pr-env-verify-ro.test.sh
+      - name: Prod promotion gate tests (no network)
+        run: bash scripts/tests/prod-promotion-gate.test.sh
+      - name: spec-test-review tests (stubbed gh, no network)
+        run: bash scripts/tests/spec-test-review.test.sh
+
   frontend:
     name: Frontend (neko-hoa)
     runs-on: ubuntu-latest
@@ -114,10 +137,10 @@ jobs:
         working-directory: neko-hoa
 
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20'
           cache: npm
@@ -128,6 +151,18 @@ jobs:
 
       - name: Unit tests (headless)
         run: npm run test:ci
+
+      - name: CSP headers template check (020-D FR-D2)
+        run: npm run test:headers
+
+      # 020-D FR-D3 / SC-D3: e2e auth state carries a live refresh token; it is regenerated at
+      # runtime by global-setup and must never re-enter version control.
+      - name: Repo hygiene — no tracked e2e auth state (020-D FR-D3)
+        run: |
+          tracked="$(git ls-files e2e/.auth/)"
+          if [ -n "$tracked" ]; then
+            echo "::error::credential state tracked in git: $tracked"; exit 1
+          fi
 
       - name: Build
         run: npm run build
@@ -144,15 +179,15 @@ jobs:
     name: Integration (provider sandbox)
     runs-on: ubuntu-latest
     needs: test
-    # Stage 2 (007): runs the REAL Stripe/SendGrid/Twilio adapters against each provider's
+    # Stage 2 (007): runs the REAL Stripe/SES/Twilio adapters against each provider's
     # test/sandbox mode. main-push only (FR-001) so PRs/forks never see provider secrets.
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
 
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -165,9 +200,14 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Test
           Stripe__SecretKey: ${{ secrets.STRIPE_SECRET_KEY_TEST }}
           Stripe__WebhookSigningSecret: ${{ secrets.STRIPE_WEBHOOK_SIGNING_SECRET_TEST }}
-          SendGrid__ApiKey: ${{ secrets.SENDGRID_API_KEY }}
-          SendGrid__FromEmail: ${{ secrets.SENDGRID_FROM_EMAIL }}
-          SendGrid__Sandbox: 'true'
+          # 026: SES via a send-only IAM user. Not the AWS_* names, so the SDK's default credential
+          # chain never picks these up elsewhere. SimulatorOnly limits recipients to the SES mailbox
+          # simulator — the sole no-deliver guardrail.
+          Ses__Region: ${{ secrets.SES_REGION }}
+          Ses__FromEmail: ${{ secrets.SES_FROM_EMAIL }}
+          Ses__AccessKeyId: ${{ secrets.SES_ACCESS_KEY_ID }}
+          Ses__SecretAccessKey: ${{ secrets.SES_SECRET_ACCESS_KEY }}
+          Ses__SimulatorOnly: 'true'
           Twilio__AccountSid: ${{ secrets.TWILIO_TEST_ACCOUNT_SID }}
           Twilio__AuthToken: ${{ secrets.TWILIO_TEST_AUTH_TOKEN }}
           Twilio__FromNumber: '+15005550006'
@@ -180,17 +220,24 @@ jobs:
     # a SKIP (outage/unconfigured) leaves integration-sandbox green, so deploy still proceeds.
     needs: [test, integration-sandbox]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: read
+      id-token: write   # WIF → push to Artifact Registry
+    env:
+      # Cloud Run pulls from Artifact Registry (infra/modules/environment/artifact_registry.tf). Docker
+      # Hub keeps getting the same digest for security-scan.yml's nightly re-scan.
+      AR_IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/images-dev/nekohoa-api
 
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Build locally (load into the runner daemon, no push) so Trivy can scan the exact
       # artifact BEFORE it is published (011 / FR-003 / FR-011).
       - name: Build image (local, no push)
-        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: HOAManagementCompany/Dockerfile
@@ -211,26 +258,50 @@ jobs:
           exit-code: '1'
           trivyignores: .trivyignore
 
+      # No credentials file: it would land in the build context. The access token is all docker needs.
+      - name: Authenticate to Google Cloud
+        id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - name: Log in to Artifact Registry
+        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        with:
+          registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gcp.outputs.access_token }}
+
       - name: Log in to Docker Hub
-        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
         with:
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
           password: ${{ secrets.DOCKER_HUB_TOKEN }}
 
       # Reuses the Buildx cache from the scanned build, so the pushed image is the one Trivy validated.
-      - name: Push to Docker Hub
-        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+      # One push to both registries, so both carry the same digest.
+      - name: Push to Artifact Registry + Docker Hub
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: HOAManagementCompany/Dockerfile
           push: true
           tags: |
+            ${{ env.AR_IMAGE }}:latest
+            ${{ env.AR_IMAGE }}:${{ github.sha }}
             sakurapatch/nekohoa-api:latest
             sakurapatch/nekohoa-api:${{ github.sha }}
 
   deploy-dev:
     name: Deploy to Dev
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: the Playwright smoke gate below runs `npx playwright install` (step at the
+    # end of this job), and Playwright 1.60.0 cannot install browsers on the Ubuntu 26.04 that
+    # `ubuntu-latest` now resolves to. 24.04 is the newest image Playwright 1.60.0 supports. See the
+    # matching pin in pr-env.yml. (The Cypress jobs need no pin — Cypress bundles its own browser.)
+    runs-on: ubuntu-24.04
     needs: [docker-push]
     # Auto-deploy to the isolated Dev environment on merge to main (009-dev-auto-deploy). Reuses the
     # image docker-push already published, so the deployed artifact == the one CI validated.
@@ -248,11 +319,11 @@ jobs:
     env:
       GCP_REGION: ${{ vars.GCP_REGION }}
       DEV_SERVICE: nekohoa-api-dev
-      IMAGE: sakurapatch/nekohoa-api:${{ github.sha }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/images-dev/nekohoa-api:${{ github.sha }}
       PAGES_PROJECT: nekohoa-dev
 
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ── Auth to GCP via Workload Identity Federation (no exportable key — S6719/SC-006) ──
       - name: Authenticate to Google Cloud
@@ -304,21 +375,30 @@ jobs:
 
       # ── Frontend: build the dev configuration and deploy a Cloudflare Pages PREVIEW ──
       - name: Setup Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20'
           cache: npm
           cache-dependency-path: neko-hoa/package-lock.json
 
-      - name: Build frontend (dev configuration)
+      - name: Build frontend (candidate API origin — for the pre-promotion smoke)
         working-directory: neko-hoa
         run: |
           npm ci
+          # 020-D: cookie auth binds the refresh token to its login origin, so the smoke frontend
+          # MUST talk to the candidate backend (the stable api-dev.nekohoa.com is still the old,
+          # pre-cookie revision until the promote step below). Point the dev build at the candidate
+          # URL for the smoke; it is rebuilt at the stable origin before the frontend promote.
+          CAND='${{ steps.candidate.outputs.url }}'
+          sed -i "s#https://api-dev.nekohoa.com#${CAND}#g" src/environments/environment.dev.ts
           npm run build -- --configuration=dev
+          node scripts/stamp-headers.mjs "${CAND}"
+          node scripts/stamp-headers.test.mjs dist/neko-hoa/browser/_headers
+          git checkout -- src/environments/environment.dev.ts
 
       - name: Deploy frontend preview (Cloudflare Pages)
         id: pages
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -338,11 +418,26 @@ jobs:
       #    against the live Dev preview — "is this deployment healthy?", NOT the full local
       #    regression suite. Runs after Cypress passes. Failure blocks promotion. The full
       #    Playwright suite stays runnable locally/PR via `npm run e2e`. ──
+      # global-setup resets e2e seed state via DELETE /e2e/cleanup, which requires the
+      # environment's scheduler shared secret (017-A FR-A6). Fetched from Secret Manager with
+      # the already-authenticated deployer identity — no secret literal in the workflow.
+      - name: Fetch scheduler secret for e2e cleanup
+        id: sched
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+          PREFIX: ${{ vars.SHARED_SECRET_PREFIX || 'dev' }}
+        run: |
+          set -euo pipefail
+          v="$(gcloud secrets versions access latest --secret="${PREFIX}-scheduler-secret" --project="$PROJECT")"
+          echo "::add-mask::$v"
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+
       - name: Playwright smoke gate (vs Dev preview)
         working-directory: neko-hoa
         env:
           PLAYWRIGHT_BASE_URL: ${{ steps.pages.outputs.deployment-url }}
           PLAYWRIGHT_API_URL: ${{ steps.candidate.outputs.url }}
+          PLAYWRIGHT_SCHEDULER_SECRET: ${{ steps.sched.outputs.value }}
         run: |
           npx playwright install --with-deps chromium
           npm run e2e:playwright-smoke
@@ -351,8 +446,17 @@ jobs:
       - name: Promote backend traffic to candidate
         run: gcloud run services update-traffic "$DEV_SERVICE" --region "$GCP_REGION" --to-tags candidate=100 --quiet
 
+      # The smoke build pointed at the candidate URL; the promoted frontend must point at the
+      # STABLE api-dev.nekohoa.com (which now serves the just-promoted candidate). Rebuild + restamp.
+      - name: Rebuild frontend (stable API origin — for promotion)
+        working-directory: neko-hoa
+        run: |
+          npm run build -- --configuration=dev
+          node scripts/stamp-headers.mjs https://api-dev.nekohoa.com
+          node scripts/stamp-headers.test.mjs dist/neko-hoa/browser/_headers
+
       - name: Promote frontend preview to Dev production
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

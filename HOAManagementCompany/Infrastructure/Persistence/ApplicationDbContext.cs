@@ -14,6 +14,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     public DbSet<UserProperty> UserProperties => Set<UserProperty>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
+    public DbSet<PropertyClaimCode> PropertyClaimCodes => Set<PropertyClaimCode>();
     public DbSet<Property> Properties => Set<Property>();
     public DbSet<Owner> Owners => Set<Owner>();
     public DbSet<AddressHistory> AddressHistories => Set<AddressHistory>();
@@ -30,6 +32,27 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<EventRsvp> EventRsvps => Set<EventRsvp>();
     public DbSet<HoaDocument> HoaDocuments => Set<HoaDocument>();
     public DbSet<CommunityExpense> CommunityExpenses => Set<CommunityExpense>();
+
+    // Board member experience (025-board-overall-design).
+    public DbSet<Community> Communities => Set<Community>();
+    public DbSet<CommunityMembership> CommunityMemberships => Set<CommunityMembership>();
+
+    // Company administration (030-company-administration).
+    public DbSet<ManagementCompany> ManagementCompanies => Set<ManagementCompany>();
+    public DbSet<CompanyAdministratorGrant> CompanyAdministratorGrants => Set<CompanyAdministratorGrant>();
+    public DbSet<CompanyDefaultSettings> CompanyDefaultSettings => Set<CompanyDefaultSettings>();
+    public DbSet<Invitation> Invitations => Set<Invitation>();
+    public DbSet<InvitationDelivery> InvitationDeliveries => Set<InvitationDelivery>();
+
+    // ── Board architectural review (027-board-arc-review) ───────────────────
+    public DbSet<CommunityArcSettings> CommunityArcSettings => Set<CommunityArcSettings>();
+    public DbSet<ArchitecturalApplication> ArchitecturalApplications => Set<ArchitecturalApplication>();
+    public DbSet<ArchitecturalAttachment> ArchitecturalAttachments => Set<ArchitecturalAttachment>();
+    public DbSet<ArchitecturalVote> ArchitecturalVotes => Set<ArchitecturalVote>();
+    public DbSet<ArchitecturalOwnerComment> ArchitecturalOwnerComments => Set<ArchitecturalOwnerComment>();
+    public DbSet<ArchitecturalInfoRequest> ArchitecturalInfoRequests => Set<ArchitecturalInfoRequest>();
+    public DbSet<ArchitecturalApplicationDraft> ArchitecturalApplicationDrafts => Set<ArchitecturalApplicationDraft>();
+    public DbSet<ArchitecturalDraftAttachment> ArchitecturalDraftAttachments => Set<ArchitecturalDraftAttachment>();
 
     // Payments (006-stripe-payments).
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
@@ -64,16 +87,38 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // 016-A FR-A3: email-verification gate.
+        builder.Entity<EmailVerification>(e =>
+        {
+            e.HasIndex(x => new { x.Email, x.Purpose });
+            e.HasIndex(x => x.ProofHash);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Purpose).HasMaxLength(32);
+            e.Property(x => x.CodeHash).HasMaxLength(64);
+            e.Property(x => x.ProofHash).HasMaxLength(64);
+        });
+
+        // 016-A FR-A1/A1a: one live (unredeemed) claim code per property.
+        builder.Entity<PropertyClaimCode>(e =>
+        {
+            e.HasIndex(x => x.PropertyId).IsUnique().HasFilter("\"RedeemedAt\" IS NULL");
+            e.Property(x => x.CodeHash).HasMaxLength(64);
+            e.Property(x => x.DeliveredToContact).HasMaxLength(256);
+            e.HasOne(x => x.Property).WithMany()
+                .HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<Property>(e =>
         {
             e.HasIndex(x => x.CommunityId);
             e.HasIndex(x => x.AccountNumber).IsUnique();
             e.Property(x => x.AccountNumber).HasMaxLength(50);
-            e.Property(x => x.CommunityId).HasMaxLength(20);
             e.Property(x => x.MonthlyAssessment).HasColumnType("decimal(10,2)");
             e.Property(x => x.AnnualAssessment).HasColumnType("decimal(10,2)");
             e.Property(x => x.LateFeeAmount).HasColumnType("decimal(10,2)");
             e.Property(x => x.FinanceChargeRate).HasColumnType("decimal(5,4)");
+            e.HasOne(x => x.Community).WithMany(c => c.Properties)
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("Properties");
         });
 
@@ -132,6 +177,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.MethodLast4).HasMaxLength(4);
             e.HasOne(x => x.Property).WithMany(p => p.RecurringPayments)
                 .HasForeignKey(x => x.PropertyId);
+            // 030 R9: who enrolled the schedule, and why it was cancelled.
+            e.Property(x => x.CancellationReason).HasMaxLength(30);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.EnrolledByUserId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable("RecurringPayments");
         });
 
@@ -149,12 +198,16 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.HasIndex(x => x.CommunityId);
             e.Property(x => x.Category).HasConversion<string>();
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("Announcements");
         });
 
         builder.Entity<Poll>(e =>
         {
             e.HasIndex(x => x.CommunityId);
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("Polls");
         });
 
@@ -182,6 +235,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.Status).HasConversion<string>();
             e.HasOne(x => x.Property).WithMany(p => p.Violations)
                 .HasForeignKey(x => x.PropertyId);
+            e.HasIndex(x => x.CommunityId);
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("Violations");
         });
 
@@ -189,6 +245,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.HasIndex(x => x.CommunityId);
             e.Property(x => x.Category).HasConversion<string>();
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("CalendarEvents");
         });
 
@@ -204,6 +262,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.HasIndex(x => x.CommunityId);
             e.Property(x => x.Category).HasConversion<string>();
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("HoaDocuments");
         });
 
@@ -211,6 +271,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.HasIndex(x => new { x.CommunityId, x.FiscalYear });
             e.Property(x => x.Amount).HasColumnType("decimal(10,2)");
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable("CommunityExpenses");
         });
 
@@ -301,13 +363,19 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .HasFilter("\"DedupKey\" IS NOT NULL");
             e.HasOne<Owner>().WithMany(o => o.OutboxMessages)
                 .HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
-            e.ToTable("OutboxMessages");
+            // 027 R5: board emails target a user instead of an owner; exactly one is set.
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("OutboxMessages", t => t.HasCheckConstraint(
+                "CK_OutboxMessages_SingleRecipient",
+                "(\"OwnerId\" IS NULL) <> (\"RecipientUserId\" IS NULL)"));
         });
 
         builder.Entity<HoaPaymentConfig>(e =>
         {
             e.HasIndex(x => x.CommunityId).IsUnique();
-            e.Property(x => x.CommunityId).HasMaxLength(20);
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.AllocationOrderJson).HasColumnType("jsonb");
             e.Property(x => x.CardFeeType).HasConversion<string>();
             e.Property(x => x.CardScope).HasConversion<string>();
@@ -335,6 +403,294 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             e.HasOne(x => x.Transaction).WithMany().HasForeignKey(x => x.TransactionId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── Board member experience (025-board-overall-design) ───────────────
+        builder.Entity<Community>(e =>
+        {
+            // 030 FR-007 / R15: the community name is unique per management company, compared
+            // without regard to case or surrounding spaces (NormalizedName). It replaces 025's
+            // global, case-sensitive CommunityName index. The GUID Id is the identifier used in
+            // all queries and API paths.
+            e.HasIndex(x => new { x.ManagementCompanyId, x.NormalizedName }).IsUnique();
+            e.HasIndex(x => new { x.ManagementCompanyId, x.Status });
+            e.Property(x => x.Status).HasConversion<string>();
+            e.HasOne(x => x.ManagementCompany).WithMany(c => c.Communities)
+                .HasForeignKey(x => x.ManagementCompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActivatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ArchivedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RestoredByUserId).OnDelete(DeleteBehavior.SetNull);
+            // FR-003: self-referencing master/sub-association relation.
+            e.HasOne(x => x.ParentCommunity).WithMany(c => c.SubCommunities)
+                .HasForeignKey(x => x.ParentCommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("Communities");
+        });
+
+        builder.Entity<CommunityMembership>(e =>
+        {
+            // A user cannot hold the same role twice in one community; they MAY hold
+            // two different roles (each a separate row) — the resolver grants the
+            // union of their capabilities (Clarifications 2026-08-23).
+            e.HasIndex(x => new { x.UserId, x.CommunityId, x.Role }).IsUnique();
+            e.HasIndex(x => x.CommunityId);
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.Role).HasConversion<string>();
+            e.Property(x => x.Status).HasConversion<string>();
+            e.HasOne(x => x.User).WithMany(u => u.Memberships)
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Community).WithMany(c => c.Memberships)
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("CommunityMemberships");
+        });
+
+        // ── Company administration (030-company-administration) ─────────────
+        builder.Entity<ManagementCompany>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.ToTable("ManagementCompanies");
+        });
+
+        builder.Entity<CompanyDefaultSettings>(e =>
+        {
+            e.HasKey(x => x.CompanyId);
+            e.Property(x => x.LapseRule).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.DecisionRule).HasConversion<string>().HasMaxLength(40);
+            e.Property(x => x.TimeZoneId).HasMaxLength(64);
+            e.Property(x => x.FormalDisapprovalStatement).HasMaxLength(1000);
+            e.HasOne(x => x.Company).WithOne(c => c.DefaultSettings)
+                .HasForeignKey<CompanyDefaultSettings>(x => x.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.UpdatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("CompanyDefaultSettings");
+        });
+
+        builder.Entity<CompanyAdministratorGrant>(e =>
+        {
+            // At most one live grant per user per company (R1); revoked rows are kept as history.
+            e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique()
+                .HasFilter("\"RevokedAt\" IS NULL");
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.Source).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(x => x.Company).WithMany(c => c.AdministratorGrants)
+                .HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.GrantedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RevokedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Invitation>().WithMany().HasForeignKey(x => x.InvitationId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("CompanyAdministratorGrants");
+        });
+
+        builder.Entity<Invitation>(e =>
+        {
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.RevokeReason).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.NormalizedEmail).HasMaxLength(256);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.Property(x => x.LastSendError).HasMaxLength(200);
+
+            // R6: a link token matches at most one invitation, and each target has at most one
+            // open (Scheduled or Pending) invitation per kind.
+            e.HasIndex(x => x.TokenHash).IsUnique().HasFilter("\"TokenHash\" IS NOT NULL");
+            e.HasIndex(x => new { x.CommunityId, x.NormalizedEmail, x.Role }).IsUnique()
+                .HasDatabaseName("IX_Invitations_OpenMembership")
+                .HasFilter("\"Kind\" = 'Membership' AND \"State\" IN ('Scheduled','Pending')");
+            e.HasIndex(x => new { x.PropertyId, x.NormalizedEmail }).IsUnique()
+                .HasDatabaseName("IX_Invitations_OpenResidency")
+                .HasFilter("\"Kind\" = 'Residency' AND \"State\" IN ('Scheduled','Pending')");
+            e.HasIndex(x => new { x.CompanyId, x.NormalizedEmail }).IsUnique()
+                .HasDatabaseName("IX_Invitations_OpenCompanyAdministrator")
+                .HasFilter("\"Kind\" = 'CompanyAdministrator' AND \"State\" IN ('Scheduled','Pending')");
+            e.HasIndex(x => new { x.CommunityId, x.State });
+            e.HasIndex(x => x.PropertyId);
+            e.HasIndex(x => new { x.SenderUserId, x.State });
+
+            e.HasOne(x => x.Company).WithMany()
+                .HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Property).WithMany()
+                .HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Sender).WithMany()
+                .HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.AcceptedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.RevokedByUserId).OnDelete(DeleteBehavior.SetNull);
+
+            // data-model.md: the shape each kind needs, and a sender for all but setup-step
+            // Company Administrator invitations.
+            e.ToTable("Invitations", t => t.HasCheckConstraint("CK_Invitations_KindShape",
+                "((\"Kind\" = 'Membership' AND \"CommunityId\" IS NOT NULL AND \"Role\" IS NOT NULL AND \"PropertyId\" IS NULL)"
+                + " OR (\"Kind\" = 'Residency' AND \"CommunityId\" IS NOT NULL AND \"PropertyId\" IS NOT NULL AND \"Role\" IS NULL)"
+                + " OR (\"Kind\" = 'CompanyAdministrator' AND \"CommunityId\" IS NULL AND \"PropertyId\" IS NULL AND \"Role\" IS NULL))"
+                + " AND (\"SenderUserId\" IS NOT NULL OR \"Kind\" = 'CompanyAdministrator')"));
+        });
+
+        builder.Entity<InvitationDelivery>(e =>
+        {
+            e.HasIndex(x => new { x.NormalizedEmail, x.AttemptedAt });
+            e.Property(x => x.NormalizedEmail).HasMaxLength(256);
+            e.HasOne(x => x.Invitation).WithMany(i => i.Deliveries)
+                .HasForeignKey(x => x.InvitationId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("InvitationDeliveries");
+        });
+
+        // ── Board architectural review (027-board-arc-review) ───────────────
+        builder.Entity<CommunityArcSettings>(e =>
+        {
+            e.HasKey(x => x.CommunityId);
+            e.Property(x => x.LapseRule).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.DecisionRule).HasConversion<string>().HasMaxLength(40);
+            e.Property(x => x.TimeZoneId).HasMaxLength(64);
+            e.Property(x => x.FormalDisapprovalStatement).HasMaxLength(1000);
+            e.Property(x => x.LapseRuleCitation).HasMaxLength(300)
+                .HasDefaultValue(Domain.Entities.CommunityArcSettings.DefaultLapseRuleCitation);
+            e.HasOne(x => x.Community).WithOne()
+                .HasForeignKey<CommunityArcSettings>(x => x.CommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.UpdatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("CommunityArcSettings");
+        });
+
+        builder.Entity<ArchitecturalApplication>(e =>
+        {
+            e.HasIndex(x => new { x.CommunityId, x.ApplicationNumber, x.Revision }).IsUnique();
+            e.HasIndex(x => new { x.CommunityId, x.Status, x.DueDate });
+            e.HasIndex(x => x.PropertyId);
+            e.HasIndex(x => x.PreviousRevisionId);
+            e.Property(x => x.OwnerName).HasMaxLength(200);
+            e.Property(x => x.ProjectTitle).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(4000);
+            e.Property(x => x.TimeZoneId).HasMaxLength(64);
+            e.Property(x => x.ConditionsOfApproval).HasMaxLength(2000);
+            e.Property(x => x.OwnerReason).HasMaxLength(2000);
+            e.Property(x => x.ProjectType).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.DecisionRule).HasConversion<string>().HasMaxLength(40);
+            e.Property(x => x.LapseRule).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DecisionOutcome).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DecisionWording).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.DecisionSource).HasConversion<string>().HasMaxLength(20);
+            e.Ignore(x => x.DisplayId);
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Property).WithMany()
+                .HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PreviousRevision).WithMany()
+                .HasForeignKey(x => x.PreviousRevisionId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.SubmittedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.ClosedByUserId).OnDelete(DeleteBehavior.SetNull);
+            // Resident submission (029): nullable additions only.
+            e.Property(x => x.ContractorName).HasMaxLength(200);
+            e.Property(x => x.ContractorContact).HasMaxLength(200);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.WithdrawnByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("ArchitecturalApplications", t =>
+            {
+                t.HasCheckConstraint("CK_ArchitecturalApplications_Revision", "\"Revision\" >= 1");
+                t.HasCheckConstraint("CK_ArchitecturalApplications_RevisionLink",
+                    "(\"Revision\" = 1) = (\"PreviousRevisionId\" IS NULL)");
+                t.HasCheckConstraint("CK_ArchitecturalApplications_ConditionsOnlyWhenApproved",
+                    "\"ConditionsOfApproval\" IS NULL OR \"DecisionOutcome\" = 'Approved'");
+            });
+        });
+
+        builder.Entity<ArchitecturalAttachment>(e =>
+        {
+            e.HasIndex(x => x.ApplicationId);
+            e.Property(x => x.FileName).HasMaxLength(255);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.StorageKey).HasMaxLength(500);
+            e.HasOne(x => x.Application).WithMany(a => a.Attachments)
+                .HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ArchitecturalInfoRequest>().WithMany()
+                .HasForeignKey(x => x.InfoRequestId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ArchitecturalOwnerComment>().WithMany()
+                .HasForeignKey(x => x.OwnerCommentId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("ArchitecturalAttachments");
+        });
+
+        builder.Entity<ArchitecturalVote>(e =>
+        {
+            // FR-016: one vote per board member per application revision.
+            e.HasIndex(x => new { x.ApplicationId, x.VoterUserId }).IsUnique();
+            e.Property(x => x.Choice).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasOne(x => x.Application).WithMany(a => a.Votes)
+                .HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Voter).WithMany()
+                .HasForeignKey(x => x.VoterUserId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("ArchitecturalVotes");
+        });
+
+        builder.Entity<ArchitecturalInfoRequest>(e =>
+        {
+            e.HasIndex(x => x.ApplicationId);
+            e.Property(x => x.Message).HasMaxLength(2000);
+            e.HasOne(x => x.Application).WithMany(a => a.InfoRequests)
+                .HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.RequestedBy).WithMany()
+                .HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.ResponseMessage).HasMaxLength(2000);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.RespondedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("ArchitecturalInfoRequests");
+        });
+
+        // 031: homeowner comments on their own application.
+        builder.Entity<ArchitecturalOwnerComment>(e =>
+        {
+            e.HasIndex(x => x.ApplicationId);
+            e.Property(x => x.Body).HasMaxLength(2000);
+            e.HasOne(x => x.Application).WithMany(a => a.OwnerComments)
+                .HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Author).WithMany()
+                .HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("ArchitecturalOwnerComments");
+        });
+
+        // ── Resident architectural submission (029-resident-arc-requests) ───
+        builder.Entity<ArchitecturalApplicationDraft>(e =>
+        {
+            e.HasIndex(x => x.PropertyId);
+            // One open revise-and-resubmit draft per denied revision.
+            e.HasIndex(x => x.PreviousRevisionId).IsUnique().HasFilter("\"PreviousRevisionId\" IS NOT NULL");
+            e.Property(x => x.ProjectType).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.ProjectTitle).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(4000);
+            e.Property(x => x.ContractorName).HasMaxLength(200);
+            e.Property(x => x.ContractorContact).HasMaxLength(200);
+            e.HasOne<Community>().WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Property).WithMany()
+                .HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.PreviousRevision).WithMany()
+                .HasForeignKey(x => x.PreviousRevisionId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("ArchitecturalApplicationDrafts", t =>
+                t.HasCheckConstraint("CK_ArchitecturalApplicationDrafts_PlannedDates",
+                    "\"PlannedCompletionDate\" IS NULL OR \"PlannedStartDate\" IS NULL OR \"PlannedCompletionDate\" >= \"PlannedStartDate\""));
+        });
+
+        builder.Entity<ArchitecturalDraftAttachment>(e =>
+        {
+            e.HasIndex(x => x.DraftId);
+            e.Property(x => x.FileName).HasMaxLength(255);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.StorageKey).HasMaxLength(500);
+            e.HasOne(x => x.Draft).WithMany(d => d.Attachments)
+                .HasForeignKey(x => x.DraftId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ApplicationUser>().WithMany()
+                .HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("ArchitecturalDraftAttachments");
         });
     }
 }

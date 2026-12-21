@@ -57,7 +57,14 @@ builder.Host.UseSerilog((ctx, services, cfg) =>
     cfg.ReadFrom.Configuration(ctx.Configuration)
         .ReadFrom.Services(services)
         .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+        // Global config silences "Microsoft" to Warning; carve this one category back to
+        // Information so "Now listening on: ..." / "Application started" still print locally.
+        .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
         .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message}{NewLine}{Exception}")
+        // 030 FR-040: a DomainException is an expected refusal, logged by GlobalExceptionHandler as
+        // its code only. On .NET 9 the exception middleware also logs every exception with its
+        // message before the handler runs, and some refusal messages name an invited email.
+        .Filter.ByExcluding(e => e.Exception is HOAManagementCompany.Features.Auth.DomainException)
         .Enrich.FromLogContext()
         .Enrich.With(new ActivityTraceEnricher()) // trace_id/span_id on every record (FR-003).
         .Enrich.WithProperty("Environment", ctx.HostingEnvironment.EnvironmentName);
@@ -138,6 +145,9 @@ builder.Services.AddIdentityCore<ApplicationUser>(o =>
     o.Password.RequireNonAlphanumeric = true;
     o.Password.RequiredLength = 8;
     o.User.RequireUniqueEmail = true;
+    // 016-A FR-A4: per-account lockout. The thresholds come from the validated
+    // IdentityLockoutOptions (Identity:Lockout, default 10 attempts → 30 minutes) below.
+    o.Lockout.AllowedForNewUsers = true;
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
@@ -158,7 +168,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
+            // 016-A FR-A7: pin the signing algorithm (symmetric HS256) and tighten clock skew.
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+            ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = ClaimTypes.NameIdentifier
+        };
+        // 003 AS7 / contracts ErrorResponse: a missing, malformed or expired token gets the standard
+        // { code, message } body instead of an empty 401. The message stays generic (no oracle).
+        o.Events = new JwtBearerEvents
+        {
+            OnChallenge = async ctx =>
+            {
+                ctx.HandleResponse();
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                ctx.Response.Headers.WWWAuthenticate = "Bearer";
+                await ctx.Response.WriteAsJsonAsync(
+                    new { code = "UNAUTHORIZED", message = "Authentication is required." }, ctx.HttpContext.RequestAborted);
+            },
         };
     });
 
@@ -177,14 +203,33 @@ builder.Services.AddValidatedOptions<PaymentsOptions, PaymentsOptionsValidator>(
     builder.Configuration, PaymentsOptions.SectionName);
 builder.Services.AddValidatedOptions<JobsOptions, JobsOptionsValidator>(
     builder.Configuration, JobsOptions.SectionName);
+builder.Services.AddValidatedOptions<RefreshCookieOptions, RefreshCookieOptionsValidator>(
+    builder.Configuration, RefreshCookieOptions.SectionName);
 builder.Services.AddValidatedOptions<TwilioOptions, TwilioOptionsValidator>(
     builder.Configuration, TwilioOptions.SectionName);
-builder.Services.AddValidatedOptions<SendGridOptions, SendGridOptionsValidator>(
-    builder.Configuration, SendGridOptions.SectionName);
+builder.Services.AddValidatedOptions<SesOptions, SesOptionsValidator>(
+    builder.Configuration, SesOptions.SectionName);
 builder.Services.AddValidatedOptions<ObservabilityOptions, ObservabilityOptionsValidator>(
     builder.Configuration, ObservabilityOptions.SectionName);
 builder.Services.AddValidatedOptions<RateLimitingOptions, RateLimitingOptionsValidator>(
     builder.Configuration, RateLimitingOptions.SectionName);
+builder.Services.AddValidatedOptions<ArcUploadOptions, ArcUploadOptionsValidator>(
+    builder.Configuration, ArcUploadOptions.SectionName);
+// 016-A FR-A4: sign-in lockout thresholds, applied to ASP.NET Core Identity.
+builder.Services.AddValidatedOptions<IdentityLockoutOptions, IdentityLockoutOptionsValidator>(
+    builder.Configuration, IdentityLockoutOptions.SectionName);
+builder.Services.AddOptions<IdentityOptions>()
+    .Configure<IOptions<IdentityLockoutOptions>>((o, lockout) =>
+    {
+        o.Lockout.MaxFailedAccessAttempts = lockout.Value.MaxFailedAttempts;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(lockout.Value.LockoutMinutes);
+    });
+// Company administration (030): invitation limits (R12) and the one origin for emailed links (R10).
+builder.Services.AddValidatedOptions<InvitationOptions, InvitationOptionsValidator>(
+    builder.Configuration, InvitationOptions.SectionName);
+builder.Services.AddValidatedOptions<AppLinksOptions, AppLinksOptionsValidator>(
+    builder.Configuration, AppLinksOptions.SectionName, o => o.ApplyEnvironment(builder.Configuration, builder.Environment));
+builder.Services.AddSingleton<AppLinks>();
 // DevTools toggles are config-gated (not host-name-gated) so they evaluate correctly in the deployed
 // `Dev` environment; defaults derive from IsDevLike(env) and are forced off in Production (014 US3).
 builder.Services.AddValidatedOptions<DevToolsOptions, DevToolsOptionsValidator>(
@@ -258,6 +303,28 @@ builder.Services.AddRateLimiter(o =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    // Board writes (027 research R9): votes, info requests, outcomes and ARC settings are
+    // user-generated content, partitioned per authenticated user like `payments`.
+    o.AddPolicy("board-writes", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.BoardWritesPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // Resident architectural-request writes (029 research R9): drafts, uploads, submit, reply,
+    // withdraw and revise are user-generated content, partitioned per authenticated user.
+    o.AddPolicy("resident-writes", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ResidentWritesPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     // Browser telemetry proxy limiter — keyed by client IP so a single noisy client
     // cannot exhaust the window for everyone (FR-031). Permit count is env-tunable.
     var telemetryPermits = builder.Configuration.GetValue<int?>("Observability:TelemetryProxyRateLimitPerMinute") ?? 120;
@@ -294,6 +361,10 @@ if (corsOrigins is null || corsOrigins.Length == 0)
 // host under a trusted suffix; it is set ONLY for Dev, so Production keeps its exact-origin allow-list.
 var corsSuffixes = builder.Configuration.GetSection("Cors:AllowedOriginSuffixes").Get<string[]>() ?? [];
 
+// 020-D: expose the RESOLVED policy (incl. the localhost fallback above) so the refresh
+// endpoint's Origin check can never diverge from what the CORS middleware allows.
+builder.Services.AddSingleton(new CorsOriginSettings(corsOrigins, corsSuffixes));
+
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.SetIsOriginAllowed(origin => CorsOriginPolicy.IsAllowed(origin, corsOrigins, corsSuffixes))
      .WithHeaders(
@@ -323,7 +394,53 @@ if (startupOptions.EnableSwagger)
 
 // ── Feature Services ───────────────────────────────────────────────────────
 builder.Services.AddScoped<HOAManagementCompany.Features.Auth.AuthService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Auth.EmailVerificationService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Auth.ClaimCodeService>();
+// Verification/claim-code delivery: SES email when configured, otherwise audit-log only
+// (local dev / CI, where no SES credentials exist). When e2e test support is enabled
+// (Dev/PR/Test — never Production/Staging), the notifier is decorated so delivered codes are
+// also captured in the in-memory AuthCodeVault for the gated /e2e/auth-codes seam (020-D FR-D11).
+builder.Services.AddSingleton<HOAManagementCompany.Features.DevTools.AuthCodeVault>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Auth.IAuthNotifier>(sp =>
+{
+    var emailProvider = sp.GetServices<HOAManagementCompany.Infrastructure.Payments.Alerts.IAlertProvider>()
+        .FirstOrDefault(p => p.Channel == "email");
+    HOAManagementCompany.Features.Auth.IAuthNotifier notifier = emailProvider is { IsConfigured: true }
+        ? new HOAManagementCompany.Features.Auth.EmailAuthNotifier(
+            emailProvider,
+            sp.GetRequiredService<ILogger<HOAManagementCompany.Features.Auth.EmailAuthNotifier>>())
+        : new HOAManagementCompany.Features.Auth.LoggingAuthNotifier(
+            sp.GetRequiredService<ILogger<HOAManagementCompany.Features.Auth.LoggingAuthNotifier>>());
+    return builder.Configuration.GetValue<bool>("DevTools:E2ECleanupEnabled")
+        ? new HOAManagementCompany.Features.DevTools.VaultingAuthNotifier(
+            notifier, sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
+        : notifier;
+});
 builder.Services.AddScoped<HOAManagementCompany.Features.Dashboard.DashboardService>();
+// Invitations (030 R6): one lifecycle for every kind, with a handler per kind for what it offers.
+// The dev vault keeps each emailed link only where e2e test support is enabled (T054).
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.SenderAuthority>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Invitations.InvitationService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyAdministratorService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Company.CommunityLifecycleService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Invitations.IInvitationOfferHandler,
+    HOAManagementCompany.Features.Invitations.CompanyAdministratorOfferHandler>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Invitations.IInvitationOfferHandler,
+    HOAManagementCompany.Features.Invitations.MembershipOfferHandler>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Invitations.IInvitationOfferHandler,
+    HOAManagementCompany.Features.Invitations.ResidencyOfferHandler>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Settings.MembershipService>();
+builder.Services.AddSingleton<HOAManagementCompany.Features.Invitations.IInvitationLinkObserver>(sp =>
+    sp.GetRequiredService<IConfiguration>().GetValue<bool>("DevTools:E2ECleanupEnabled")
+    && !builder.Environment.IsProduction() && !builder.Environment.IsStaging()
+        ? new HOAManagementCompany.Features.DevTools.VaultingInvitationLinkObserver(
+            sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
+        : new HOAManagementCompany.Features.Invitations.NoInvitationLinkObserver());
+// Board member experience (025-board-overall-design). The single community-scope
+// resolver every board-side endpoint authorizes through (FR-012). The MetricDescriptor
+// registry is intentionally empty here — spec 2 registers concrete descriptors.
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.ICommunityScopeResolver,
+    HOAManagementCompany.Features.Board.CommunityScopeResolver>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.PaymentService>();
 // Stripe payments (006-stripe-payments). Gateway is the network adapter; the rest is testable logic.
 builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.IStripeGateway,
@@ -341,15 +458,44 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Statements.Sta
 // US3 failure alerts (006-stripe-payments): transactional outbox + opt-in alerting.
 builder.Services.AddMetrics(); // ensures IMeterFactory is available for PaymentMetrics.
 builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Observability.PaymentMetrics>();
+builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.Alerts.ISesClientFactory,
+    HOAManagementCompany.Infrastructure.Payments.Alerts.SesClientFactory>();
 builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.Alerts.IAlertProvider,
     HOAManagementCompany.Infrastructure.Payments.Alerts.TwilioSmsProvider>();
 builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.Alerts.IAlertProvider,
-    HOAManagementCompany.Infrastructure.Payments.Alerts.SendGridEmailProvider>();
+    HOAManagementCompany.Infrastructure.Payments.Alerts.SesEmailProvider>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.AlertService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.OutboxDispatcher>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Property.PropertyService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Community.CommunityService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Community.PollService>();
+
+// ── Board architectural review (027-board-arc-review) ──────────────────────
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<HOAManagementCompany.Features.Board.Architectural.ArchitecturalReviewOptions>(
+    builder.Configuration.GetSection(HOAManagementCompany.Features.Board.Architectural.ArchitecturalReviewOptions.SectionName));
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcQueries>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcApplicationFactory>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcEmailRenderer>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcSweepService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.IArcNotificationPreferences,
+    HOAManagementCompany.Features.Board.Architectural.AllowAllArcNotificationPreferences>();
+
+// Resident architectural submission (029): drafts, submit, reads and actions, all scoped to the
+// caller's active property by ResidentArcScope.
+builder.Services.AddScoped<HOAManagementCompany.Features.Property.Architectural.ResidentArcScope>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Property.Architectural.ArcAttachmentValidator>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Property.Architectural.ResidentArcDraftService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Property.Architectural.ResidentArcSubmitService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Property.Architectural.ResidentArcQueries>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Property.Architectural.ResidentArcActionsService>();
+
+// ── Company administration (030-company-administration) ───────────────────
+builder.Services.AddScoped<HOAManagementCompany.Features.Company.ICompanyContext,
+    HOAManagementCompany.Features.Company.CompanyContext>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyEmailRenderer>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Residents.ResidentRemovalService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Residents.ResidentAccess>();
 
 // ── Seeder (registered for DI so --seed flag can resolve it) ───────────────
 builder.Services.AddScoped<HOAManagementCompany.Seed.DatabaseSeeder>();
@@ -374,6 +520,11 @@ var app = builder.Build();
 var seedExitCode = await StartupTasks.RunSeedCommandAsync(app, args);
 if (seedExitCode is not null)
     return seedExitCode.Value;
+
+// ── --grant-company-admin setup step (030 FR-038) — every environment; never an HTTP route ──
+var setupExitCode = await StartupTasks.RunGrantCompanyAdminCommandAsync(app, args);
+if (setupExitCode is not null)
+    return setupExitCode.Value;
 
 // ── Middleware Pipeline ────────────────────────────────────────────────────
 app.UseExceptionHandler();

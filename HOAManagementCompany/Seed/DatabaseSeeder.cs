@@ -9,7 +9,6 @@ namespace HOAManagementCompany.Seed;
 /// </summary>
 public class DatabaseSeeder(
     ApplicationDbContext db,
-    IDbContextFactory<ApplicationDbContext> dbFactory,
     IServiceProvider services,
     DocumentStorageInitializer documentStorageInitializer,
     ILogger<DatabaseSeeder> logger)
@@ -21,19 +20,29 @@ public class DatabaseSeeder(
         await db.Database.MigrateAsync(ct);
 
         var authSeeder = new AuthSeeder(db, services, logger);
-        if (!await authSeeder.ShouldSeedAsync(ct))
+        if (await authSeeder.ShouldSeedAsync(ct))
         {
-            logger.LogInformation("Seed data already present — skipping.");
-            return;
+            var authResult = await authSeeder.SeedAsync(ct);
+            await new PropertySeeder(db, authResult, logger).SeedAsync(ct);
+            await new PaymentSeeder(db, authResult, logger).SeedAsync(ct);
+            await new CommunitySeeder(db, authResult, logger).SeedAsync(ct);
+            await new StorageSeeder(db, authResult, logger).SeedAsync(ct);
+            await documentStorageInitializer.EnsureValidPdfsAsync(ct);
+            logger.LogInformation("Seed complete.");
+        }
+        else
+        {
+            logger.LogInformation("Seed data already present — skipping full seed.");
         }
 
-        var authResult = await authSeeder.SeedAsync(ct);
-        await new PropertySeeder(db, authResult, logger).SeedAsync(ct);
-        await new PaymentSeeder(db, authResult, logger).SeedAsync(ct);
-        await new CommunitySeeder(db, authResult, logger).SeedAsync(ct);
-        await new StorageSeeder(db, authResult, logger).SeedAsync(ct);
-        await documentStorageInitializer.EnsureValidPdfsAsync(ct);
+        // 025: runs on every startup, including a pre-seeded fork (pr-env) where the full
+        // seed above is skipped — ensures the board-eligible E2E user exists. Idempotent.
+        await authSeeder.EnsureBoardUserAsync(ct);
 
-        logger.LogInformation("Seed complete.");
+        // 027: demo board, manager and architectural applications. Idempotent, every startup.
+        await new ArchitecturalSeeder(db, services, logger).SeedAsync(ct);
+
+        // 030: the Company Administrator and the Onboarding community. Idempotent, every startup.
+        await new CompanySeeder(db, services, services.GetRequiredService<IHostEnvironment>(), logger).SeedAsync(ct);
     }
 }

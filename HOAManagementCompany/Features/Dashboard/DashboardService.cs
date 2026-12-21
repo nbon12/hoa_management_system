@@ -11,17 +11,18 @@ namespace HOAManagementCompany.Features.Dashboard;
 
 public class DashboardService(ApplicationDbContext db)
 {
-    public async Task<DashboardResponse> GetDashboardAsync(Guid propertyId, string communityId, CancellationToken ct = default)
+    public async Task<DashboardResponse> GetDashboardAsync(Guid propertyId, Guid communityId, CancellationToken ct = default)
     {
         var property = await db.Properties.FindAsync([propertyId], ct)
             ?? throw new Features.Auth.DomainException("NOT_FOUND", "Property not found.", 404);
 
-        var latestEntry = await db.LedgerEntries
+        // 006: Sequence, not EntryDate, is the authoritative ledger order (a backdated entry can be
+        // appended later), so the current balance is the RunningBalance of the highest Sequence.
+        var currentBalance = await db.LedgerEntries
             .Where(e => e.PropertyId == propertyId)
-            .OrderByDescending(e => e.EntryDate)
+            .OrderByDescending(e => e.Sequence)
+            .Select(e => e.RunningBalance)
             .FirstOrDefaultAsync(ct);
-
-        var currentBalance = latestEntry?.RunningBalance ?? 0m;
         var balanceDueDate = CalculateDueDate(property.AssessmentDueDay);
 
         var openViolations = await db.Violations
@@ -57,6 +58,7 @@ public class DashboardService(ApplicationDbContext db)
         var recentActivity = await db.LedgerEntries
             .Where(e => e.PropertyId == propertyId)
             .OrderByDescending(e => e.EntryDate)
+            .ThenByDescending(e => e.Sequence)
             .Take(5)
             .Select(e => new LedgerSummary(e.Id, e.EntryDate, e.Description, e.ChargeAmount, e.PaymentAmount, e.RunningBalance, e.EntryType.ToString()))
             .ToListAsync(ct);
@@ -64,6 +66,14 @@ public class DashboardService(ApplicationDbContext db)
         var communityExpenses = await db.CommunityExpenses
             .Where(e => e.CommunityId == communityId && e.FiscalYear == DateTime.Today.Year)
             .Select(e => new ExpenseSummary(e.Id, e.Label, e.Color, e.Amount))
+            .ToListAsync(ct);
+
+        var awaitingInfo = await db.ArchitecturalApplications
+            .Where(a => a.PropertyId == propertyId
+                        && a.Status == ArcApplicationStatus.Open
+                        && a.InfoRequests.Any(i => i.RespondedAt == null))
+            .OrderBy(a => a.InfoRequests.Where(i => i.RespondedAt == null).Min(i => i.RequestedAt))
+            .Select(a => a.Id)
             .ToListAsync(ct);
 
         return new DashboardResponse(
@@ -76,7 +86,8 @@ public class DashboardService(ApplicationDbContext db)
             thisWeekEvents,
             nextEvent,
             recentActivity,
-            communityExpenses);
+            communityExpenses,
+            new ArchitecturalInfoRequestedSummary(awaitingInfo.Count, awaitingInfo.Count > 0 ? awaitingInfo[0] : null));
     }
 
     private static string CalculateDueDate(int assessmentDueDay)

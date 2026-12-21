@@ -36,12 +36,19 @@
     <!-- AWS S3 (MinIO / Cloudflare R2). Pinned exactly: a floating 3.* once pulled an SDK
          whose default streaming-trailer checksum R2 rejects (501), silently breaking uploads. -->
     <PackageReference Include="AWSSDK.S3" Version="3.7.511.8" />
+    <PackageReference Include="AWSSDK.SimpleEmailV2" Version="3.7.509.10" />
+
+    <!-- Transitive security pin (011-trivy-security-scanning, FR-003/FR-005).
+         Microsoft.Bcl.Cryptography flows in transitively (AWS SDK / BCL crypto stack) at 10.0.2,
+         which Trivy flags in the image gate as CVE-2026-128145 (HIGH, .NET denial-of-service),
+         fixable in 10.0.16. Pinned forward to the fixed 10.0.x line to clear a FIXABLE HIGH rather
+         than allowlisting it. Deliberately kept on 10.0.* (NOT 11.0.1), to avoid pulling .NET 11
+         BCL assets into this net9.0 app for the same reason the OpenTelemetry pin below exists. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.*" />
 
     <!-- Payments & alerts (006-stripe-payments) -->
     <PackageReference Include="Stripe.net" Version="47.*" />
     <PackageReference Include="Twilio" Version="7.*" />
-    <PackageReference Include="SendGrid" Version="9.*" />
-    <PackageReference Include="SendGrid.Extensions.DependencyInjection" Version="1.*" />
 
     <!-- Logging -->
     <PackageReference Include="Serilog.AspNetCore" Version="8.*" />
@@ -53,11 +60,20 @@
     <PackageReference Include="Sentry.AspNetCore" Version="4.*" />
     <PackageReference Include="Sentry.OpenTelemetry" Version="4.*" />
 
-    <!-- OpenTelemetry (feature 005-otel-aspire-observability) -->
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.*" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.*" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.*" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.*" />
+    <!-- OpenTelemetry (feature 005-otel-aspire-observability).
+         Pinned to the 1.20.* line on purpose. OpenTelemetry 1.21.0 dropped its net8.0/net9.0 target
+         assets (it ships net10.0/net11.0/netstandard2.0 only), so a net9.0 consumer falls back to the
+         netstandard2.0 group, whose dependencies require Microsoft.Extensions.* and
+         System.Diagnostics.DiagnosticSource >= 11.0.0. The .NET 11 DiagnosticSource changed the
+         InstrumentAdvice<T>.set_HistogramBucketBoundaries signature that the net9.0
+         Microsoft.AspNetCore.Hosting.HostingMetrics ctor binds to, so the host crashed at startup with
+         MissingMethodException (breaking every integration test and the Cloud Run startup probe).
+         1.20.* keeps real net8.0/net9.0 assets with 9.0.x Extensions deps. Revisit when OpenTelemetry
+         ships a net9.0 asset again, or when the backend moves to net10.0. -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.20.*" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.*" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.20.*" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.*" />
     <PackageReference Include="Npgsql.OpenTelemetry" Version="9.*" />
   </ItemGroup>
 

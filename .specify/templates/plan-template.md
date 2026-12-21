@@ -62,6 +62,17 @@ Confirm the plan satisfies the active HOA Management Company Constitution:
   feature's `spec.md` and `tasks.md` are slated to be updated before the PR (older specs only
   need their `spec.md` kept current; `tasks.md`/`plan.md`/`research.md` are not refreshed); and
   any contradiction with a former spec is reconciled so the spec corpus stays consistent.
+- **Spec independence & parallelism**: This spec is individually completable without requiring
+  another spec to land first. Any hard dependency on a sibling spec (schema, contract, or
+  shared component it must land after) is explicitly documented here and minimized; where this
+  feature was split from a larger effort, the split is designed so sibling specs can be worked
+  on in parallel.
+- **Autonomous delivery (section 14)**: The plan contains no task, checkpoint, or verification
+  that assigns work to a person or needs manual QA, review, approval, or sign-off. Ambiguities are
+  recorded Assumptions, not open questions. CI/CD and ops controls are automated guards (dry run,
+  rate limit, kill switch, audit trail), not required reviewers. Any unavoidable human action
+  (third-party accounts or root credentials, billing, admin-only settings) is off the critical path:
+  the work ships inert and safe by default and the maintainer is notified once.
 
 ## Project Structure
 

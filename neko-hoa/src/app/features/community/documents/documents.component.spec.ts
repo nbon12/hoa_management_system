@@ -14,9 +14,6 @@ const MOCK_DOCS: HOADocument[] = [
 function makeMockCommunityService(): Partial<CommunityService> {
   return {
     getDocuments:    jasmine.createSpy().and.returnValue(Promise.resolve([...MOCK_DOCS])),
-    searchDocuments: jasmine.createSpy().and.callFake((q: string) =>
-      Promise.resolve(MOCK_DOCS.filter(d => d.name.toLowerCase().includes(q.toLowerCase())))
-    ),
     getDocumentDownloadUrl: jasmine.createSpy().and.returnValue(
       Promise.resolve({ url: 'http://minio.test/hoa-documents/test.pdf', expiresAt: '2026-05-25T12:00:00Z' }),
     ),
@@ -74,6 +71,31 @@ describe('DocumentsComponent', () => {
     expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank');
     expect(svc.getDocumentDownloadUrl).toHaveBeenCalledWith('d1');
     expect(mockTab.location.href).toBe('http://minio.test/hoa-documents/test.pdf');
+  });
+
+  // 020-D FR-D6 (T020): the pre-opened tab's opener must be severed BEFORE navigation — the
+  // reverse order leaves a window where the target page can script window.opener.
+  it('nulls the opener before assigning the target URL', async () => {
+    const openSpy = window.open as jasmine.Spy;
+    const order: string[] = [];
+    const fakeTab: any = { close: jasmine.createSpy('close'), location: {} };
+    Object.defineProperty(fakeTab.location, 'href', { set: () => order.push('href') });
+    Object.defineProperty(fakeTab, 'opener', { set: () => order.push('opener') });
+    openSpy.and.returnValue(fakeTab);
+
+    await comp.openDocument(MOCK_DOCS[0]);
+
+    expect(order).toEqual(['opener', 'href']);
+  });
+
+  it('falls back to noopener,noreferrer when the tab could not be pre-opened', async () => {
+    const openSpy = window.open as jasmine.Spy;
+    openSpy.and.returnValue(null);
+
+    await comp.openDocument(MOCK_DOCS[0]);
+
+    expect(openSpy.calls.mostRecent().args).toEqual(
+      ['http://minio.test/hoa-documents/test.pdf', '_blank', 'noopener,noreferrer']);
   });
 
   it('clicking document name opens PDF in a new tab', async () => {
