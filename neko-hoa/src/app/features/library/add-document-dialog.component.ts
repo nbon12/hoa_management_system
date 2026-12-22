@@ -89,7 +89,10 @@ export class AddDocumentDialogComponent {
     this.busy.set(true);
     this.error.set('');
     try {
-      this.added.emit(await this.library.add(this.communityId(), this.file, { title: this.title, category: this.category, visibility: this.visibility }));
+      this.added.emit(await this.library.add(this.communityId(), this.file, {
+        // An untouched suggestion is left out: the server derives the same one, and lets the AI improve it.
+        title: this.title === this.suggested ? '' : this.title, category: this.category, visibility: this.visibility,
+      }));
     } catch (e) {
       this.refuse(errorMessage(e, "Couldn't add the document. Check your connection and try again."));
     } finally {

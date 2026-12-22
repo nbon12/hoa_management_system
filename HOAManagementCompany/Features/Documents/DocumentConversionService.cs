@@ -28,7 +28,7 @@ public enum ConversionStepOutcome
     /// <summary>Gave up; the document says why.</summary>
     Failed,
 
-    /// <summary>Another request is working on it, or the deployment is at its limit. Ask again shortly.</summary>
+    /// <summary>Another request is working on it, the deployment is at its limit, or a failed step is waiting to be retried. Ask again shortly.</summary>
     Busy,
 
     /// <summary>The document isn't waiting for conversion.</summary>
@@ -44,7 +44,7 @@ public sealed class DocumentConversionService(
     ILogger<DocumentConversionService> logger)
 {
     private const string TextOnlyScan =
-        "This PDF is a scan with no text in it. Converting scans needs AI conversion, which is switched off here.";
+        "This PDF is a scan, or has scanned pages, with no text in them. Converting scans needs AI conversion, which is switched off here.";
 
     private const string GenericFailure = "The conversion failed several times. Try again later.";
 
@@ -96,6 +96,7 @@ public sealed class DocumentConversionService(
             var next = await db.HoaDocuments
                 .Where(d => (d.ConversionStatus == DocumentConversionStatus.Pending || d.ConversionStatus == DocumentConversionStatus.Converting)
                             && (d.ConversionLeaseUntil == null || d.ConversionLeaseUntil < now)
+                            && (d.ConversionRetryAt == null || d.ConversionRetryAt <= now)
                             && !skip.Contains(d.Id))
                 .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
                 .Select(d => (Guid?)d.Id)
@@ -119,6 +120,7 @@ public sealed class DocumentConversionService(
             .Where(d => d.Id == documentId
                         && (d.ConversionStatus == DocumentConversionStatus.Pending || d.ConversionStatus == DocumentConversionStatus.Converting)
                         && (d.ConversionLeaseUntil == null || d.ConversionLeaseUntil < now)
+                        && (d.ConversionRetryAt == null || d.ConversionRetryAt <= now)
                         && db.HoaDocuments.Count(o => o.ConversionLeaseUntil != null && o.ConversionLeaseUntil >= now) < limit)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(d => d.ConversionLeaseUntil, until)
@@ -144,17 +146,18 @@ public sealed class DocumentConversionService(
             var texts = useAi
                 ? await converter.ConvertPagesAsync(pdf.Extract(numbers), numbers.Count, ct)
                 : numbers.Select(pdf.Text).ToList();
-            if (!useAi && done.Count == 0 && texts.All(string.IsNullOrWhiteSpace))
+            if (!useAi && texts.All(string.IsNullOrWhiteSpace))
                 throw new ConversionFailedException(TextOnlyScan);
 
             for (var i = 0; i < numbers.Count; i++)
                 db.DocumentPages.Add(new DocumentPage
                 {
                     Id = Guid.NewGuid(), DocumentId = documentId, CommunityId = document.CommunityId,
-                    PageNumber = numbers[i], Markdown = texts[i],
+                    PageNumber = numbers[i], Markdown = texts[i], Version = document.FirstPageVersion,
                 });
             document.ConversionAttempts = 0;
             document.ConversionError = null;
+            document.ConversionRetryAt = null;
             document.ConversionLeaseUntil = null;
             if (useAi || numbers.Count < missing.Count)
             {
@@ -168,7 +171,13 @@ public sealed class DocumentConversionService(
         {
             var pages = await db.DocumentPages.AsNoTracking().Where(p => p.DocumentId == documentId).OrderBy(p => p.PageNumber)
                 .Select(p => new KnowledgePage(p.PageNumber, p.Markdown)).ToListAsync(ct);
-            if (await DraftAsync(document, pages, ct) is { } draft)
+            var draft = await DraftAsync(document, pages, ct);
+            // The call takes a while and the review page stays editable, so look at the details as they are now.
+            await db.Entry(document).ReloadAsync(CancellationToken.None);
+            if (db.Entry(document).State == EntityState.Detached)
+                return ConversionStepOutcome.NotQueued; // deleted meanwhile
+            document.PageCount = pdf.PageCount;
+            if (draft is not null)
                 Apply(document, draft);
         }
 
@@ -176,8 +185,10 @@ public sealed class DocumentConversionService(
         document.ReviewStatus = DocumentReviewStatus.Draft;
         document.ConversionAttempts = 0;
         document.ConversionError = null;
+        document.ConversionRetryAt = null;
         document.ConversionLeaseUntil = null;
-        await db.SaveChangesAsync(ct);
+        // Not the step's token: when drafting used up its time, the finished pages still count.
+        await db.SaveChangesAsync(CancellationToken.None);
         logger.LogInformation("DocumentConverted: Document={DocumentId} Community={CommunityId} Pages={Pages} Ai={Ai}",
             document.Id, document.CommunityId, document.PageCount, useAi);
         return ConversionStepOutcome.Done;
@@ -215,12 +226,13 @@ public sealed class DocumentConversionService(
         document.SuggestedVisibility = draft.Visibility == document.Visibility ? null : draft.Visibility;
     }
 
-    /// <summary>"bylaws_2019-final.pdf" becomes "bylaws 2019-final".</summary>
+    /// <summary>"bylaws_2019-final.pdf" becomes "bylaws 2019 final". The add dialog suggests the same title.</summary>
     public static string? TitleFromFileName(string? fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName))
             return null;
-        var stem = Path.GetFileNameWithoutExtension(fileName).Replace('_', ' ').Trim();
+        var stem = string.Join(' ', Path.GetFileNameWithoutExtension(fileName)
+            .Split(['_', '-', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries));
         return stem.Length == 0 ? null : stem.Length > 200 ? stem[..200] : stem;
     }
 
@@ -232,15 +244,23 @@ public sealed class DocumentConversionService(
         _ => DocumentAuthority.Other
     };
 
+    /// <summary>2, 10, then 50 minutes, so an outage of the AI service doesn't use up every document's attempts.</summary>
+    private static TimeSpan RetryDelay(int attempts) => TimeSpan.FromMinutes(2 * Math.Pow(5, Math.Min(attempts, 4) - 1));
+
     private async Task<ConversionStepOutcome> RetryOrFailAsync(Guid documentId)
     {
         await using var db = await contexts.CreateDbContextAsync();
         await db.HoaDocuments.Where(d => d.Id == documentId).ExecuteUpdateAsync(s => s
-            .SetProperty(d => d.ConversionAttempts, d => d.ConversionAttempts + 1)
-            .SetProperty(d => d.ConversionLeaseUntil, (DateTimeOffset?)null));
+            .SetProperty(d => d.ConversionAttempts, d => d.ConversionAttempts + 1));
         var attempts = await db.HoaDocuments.Where(d => d.Id == documentId).Select(d => d.ConversionAttempts).FirstOrDefaultAsync();
         if (attempts < options.Value.MaxStepAttempts)
-            return ConversionStepOutcome.Progress;
+        {
+            var retryAt = clock.GetUtcNow() + RetryDelay(attempts);
+            await db.HoaDocuments.Where(d => d.Id == documentId).ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.ConversionRetryAt, retryAt)
+                .SetProperty(d => d.ConversionLeaseUntil, (DateTimeOffset?)null));
+            return ConversionStepOutcome.Busy;
+        }
         await FailAsync(documentId, GenericFailure);
         return ConversionStepOutcome.Failed;
     }

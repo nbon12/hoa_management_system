@@ -148,11 +148,13 @@ export class DocumentDetailsComponent {
       return;
     }
     this.busy.set(true);
+    // The fields stay editable meanwhile: what is typed now isn't saved yet.
+    const sent = { ...this.form };
     try {
       const detail = await this.library.update(this.communityId(), this.detail().document.id, patch as LibraryPatch);
-      this.original = { ...this.form };
+      this.original = sent;
+      this.saved.set((Object.keys(sent) as (keyof DetailsForm)[]).every(key => sent[key] === this.form[key]));
       this.changed.emit(detail);
-      this.saved.set(true);
     } catch (e) {
       this.error.set(errorMessage(e, "Couldn't save the details. Try again."));
     } finally {

@@ -32,7 +32,8 @@ describe('LibraryService (033)', () => {
     ['word groups', s => s.wordGroups('c1'), 'GET', `${API}/communities/c1/library-words?limit=100`],
     ['add a word group', s => s.addWordGroup('c1', ['a', 'b']), 'POST', `${API}/communities/c1/library-words`, { terms: ['a', 'b'] }],
     ['remove a word group', s => s.removeWordGroup('c1', 'g1'), 'DELETE', `${API}/communities/c1/library-words/g1`],
-    ['search', s => s.search('fence & gate', { community: 'c1' }), 'GET', `${API}/documents/search?q=fence%20%26%20gate&limit=8&offset=0&community=c1`],
+    ['search', s => s.search('fence & gate', { community: 'c1' }), 'POST', `${API}/documents/search`,
+      { q: 'fence & gate', community: 'c1', limit: 8, offset: 0 }],
   ];
   for (const [name, call, method, url, body] of calls)
     it(`${name}: ${method}`, async () => {

@@ -54,6 +54,7 @@ export class PdfPageComponent {
       const page = this.page();
       if (!pdf || page < 1 || page > pdf.pageCount) return;
       const width = this.frame().nativeElement.clientWidth || 600;
+      this.failed.set(false);
       pdf.render(page, this.canvas().nativeElement, width).catch(() => this.failed.set(true));
     });
   }

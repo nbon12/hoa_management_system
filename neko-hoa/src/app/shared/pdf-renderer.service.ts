@@ -23,11 +23,20 @@ export class PdfRendererService {
     const task = pdfjs.getDocument({ data: data.slice(0), standardFontDataUrl: `${assets}standard_fonts/`, isEvalSupported: false });
     const pdf = await task.promise;
     let drawing: { cancel(): void; promise: Promise<unknown> } | null = null;
+    let latest = 0;
     return {
       pageCount: pdf.numPages,
       render: async (pageNumber, canvas, width) => {
-        drawing?.cancel();
+        const request = ++latest;
         const page = await pdf.getPage(pageNumber);
+        // One drawing per canvas: stop the current one and wait for it to let go.
+        while (drawing && request === latest) {
+          const previous = drawing;
+          previous.cancel();
+          await previous.promise.catch(() => undefined);
+          if (drawing === previous) drawing = null;
+        }
+        if (request !== latest) return;
         const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
         const density = window.devicePixelRatio || 1;
         canvas.width = Math.floor(viewport.width * density);

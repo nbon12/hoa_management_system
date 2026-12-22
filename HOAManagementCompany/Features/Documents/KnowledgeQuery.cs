@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace HOAManagementCompany.Features.Documents;
 
 /// <summary>
@@ -21,7 +19,7 @@ public sealed record KnowledgeQuery(string AnyOf, string AllOf)
     public static readonly string[][] BuiltInGroups =
     [
         ["assessment", "assessments", "dues", "hoa fee", "hoa fees"],
-        ["declaration", "ccr", "ccrs", "cc r", "covenants"],
+        ["declaration", "ccr", "ccrs", "cc r", "cc rs", "covenants"],
         ["limited common element", "limited common elements", "lce"],
         ["common element", "common elements", "common area", "common areas"],
         ["trash", "garbage", "refuse", "waste"],
@@ -56,7 +54,7 @@ public sealed record KnowledgeQuery(string AnyOf, string AllOf)
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
-        var words = Words(text.Length > MaxLength ? text[..MaxLength] : text);
+        var (words, joined) = Split(text.Length > MaxLength ? text[..MaxLength] : text);
         if (words.Count == 0)
             return null;
 
@@ -75,9 +73,13 @@ public sealed record KnowledgeQuery(string AnyOf, string AllOf)
             var length = matches.Count == 0 ? 1 : matches.Max(m => m.Count);
             if (matches.Count == 0)
             {
+                // A number such as 3.2 or 1,500 is one thing to look for.
+                var end = i + 1;
+                while (end < words.Count && joined[end])
+                    end++;
                 if (!StopWords.Contains(words[i]))
-                    concepts.Add(Phrase([words[i]]));
-                i++;
+                    concepts.Add(end - i == 1 ? Phrase([words[i]]) : $"({Phrase(words.GetRange(i, end - i))})");
+                i = end;
                 continue;
             }
 
@@ -100,22 +102,26 @@ public sealed record KnowledgeQuery(string AnyOf, string AllOf)
     private static string Phrase(IReadOnlyList<string> words) => string.Join(" <-> ", words.Select(w => $"'{w}'"));
 
     /// <summary>Lower-case runs of letters and digits.</summary>
-    public static List<string> Words(string text)
+    public static List<string> Words(string text) => Split(text).Words;
+
+    /// <summary>The words, and for each whether it continues a number after a single point or comma.</summary>
+    private static (List<string> Words, List<bool> Joined) Split(string text)
     {
         var words = new List<string>();
-        var current = new StringBuilder();
-        foreach (var c in text)
+        var joined = new List<bool>();
+        for (var i = 0; i < text.Length;)
         {
-            if (char.IsLetterOrDigit(c))
-                current.Append(char.ToLowerInvariant(c));
-            else if (current.Length > 0)
+            if (!char.IsLetterOrDigit(text[i]))
             {
-                words.Add(current.ToString());
-                current.Clear();
+                i++;
+                continue;
             }
+            var start = i;
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+                i++;
+            words.Add(text[start..i].ToLowerInvariant());
+            joined.Add(start >= 2 && text[start - 1] is ('.' or ',') && char.IsAsciiDigit(text[start - 2]) && char.IsAsciiDigit(text[start]));
         }
-        if (current.Length > 0)
-            words.Add(current.ToString());
-        return words;
+        return (words, joined);
     }
 }

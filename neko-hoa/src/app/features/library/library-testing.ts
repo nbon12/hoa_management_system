@@ -25,7 +25,7 @@ export function listOf(items: LibraryDocument[], over: Partial<LibraryList> = {}
 export function detailOf(document: LibraryDocument, over: Partial<LibraryDetail> = {}): LibraryDetail {
   return {
     document, summary: 'What owners may do outside.', suggestedCategory: null, suggestedVisibility: null, supersedes: null, supersededBy: null,
-    reviewedBy: null, reviewedAt: null, allowedVisibilities: ['Owner', 'Board'], aiConversion: true, ...over,
+    reviewedBy: null, reviewedAt: null, allowedVisibilities: ['Owner', 'Board'], aiConversion: true, emptyPages: [], ...over,
   };
 }
 

@@ -41,6 +41,12 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "ConversionRetryAt",
+                table: "HoaDocuments",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.AddColumn<string>(
                 name: "ConversionStatus",
                 table: "HoaDocuments",
@@ -54,6 +60,13 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                 table: "HoaDocuments",
                 type: "text",
                 nullable: true);
+
+            migrationBuilder.AddColumn<int>(
+                name: "FirstPageVersion",
+                table: "HoaDocuments",
+                type: "integer",
+                nullable: false,
+                defaultValue: 1);
 
             migrationBuilder.AddColumn<int>(
                 name: "PageCount",
@@ -164,9 +177,8 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     PageNumber = table.Column<int>(type: "integer", nullable: false),
                     Markdown = table.Column<string>(type: "text", nullable: false),
                     Version = table.Column<int>(type: "integer", nullable: false),
-                    SearchVector = table.Column<NpgsqlTsVector>(type: "tsvector", nullable: false)
-                        .Annotation("Npgsql:TsVectorConfig", "english")
-                        .Annotation("Npgsql:TsVectorProperties", new[] { "Markdown" })
+                    SearchVector = table.Column<NpgsqlTsVector>(type: "tsvector", nullable: false,
+                        computedColumnSql: "to_tsvector('english'::regconfig, regexp_replace(\"Markdown\", '[^[:alnum:]]+', ' ', 'g'))", stored: true)
                 },
                 constraints: table =>
                 {
@@ -303,11 +315,19 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                 table: "HoaDocuments");
 
             migrationBuilder.DropColumn(
+                name: "ConversionRetryAt",
+                table: "HoaDocuments");
+
+            migrationBuilder.DropColumn(
                 name: "ConversionStatus",
                 table: "HoaDocuments");
 
             migrationBuilder.DropColumn(
                 name: "CreatedByUserId",
+                table: "HoaDocuments");
+
+            migrationBuilder.DropColumn(
+                name: "FirstPageVersion",
                 table: "HoaDocuments");
 
             migrationBuilder.DropColumn(

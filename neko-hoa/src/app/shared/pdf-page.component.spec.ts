@@ -39,6 +39,28 @@ describe('PDF pages (033 US3)', () => {
     pdf.close();
   });
 
+  it('draws only the last page asked for when asked twice at once', async () => {
+    const pdf = await new PdfRendererService().open(tinyPdf());
+    const canvas = document.createElement('canvas');
+    await Promise.all([pdf.render(1, canvas, 100), pdf.render(2, canvas, 100), pdf.render(1, canvas, 100), pdf.render(2, canvas, 100)]);
+    expect(pixel(canvas)).toEqual([255, 255, 255]);
+    expect(canvas.height).toBe(canvas.width * 2);
+    pdf.close();
+  });
+
+  it('shows the next page after one that could not be drawn', async () => {
+    const pdf = fake();
+    pdf.render.and.returnValues(Promise.reject(new Error('bad page')), Promise.resolve());
+    const r = await render(PdfPageComponent, {
+      inputs: { data: new ArrayBuffer(1), page: 1 },
+      providers: [{ provide: PdfRendererService, useValue: { open: () => Promise.resolve(pdf) } }],
+    });
+    await screen.findByRole('alert');
+    await r.rerender({ inputs: { page: 2 }, partialUpdate: true });
+    await until(() => screen.queryByRole('alert') === null);
+    expect(screen.getByRole('img', { name: 'Page 2 of the PDF' }).classList).not.toContain('pdf__hidden');
+  });
+
   function fake() {
     const pdf: jasmine.SpyObj<OpenPdf> = jasmine.createSpyObj<OpenPdf>('OpenPdf', ['render', 'close'], { pageCount: 3 });
     pdf.render.and.resolveTo();

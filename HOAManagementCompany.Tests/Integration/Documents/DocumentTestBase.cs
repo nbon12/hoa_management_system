@@ -20,6 +20,8 @@ public sealed class FakeConverter : IDocumentConverter
     public int DraftCalls { get; private set; }
     public Exception? Failure { get; set; }
     public Exception? DraftFailure { get; set; }
+    /// <summary>Runs while the converter is "thinking" about the details.</summary>
+    public Func<CancellationToken, Task>? DuringDraft { get; set; }
     public TaskCompletionSource? Gate { get; set; }
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public DocumentDraft? Draft { get; set; } = new("Drafted title", "Drafted summary.", DocumentCategory.Rules,
@@ -39,10 +41,12 @@ public sealed class FakeConverter : IDocumentConverter
         return Enumerable.Range(1, pageCount).Select(n => $"converted {file.Text(n)}").ToList();
     }
 
-    public Task<DocumentDraft?> DraftAsync(IReadOnlyList<KnowledgePage> pages, CancellationToken ct)
+    public async Task<DocumentDraft?> DraftAsync(IReadOnlyList<KnowledgePage> pages, CancellationToken ct)
     {
         DraftCalls++;
-        return DraftFailure is null ? Task.FromResult(Draft) : Task.FromException<DocumentDraft?>(DraftFailure);
+        if (DuringDraft is not null)
+            await DuringDraft(ct);
+        return DraftFailure is null ? Draft : throw DraftFailure;
     }
 }
 

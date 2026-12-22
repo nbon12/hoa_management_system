@@ -62,6 +62,9 @@ public sealed class DocumentKnowledgeService(
     // Private-use characters can't occur in converted text, so they mark matches unambiguously.
     private const char MatchStart = '\uE000';
     private const char MatchEnd = '\uE001';
+
+    // Splits "3.2" and "pool/spa" for the highlighter as the index does, and disappears again afterwards.
+    private const string Splitter = "\u0001";
     private static readonly string HeadlineOptions =
         $"StartSel={MatchStart}, StopSel={MatchEnd}, MaxFragments=2, MaxWords=28, MinWords=12, FragmentDelimiter=\" … \"";
 
@@ -130,7 +133,8 @@ public sealed class DocumentKnowledgeService(
             .Select(p => new
             {
                 p.Id, p.CommunityId, p.Document.Community.CommunityName, p.Document.Name, p.Document.ReviewStatus,
-                Headline = EF.Functions.ToTsQuery("english", anyOf).GetResultHeadline("english", p.Markdown, HeadlineOptions),
+                Headline = EF.Functions.ToTsQuery("english", anyOf).GetResultHeadline("english",
+                    p.Markdown.Replace(".", Splitter + "." + Splitter).Replace("/", Splitter + "/" + Splitter), HeadlineOptions),
             })
             .ToDictionaryAsync(p => p.Id, ct);
 
@@ -230,7 +234,7 @@ public sealed class DocumentKnowledgeService(
     /// <summary>Splits a marked headline into plain and matching parts, without Markdown table and heading marks.</summary>
     internal static IReadOnlyList<SnippetPart> Snippet(string headline)
     {
-        var clean = System.Text.RegularExpressions.Regex.Replace(headline, @"[\s|#*_>`]+", " ").Trim();
+        var clean = System.Text.RegularExpressions.Regex.Replace(headline.Replace(Splitter, string.Empty), @"[\s|#*_>`]+", " ").Trim();
         var parts = new List<SnippetPart>();
         var match = false;
         foreach (var piece in clean.Split(MatchStart, MatchEnd))

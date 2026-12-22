@@ -48,7 +48,7 @@ public class LibraryEndpointTests(TestDatabaseFixture fixture) : DocumentTestBas
         var document = await ReloadAsync(id);
         Assert.Equal((DocumentVisibility.Board, DocumentReviewStatus.Draft, DocumentConversionStatus.Pending),
             (document.Visibility, document.ReviewStatus, document.ConversionStatus));
-        Assert.Equal(("pool rules-2020", 2, userId), (document.Name, document.PageCount, document.CreatedByUserId));
+        Assert.Equal(("pool rules 2020", 2, userId), (document.Name, document.PageCount, document.CreatedByUserId));
         Assert.True(document.ReferenceNumber > 0);
         var file = await client.GetAsync(Library(community, $"/{id}/file"));
         Assert.Equal("application/pdf", file.Content.Headers.ContentType?.MediaType);

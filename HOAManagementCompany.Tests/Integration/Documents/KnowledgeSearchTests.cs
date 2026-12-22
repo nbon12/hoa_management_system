@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
@@ -95,6 +96,40 @@ public class KnowledgeSearchTests(TestDatabaseFixture fixture) : DocumentTestBas
         Assert.Equal([document.ReferenceNumber], (await SearchAsync(userId, text)).Items.Select(h => h.Number));
     }
 
+    // Governing documents are cited by section number, and punctuation must not hide a word.
+    [Theory]
+    [InlineData("section 3.2", "3.2")]
+    [InlineData("3.2", "3.2")]
+    [InlineData("what does 3.2(b) say", "3.2")]
+    [InlineData("spa", "spa")]
+    [InlineData("$1,500", "1,500")]
+    public async Task NumbersAndJoinedWords_AreFound_AndMarkedAsWritten(string text, string marked)
+    {
+        var (userId, _, community) = await ManagerAsync();
+        await AddDocumentAsync(community, DocumentVisibility.Owner, "Section 4.7 Section 2.3 is about section headings, not the thing asked for.");
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, "Section 3.2(b) The pool/spa deposit is $1,500. See nekohoa.example.");
+
+        var hit = (await SearchAsync(userId, text)).Items[0];
+
+        Assert.Equal(document.ReferenceNumber, hit.Number);
+        var snippet = string.Concat(hit.Snippet.Select(p => p.Text));
+        Assert.Contains("3.2(b) The pool/spa deposit is $1,500", snippet);
+        Assert.Contains(hit.Snippet, p => p.Match && marked.Contains(p.Text.Trim('.', ',')));
+    }
+
+    [Theory]
+    [InlineData("declaration", "Recorded CC&Rs apply.")]
+    [InlineData("covenants", "Recorded CC&Rs apply.")]
+    [InlineData("CC&Rs", "The declaration applies.")]
+    [InlineData("CCRs", "Recorded CC&Rs apply.")]
+    public async Task TheDeclaration_IsFoundByItsOtherNames(string text, string page)
+    {
+        var (userId, _, community) = await ManagerAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, page);
+
+        Assert.Equal([document.ReferenceNumber], (await SearchAsync(userId, text)).Items.Select(h => h.Number));
+    }
+
     [Fact]
     public async Task Hit_NamesPageAndCommunity_AndMarksTheMatch()
     {
@@ -163,12 +198,12 @@ public class KnowledgeSearchTests(TestDatabaseFixture fixture) : DocumentTestBas
             await AddDocumentAsync(community, DocumentVisibility.Owner, $"gazebo {i}");
         using var client = await ClientForAsync(email);
 
-        var body = await JsonAsync(await client.GetAsync("/api/v1/documents/search?q=gazebo&limit=2&offset=2"));
+        var body = await JsonAsync(await client.PostAsJsonAsync("/api/v1/documents/search", new { q = "gazebo", limit = 2, offset = 2 }));
 
         Assert.Equal(3, body.GetProperty("total").GetInt32());
         Assert.Equal(1, body.GetProperty("items").GetArrayLength());
         Assert.Equal("Draft", body.GetProperty("items")[0].GetProperty("reviewStatus").GetString());
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/v1/documents/search?q=gazebo")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.PostAsJsonAsync("/api/v1/documents/search", new { q = "gazebo" })).StatusCode);
     }
 
     [Fact]

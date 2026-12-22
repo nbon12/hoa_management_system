@@ -89,7 +89,11 @@ As a board member or manager, I add groups of words that mean the same thing her
 
 ### Edge Cases
 
-- A page with no text converts to an empty page and still counts, so page numbers always match the PDF.
+- A page with no text converts to an empty page and still counts, so page numbers always match the PDF. The review screen names such pages.
+- If AI conversion is switched off partway through a scan, the conversion fails with the reason instead of storing the unread pages as empty.
+- Details saved while the AI is drafting them are kept.
+- Converting again from the start never reuses a page version, so an editor opened before it gets `409 PAGE_CHANGED`.
+- Section numbers ("3.2"), amounts and words joined by punctuation ("pool/spa") are found by their parts.
 - A document replaced by a newer one stays readable; its header names the document that supersedes it.
 - Search syntax typed by a user (`&`, `|`, `!`, quotes, `:*`) is treated as text and never causes an error.
 - An archived community's documents aren't searchable and can't be changed.
@@ -102,9 +106,9 @@ As a board member or manager, I add groups of words that mean the same thing her
 - **FR-003**: The caller's identity decides which communities are readable. A community argument only narrows that set.
 - **FR-004**: The scope MUST be computed from stored state on every call: effective memberships, live resident links in Active communities, live Company Administrator grants, and one step up to an Active parent for Owner documents.
 - **FR-005**: Search MUST use Postgres full-text search with English stemming over one row per page, expanded with built-in word groups and the community's own.
-- **FR-006**: Conversion MUST run in short, resumable steps with a lease, a per-deployment concurrency limit and a retry limit. Upload size, page limit, step size, model and a kill switch are validated options.
+- **FR-006**: Conversion MUST run in short, resumable steps with a lease, a per-deployment concurrency limit and a retry limit. A failed step waits longer before each retry (2, 10, then 50 minutes), so an outage of the AI service doesn't fail every waiting document. Upload size, page limit, step size, model and a kill switch are validated options.
 - **FR-007**: Pages MUST be numbered from the PDF itself, not from what the model reports.
-- **FR-008**: Document text, queries, summaries and file names MUST NOT appear in logs, traces or Sentry.
+- **FR-008**: Document text, queries, summaries and file names MUST NOT appear in logs, traces or Sentry. Search is therefore a `POST`: an address is recorded by browser traces.
 - **FR-009**: Management endpoints MUST authorize through the community-scope resolver, with board members, community managers and Company Administrators allowed. Writes MUST be rate limited.
 - **FR-010**: Resident document lists and download links MUST return Owner documents only.
 - **FR-011**: List endpoints MUST be paged with `limit` and `offset`.

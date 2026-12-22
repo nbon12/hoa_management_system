@@ -47,6 +47,9 @@ type Ask = 'delete' | 'startOver' | null;
           </div>
         }
       </div>
+      @if (d.document.conversionStatus === 'Converted' && d.emptyPages.length) {
+        <p class="card" role="note">No text was found on {{ pageList(d.emptyPages) }}. If the PDF shows text there, it's a picture of text and can't be searched. Use Edit to type in what matters.</p>
+      }
       @if (d.document.conversionStatus === 'Failed') {
         <div class="card card--rose" role="alert">
           <p><b>The conversion failed.</b> {{ d.document.conversionError }}</p>
@@ -76,7 +79,7 @@ type Ask = 'delete' | 'startOver' | null;
         <section class="card" aria-label="Converted text">
           <div class="rv__texthead">
             <h2 class="section-title">Text of page {{ page() }}</h2>
-            @if (text() && !editing()) { <button type="button" #edit class="btn" (click)="startEdit()">Edit</button> }
+            @if (text()?.pageNumber === page() && !editing()) { <button type="button" #edit class="btn" (click)="startEdit()">Edit</button> }
           </div>
           @if (editing()) {
             <textarea #editor class="field mono rv__editor" aria-label="Text of this page, in Markdown" [value]="draft()" (input)="draft.set(editor.value)"></textarea>
@@ -219,7 +222,10 @@ export class DocumentReviewComponent implements OnDestroy {
       this.textLoading.set(false);
       return;
     }
-    if (this.text()?.pageNumber === page) return;
+    if (this.text()?.pageNumber === page) {
+      this.textLoading.set(false);
+      return;
+    }
     this.textLoading.set(true);
     try {
       const text = await this.library.page(this.ctx.communityId()!, this.id(), page);
@@ -246,6 +252,14 @@ export class DocumentReviewComponent implements OnDestroy {
     });
     this.converting = false;
     if (alive()) this.detail.set(await this.library.get(community, id).catch(() => this.detail()));
+  }
+
+  /** "page 3", "pages 3 and 7", "pages 1, 2, 3 and 40 more". */
+  pageList(pages: number[]): string {
+    if (pages.length === 1) return `page ${pages[0]}`;
+    const shown = pages.slice(0, 10);
+    const last = pages.length > shown.length ? `${pages.length - shown.length} more` : `${shown.pop()}`;
+    return `pages ${shown.join(', ')} and ${last}`;
   }
 
   go(page: number): void {

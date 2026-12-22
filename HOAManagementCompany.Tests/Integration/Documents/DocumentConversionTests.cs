@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Documents;
 using HOAManagementCompany.Seed;
@@ -64,6 +65,69 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
         Assert.Equal("My own title", (await ReloadAsync(id)).Name);
     }
 
+    [Theory]
+    [InlineData("bylaws-2019.pdf", "bylaws 2019")]
+    [InlineData("pool__rules - final_v2.pdf", "pool rules final v2")]
+    public async Task ATitleFromTheFileName_IsReadable_AndGivesWayToTheDraft(string fileName, string derived)
+    {
+        var (_, _, id) = await UploadedAsync(NumberedPdf(1), fileName);
+        Assert.Equal(derived, (await ReloadAsync(id)).Name);
+
+        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+
+        Assert.Equal("Drafted title", (await ReloadAsync(id)).Name);
+    }
+
+    // The review page stays editable while the AI drafts.
+    [Fact]
+    public async Task DetailsSavedDuringTheDraft_AreKept()
+    {
+        var (client, community, id) = await UploadedAsync(NumberedPdf(1));
+        Converter.DuringDraft = async _ => (await client.PatchAsJsonAsync(Library(community, $"/{id}"),
+            new { title = "Typed meanwhile", summary = "Written meanwhile.", effectiveDate = "2020-02-02" })).EnsureSuccessStatusCode();
+
+        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+
+        var document = await ReloadAsync(id);
+        Assert.Equal(("Typed meanwhile", "Written meanwhile.", new DateOnly(2020, 2, 2)), (document.Name, document.Summary, document.EffectiveDate));
+        Assert.Equal((DocumentConversionStatus.Converted, 1, DocumentAuthority.Resolution), (document.ConversionStatus, document.PageCount, document.Authority));
+    }
+
+    [Fact]
+    public async Task ADocumentDeletedDuringTheDraft_StaysDeleted()
+    {
+        var (client, community, id) = await UploadedAsync(NumberedPdf(1));
+        Converter.DuringDraft = async _ => (await client.DeleteAsync(Library(community, $"/{id}"))).EnsureSuccessStatusCode();
+
+        Assert.Equal(ConversionStepOutcome.Progress, await StepAsync(id));
+        Assert.Equal(ConversionStepOutcome.NotQueued, await StepAsync(id));
+
+        Assert.False(await WithDbAsync(db => db.HoaDocuments.AnyAsync(d => d.Id == id)));
+    }
+
+    // Starting over gives new text new versions, so an old editor can't overwrite it or take the credit for it.
+    [Fact]
+    public async Task StartingOver_NeverReusesAPageVersion()
+    {
+        var (client, community, id) = await UploadedAsync(NumberedPdf(2));
+        async Task ConvertAsync() { while (await StepAsync(id) == ConversionStepOutcome.Progress) { } }
+        Task<HttpResponseMessage> SaveAsync(string text, int version) =>
+            client.PutAsJsonAsync(Library(community, $"/{id}/pages/1"), new { markdown = text, version });
+        await ConvertAsync();
+        (await SaveAsync("First correction", 1)).EnsureSuccessStatusCode();
+
+        (await client.PostAsJsonAsync(Library(community, $"/{id}/conversion"), new { startOver = true })).EnsureSuccessStatusCode();
+        await ConvertAsync();
+
+        foreach (var stale in new[] { 1, 2 })
+            Assert.Equal(HttpStatusCode.Conflict, (await SaveAsync("From an old editor", stale)).StatusCode);
+        var page = (await JsonAsync(await client.GetAsync(Library(community, $"/{id}/pages")))).GetProperty("items")[0];
+        Assert.Equal((3, "converted source page 1"), (page.GetProperty("version").GetInt32(), page.GetProperty("markdown").GetString()));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, page.GetProperty("editedAt").ValueKind);
+        (await SaveAsync("Second correction", 3)).EnsureSuccessStatusCode();
+        Assert.Equal([1, 3], await WithDbAsync(db => db.DocumentPageRevisions.Where(r => r.DocumentId == id).OrderBy(r => r.Version).Select(r => r.Version).ToListAsync()));
+    }
+
     [Fact]
     public async Task InterruptedConversion_ResumesAtTheFirstMissingPage()
     {
@@ -103,8 +167,16 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
     {
         var (client, community, id) = await UploadedAsync(NumberedPdf(1));
         Converter.Failure = new HttpRequestException("secret detail");
-        Assert.Equal(ConversionStepOutcome.Progress, await StepAsync(id));
-        Assert.Equal(ConversionStepOutcome.Progress, await StepAsync(id));
+        foreach (var minutes in new[] { 2, 10, 50 })
+        {
+            Assert.Equal(ConversionStepOutcome.Busy, await StepAsync(id));
+            // Asking sooner changes nothing, so an outage can't use up the attempts.
+            Clock.UtcNow = Clock.UtcNow.AddMinutes(minutes).AddSeconds(-1);
+            var calls = Converter.PageCalls.Count;
+            Assert.Equal(ConversionStepOutcome.Busy, await StepAsync(id));
+            Assert.Equal(calls, Converter.PageCalls.Count);
+            Clock.UtcNow = Clock.UtcNow.AddSeconds(1);
+        }
         Assert.Equal(ConversionStepOutcome.Failed, await StepAsync(id));
         var failed = await ReloadAsync(id);
         Assert.Equal((DocumentConversionStatus.Failed, "The conversion failed several times. Try again later."), (failed.ConversionStatus, failed.ConversionError));
@@ -132,7 +204,11 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
     {
         var (_, _, id) = await UploadedAsync(NumberedPdf(1));
         Converter.DraftFailure = new HttpRequestException();
-        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+        for (var i = 0; i < 5 && (await ReloadAsync(id)).ConversionStatus != DocumentConversionStatus.Converted; i++)
+        {
+            await StepAsync(id);
+            Clock.UtcNow = Clock.UtcNow.AddHours(1);
+        }
 
         var document = await ReloadAsync(id);
         Assert.Equal(DocumentConversionStatus.Converted, document.ConversionStatus);
@@ -166,6 +242,32 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
         Assert.Equal(DocumentConversionStatus.Failed, document.ConversionStatus);
         Assert.Contains("Converting scans needs AI conversion", document.ConversionError);
         Assert.Empty(await PagesAsync(id));
+    }
+
+    // Switched off halfway: the unread rest of a scan must not pass for blank pages.
+    [Fact]
+    public async Task AiSwitchedOffPartway_FailsAScan_InsteadOfStoringEmptyPages()
+    {
+        var (_, _, id) = await UploadedAsync(Pdf("one", "two", "three", "four", "", ""));
+        Assert.Equal(ConversionStepOutcome.Progress, await StepAsync(id));
+        Converter.IsAvailable = false;
+
+        Assert.Equal(ConversionStepOutcome.Failed, await StepAsync(id));
+
+        Assert.Contains("scanned pages", (await ReloadAsync(id)).ConversionError);
+        Assert.Equal(4, (await PagesAsync(id)).Count);
+    }
+
+    [Fact]
+    public async Task WithoutAi_PagesWithoutText_AreNamed()
+    {
+        Converter.IsAvailable = false;
+        var (client, community, id) = await UploadedAsync(Pdf("one", "", "three", ""));
+
+        Assert.Equal(ConversionStepOutcome.Done, await StepAsync(id));
+
+        var detail = await JsonAsync(await client.GetAsync(Library(community, $"/{id}")));
+        Assert.Equal([2, 4], detail.GetProperty("emptyPages").EnumerateArray().Select(p => p.GetInt32()));
     }
 
     // US2-S9.
@@ -213,5 +315,27 @@ public class DocumentConversionLimitTests(TestDatabaseFixture fixture) : Documen
 
         Assert.Equal(ConversionStepOutcome.Busy, await StepAsync(waiting.Id));
         Assert.Equal(DocumentConversionStatus.Pending, (await ReloadAsync(waiting.Id)).ConversionStatus);
+    }
+}
+
+/// <summary>A drafting call that runs past the step's time limit, with the shortest limit there is (10 seconds).</summary>
+public class DocumentDraftTimeoutTests(TestDatabaseFixture fixture) : DocumentTestBase(fixture)
+{
+    protected override IEnumerable<KeyValuePair<string, string?>> ExtraConfiguration() =>
+        [new("Documents:StepLeaseSeconds", "30"), new("Documents:MaxStepAttempts", "1")];
+
+    [Fact]
+    public async Task ATimeoutWhileDrafting_DoesNotFailAConvertedDocument()
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var (_, email) = await CreateManagerAsync(community);
+        using var client = await ClientForAsync(email);
+        var id = await UploadedIdAsync(await UploadAsync(client, community, NumberedPdf(1)));
+        Converter.DuringDraft = ct => Task.Delay(Timeout.Infinite, ct);
+        Assert.Equal(ConversionStepOutcome.Progress, await StepAsync(id));
+
+        Assert.Equal(ConversionStepOutcome.Done, await StepAsync(id));
+
+        Assert.Equal(DocumentConversionStatus.Converted, (await ReloadAsync(id)).ConversionStatus);
     }
 }

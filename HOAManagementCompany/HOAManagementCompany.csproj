@@ -46,6 +46,10 @@
          BCL assets into this net9.0 app for the same reason the OpenTelemetry pin below exists. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.*" />
 
+    <!-- Transitive security pin (011). FastEndpoints.Swagger brings YamlDotNet 16.2.0, flagged by the image
+         gate as CVE-2026-142212 (HIGH, stack exhaustion), fixed in 18.1.2. It only writes swagger.yaml. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+
     <!-- Payments & alerts (006-stripe-payments) -->
     <PackageReference Include="Stripe.net" Version="47.*" />
     <PackageReference Include="Twilio" Version="7.*" />

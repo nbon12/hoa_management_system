@@ -81,8 +81,10 @@ public sealed class LibraryService(
             .OrderByDescending(d => d.EffectiveDate)
             .Select(d => new LibraryReference(d.Id, d.ReferenceNumber, d.Name)).FirstOrDefaultAsync(ct);
         var reviewer = row.ReviewedByUserId is null ? null : (await NamesAsync([row.ReviewedByUserId], ct)).GetValueOrDefault(row.ReviewedByUserId);
+        var emptyPages = await db.DocumentPages.AsNoTracking().Where(p => p.DocumentId == req.DocumentId && p.Markdown.Trim() == "")
+            .OrderBy(p => p.PageNumber).Select(p => p.PageNumber).ToListAsync(ct);
         return new LibraryDetailDto(document, row.Summary, row.SuggestedCategory?.ToString(), row.SuggestedVisibility?.ToString(),
-            supersedes, supersededBy, reviewer, row.ReviewedAt, Allowed(scope, req.CommunityId), converter.IsAvailable);
+            supersedes, supersededBy, reviewer, row.ReviewedAt, Allowed(scope, req.CommunityId), converter.IsAvailable, emptyPages);
     }
 
     public async Task<LibraryDocumentDto> UploadAsync(ClaimsPrincipal user, Guid communityId, IFormFile file, string? title,
@@ -331,12 +333,15 @@ public sealed class LibraryService(
         {
             if (req.StartOver)
             {
+                var highest = await db.DocumentPages.Where(p => p.DocumentId == document.Id).MaxAsync(p => (int?)p.Version, ct) ?? 0;
+                document.FirstPageVersion = Math.Max(document.FirstPageVersion, highest + 1);
                 await db.DocumentPages.Where(p => p.DocumentId == document.Id).ExecuteDeleteAsync(ct);
                 document.Summary = null;
             }
             document.ConversionStatus = DocumentConversionStatus.Pending;
             document.ConversionError = null;
             document.ConversionAttempts = 0;
+            document.ConversionRetryAt = null;
             document.ReviewStatus = DocumentReviewStatus.Draft;
             document.ReviewedByUserId = null;
             document.ReviewedAt = null;

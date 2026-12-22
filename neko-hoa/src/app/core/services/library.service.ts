@@ -55,6 +55,8 @@ export interface LibraryDetail {
   reviewedAt: string | null;
   allowedVisibilities: DocumentVisibility[];
   aiConversion: boolean;
+  /** Pages the conversion found no text on. */
+  emptyPages: number[];
 }
 
 export interface LibraryPage {
@@ -168,11 +170,10 @@ export class LibraryService {
     return firstValueFrom(this.http.delete(`${this.wordsUrl(communityId)}/${groupId}`));
   }
 
-  /** Searches inside every document the signed-in person may read. */
+  /** Searches inside every document the signed-in person may read. A POST, because traces and proxies record addresses. */
   search(q: string, opts: { community?: string; limit?: number; offset?: number } = {}): Promise<Paged<DocumentHit>> {
-    let params = new HttpParams().set('q', q).set('limit', opts.limit ?? 8).set('offset', opts.offset ?? 0);
-    if (opts.community) params = params.set('community', opts.community);
-    return firstValueFrom(this.http.get<Paged<DocumentHit>>(`${this.base}/documents/search`, { params }));
+    return firstValueFrom(this.http.post<Paged<DocumentHit>>(`${this.base}/documents/search`,
+      { q, community: opts.community, limit: opts.limit ?? 8, offset: opts.offset ?? 0 }));
   }
 
   /** A short-lived link to the PDF; `reference` is a citation id such as `D12` or a document id. */

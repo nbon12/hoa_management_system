@@ -280,6 +280,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.SuggestedVisibility).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.SuggestedCategory).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.OriginalFileName).HasMaxLength(260);
+            e.Property(x => x.FirstPageVersion).HasDefaultValue(1);
             e.Property(x => x.Summary).HasMaxLength(4000);
             e.Property(x => x.ConversionError).HasMaxLength(500);
             e.HasIndex(x => x.ConversionStatus).HasFilter("\"ConversionStatus\" IN ('Pending', 'Converting')");
@@ -294,8 +295,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => x.CommunityId);
             e.HasOne(x => x.Document).WithMany(x => x.Pages)
                 .HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
-            e.HasGeneratedTsVectorColumn(x => x.SearchVector, "english", x => x.Markdown)
-                .HasIndex(x => x.SearchVector).HasMethod("GIN");
+            // Punctuation becomes spaces first, the way KnowledgeQuery splits what people type. Left alone,
+            // Postgres indexes "3.2" and "pool/spa" as single words that no search for a part of them finds.
+            e.Property(x => x.SearchVector).HasComputedColumnSql(
+                "to_tsvector('english'::regconfig, regexp_replace(\"Markdown\", '[^[:alnum:]]+', ' ', 'g'))", stored: true);
+            e.HasIndex(x => x.SearchVector).HasMethod("GIN");
             e.ToTable("DocumentPages", t =>
                 t.HasCheckConstraint("CK_DocumentPages_PageNumber", "\"PageNumber\" >= 1"));
         });

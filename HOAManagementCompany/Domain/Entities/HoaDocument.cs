@@ -53,6 +53,12 @@ public class HoaDocument
     /// <summary>While in the future, one request is working on this document.</summary>
     public DateTimeOffset? ConversionLeaseUntil { get; set; }
 
+    /// <summary>After a failed step, when to try again.</summary>
+    public DateTimeOffset? ConversionRetryAt { get; set; }
+
+    /// <summary>The version new pages start at. Starting over raises it, so a version never names two texts.</summary>
+    public int FirstPageVersion { get; set; } = 1;
+
     /// <summary>The uploaded file's own name; null for documents older than 033.</summary>
     public string? OriginalFileName { get; set; }
 

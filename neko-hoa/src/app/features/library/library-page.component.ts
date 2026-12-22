@@ -210,7 +210,11 @@ export class LibraryPageComponent implements OnDestroy {
     } finally {
       this.converting = false;
     }
-    if (tried.size && alive()) void this.load();
+    if (this.destroyed) return;
+    const current = this.ctx.communityId();
+    // The community changed meanwhile, and its own documents were waiting for this loop to end.
+    if (current && current !== communityId) void this.convertWaiting(current);
+    else if (tried.size) void this.load();
   }
 
   private replace(document: LibraryDocument): void {

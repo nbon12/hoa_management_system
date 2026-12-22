@@ -51,6 +51,62 @@ describe('DocumentReviewComponent (033 US3)', () => {
     expect((button('Next') as HTMLButtonElement).disabled).toBeTrue();
   });
 
+  /** Pages after the first arrive when the test says so. */
+  function slowPages(): Record<number, () => void> {
+    const arrive: Record<number, () => void> = {};
+    library.page.and.callFake((_c, _d, n) => (n === 1 ? Promise.resolve(pageOf(1)) : new Promise(resolve => { arrive[n] = () => resolve(pageOf(n)); })));
+    return arrive;
+  }
+
+  it('offers Edit only for the text of the page on screen', async () => {
+    const arrive = slowPages();
+    await open();
+    await screen.findByRole('button', { name: 'Edit' });
+    fireEvent.click(button('Next'));
+    await until(() => !!arrive[2]);
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    arrive[2]();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect((await screen.findByRole('textbox', { name: /Text of this page/ }) as HTMLTextAreaElement).value).toBe('Text of **page 2** itself');
+  });
+
+  it('shows a page again when the person comes back before the next one loads', async () => {
+    const arrive = slowPages();
+    await open();
+    await screen.findByText('page 1');
+    fireEvent.click(button('Next'));
+    await until(() => !!arrive[2]);
+    fireEvent.click(button('Previous'));
+    expect(await screen.findByText('page 1')).toBeTruthy();
+  });
+
+  it('names the pages without text', async () => {
+    library.get.and.resolveTo(detailOf(doc(), { emptyPages: [3, 7] }));
+    const r = await open();
+    expect(screen.getByText(/No text was found on pages 3 and 7\./)).toBeTruthy();
+    const c = r.fixture.componentInstance;
+    expect([c.pageList([4]), c.pageList([1, 2, 3]), c.pageList(Array.from({ length: 12 }, (_, i) => i + 1))])
+      .toEqual(['page 4', 'pages 1, 2 and 3', 'pages 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more']);
+  });
+
+  it('keeps what the person types while the details are being saved', async () => {
+    let finish!: () => void;
+    library.update.and.returnValue(new Promise(resolve => { finish = () => resolve(detailOf(doc({ title: 'New title' }))); }));
+    await open();
+    const title = await screen.findByLabelText('Title') as HTMLInputElement;
+    await until(() => title.value === 'Community Rules');
+    fireEvent.input(title, { target: { value: 'New title' } });
+    fireEvent.click(button('Save details'));
+    const summary = screen.getByLabelText('Summary') as HTMLTextAreaElement;
+    fireEvent.input(summary, { target: { value: 'Typed meanwhile' } });
+    finish();
+    await until(() => !(button('Save details') as HTMLButtonElement).disabled);
+    expect(summary.value).toBe('Typed meanwhile');
+    expect(screen.queryByText('Saved')).toBeNull();
+    fireEvent.click(button('Save details'));
+    expect(library.update.calls.mostRecent().args[2]).toEqual({ summary: 'Typed meanwhile' });
+  });
+
   // US3-S2
   it('saves an edited page', async () => {
     library.savePage.and.resolveTo(pageOf(1, { markdown: 'Corrected', version: 2, editedAt: '2026-12-20T10:00:00Z', editedBy: 'Sam Lee' }));

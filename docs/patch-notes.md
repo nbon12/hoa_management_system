@@ -15,9 +15,12 @@ Spec: [033-document-knowledge](../specs/033-document-knowledge/spec.md). First o
 - **Documents have a visibility** (Owner, Board, Manager), a review status, and a short number used in citations, `[D12 p.3]`. Existing documents became Owner; new uploads default to Board, in the database too.
 - **`DocumentKnowledgeService`** has catalog, search and read, and applies the caller's scope inside each query. Use it for any new reader; don't query `DocumentPages` directly.
 - **Boards and managers** get a Documents page (upload, conversion progress, word groups, review beside the PDF). Company Administrators reach it from the portfolio. Residents can search inside Owner documents.
-- **Conversion** runs in short steps driven by the open page and an hourly Cloud Scheduler job. Without an AI key, PDFs with a text layer still convert; scans fail with a reason.
+- **Conversion** runs in short steps driven by the open page and an hourly Cloud Scheduler job. Without an AI key, PDFs with a text layer still convert; scans fail with a reason. A failed step waits 2, 10, then 50 minutes before the next try.
 - **New capabilities** `ViewDocuments` and `ManageDocuments`: board members, community managers, Company Administrators.
 - **New packages**: `Anthropic` and a PDF reader on the backend, `pdfjs-dist` (self-hosted worker) on the frontend.
+
+- **YamlDotNet is pinned** to 18.1.2 (it comes with `FastEndpoints.Swagger`): the older version fails the image scan with CVE-2026-142212.
+- **Content-Security-Policy**: files under `/assets/pdfjs/` have their own policy, which allows WebAssembly for JPEG 2000 scans. The app's policy is unchanged.
 
 **Assumptions that no longer hold**
 

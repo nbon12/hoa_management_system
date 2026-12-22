@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { until } from '../board/architectural/arc-testing';
 import { LibraryService } from '../../core/services/library.service';
+import { BoardNavigationService } from '../../core/services/board-navigation.service';
 import { ToastService } from '../../core/services/toast.service';
 import { LibraryPageComponent } from './library-page.component';
 import { runConversion } from './conversion-runner';
@@ -83,6 +84,23 @@ describe('LibraryPageComponent (033 US2, US4)', () => {
     expect(library.step).toHaveBeenCalledTimes(2);
   });
 
+  it('converts the next community\'s documents after switching to it mid-conversion', async () => {
+    const waiting = (id: string) => doc({ id, conversionStatus: 'Pending', pagesConverted: 0 });
+    library.list.and.callFake(community => Promise.resolve(listOf([waiting(community === 'c1' ? 'd1' : 'd2')])));
+    let finish!: () => void;
+    library.step.and.callFake((_community, id) => (id === 'd1'
+      ? new Promise(resolve => { finish = () => resolve({ outcome: 'Progress', document: waiting('d1') }); })
+      : new Promise(() => undefined)));
+    await open();
+    await until(() => !!finish);
+    TestBed.inject(BoardNavigationService).setActiveCommunity('c2');
+    await until(() => library.list.calls.mostRecent().args[0] === 'c2');
+    expect(library.step).toHaveBeenCalledTimes(1);
+    finish();
+    await until(() => library.step.calls.mostRecent().args[0] === 'c2');
+    expect(library.step.calls.mostRecent().args).toEqual(['c2', 'd2']);
+  });
+
   it('opens a search result on the review screen at its page', async () => {
     library.search.and.resolveTo({ items: [{ documentId: 'd2', number: 13, pageNumber: 5, communityId: 'c1', communityName: 'Maple Court', title: 'Bylaws',
       reviewStatus: 'Draft', snippet: [{ text: 'a ', match: false }, { text: 'quorum', match: true }] }], total: 1, limit: 8, offset: 0 });
@@ -132,7 +150,7 @@ describe('LibraryPageComponent (033 US2, US4)', () => {
     await until(() => (within(dialog).getByLabelText('Title') as HTMLInputElement).value === 'pool rules 2024');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add document' }));
     await until(() => screen.queryByRole('dialog') === null);
-    expect(library.add).toHaveBeenCalledOnceWith('c1', file, { title: 'pool rules 2024', category: 'Governing', visibility: 'Board' });
+    expect(library.add).toHaveBeenCalledOnceWith('c1', file, { title: '', category: 'Governing', visibility: 'Board' });
     expect(toast).toHaveBeenCalledWith('Added pool rules 2024 as D14.');
   });
 

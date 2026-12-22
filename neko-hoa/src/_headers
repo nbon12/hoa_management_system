@@ -12,3 +12,8 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+# 033: pdf.js runs in a worker, which gets its policy from its own response. It decodes JPEG 2000 scans
+# with WebAssembly, so only these files allow that; the app's own policy above stays strict.
+/assets/pdfjs/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'

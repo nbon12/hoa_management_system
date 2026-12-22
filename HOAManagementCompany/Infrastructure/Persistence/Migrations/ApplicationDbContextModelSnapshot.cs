@@ -1055,8 +1055,7 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("tsvector")
-                        .HasAnnotation("Npgsql:TsVectorConfig", "english")
-                        .HasAnnotation("Npgsql:TsVectorProperties", new[] { "Markdown" });
+                        .HasComputedColumnSql("to_tsvector('english'::regconfig, regexp_replace(\"Markdown\", '[^[:alnum:]]+', ' ', 'g'))", true);
 
                     b.Property<int>("Version")
                         .HasColumnType("integer");
@@ -1261,6 +1260,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ConversionLeaseUntil")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("ConversionRetryAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ConversionStatus")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1278,6 +1280,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<string>("FileSizeLabel")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("FirstPageVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("Name")
                         .IsRequired()

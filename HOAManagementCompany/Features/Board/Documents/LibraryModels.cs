@@ -74,7 +74,7 @@ public sealed record LibraryReference(Guid Id, int Number, string Title);
 public sealed record LibraryDetailDto(
     LibraryDocumentDto Document, string? Summary, string? SuggestedCategory, string? SuggestedVisibility,
     LibraryReference? Supersedes, LibraryReference? SupersededBy, string? ReviewedBy, DateTimeOffset? ReviewedAt,
-    IReadOnlyList<string> AllowedVisibilities, bool AiConversion);
+    IReadOnlyList<string> AllowedVisibilities, bool AiConversion, IReadOnlyList<int> EmptyPages);
 
 public sealed record LibraryPageDto(int PageNumber, string Markdown, int Version, DateTimeOffset? EditedAt, string? EditedBy);
 

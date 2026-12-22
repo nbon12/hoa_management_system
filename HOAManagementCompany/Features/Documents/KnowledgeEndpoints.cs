@@ -22,14 +22,15 @@ public sealed class DocumentSearchRequest
 public sealed record DocumentSearchResponse(IReadOnlyList<KnowledgeHit> Items, int Total, int Limit, int Offset);
 
 /// <summary>
-/// GET /documents/search — search inside every document the caller may read (033 US1). Self-scoped:
+/// POST /documents/search — search inside every document the caller may read (033 US1). A POST, because the
+/// words would otherwise be in the address, which browser traces and proxies record (FR-008). Self-scoped:
 /// DocumentScopeResolver decides from the caller alone, so there is no community to authorize first.
 /// </summary>
 public class DocumentSearchEndpoint(DocumentKnowledgeService knowledge) : Endpoint<DocumentSearchRequest, DocumentSearchResponse>
 {
     public override void Configure()
     {
-        Get("/documents/search");
+        Post("/documents/search");
         Description(x => x.WithName("DocumentSearch").WithTags("Documents").RequireRateLimiting("document-reads"));
     }
 
