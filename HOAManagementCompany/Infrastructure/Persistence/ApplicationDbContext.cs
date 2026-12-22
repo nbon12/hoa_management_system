@@ -33,6 +33,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<HoaDocument> HoaDocuments => Set<HoaDocument>();
     public DbSet<CommunityExpense> CommunityExpenses => Set<CommunityExpense>();
 
+    // Document knowledge base (033-document-knowledge).
+    public DbSet<DocumentPage> DocumentPages => Set<DocumentPage>();
+    public DbSet<DocumentPageRevision> DocumentPageRevisions => Set<DocumentPageRevision>();
+    public DbSet<KnowledgeAlias> KnowledgeAliases => Set<KnowledgeAlias>();
+
     // Board member experience (025-board-overall-design).
     public DbSet<Community> Communities => Set<Community>();
     public DbSet<CommunityMembership> CommunityMemberships => Set<CommunityMembership>();
@@ -264,7 +269,51 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.Category).HasConversion<string>();
             e.HasOne(x => x.Community).WithMany()
                 .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            // 033: citation number, visibility, review and conversion state. The database defaults only
+            // fill rows that existed before 033: residents could already see all of them.
+            e.Property(x => x.ReferenceNumber).UseIdentityAlwaysColumn();
+            e.HasIndex(x => x.ReferenceNumber).IsUnique();
+            e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.ReviewStatus).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Authority).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.ConversionStatus).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.SuggestedVisibility).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.SuggestedCategory).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.OriginalFileName).HasMaxLength(260);
+            e.Property(x => x.Summary).HasMaxLength(4000);
+            e.Property(x => x.ConversionError).HasMaxLength(500);
+            e.HasIndex(x => x.ConversionStatus).HasFilter("\"ConversionStatus\" IN ('Pending', 'Converting')");
+            e.HasOne<HoaDocument>().WithMany()
+                .HasForeignKey(x => x.SupersedesDocumentId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable("HoaDocuments");
+        });
+
+        builder.Entity<DocumentPage>(e =>
+        {
+            e.HasIndex(x => new { x.DocumentId, x.PageNumber }).IsUnique();
+            e.HasIndex(x => x.CommunityId);
+            e.HasOne(x => x.Document).WithMany(x => x.Pages)
+                .HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasGeneratedTsVectorColumn(x => x.SearchVector, "english", x => x.Markdown)
+                .HasIndex(x => x.SearchVector).HasMethod("GIN");
+            e.ToTable("DocumentPages", t =>
+                t.HasCheckConstraint("CK_DocumentPages_PageNumber", "\"PageNumber\" >= 1"));
+        });
+
+        builder.Entity<DocumentPageRevision>(e =>
+        {
+            e.HasIndex(x => new { x.DocumentId, x.PageNumber, x.Version });
+            e.HasOne(x => x.Document).WithMany()
+                .HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("DocumentPageRevisions");
+        });
+
+        builder.Entity<KnowledgeAlias>(e =>
+        {
+            e.HasIndex(x => x.CommunityId);
+            e.HasOne(x => x.Community).WithMany()
+                .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("KnowledgeAliases");
         });
 
         builder.Entity<CommunityExpense>(e =>

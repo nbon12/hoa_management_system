@@ -146,6 +146,9 @@ public class DocumentStorageInitializerTests(TestDatabaseFixture fixture)
             return Task.CompletedTask;
         }
 
+        public Task<byte[]?> DownloadAsync(string storageKey, CancellationToken ct = default)
+            => Task.FromResult<byte[]?>(null);
+
         public Task UploadAsync(string storageKey, byte[] content, string contentType = "application/pdf", CancellationToken ct = default)
         {
             UploadedKeys.Add(storageKey);
@@ -163,6 +166,9 @@ public class DocumentStorageInitializerTests(TestDatabaseFixture fixture)
             => throw new NotSupportedException();
 
         public Task DeleteAsync(string storageKey, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<byte[]?> DownloadAsync(string storageKey, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task UploadAsync(string storageKey, byte[] content, string contentType = "application/pdf", CancellationToken ct = default)

@@ -1,0 +1,32 @@
+Title: 2026 Master Association Budget
+Category: Budgets
+Authority: Budget
+Visibility: Owner
+Effective: 2026-01-01
+Summary: The Blossom Valley Master Association's adopted budget for 2026. It lists income from the master assessment and spending on boulevard medians, the perimeter trail, the stormwater ponds, insurance and reserves.
+<!-- page 1 -->
+# 2026 Budget
+
+## Blossom Valley Master Association, Inc.
+
+Adopted by the Master Board on November 12, 2025.
+
+| Income | 2026 |
+|---|---|
+| Master assessments | $316,800 |
+| Trail event permits | $3,600 |
+| **Total income** | **$320,400** |
+
+The master assessment is $44 for each home each quarter.
+<!-- page 2 -->
+## Expenses
+
+| Expense | 2026 |
+|---|---|
+| Median and entrance landscaping | $118,000 |
+| Perimeter trail repairs | $41,500 |
+| Stormwater pond maintenance | $36,900 |
+| Insurance | $28,000 |
+| Management | $46,000 |
+| Reserve contribution | $50,000 |
+| **Total expenses** | **$320,400** |

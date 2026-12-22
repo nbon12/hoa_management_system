@@ -1,4 +1,5 @@
 using HOAManagementCompany.Infrastructure.Persistence;
+using HOAManagementCompany.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 
 namespace HOAManagementCompany.Seed;
@@ -44,5 +45,9 @@ public class DatabaseSeeder(
 
         // 030: the Company Administrator and the Onboarding community. Idempotent, every startup.
         await new CompanySeeder(db, services, services.GetRequiredService<IHostEnvironment>(), logger).SeedAsync(ct);
+
+        // 033: a synthetic master association and searchable documents. Idempotent, every startup.
+        await new DocumentKnowledgeSeeder(db, services.GetRequiredService<IDocumentStorage>(),
+            services.GetRequiredService<IHostEnvironment>(), logger).SeedAsync(ct);
     }
 }

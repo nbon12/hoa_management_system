@@ -50,6 +50,11 @@
     <PackageReference Include="Stripe.net" Version="47.*" />
     <PackageReference Include="Twilio" Version="7.*" />
 
+    <!-- Document knowledge base (033). Anthropic converts PDFs to Markdown. PdfPig (Apache-2.0) counts
+         and splits pages, and extracts text when AI conversion is off. Both pinned exactly. -->
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+
     <!-- Logging -->
     <PackageReference Include="Serilog.AspNetCore" Version="8.*" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.*" />
@@ -79,6 +84,8 @@
 
   <ItemGroup>
     <Content Include="testdata\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 033: the synthetic association documents DocumentKnowledgeSeeder loads (dev-like environments only). -->
+    <EmbeddedResource Include="Seed\Documents\*" LogicalName="Seed.Documents.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Keep local-only environment configs OUT of the published image (011-trivy-security-scanning).
