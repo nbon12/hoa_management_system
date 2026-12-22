@@ -85,17 +85,17 @@ public class DocumentStorageInitializerTests(TestDatabaseFixture fixture)
 
         // Mirrors the live Dev failure: R2 rejected every upload (streaming-trailer 501). Each failure
         // must be swallowed per-doc (the run still completes), but it must be reported at Error and must
-        // NOT log the "Refreshed" success line — that misreport is what hid the breakage behind a
+        // NOT log the success line — that misreport is what hid the breakage behind a
         // healthy-looking startup.
         var ex = await Record.ExceptionAsync(() => initializer.EnsureValidPdfsAsync());
 
         Assert.Null(ex);
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error);
-        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("Refreshed"));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("missing document PDFs"));
     }
 
     [Fact]
-    public async Task EnsureValidPdfs_WhenUploadsSucceed_LogsRefreshedCountAndNoError()
+    public async Task EnsureValidPdfs_WhenUploadsSucceed_LogsCountAndNoError()
     {
         var opts = Options.Create(new StorageOptions
         {
@@ -119,14 +119,20 @@ public class DocumentStorageInitializerTests(TestDatabaseFixture fixture)
         var logger = new CapturingLogger<DocumentStorageInitializer>();
         var initializer = new DocumentStorageInitializer(db, storage, s3, opts, logger);
 
-        // Happy path: every upload succeeds (fake storage), so the run reports the refreshed count at
+        // Happy path: every upload succeeds (fake storage), so the run reports the count at
         // Information and logs nothing at Error. A fake — rather than the real MinIO client — keeps this
         // deterministic regardless of how the container handles the SDK's default checksum mode.
         await initializer.EnsureValidPdfsAsync();
 
         Assert.NotEmpty(storage.UploadedKeys);
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("Refreshed"));
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("missing document PDFs"));
         Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Error);
+
+        // 033: a second start finds every file in place and must not replace any of them. They may be
+        // PDFs people uploaded.
+        var afterFirstRun = storage.UploadedKeys.Count;
+        await initializer.EnsureValidPdfsAsync();
+        Assert.Equal(afterFirstRun, storage.UploadedKeys.Count);
     }
 
     /// <summary>Records successful uploads without touching a real object store.</summary>
@@ -163,7 +169,7 @@ public class DocumentStorageInitializerTests(TestDatabaseFixture fixture)
             => throw new NotSupportedException();
 
         public Task<bool> ExistsAsync(string storageKey, CancellationToken ct = default)
-            => throw new NotSupportedException();
+            => Task.FromResult(false);
 
         public Task DeleteAsync(string storageKey, CancellationToken ct = default)
             => throw new NotSupportedException();

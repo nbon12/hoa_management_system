@@ -167,6 +167,7 @@ public class KnowledgeSearchTests(TestDatabaseFixture fixture) : DocumentTestBas
 
         Assert.Equal(3, body.GetProperty("total").GetInt32());
         Assert.Equal(1, body.GetProperty("items").GetArrayLength());
+        Assert.Equal("Draft", body.GetProperty("items")[0].GetProperty("reviewStatus").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/v1/documents/search?q=gazebo")).StatusCode);
     }
 

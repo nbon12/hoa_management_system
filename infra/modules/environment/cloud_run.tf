@@ -16,6 +16,7 @@ locals {
     "Storage__AccessKey"                   = "storage-access-key"
     "Storage__SecretKey"                   = "storage-secret-key"
     "Jobs__SchedulerSharedSecret"          = "scheduler-secret"
+    "Anthropic__ApiKey"                    = "anthropic-api-key"
   }
 }
 
@@ -137,6 +138,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_secret_manager_secret_version.db_connection,
     google_secret_manager_secret_version.operator,
+    google_secret_manager_secret_version.optional,
     google_secret_manager_secret_iam_member.runtime_accessor,
   ]
 }

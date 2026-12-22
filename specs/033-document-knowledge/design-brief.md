@@ -5,7 +5,7 @@ Built from the existing tokens and components: pill buttons with an ink border, 
 ## 1. Board ▸ Documents (`/app/board/documents`, and per community in the company area)
 
 - **Header**: "Documents *library*", with **Add a document** as the primary action.
-- **Search inside documents**: a full-width field above the table. Results replace the table while a search is active: citation chip (`D12 p.3`), document title, community when it isn't this one, and a snippet with matches in bold. Each result opens the review screen at that page. "Clear" returns to the table.
+- **Search inside documents**: a full-width field above the table. It searches this community's documents only. Results replace the table while a search is active: citation chip (`D12 p.3`), document title, and a snippet with matches in bold. Each result opens the review screen at that page. "Clear" returns to the table.
 - **Table**: document (title, `D12`, page count), category, who can see it, status. The status is always words: "Converting · 6 of 24 pages" with a progress bar, "Draft", "Reviewed", "Failed — reason", "Not searchable yet".
 - **Filters**: All, Needs review, Failed, as tabs with counts.
 - **Empty state**: one sentence on what adding a document does, and the button.
@@ -25,4 +25,4 @@ File picker, title (filled from the file name), category, and **Who can see it**
 
 ## 4. Resident ▸ Documents
 
-The existing page, plus the same "search inside documents" field. Results open the PDF at the cited page in a new tab.
+The existing page, plus the same "search inside documents" field, which also covers the parent association's owner documents and names the community of each result. Results open the PDF at the cited page in a new tab.

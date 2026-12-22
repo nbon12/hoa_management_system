@@ -164,7 +164,7 @@ export interface CalendarEvent {
   rsvpEnabled: boolean;
 }
 
-export type DocumentCategory = 'Forms' | 'Insurance' | 'Budgets' | 'Rules' | 'Minutes' | 'Governing' | 'Financials' | 'Pinned';
+export type DocumentCategory = 'Forms' | 'Insurance' | 'Budgets' | 'Rules' | 'Minutes' | 'Governing' | 'Financials' | 'Contracts' | 'Pinned';
 
 export interface HOADocument {
   id: string;

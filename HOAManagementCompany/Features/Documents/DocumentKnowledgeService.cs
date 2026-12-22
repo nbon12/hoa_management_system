@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
@@ -36,7 +37,8 @@ public sealed record SnippetPart(string Text, bool Match);
 
 public sealed record KnowledgeHit(
     Guid DocumentId, int Number, int PageNumber, Guid CommunityId, string CommunityName, string Title,
-    DocumentReviewStatus ReviewStatus, IReadOnlyList<SnippetPart> Snippet);
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] DocumentReviewStatus ReviewStatus,
+    IReadOnlyList<SnippetPart> Snippet);
 
 public sealed record KnowledgeSearchResult(IReadOnlyList<KnowledgeHit> Items, int Total);
 

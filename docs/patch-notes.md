@@ -6,6 +6,35 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-22 · Document knowledge base: add, convert, search and review association documents · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [033-document-knowledge](../specs/033-document-knowledge/spec.md). First of four: 034 (MCP server), 035 (portal chat) and 036 (responsibility matrix) build on it.
+
+**What changed**
+
+- **Documents have a visibility** (Owner, Board, Manager), a review status, and a short number used in citations, `[D12 p.3]`. Existing documents became Owner; new uploads default to Board, in the database too.
+- **`DocumentKnowledgeService`** has catalog, search and read, and applies the caller's scope inside each query. Use it for any new reader; don't query `DocumentPages` directly.
+- **Boards and managers** get a Documents page (upload, conversion progress, word groups, review beside the PDF). Company Administrators reach it from the portfolio. Residents can search inside Owner documents.
+- **Conversion** runs in short steps driven by the open page and an hourly Cloud Scheduler job. Without an AI key, PDFs with a text layer still convert; scans fail with a reason.
+- **New capabilities** `ViewDocuments` and `ManageDocuments`: board members, community managers, Company Administrators.
+- **New packages**: `Anthropic` and a PDF reader on the backend, `pdfjs-dist` (self-hosted worker) on the frontend.
+
+**Assumptions that no longer hold**
+
+- "Scope never crosses the parent link" (025) has one exception: rights in a sub-association also read the parent's Owner documents. It lives only in `DocumentScopeResolver`.
+- `DocumentStorageInitializer` used to overwrite every document's file with a sample PDF at each dev-like startup. It now adds only missing files, so uploaded PDFs survive a restart.
+
+**Shared UI**
+
+- New: `app-markdown` (safe rendering, citation links), `app-pdf-page`, `app-document-search`.
+- Fixed: `app-dialog` opened in the top-left corner on every page that uses it; on phones every board page scrolled sideways.
+
+**Open follow-ups**
+
+- AI conversion is off until the owner adds a key: see the spec's [quickstart](../specs/033-document-knowledge/quickstart.md).
+
+---
+
 ## 2026-12-01 · Repowise health gate self-heals a stale index cache (unblocks all PR merges) · [#354](https://github.com/nbon12/hoa_management_system/pull/354)
 
 CI/tooling only; no application behavior change.

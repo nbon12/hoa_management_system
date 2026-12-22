@@ -32,6 +32,16 @@
                 "glob": "_headers",
                 "input": "src",
                 "output": "/"
+              },
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/build",
+                "output": "/assets/pdfjs"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/pdfjs-dist/standard_fonts",
+                "output": "/assets/pdfjs/standard_fonts"
               }
             ],
             "styles": [
@@ -176,7 +186,17 @@
             "inlineStyleLanguage": "scss",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/assets",
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/build",
+                "output": "/assets/pdfjs"
+              },
+              {
+                "glob": "*",
+                "input": "node_modules/pdfjs-dist/standard_fonts",
+                "output": "/assets/pdfjs/standard_fonts"
+              }
             ],
             "styles": [
               "src/styles.scss"

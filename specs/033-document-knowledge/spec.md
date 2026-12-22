@@ -133,3 +133,41 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 - **Existing documents** are not converted automatically, since that costs money. They show "Not searchable yet" with a button.
 - **pgvector** is not used. The handoff asks for it only if a test question shows a miss that word groups can't fix.
 - **Deleting** a document is allowed to anyone who may manage it and read it; the deletion is logged.
+
+## Scenario → test map
+
+| Scenario | Test |
+| --- | --- |
+| US1 Independent Test, US1-S1 | `KnowledgeScopeTests.EachRole_GetsExactlyItsVisibilities_FromEveryOperation` |
+| US1-S2 | `KnowledgeScopeTests.HiddenDocument_AnswersExactlyLikeAMissingOne` |
+| US1-S3 | `KnowledgeScopeTests.RightsInASubAssociation_ReachOnlyTheParentsOwnerDocuments`; `KnowledgeScopeTests.ParentThatIsNotActive_IsNotReached` |
+| US1-S4 | `KnowledgeScopeTests.RightsInTheParent_GiveNothingInItsSubAssociations`; `KnowledgeScopeTests.RightsInASubAssociation_ReachOnlyTheParentsOwnerDocuments` |
+| US1-S5 | `KnowledgeScopeTests.EachRole_GetsExactlyItsVisibilities_FromEveryOperation` (every case adds a matching document in another company); `KnowledgeScopeTests.CommunityArgument_CannotReachACommunityOutsideTheScope` |
+| US1-S6 | `KnowledgeScopeTests.EndedMembership_AndRemovedHome_LoseAccessAtOnce` |
+| US1-S7 | `KnowledgeSearchTests.Stemming_And_CommunityWordGroups_FindOtherForms`; `e2e/documents.spec.ts` › "a resident finds pages through the word group…" |
+| US1-S8 | `KnowledgeSearchTests.PageWithEveryWord_RanksFirst` |
+| US1-S9 | `KnowledgeSearchTests.OnlyCommonWords_ReturnNothing_WithoutAnError` |
+| US1-S10 | `KnowledgeSearchTests.EveryRead_IsLogged_WithIdsAndWithoutContent` |
+| US2 Independent Test, US2-S3 | `DocumentConversionTests.Steps_ConvertEveryPageOnce_ThenDraftTheDetails`; `library-page.component.spec.ts` › "converts waiting documents step by step and shows progress"; `document-review.component.spec.ts` › "converts while open, showing each finished page" |
+| US2-S1 | `LibraryEndpointTests.Upload_DefaultsToBoardAndDraft_AndWaitsForConversion`; `library-page.component.spec.ts` › "adds a document, with Board preselected and only permitted levels" |
+| US2-S2 | `LibraryEndpointTests.UnusableFile_IsRefusedWithTheReason_AndNothingIsStored`; `library-page.component.spec.ts` › "shows why an upload was refused" |
+| US2-S4 | `DocumentConversionTests.InterruptedConversion_ResumesAtTheFirstMissingPage` |
+| US2-S5 | `DocumentConversionTests.TwoStepsAtOnce_OnlyOneDoesTheWork` |
+| US2-S6 | `DocumentConversionTests.RepeatedFailure_EndsFailed_WithAPlainReason_AndCanStartAgain`; `DocumentConversionTests.DeclinedDocument_FailsAtOnce_WithTheReason`; `document-review.component.spec.ts` › "gives the reason a conversion failed, and starts it again" |
+| US2-S7 | `DocumentConversionTests.WithoutAi_TheTextLayerIsUsed`; `DocumentConversionTests.WithoutAi_AScanFails_AndSaysWhy` |
+| US2-S8 | `DocumentConversionTests.Steps_ConvertEveryPageOnce_ThenDraftTheDetails`; `document-review.component.spec.ts` › "shows the suggested visibility without applying it…" |
+| US2-S9 | `DocumentConversionTests.HourlyJob_ContinuesWaitingDocuments_AndNeedsTheSecret` |
+| US2-S10 | `LibraryEndpointTests.ManagementEndpoints_RefuseEveryoneElse` |
+| US3 Independent Test | `LibraryEndpointTests.EditingAPage_ChangesSearch_AndKeepsTheEarlierText`; `LibraryEndpointTests.Review_RecordsWhoAndWhen_AndCanBeReopened`; `LibraryEndpointTests.Residents_SeeADocument_OnlyOnceItIsOpenedToOwners` |
+| US3-S1 | `document-review.component.spec.ts` › "shows the PDF page and its text, and moves both together"; `pdf-page.component.spec.ts` › "draws the requested page of a real PDF…"; `e2e/documents.spec.ts` › "a board member searches inside documents and reads the page beside its PDF" |
+| US3-S2 | `LibraryEndpointTests.EditingAPage_ChangesSearch_AndKeepsTheEarlierText`; `document-review.component.spec.ts` › "saves an edited page" |
+| US3-S3 | `LibraryEndpointTests.StaleEdit_Is409_AndOverwritesNothing`; `document-review.component.spec.ts` › "offers the other version when someone saved first…" |
+| US3-S4 | `LibraryEndpointTests.Review_RecordsWhoAndWhen_AndCanBeReopened`; `document-review.component.spec.ts` › "marks reviewed, names the reviewer, and reopens" |
+| US3-S5 | `LibraryEndpointTests.BoardMember_CannotChooseManagerVisibility` |
+| US3-S6 | `LibraryEndpointTests.UnconvertedDocument_CannotBeMarkedReviewed` |
+| US3-S7 | `LibraryEndpointTests.Residents_SeeADocument_OnlyOnceItIsOpenedToOwners` |
+| US3-S8 | `DocumentKnowledgeMigrationTests.Upgrade_KeepsExistingDocumentsOpenToOwners_AndNumbersThem` |
+| US4 Independent Test, US4-S1 | `LibraryEndpointTests.WordGroup_WidensSearch_UntilItIsDeleted` |
+| US4-S2 | `LibraryEndpointTests.WordGroup_NeedsTwoDifferentWords`; `library-page.component.spec.ts` › "adds and removes word groups, and shows a refusal on the field (US4)" |
+| SC-002 | `DocumentSearchPerformanceTests.Search_Over5000Pages_IsUnder300Ms` |
+| SC-003 | `DocumentKnowledgeSeederTests.SeedsTwoSearchableAssociations_Once`; `DocumentConversionTests.WithoutAi_TheTextLayerIsUsed` |
