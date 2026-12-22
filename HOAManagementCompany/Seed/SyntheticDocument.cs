@@ -79,11 +79,11 @@ public sealed partial record SyntheticDocument(
     public static byte[] ScanPdf()
     {
         using var image = new MemoryStream();
-        using (var resource = Resource("sakura-pool-notice-scan.png"))
+        using (var resource = Resource("sakura-pool-notice-scan.jpg"))
             resource.CopyTo(image);
         using var builder = new PdfDocumentBuilder();
         var page = builder.AddPage(PageSize.Letter);
-        page.AddPng(image.ToArray(), new PdfRectangle(0, 0, 612, 792));
+        page.AddJpeg(image.ToArray(), new PdfRectangle(0, 0, 612, 792));
         return builder.Build();
     }
 

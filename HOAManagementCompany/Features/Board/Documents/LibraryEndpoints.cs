@@ -219,17 +219,19 @@ public class LibraryConversionEndpoint(LibraryService library, ICommunityScopeRe
 
 /// <summary>POST …/library/{documentId}/conversion/steps — do the next few pages. The open page calls this until Done.</summary>
 public class LibraryConversionStepEndpoint(LibraryService library, DocumentConversionService conversion, ICommunityScopeResolver scope)
-    : Endpoint<LibraryDocumentRoute, ConversionStepResponse>
+    : EndpointWithoutRequest<ConversionStepResponse>
 {
     public override void Configure()
     {
-        Post("/communities/{communityId}/library/{documentId}/conversion/steps");
+        Post("/communities/{communityId:guid}/library/{documentId:guid}/conversion/steps");
         Description(x => x.WithName("LibraryConversionStep").WithTags("Documents").RequireRateLimiting("board-writes"));
     }
 
-    public override async Task HandleAsync(LibraryDocumentRoute req, CancellationToken ct)
+    // The call has no body, so the ids come from the route.
+    public override async Task HandleAsync(CancellationToken ct)
     {
         BoardHttp.NoStore(HttpContext);
+        var req = new LibraryDocumentRoute { CommunityId = Route<Guid>("communityId"), DocumentId = Route<Guid>("documentId") };
         if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ManageDocuments, ScopeOperation.Write, ct), ct))
             return;
         await library.RequireAsync(User, req, ct);
