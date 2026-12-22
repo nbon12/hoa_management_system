@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-22 · Document knowledge base: add, convert, search and review association documents · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2026-12-22 · Document knowledge base: add, convert, search and review association documents · [#390](https://github.com/nbon12/hoa_management_system/pull/390)
 
 Spec: [033-document-knowledge](../specs/033-document-knowledge/spec.md). First of four: 034 (MCP server), 035 (portal chat) and 036 (responsibility matrix) build on it.
 
