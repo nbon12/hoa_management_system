@@ -58,7 +58,10 @@ public class KnowledgeSearchTests(TestDatabaseFixture fixture) : DocumentTestBas
     public async Task PageWithEveryWord_RanksFirst()
     {
         var (userId, _, community) = await ManagerAsync();
-        var partial = await AddDocumentAsync(community, DocumentVisibility.Owner, "Gutter gutter gutter gutter gutter gutter.");
+        // On rank alone the partial page wins: its title matches (+0.3) and its short page is all one word.
+        // Only the all-words rule can put the full page first.
+        var partial = await AddDocumentAsync(community, DocumentVisibility.Owner, "Gutter Gutters", DocumentCategory.Governing,
+            "Gutter gutter gutter gutter gutter gutter.");
         var full = await AddDocumentAsync(community, DocumentVisibility.Owner,
             "A long page about many other things, which at its end says the owner paints the gutter every spring season.");
 
