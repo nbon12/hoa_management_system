@@ -46,7 +46,14 @@ public enum CommunityCapability
     ManageCommunityLifecycle,
 
     // 030 FR-029: the Community settings page shell and its read endpoints.
-    ViewCommunitySettings
+    ViewCommunitySettings,
+
+    // 033: the Documents page — list, preview, pages and file. Which documents appear is decided per
+    // document by DocumentScopeResolver.
+    ViewDocuments,
+
+    // 033: add, convert, edit, review and delete documents, and edit word groups.
+    ManageDocuments
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

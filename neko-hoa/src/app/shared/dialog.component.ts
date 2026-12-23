@@ -26,6 +26,7 @@ let nextId = 1;
   `,
   styles: [`
     .dlg {
+      margin: auto; /* the global reset removes the browser's own centring */
       width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
       border: 1.5px solid var(--ink); border-radius: 16px; padding: 20px; background: var(--paper); color: var(--ink);
     }

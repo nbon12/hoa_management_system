@@ -61,6 +61,8 @@ const BOARD_NAV: NavGroupDescriptor[] = [
   { group: 'Community management', items: [
     // 027: board members vote; managers record outcomes. Accountants have no ARC access.
     { label: 'Architectural Applications', route: '/app/board/architectural', requiredRoles: ['BoardMember', 'CommunityManager'] },
+    // 033: add, check and publish documents. Accountants read owner documents only.
+    { label: 'Documents',                  route: '/app/board/documents', requiredRoles: ['BoardMember', 'CommunityManager'] },
     { label: 'Board Approvals',            route: null, stub: true },
     { label: 'Announcements',              route: null, stub: true },
     // 030 FR-029: the active community's Community settings page; its Community Manager only.

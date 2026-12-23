@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 
 #nullable disable
 
@@ -18,7 +19,7 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.20")
+                .HasAnnotation("ProductVersion", "9.0.23")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1031,6 +1032,84 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.ToTable("DirectoryFields", (string)null);
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.DocumentPage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Markdown")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PageNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasComputedColumnSql("to_tsvector('english'::regconfig, regexp_replace(\"Markdown\", '[^[:alnum:]]+', ' ', 'g'))", true);
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommunityId");
+
+                    b.HasIndex("SearchVector");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
+
+                    b.HasIndex("DocumentId", "PageNumber")
+                        .IsUnique();
+
+                    b.ToTable("DocumentPages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentPages_PageNumber", "\"PageNumber\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.DocumentPageRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EditedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EditedByUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PageNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PreviousMarkdown")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId", "PageNumber", "Version");
+
+                    b.ToTable("DocumentPageRevisions", (string)null);
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.DraftEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1159,6 +1238,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Authority")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1166,8 +1250,29 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CommunityId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("ConversionAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ConversionError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("ConversionLeaseUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ConversionRetryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConversionStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
 
                     b.Property<DateOnly>("EffectiveDate")
                         .HasColumnType("date");
@@ -1176,20 +1281,80 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("FirstPageVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("OriginalFileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<int?>("PageCount")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("Pinned")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("ReferenceNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<int>("ReferenceNumber"));
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedByUserId")
+                        .HasColumnType("text");
 
                     b.Property<string>("StorageKey")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("SuggestedCategory")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("SuggestedVisibility")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<bool>("SummaryIsDrafted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("SupersedesDocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CommunityId");
+
+                    b.HasIndex("ConversionStatus")
+                        .HasFilter("\"ConversionStatus\" IN ('Pending', 'Converting')");
+
+                    b.HasIndex("ReferenceNumber")
+                        .IsUnique();
+
+                    b.HasIndex("SupersedesDocumentId");
 
                     b.ToTable("HoaDocuments", (string)null);
                 });
@@ -1389,6 +1554,32 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.HasIndex("NormalizedEmail", "AttemptedAt");
 
                     b.ToTable("InvitationDeliveries", (string)null);
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.KnowledgeAlias", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("Terms")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommunityId");
+
+                    b.ToTable("KnowledgeAliases", (string)null);
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.LedgerEntry", b =>
@@ -2740,6 +2931,28 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Property");
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.DocumentPage", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.HoaDocument", "Document")
+                        .WithMany("Pages")
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Document");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.DocumentPageRevision", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.HoaDocument", "Document")
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Document");
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.DraftEntry", b =>
                 {
                     b.HasOne("HOAManagementCompany.Domain.Entities.Property", "Property")
@@ -2780,6 +2993,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CommunityId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.HoaDocument", null)
+                        .WithMany()
+                        .HasForeignKey("SupersedesDocumentId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Community");
                 });
@@ -2846,6 +3064,17 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Invitation");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.KnowledgeAlias", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "Community")
+                        .WithMany()
+                        .HasForeignKey("CommunityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Community");
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.LedgerEntry", b =>
@@ -3139,6 +3368,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Properties");
 
                     b.Navigation("SubCommunities");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.HoaDocument", b =>
+                {
+                    b.Navigation("Pages");
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.Invitation", b =>

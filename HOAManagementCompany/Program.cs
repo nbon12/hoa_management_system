@@ -215,6 +215,11 @@ builder.Services.AddValidatedOptions<RateLimitingOptions, RateLimitingOptionsVal
     builder.Configuration, RateLimitingOptions.SectionName);
 builder.Services.AddValidatedOptions<ArcUploadOptions, ArcUploadOptionsValidator>(
     builder.Configuration, ArcUploadOptions.SectionName);
+// Document knowledge base (033): upload and conversion limits, and the optional Claude API key.
+builder.Services.AddValidatedOptions<DocumentKnowledgeOptions, DocumentKnowledgeOptionsValidator>(
+    builder.Configuration, DocumentKnowledgeOptions.SectionName);
+builder.Services.AddValidatedOptions<AnthropicOptions, AnthropicOptionsValidator>(
+    builder.Configuration, AnthropicOptions.SectionName);
 // 016-A FR-A4: sign-in lockout thresholds, applied to ASP.NET Core Identity.
 builder.Services.AddValidatedOptions<IdentityLockoutOptions, IdentityLockoutOptionsValidator>(
     builder.Configuration, IdentityLockoutOptions.SectionName);
@@ -322,6 +327,26 @@ builder.Services.AddRateLimiter(o =>
             partitionKey => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ResidentWritesPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // Document search and links (033): ranked full-text queries, partitioned per authenticated user.
+    o.AddPolicy("document-reads", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.DocumentReadsPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // Conversion steps (033): the open page asks for these by itself, so they can't use up the person's own writes.
+    o.AddPolicy("conversion-steps", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ConversionStepsPermitsPerMinute, rateLimitingOptions),
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -496,6 +521,18 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Company.ICompanyContext
 builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyEmailRenderer>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Residents.ResidentRemovalService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Residents.ResidentAccess>();
+
+// ── Document knowledge base (033-document-knowledge) ──────────────────────
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentScopeResolver>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentKnowledgeService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentConversionService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.IDocumentConverter,
+    HOAManagementCompany.Features.Documents.ClaudeDocumentConverter>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Documents.LibraryService>();
+builder.Services.AddSingleton<HOAManagementCompany.Features.Documents.AnthropicClientFactory>();
+// The SDK applies its own timeouts and a streamed answer can outlast HttpClient's 100-second default.
+builder.Services.AddHttpClient(HOAManagementCompany.Features.Documents.AnthropicClientFactory.HttpClientName,
+    http => http.Timeout = Timeout.InfiniteTimeSpan);
 
 // ── Seeder (registered for DI so --seed flag can resolve it) ───────────────
 builder.Services.AddScoped<HOAManagementCompany.Seed.DatabaseSeeder>();

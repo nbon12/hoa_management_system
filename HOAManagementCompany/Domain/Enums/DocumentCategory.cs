@@ -8,5 +8,7 @@ public enum DocumentCategory
     Budgets,
     Minutes,
     Financials,
-    Insurance
+    Insurance,
+    // 033: vendor contracts.
+    Contracts
 }

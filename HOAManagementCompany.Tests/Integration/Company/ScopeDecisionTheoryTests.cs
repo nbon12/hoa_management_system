@@ -37,6 +37,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ManageResidents, CommunityCapability.ViewArcSettings,
         CommunityCapability.ManageArcSettings, CommunityCapability.ManageCommunityLifecycle,
         CommunityCapability.ViewCommunitySettings,
+        CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments, // 033 FR-009
     ];
 
     private static readonly HashSet<CommunityCapability> ManagerGrants =
@@ -46,12 +47,14 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ManageCommunityManagers, CommunityCapability.EditCommunityProfile,
         CommunityCapability.ManageResidents, CommunityCapability.ViewArcSettings,
         CommunityCapability.ManageArcSettings, CommunityCapability.ViewCommunitySettings,
+        CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
     ];
 
     private static readonly HashSet<CommunityCapability> BoardMemberGrants =
     [
         CommunityCapability.ViewAssociationData, CommunityCapability.ViewArchitecturalApplications,
         CommunityCapability.VoteArchitecturalApplications, CommunityCapability.ViewArcSettings,
+        CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
     ];
 
     private static readonly HashSet<CommunityCapability> AccountantGrants = [CommunityCapability.ViewAssociationData];

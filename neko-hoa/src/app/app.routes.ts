@@ -60,6 +60,9 @@ export const routes: Routes = [
       { path: 'board/communities', canActivate: [boardGuard], loadComponent: () => import('./features/board/communities/communities.component').then(m => m.CommunitiesComponent) },
       { path: 'board/metrics',     canActivate: [boardGuard], loadComponent: () => import('./features/board/metrics/metrics-page.component').then(m => m.BoardMetricsPageComponent) },
       { path: 'board/architectural', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/architectural/applications-page.component').then(m => m.ApplicationsPageComponent) },
+      // 033: the community's document library and the review screen.
+      { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
+      { path: 'board/documents/:documentId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
       // 030 US5 / FR-030: the old ARC settings address opens the Architectural review section; the old address is replaced.
       { path: 'board/arc-settings', pathMatch: 'full', redirectTo: 'board/settings/architectural-review' },
       // 030 T091 / R20: the old memberships page is now Community settings › Managers and memberships.
@@ -82,6 +85,8 @@ export const routes: Routes = [
       // 030 US7 / FR-037: grant and revoke the Company Administrator role.
       { path: 'company/administrators', canActivate: [companyAdminGuard], loadComponent: () => import('./features/company/company-administrators.component').then(m => m.CompanyAdministratorsComponent) },
       { path: 'company/defaults', canActivate: [companyAdminGuard], data: { mode: 'company' }, loadComponent: () => import('./features/company/company-defaults.component').then(m => m.CompanyDefaultsComponent) },
+      { path: 'company/communities/:communityId/documents', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
+      { path: 'company/communities/:communityId/documents/:documentId', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
       { path: 'company/communities/:communityId/settings', pathMatch: 'full', redirectTo: 'company/communities/:communityId/settings/profile' },
       { path: 'company/communities/:communityId/settings/:section', canActivate: [companyAdminGuard], data: { settingsMode: 'company' }, loadComponent: () => import('./features/community-settings/community-settings-page.component').then(m => m.CommunitySettingsPageComponent) },
     ]

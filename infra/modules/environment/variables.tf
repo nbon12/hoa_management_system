@@ -136,6 +136,7 @@ variable "operator_secrets" {
       jwt-secret, sentry-dsn, stripe-secret-key, stripe-webhook-secret,
       storage-service-url, storage-access-key, storage-secret-key, scheduler-secret.
     (db-connection is the 9th secret and is auto-wired from Neon, NOT supplied here.)
+    Optional key (033): anthropic-api-key. Left out, AI features stay off.
   EOT
   type        = map(string)
   sensitive   = true

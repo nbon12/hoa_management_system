@@ -28,3 +28,29 @@ resource "google_cloud_scheduler_job" "arc_sweep" {
     }
   }
 }
+
+# 033-document-knowledge: hourly job that continues document conversions nobody is watching (the open
+# Documents page drives its own). The endpoint stops after two minutes and leaves the rest for the next
+# run; every step is leased and resumable, so an extra or retried run is harmless.
+resource "google_cloud_scheduler_job" "document_conversion" {
+  project          = var.gcp_project_id
+  region           = var.gcp_region
+  name             = "nekohoa-document-conversion-${var.env_name}"
+  description      = "Hourly continuation of waiting document conversions."
+  schedule         = "37 * * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "300s"
+
+  retry_config {
+    retry_count = 0
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.api.uri}/api/v1/documents/jobs/convert"
+
+    headers = {
+      "X-Scheduler-Secret" = google_secret_manager_secret_version.operator["scheduler-secret"].secret_data
+    }
+  }
+}
