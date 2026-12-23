@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-23 · Connect your own AI: an MCP server over the association's documents · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2026-12-23 · Connect your own AI: an MCP server over the association's documents · [#391](https://github.com/nbon12/hoa_management_system/pull/391)
 
 Spec: [034-mcp-connector](../specs/034-mcp-connector/spec.md). Second of four, after 033.
 
