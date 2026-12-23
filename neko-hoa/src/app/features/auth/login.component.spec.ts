@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { LoginComponent } from './login.component';
 import { AuthService } from '../../core/services/auth.service';
 import { BoardNavigationService } from '../../core/services/board-navigation.service';
@@ -13,6 +13,7 @@ import { CommunityMembershipSummary, CurrentUser, UserMode } from '../../core/mo
 describe('LoginComponent sign-in landing', () => {
   const userSig = signal<CurrentUser | null>(null);
   let navigate: jasmine.Spy;
+  let navigateByUrl: jasmine.Spy;
   let component: LoginComponent;
 
   /** The session the fake /auth/login returns. */
@@ -23,9 +24,10 @@ describe('LoginComponent sign-in landing', () => {
     };
   }
 
-  function setUp(loggedIn: CurrentUser): void {
+  function setUp(loggedIn: CurrentUser, returnUrl?: string): void {
     userSig.set(null);
     navigate = jasmine.createSpy('navigate').and.resolveTo(true);
+    navigateByUrl = jasmine.createSpy('navigateByUrl').and.resolveTo(true);
     const auth = {
       user: userSig.asReadonly(),
       // Mirrors AuthService.login: the session (and its lastActiveMode) is adopted first.
@@ -34,7 +36,8 @@ describe('LoginComponent sign-in landing', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: auth },
-        { provide: Router, useValue: { navigate } },
+        { provide: Router, useValue: { navigate, navigateByUrl } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(returnUrl === undefined ? {} : { returnUrl }) } } },
       ],
     });
     component = TestBed.runInInjectionContext(() => new LoginComponent());
@@ -81,4 +84,24 @@ describe('LoginComponent sign-in landing', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(component.error()).toBe('Invalid email or password.');
   });
+
+  // 034 US1-S2: someone an AI app sent here comes back to the same request.
+  it('returns to the request that needed the sign-in', async () => {
+    setUp(session('Resident', []), '/connect?client_id=c&state=s%261');
+    component.email = 'a@b.dev';
+    component.password = 'x';
+    await component.submit();
+    expect(navigateByUrl).toHaveBeenCalledOnceWith('/connect?client_id=c&state=s%261');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  for (const elsewhere of ['https://evil.example/connect?', '//evil.example/connect?', '/connectx', '/app/payments/one-time', 'javascript:alert(1)'])
+    it(`ignores a return address that isn't the consent page: ${elsewhere}`, async () => {
+      setUp(session('Resident', []), elsewhere);
+      component.email = 'a@b.dev';
+      component.password = 'x';
+      await component.submit();
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledOnceWith(['/app/dashboard']);
+    });
 });

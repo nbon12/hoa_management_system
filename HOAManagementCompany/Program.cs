@@ -19,6 +19,7 @@ using Amazon.S3;
 using FastEndpoints;
 using FastEndpoints.Swagger;
 using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Features.AiConnections;
 using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Features.Payments;
 using HOAManagementCompany.Infrastructure.Configuration;
@@ -220,6 +221,9 @@ builder.Services.AddValidatedOptions<DocumentKnowledgeOptions, DocumentKnowledge
     builder.Configuration, DocumentKnowledgeOptions.SectionName);
 builder.Services.AddValidatedOptions<AnthropicOptions, AnthropicOptionsValidator>(
     builder.Configuration, AnthropicOptions.SectionName);
+// AI connections (034): the remote MCP server, its public address and token lifetimes.
+builder.Services.AddValidatedOptions<AiConnectionOptions, AiConnectionOptionsValidator>(
+    builder.Configuration, AiConnectionOptions.SectionName);
 // 016-A FR-A4: sign-in lockout thresholds, applied to ASP.NET Core Identity.
 builder.Services.AddValidatedOptions<IdentityLockoutOptions, IdentityLockoutOptionsValidator>(
     builder.Configuration, IdentityLockoutOptions.SectionName);
@@ -347,6 +351,27 @@ builder.Services.AddRateLimiter(o =>
             partitionKey => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ConversionStepsPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // MCP calls (034), per person, whichever of their AI apps makes them.
+    o.AddPolicy("mcp", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimitingOptions.McpPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // OAuth discovery, registration and tokens (034). An AI provider's servers share a few addresses, so
+    // the limit is well above a person's. The secrets themselves are 256-bit and single-use.
+    o.AddPolicy(HOAManagementCompany.Features.AiConnections.OAuthProtocol.RateLimit, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimitingOptions.OAuthPermitsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -534,6 +559,16 @@ builder.Services.AddSingleton<HOAManagementCompany.Features.Documents.AnthropicC
 builder.Services.AddHttpClient(HOAManagementCompany.Features.Documents.AnthropicClientFactory.HttpClientName,
     http => http.Timeout = Timeout.InfiniteTimeSpan);
 
+// ── AI connections: MCP server and OAuth (034-mcp-connector) ──────────────
+builder.Services.AddAiConnections();
+builder.Services.AddMcpServer(o =>
+    {
+        o.ServerInfo = new() { Name = "nekohoa-documents", Title = "NekoHOA documents", Version = "1.0.0" };
+        o.ServerInstructions = HOAManagementCompany.Features.Documents.KnowledgeText.Instructions;
+    })
+    .WithHttpTransport(o => o.Stateless = true)
+    .WithTools<HOAManagementCompany.Features.AiConnections.KnowledgeTools>();
+
 // ── Seeder (registered for DI so --seed flag can resolve it) ───────────────
 builder.Services.AddScoped<HOAManagementCompany.Seed.DatabaseSeeder>();
 builder.Services.AddScoped<HOAManagementCompany.Seed.DocumentStorageInitializer>();
@@ -566,6 +601,7 @@ if (setupExitCode is not null)
 // ── Middleware Pipeline ────────────────────────────────────────────────────
 app.UseExceptionHandler();
 app.UseCors();
+app.UseAiConnectionSwitch();
 app.UseAuthentication();
 app.UseAuthorization();
 // Push the authenticated user's subject GUID into the LogContext BEFORE request logging,
@@ -582,6 +618,12 @@ app.UseSerilogRequestLogging(o =>
 app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
+
+// 034: OAuth discovery and tokens at the root of the host, and the MCP server itself.
+app.MapOAuthProtocol();
+app.MapMcp("/mcp")
+    .RequireAuthorization(p => p.AddAuthenticationSchemes(OAuthProtocol.Scheme).RequireAuthenticatedUser())
+    .RequireRateLimiting("mcp");
 
 app.UseFastEndpoints(c =>
 {

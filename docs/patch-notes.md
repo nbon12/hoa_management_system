@@ -6,6 +6,33 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-23 · Connect your own AI: an MCP server over the association's documents · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [034-mcp-connector](../specs/034-mcp-connector/spec.md). Second of four, after 033.
+
+**What changed**
+
+- **`/mcp`** is a remote MCP server (Streamable HTTP, stateless) with three read-only tools: `catalog`, `search` and `read_document`. Each calls `DocumentKnowledgeService` as the connected person, so an AI reads exactly what that person can.
+- **The API is an OAuth 2.1 authorization server** for those AI apps: metadata under `/.well-known/`, `/oauth/register`, `/oauth/token`, and a consent page in the portal at `/connect`. Codes and refresh tokens are single-use and stored as hashes.
+- **"Connect your AI"** is a new page in the resident, board and company menus: steps per assistant, and the list of connected apps with Disconnect.
+- **New tables** `AiConnections` and `AiConnectionSecrets`. **New package** `ModelContextProtocol.AspNetCore`.
+
+**Contracts to know**
+
+- AI tokens have the audience `<API origin>/mcp` and are refused by the portal's API; portal tokens are refused by `/mcp`. Keep it that way when touching the JWT setup.
+- `KnowledgeText` holds the tool output format and the answering rules. The portal chat (035) uses the same text.
+- The sign-in page accepts a `returnUrl`, but only for `/connect?…`. Don't widen it: it guards against open redirects.
+
+**Shared UI**
+
+- The sign-in page now fits phones: the welcome panel shrinks to the logo.
+
+**Open follow-ups**
+
+- `AiConnections:Enabled` is off unless the environment has its own API domain. It is on in Dev.
+
+---
+
 ## 2026-12-22 · Document knowledge base: add, convert, search and review association documents · [#390](https://github.com/nbon12/hoa_management_system/pull/390)
 
 Spec: [033-document-knowledge](../specs/033-document-knowledge/spec.md). First of four: 034 (MCP server), 035 (portal chat) and 036 (responsibility matrix) build on it.
