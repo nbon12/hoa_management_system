@@ -25,6 +25,7 @@ Spec: [036-responsibility-matrix](../specs/036-responsibility-matrix/spec.md). L
 - Drafting never changes a listed row. The answer's `differing` names the rows that the document contradicts or adds to, and the page shows them.
 - `ApplicationDbContext.RegexpReplace` is Postgres's `regexp_replace`, for queries. Strip punctuation with it before `ToTsVector`: Postgres takes "Roofs/siding" for a file name.
 - Word groups now match a plural to its singular, in search too: "shingles" finds what "shingle" does.
+- Playwright tests that open a PDF use `expectPdfOpensAt` in `neko-hoa/e2e/helpers/pdf.ts`. CI's browser can't show PDFs, so a tab that opens one stays at `about:blank`.
 
 **Open follow-ups**
 
