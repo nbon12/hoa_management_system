@@ -16,7 +16,7 @@ describe('LibraryPageComponent (033 US2, US4)', () => {
   beforeEach(() => {
     library = jasmine.createSpyObj<LibraryService>('LibraryService',
       ['list', 'add', 'step', 'search', 'wordGroups', 'addWordGroup', 'removeWordGroup']);
-    library.wordGroups.and.resolveTo({ items: [{ id: 'g1', terms: ['clubhouse', 'amenity center'] }], total: 1, limit: 100, offset: 0 });
+    library.wordGroups.and.resolveTo([{ id: 'g1', terms: ['clubhouse', 'amenity center'] }]);
     library.list.and.resolveTo(listOf([doc(), doc({ id: 'd2', number: 13, title: 'Bylaws', visibility: 'Owner', reviewStatus: 'Reviewed' })]));
   });
 
@@ -82,6 +82,18 @@ describe('LibraryPageComponent (033 US2, US4)', () => {
     finish();
     expect(await screen.findByText('Draft')).toBeTruthy();
     expect(library.step).toHaveBeenCalledTimes(2);
+  });
+
+  // A failed step can wait up to 50 minutes for its next try.
+  it('converts the other documents while one waits to be tried again', async () => {
+    const waiting = (id: string, over = {}) => doc({ id, title: id, conversionStatus: 'Pending', pagesConverted: 0, ...over });
+    library.list.and.resolveTo(listOf([waiting('d1'), waiting('d2')]));
+    library.step.and.callFake((_community, id) => Promise.resolve(id === 'd1'
+      ? { outcome: 'Busy' as const, document: waiting('d1', { conversionRetryAt: new Date(Date.now() + 600_000).toISOString() }) }
+      : { outcome: 'Done' as const, document: doc({ id: 'd2', title: 'd2' }) }));
+    await open();
+    expect(await screen.findByText('Draft')).toBeTruthy();
+    expect(library.step.calls.allArgs()).toEqual([['c1', 'd1'], ['c1', 'd2']]);
   });
 
   it('converts the next community\'s documents after switching to it mid-conversion', async () => {
@@ -218,6 +230,16 @@ describe('runConversion (033)', () => {
     for (const last of ['Done', 'Failed', 'NotQueued']) expect((await run(['Progress', last])).calls).toBe(2);
   });
   it('waits while someone else holds the document', async () => expect(await run(['Busy', 'Done'])).toEqual({ calls: 2, pauses: [5000] }));
+  it('waits until the time of the next try after a failed step', async () => {
+    const pauses: number[] = [];
+    const outcomes = ['Busy', 'Done'];
+    await runConversion({
+      alive: () => true, onUpdate: () => undefined, pause: async ms => void pauses.push(ms),
+      step: async () => ({ outcome: outcomes.shift() as any, document: doc({ conversionRetryAt: new Date(Date.now() + 120_000).toISOString() }) }),
+    });
+    expect(pauses.length).toBe(1);
+    expect(pauses[0]).toBeGreaterThan(115_000);
+  });
   it('carries on after an error, and gives up after eight in a row', async () => {
     expect((await run([new Error('offline'), 'Progress', 'Done'])).calls).toBe(3);
     expect((await run([])).calls).toBe(8);

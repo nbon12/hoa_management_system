@@ -41,6 +41,13 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "SummaryIsDrafted",
+                table: "HoaDocuments",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "ConversionRetryAt",
                 table: "HoaDocuments",
@@ -312,6 +319,10 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "ConversionLeaseUntil",
+                table: "HoaDocuments");
+
+            migrationBuilder.DropColumn(
+                name: "SummaryIsDrafted",
                 table: "HoaDocuments");
 
             migrationBuilder.DropColumn(

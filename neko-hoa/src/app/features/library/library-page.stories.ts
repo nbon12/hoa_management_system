@@ -20,7 +20,7 @@ const withLibrary = (items = documents) => applicationConfig({
   providers: libraryProviders({
     list: () => Promise.resolve(listOf(items, { counts: { all: items.length, needsReview: 1, failed: 1 } })),
     step: () => new Promise(() => undefined),
-    wordGroups: () => Promise.resolve({ items: [{ id: 'g1', terms: ['clubhouse', 'amenity center'] }], total: 1, limit: 100, offset: 0 }),
+    wordGroups: () => Promise.resolve([{ id: 'g1', terms: ['clubhouse', 'amenity center'] }]),
   }),
 });
 

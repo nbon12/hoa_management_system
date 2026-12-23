@@ -80,8 +80,9 @@ public sealed record ConversionJobResult(int Steps);
 public class DocumentConversionJobEndpoint(DocumentConversionService conversion, IOptions<JobsOptions> jobs)
     : EndpointWithoutRequest<ConversionJobResult>
 {
-    /// <summary>Well inside the 300-second request limit, leaving room for the step in progress.</summary>
+    /// <summary>Cloud Run ends a request after 300 seconds, so no step starts late and none runs past the deadline.</summary>
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(270);
 
     public override void Configure()
     {
@@ -101,7 +102,7 @@ public class DocumentConversionJobEndpoint(DocumentConversionService conversion,
             return;
         }
 
-        var steps = await conversion.RunQueueAsync(Budget, ct);
+        var steps = await conversion.RunQueueAsync(Budget, Deadline, ct);
         Logger.LogInformation("audit documents.jobs.convert steps {Steps}", steps);
         await SendOkAsync(new ConversionJobResult(steps), ct);
     }

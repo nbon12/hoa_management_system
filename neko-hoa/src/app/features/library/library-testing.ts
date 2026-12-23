@@ -10,7 +10,7 @@ import { CommunitySettingsService } from '../../core/services/community-settings
 export function doc(over: Partial<LibraryDocument> = {}): LibraryDocument {
   return {
     id: 'd1', number: 12, title: 'Community Rules', category: 'Rules', authority: 'Rules', visibility: 'Board', effectiveDate: '2024-03-15',
-    fileSizeLabel: '1 MB', pageCount: 4, pagesConverted: 4, conversionStatus: 'Converted', conversionError: null, reviewStatus: 'Draft',
+    fileSizeLabel: '1 MB', pageCount: 4, pagesConverted: 4, conversionStatus: 'Converted', conversionError: null, conversionRetryAt: null, reviewStatus: 'Draft',
     createdAt: '2026-12-01T12:00:00Z', ...over,
   };
 }

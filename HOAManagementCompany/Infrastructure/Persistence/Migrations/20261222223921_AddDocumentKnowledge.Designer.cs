@@ -1336,6 +1336,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<bool>("SummaryIsDrafted")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("SupersedesDocumentId")
                         .HasColumnType("uuid");
 

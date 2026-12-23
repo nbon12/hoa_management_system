@@ -61,7 +61,7 @@ public sealed class LibraryPatchRequest : LibraryDocumentRoute
 public sealed record LibraryDocumentDto(
     Guid Id, int Number, string Title, string Category, string Authority, string Visibility, DateOnly EffectiveDate,
     string FileSizeLabel, int? PageCount, int PagesConverted, string ConversionStatus, string? ConversionError,
-    string ReviewStatus, DateTimeOffset CreatedAt);
+    DateTimeOffset? ConversionRetryAt, string ReviewStatus, DateTimeOffset CreatedAt);
 
 public sealed record LibraryCounts(int All, int NeedsReview, int Failed);
 

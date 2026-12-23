@@ -329,7 +329,7 @@ public class LibraryEndpointTests(TestDatabaseFixture fixture) : DocumentTestBas
     }
 
     [Fact]
-    public async Task StartingOver_DropsPagesAndReview()
+    public async Task StartingOver_QueuesEveryPage_AndDropsTheReview()
     {
         var (_, community, client, _) = await StaffAsync();
         var document = await AddDocumentAsync(community, DocumentVisibility.Board, "page");
@@ -342,7 +342,28 @@ public class LibraryEndpointTests(TestDatabaseFixture fixture) : DocumentTestBas
 
         var after = await ReloadAsync(document.Id);
         Assert.Equal((DocumentConversionStatus.Pending, DocumentReviewStatus.Draft), (after.ConversionStatus, after.ReviewStatus));
-        Assert.False(await WithDbAsync(db => db.DocumentPages.AnyAsync(p => p.DocumentId == document.Id)));
+        var dto = (await JsonAsync(await client.GetAsync(Library(community, $"/{document.Id}")))).GetProperty("document");
+        Assert.Equal((1, 0), (dto.GetProperty("pageCount").GetInt32(), dto.GetProperty("pagesConverted").GetInt32()));
+        // Still readable and searchable until the new text replaces it.
+        Assert.Equal("page", await WithDbAsync(db => db.DocumentPages.Where(p => p.DocumentId == document.Id).Select(p => p.Markdown).SingleAsync()));
+    }
+
+    // A person's own choice of kind stays; one that only followed from the category follows it again.
+    [Fact]
+    public async Task ChangingTheCategory_MovesOnlyADefaultKind()
+    {
+        var (_, community, client, _) = await StaffAsync();
+        var id = await UploadedIdAsync(await UploadAsync(client, community, NumberedPdf(1)));
+        async Task<DocumentAuthority> SaveAsync(object patch)
+        {
+            (await client.PatchAsJsonAsync(Library(community, $"/{id}"), patch)).EnsureSuccessStatusCode();
+            return (await ReloadAsync(id)).Authority;
+        }
+
+        Assert.Equal(DocumentAuthority.Rules, await SaveAsync(new { category = "Rules" }));
+        Assert.Equal(DocumentAuthority.Other, await SaveAsync(new { category = "Governing" }));
+        Assert.Equal(DocumentAuthority.Bylaws, await SaveAsync(new { authority = "Bylaws" }));
+        Assert.Equal(DocumentAuthority.Bylaws, await SaveAsync(new { category = "Rules" }));
     }
 
     [Fact]

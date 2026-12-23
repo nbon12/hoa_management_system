@@ -99,7 +99,7 @@ export class DocumentDetailsComponent {
     const { suggestedVisibility: s, document } = this.detail();
     return s && s !== document.visibility ? VISIBILITIES[s].label : null;
   });
-  /** The current choice is listed even when it's outside the first hundred documents. */
+  /** The current choice is listed even before the others are loaded. */
   readonly choices = computed(() => {
     const own = this.detail().document.id;
     const current = this.detail().supersedes;
@@ -125,8 +125,7 @@ export class DocumentDetailsComponent {
     });
     effect(() => {
       const id = this.communityId();
-      untracked(() => this.library.list(id, { limit: 100 }).then(
-        l => this.others.set(l.items.map(({ id: other, number, title }) => ({ id: other, number, title }))), () => undefined));
+      untracked(() => this.library.references(id).then(l => this.others.set(l), () => undefined));
     });
   }
 

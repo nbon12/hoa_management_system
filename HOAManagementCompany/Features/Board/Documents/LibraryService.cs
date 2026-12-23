@@ -174,6 +174,9 @@ public sealed class LibraryService(
             else if (category != document.Category || document.SuggestedCategory is not null)
             {
                 if (category != document.Category) Changed("Category");
+                // The kind of document followed from the category, so it still does.
+                if (document.Authority == DocumentConversionService.DefaultAuthority(document.Category))
+                    document.Authority = DocumentConversionService.DefaultAuthority(category);
                 (document.Category, document.SuggestedCategory) = (category, null);
             }
         }
@@ -193,7 +196,7 @@ public sealed class LibraryService(
             if (summary?.Length > MaxSummary)
                 errors.Add(new("summary", $"Use at most {MaxSummary} characters."));
             else if (summary != document.Summary)
-                (document.Summary, _) = (summary, Changed("Summary"));
+                (document.Summary, document.SummaryIsDrafted, _) = (summary, false, Changed("Summary"));
         }
         if (req.SupersedesDocumentId.ValueKind is JsonValueKind.String or JsonValueKind.Null)
         {
@@ -334,9 +337,8 @@ public sealed class LibraryService(
             if (req.StartOver)
             {
                 var highest = await db.DocumentPages.Where(p => p.DocumentId == document.Id).MaxAsync(p => (int?)p.Version, ct) ?? 0;
+                // Nothing is deleted here: each page keeps its text until the new text replaces it.
                 document.FirstPageVersion = Math.Max(document.FirstPageVersion, highest + 1);
-                await db.DocumentPages.Where(p => p.DocumentId == document.Id).ExecuteDeleteAsync(ct);
-                document.Summary = null;
             }
             document.ConversionStatus = DocumentConversionStatus.Pending;
             document.ConversionError = null;
@@ -430,8 +432,8 @@ public sealed class LibraryService(
 
     private static readonly System.Linq.Expressions.Expression<Func<HoaDocument, LibraryDocumentDto>> ToDto = d =>
         new LibraryDocumentDto(d.Id, d.ReferenceNumber, d.Name, d.Category.ToString(), d.Authority.ToString(), d.Visibility.ToString(),
-            d.EffectiveDate, d.FileSizeLabel, d.PageCount, d.Pages.Count, d.ConversionStatus.ToString(), d.ConversionError,
-            d.ReviewStatus.ToString(), d.CreatedAt);
+            d.EffectiveDate, d.FileSizeLabel, d.PageCount, d.Pages.Count(p => p.Version >= d.FirstPageVersion),
+            d.ConversionStatus.ToString(), d.ConversionError, d.ConversionRetryAt, d.ReviewStatus.ToString(), d.CreatedAt);
 
     private async Task<List<LibraryPageDto>> WithEditorsAsync(Guid documentId, List<(int Number, string Markdown, int Version)> pages, CancellationToken ct)
     {

@@ -53,6 +53,15 @@ public class ClaudeDocumentConverterTests
         Assert.Contains("Authorization=Bearer sk-ant-test", _wire.Requests.Single().Headers);
     }
 
+    // The model stopped partway and the fallback model finished: the answer spans two text blocks.
+    [Fact]
+    public async Task AnAnswerFinishedByTheFallbackModel_IsReadWhole()
+    {
+        _wire.AnswerInBlocks(["""{"pages":[{"page":1,"markdown":"first""", """ and second half"}]}"""]);
+
+        Assert.Equal(["first and second half"], await Create().ConvertPagesAsync([1], 1, default));
+    }
+
     [Fact]
     public async Task ASkippedPage_IsAFailureToRetry_NotAnEmptyPage()
     {
@@ -98,15 +107,28 @@ public class ClaudeDocumentConverterTests
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
-        public void Answer(string text, string stopReason = "end_turn")
+        public void Answer(string text, string stopReason = "end_turn") => AnswerInBlocks([text], stopReason);
+
+        /// <summary>Between two text blocks comes the marker the API sends when another model takes over.</summary>
+        public void AnswerInBlocks(string[] texts, string stopReason = "end_turn")
         {
             var stream = new StringBuilder();
             void Event(string type, object data) => stream.Append($"event: {type}\ndata: {JsonSerializer.Serialize(data)}\n\n");
             Event("message_start", new { type = "message_start", message = new { id = "msg_1", type = "message", role = "assistant", model = "claude-opus-5-5",
                 content = Array.Empty<object>(), stop_reason = (string?)null, stop_sequence = (string?)null, usage = new { input_tokens = 10, output_tokens = 1 } } });
-            Event("content_block_start", new { type = "content_block_start", index = 0, content_block = new { type = "text", text = "" } });
-            Event("content_block_delta", new { type = "content_block_delta", index = 0, delta = new { type = "text_delta", text } });
-            Event("content_block_stop", new { type = "content_block_stop", index = 0 });
+            var index = 0;
+            foreach (var text in texts)
+            {
+                if (index > 0)
+                {
+                    Event("content_block_start", new { type = "content_block_start", index, content_block = new { type = "fallback",
+                        from = new { model = "claude-opus-5-5" }, to = new { model = "claude-opus-4-8" } } });
+                    Event("content_block_stop", new { type = "content_block_stop", index = index++ });
+                }
+                Event("content_block_start", new { type = "content_block_start", index, content_block = new { type = "text", text = "" } });
+                Event("content_block_delta", new { type = "content_block_delta", index, delta = new { type = "text_delta", text } });
+                Event("content_block_stop", new { type = "content_block_stop", index = index++ });
+            }
             Event("message_delta", new { type = "message_delta", delta = new { stop_reason = stopReason, stop_sequence = (string?)null }, usage = new { output_tokens = 5 } });
             Event("message_stop", new { type = "message_stop" });
             _stream = stream.ToString();

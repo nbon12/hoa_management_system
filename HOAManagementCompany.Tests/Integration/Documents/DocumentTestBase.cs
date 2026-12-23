@@ -31,7 +31,7 @@ public sealed class FakeConverter : IDocumentConverter
     {
         Entered.TrySetResult();
         if (Gate is not null)
-            await Gate.Task;
+            await Gate.Task.WaitAsync(ct);
         lock (PageCalls)
             PageCalls.Add(pageCount);
         if (Failure is not null)

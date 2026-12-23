@@ -29,7 +29,6 @@ describe('LibraryService (033)', () => {
     ['save a page', s => s.savePage('c1', 'd1', { pageNumber: 4, markdown: 'x', version: 2 }), 'PUT', `${LIBRARY}/d1/pages/4`, { markdown: 'x', version: 2 }],
     ['start over', s => s.requestConversion('c1', 'd1', true), 'POST', `${LIBRARY}/d1/conversion`, { startOver: true }],
     ['a conversion step', s => s.step('c1', 'd1'), 'POST', `${LIBRARY}/d1/conversion/steps`, null],
-    ['word groups', s => s.wordGroups('c1'), 'GET', `${API}/communities/c1/library-words?limit=100`],
     ['add a word group', s => s.addWordGroup('c1', ['a', 'b']), 'POST', `${API}/communities/c1/library-words`, { terms: ['a', 'b'] }],
     ['remove a word group', s => s.removeWordGroup('c1', 'g1'), 'DELETE', `${API}/communities/c1/library-words/g1`],
     ['search', s => s.search('fence & gate', { community: 'c1' }), 'POST', `${API}/documents/search`,
@@ -43,6 +42,21 @@ describe('LibraryService (033)', () => {
       req.flush({ ok: 1 });
       expect(await result).toEqual({ ok: 1 });
     });
+
+  it('reads every word group and every document to choose from, not only the first hundred', async () => {
+    const groups = Array.from({ length: 130 }, (_, i) => ({ id: `g${i}`, terms: ['a', `b${i}`] }));
+    const all = service.wordGroups('c1');
+    const words = `${API}/communities/c1/library-words`;
+    http.expectOne(`${words}?limit=100&offset=0`).flush({ items: groups.slice(0, 100), total: 130, limit: 100, offset: 0 });
+    await Promise.resolve();
+    await Promise.resolve();
+    http.expectOne(`${words}?limit=100&offset=100`).flush({ items: groups.slice(100), total: 130, limit: 100, offset: 100 });
+    expect(await all).toEqual(groups);
+
+    const references = service.references('c1');
+    http.expectOne(`${LIBRARY}?limit=100&offset=0`).flush({ items: [{ id: 'd1', number: 7, title: 'Rules', category: 'Rules' }], total: 1, limit: 100, offset: 0 });
+    expect(await references).toEqual([{ id: 'd1', number: 7, title: 'Rules' }]);
+  });
 
   it('uploads the file with its fields, leaving out an empty title', async () => {
     const file = new File(['%PDF'], 'rules.pdf');

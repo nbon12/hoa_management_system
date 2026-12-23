@@ -16,7 +16,7 @@ const withDocument = (over: Partial<LibraryDocument> = {}) => applicationConfig(
     get: () => Promise.resolve(detailOf(doc(over), { suggestedVisibility: 'Owner' })),
     file: () => Promise.resolve(new ArrayBuffer(8)),
     page: (_c, _d, n) => Promise.resolve(pageOf(n, { markdown: '## Section 3. Fences\n\n**3.1** A fence may be at most 6 feet high.\n\n| Color | Allowed |\n|---|---|\n| Black | Yes |\n| Red | No |' })),
-    list: () => Promise.resolve(listOf([doc()])),
+    references: () => Promise.resolve([{ id: 'd0', number: 3, title: 'Old Rules' }]),
     step: () => new Promise(() => undefined),
   }, { documentId: 'd1' }),
 });

@@ -92,7 +92,8 @@ As a board member or manager, I add groups of words that mean the same thing her
 - A page with no text converts to an empty page and still counts, so page numbers always match the PDF. The review screen names such pages.
 - If AI conversion is switched off partway through a scan, the conversion fails with the reason instead of storing the unread pages as empty.
 - Details saved while the AI is drafting them are kept.
-- Converting again from the start never reuses a page version, so an editor opened before it gets `409 PAGE_CHANGED`.
+- Converting again from the start never reuses a page version, so an editor opened before it gets `409 PAGE_CHANGED`. Each page keeps its earlier text until the new text replaces it, so a conversion that fails leaves a readable, searchable document that says why. A summary someone wrote is kept.
+- A step that the hourly job has to stop at its own deadline doesn't count as a failed step.
 - Section numbers ("3.2"), amounts and words joined by punctuation ("pool/spa") are found by their parts.
 - A document replaced by a newer one stays readable; its header names the document that supersedes it.
 - Search syntax typed by a user (`&`, `|`, `!`, quotes, `:*`) is treated as text and never causes an error.

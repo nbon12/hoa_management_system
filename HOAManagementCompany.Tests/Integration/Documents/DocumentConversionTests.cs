@@ -5,6 +5,7 @@ using HOAManagementCompany.Features.Documents;
 using HOAManagementCompany.Seed;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Documents;
@@ -126,6 +127,76 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
         Assert.Equal(System.Text.Json.JsonValueKind.Null, page.GetProperty("editedAt").ValueKind);
         (await SaveAsync("Second correction", 3)).EnsureSuccessStatusCode();
         Assert.Equal([1, 3], await WithDbAsync(db => db.DocumentPageRevisions.Where(r => r.DocumentId == id).OrderBy(r => r.Version).Select(r => r.Version).ToListAsync()));
+    }
+
+    private async Task<(HttpClient Client, Guid Community, Guid Document)> StartedOverAsync(byte[] pdf, string correction)
+    {
+        var (client, community, id) = await UploadedAsync(pdf);
+        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+        (await client.PutAsJsonAsync(Library(community, $"/{id}/pages/1"), new { markdown = correction, version = 1 })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(Library(community, $"/{id}/conversion"), new { startOver = true })).EnsureSuccessStatusCode();
+        return (client, community, id);
+    }
+
+    [Theory]
+    [InlineData(false, "Converting scans needs AI conversion")]
+    [InlineData(true, "declined")]
+    public async Task StartingOver_KeepsTheEarlierText_WhenTheNewConversionFails(bool aiAvailable, string reason)
+    {
+        var (_, _, id) = await StartedOverAsync(Pdf("", ""), "A person's correction");
+        Converter.IsAvailable = aiAvailable;
+        Converter.Failure = new ConversionFailedException("The AI service declined to convert this document.");
+
+        Assert.Equal(ConversionStepOutcome.Failed, await StepAsync(id));
+
+        Assert.Equal((1, "A person's correction"), (await PagesAsync(id))[0]);
+        Assert.Equal(2, (await PagesAsync(id)).Count);
+        var document = await ReloadAsync(id);
+        Assert.Equal((DocumentConversionStatus.Converted, "Drafted summary."), (document.ConversionStatus, document.Summary));
+        Assert.Contains(reason, document.ConversionError);
+    }
+
+    [Fact]
+    public async Task StartingOverWithoutAi_KeepsTheTextOfScannedPages()
+    {
+        var (_, _, id) = await StartedOverAsync(Pdf("", "two"), "Typed from the scan");
+        Converter.IsAvailable = false;
+
+        Assert.Equal(ConversionStepOutcome.Done, await StepAsync(id));
+
+        Assert.Equal([(1, "Typed from the scan"), (2, "two")], await PagesAsync(id));
+    }
+
+    [Fact]
+    public async Task StartingOver_RedraftsADraftedSummary_ButKeepsAWrittenOne()
+    {
+        var (client, community, id) = await StartedOverAsync(NumberedPdf(1), "x");
+        Converter.Draft = Converter.Draft! with { Summary = "Drafted again." };
+        async Task<string?> ConvertAsync()
+        {
+            while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+            return (await ReloadAsync(id)).Summary;
+        }
+        Assert.Equal("Drafted again.", await ConvertAsync());
+        (await client.PatchAsJsonAsync(Library(community, $"/{id}"), new { summary = "Written by a person." })).EnsureSuccessStatusCode();
+
+        (await client.PostAsJsonAsync(Library(community, $"/{id}/conversion"), new { startOver = true })).EnsureSuccessStatusCode();
+
+        Assert.Equal("Written by a person.", await ConvertAsync());
+    }
+
+    // Documents from before this feature all have the kind "Something else", whatever their category.
+    [Fact]
+    public async Task ADocumentFromBefore_GetsTheDraftedKind()
+    {
+        var (_, _, id) = await UploadedAsync(NumberedPdf(1));
+        await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(d => d.Category, DocumentCategory.Rules).SetProperty(d => d.Authority, DocumentAuthority.Other)
+            .SetProperty(d => d.OriginalFileName, (string?)null)));
+
+        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+
+        Assert.Equal(DocumentAuthority.Resolution, (await ReloadAsync(id)).Authority);
     }
 
     [Fact]
@@ -284,6 +355,28 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
         Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(req)).StatusCode);
 
         Assert.Equal(DocumentConversionStatus.Converted, (await ReloadAsync(id)).ConversionStatus);
+    }
+
+    // Cloud Run would end the request anyway; this way the document is free at once and no attempt is used up.
+    [Fact]
+    public async Task TheQueue_StopsAStepAtItsDeadline_AndLetsGoOfTheDocument()
+    {
+        var (_, _, id) = await UploadedAsync(NumberedPdf(1));
+        await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id != id && d.ConversionStatus != DocumentConversionStatus.Converted)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.ConversionStatus, DocumentConversionStatus.NotRequested)));
+        Converter.Gate = new TaskCompletionSource();
+        using var scope = NewScope();
+        var conversion = scope.ServiceProvider.GetRequiredService<DocumentConversionService>();
+
+        var steps = await conversion.RunQueueAsync(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(1)).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(0, steps);
+        var document = await ReloadAsync(id);
+        Assert.Equal((DocumentConversionStatus.Converting, 0), (document.ConversionStatus, document.ConversionAttempts));
+        Assert.Null(document.ConversionLeaseUntil);
+        Assert.Null(document.ConversionRetryAt);
+        Converter.Gate.SetResult();
+        Assert.Equal(ConversionStepOutcome.Progress, await StepAsync(id));
     }
 
     private static StringContent JsonBody(string json) => new(json, System.Text.Encoding.UTF8, "application/json");

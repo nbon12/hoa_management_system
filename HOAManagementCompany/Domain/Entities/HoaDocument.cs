@@ -37,6 +37,9 @@ public class HoaDocument
     /// <summary>Three to five sentences on what the document covers. Null until drafted or written.</summary>
     public string? Summary { get; set; }
 
+    /// <summary>True while the summary is the converter's own, so a new conversion may replace it.</summary>
+    public bool SummaryIsDrafted { get; set; }
+
     /// <summary>The older document this one replaces.</summary>
     public Guid? SupersedesDocumentId { get; set; }
 
@@ -56,7 +59,7 @@ public class HoaDocument
     /// <summary>After a failed step, when to try again.</summary>
     public DateTimeOffset? ConversionRetryAt { get; set; }
 
-    /// <summary>The version new pages start at. Starting over raises it, so a version never names two texts.</summary>
+    /// <summary>The version new pages start at. Starting over raises it: pages below it wait to be converted again, and a version never names two texts.</summary>
     public int FirstPageVersion { get; set; } = 1;
 
     /// <summary>The uploaded file's own name; null for documents older than 033.</summary>

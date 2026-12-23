@@ -25,6 +25,8 @@ export interface LibraryDocument {
   pagesConverted: number;
   conversionStatus: ConversionStatus;
   conversionError: string | null;
+  /** After a failed step, when the next one may run. */
+  conversionRetryAt: string | null;
   reviewStatus: 'Draft' | 'Reviewed';
   createdAt: string;
 }
@@ -158,8 +160,14 @@ export class LibraryService {
       `${this.url(communityId, id)}/conversion/steps`, null));
   }
 
-  wordGroups(communityId: string): Promise<Paged<WordGroup>> {
-    return firstValueFrom(this.http.get<Paged<WordGroup>>(this.wordsUrl(communityId), { params: new HttpParams().set('limit', 100) }));
+  /** Every document of the community, for choosing one. */
+  references(communityId: string): Promise<LibraryReference[]> {
+    return this.all<LibraryDocument>(this.url(communityId))
+      .then(items => items.map(({ id, number, title }) => ({ id, number, title })));
+  }
+
+  wordGroups(communityId: string): Promise<WordGroup[]> {
+    return this.all<WordGroup>(this.wordsUrl(communityId));
   }
 
   addWordGroup(communityId: string, terms: string[]): Promise<WordGroup> {
@@ -180,6 +188,16 @@ export class LibraryService {
   async link(reference: string, pageNumber?: number): Promise<string> {
     const res = await firstValueFrom(this.http.get<{ url: string }>(`${this.base}/documents/${encodeURIComponent(reference)}/link`));
     return pageNumber ? `${res.url}#page=${pageNumber}` : res.url;
+  }
+
+  private async all<T>(url: string): Promise<T[]> {
+    const items: T[] = [];
+    for (;;) {
+      const params = new HttpParams().set('limit', 100).set('offset', items.length);
+      const page = await firstValueFrom(this.http.get<Paged<T>>(url, { params }));
+      items.push(...page.items);
+      if (!page.items.length || items.length >= page.total) return items;
+    }
   }
 
   private url(communityId: string, documentId?: string): string {

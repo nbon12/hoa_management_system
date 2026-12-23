@@ -56,6 +56,9 @@ type Ask = 'delete' | 'startOver' | null;
           <button type="button" class="btn rv__gap" [disabled]="busy()" (click)="convert(false)">Try again</button>
         </div>
       }
+      @if (d.document.conversionStatus === 'Converted' && d.document.conversionError) {
+        <p class="card card--rose" role="note"><b>The last conversion didn't finish.</b> {{ d.document.conversionError }} Pages it didn't reach keep their earlier text.</p>
+      }
       @if (d.document.conversionStatus === 'NotRequested') {
         <div class="card">
           <p>This document isn't searchable yet. Converting it reads every page into text you can check.</p>
@@ -82,7 +85,7 @@ type Ask = 'delete' | 'startOver' | null;
             @if (text()?.pageNumber === page() && !editing()) { <button type="button" #edit class="btn" (click)="startEdit()">Edit</button> }
           </div>
           @if (editing()) {
-            <textarea #editor class="field mono rv__editor" aria-label="Text of this page, in Markdown" [value]="draft()" (input)="draft.set(editor.value)"></textarea>
+            <textarea #editor class="field mono rv__editor" aria-label="Text of this page, in Markdown" [readonly]="busy()" [value]="draft()" (input)="draft.set(editor.value)"></textarea>
             @if (saveError()) { <p class="field-error" role="alert">{{ saveError() }}</p> }
             @if (theirs(); as t) {
               <div class="alert alert--error rv__gap" role="alert">
@@ -177,7 +180,7 @@ export class DocumentReviewComponent implements OnDestroy {
   readonly waiting = computed(() => !!this.detail() && inQueue(this.detail()!.document));
   readonly pageCount = computed(() => this.detail()?.document.pageCount ?? 1);
   /** Changes when the page on screen may have become available. */
-  private readonly available = computed(() => (this.detail()?.document.pagesConverted ?? 0) >= this.page());
+  private readonly available = computed(() => !this.waiting() || (this.detail()?.document.pagesConverted ?? 0) >= this.page());
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('edit');
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private destroyed = false;

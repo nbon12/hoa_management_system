@@ -123,8 +123,9 @@ public sealed class ClaudeDocumentConverter(
             throw new ConversionFailedException("The AI service declined to convert this document.");
         if (reason != "end_turn")
             throw new InvalidOperationException($"The converter stopped early ({reason}).");
-        return message.Content.Select(b => b.Value).OfType<BetaTextBlock>().LastOrDefault()?.Text
-               ?? throw new InvalidOperationException("The converter returned no text.");
+        // A decline partway through leaves the first model's text in one block; the fallback model continues in the next.
+        var text = string.Concat(message.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(b => b.Text));
+        return text.Length > 0 ? text : throw new InvalidOperationException("The converter returned no text.");
     }
 
     private static string? Text(JsonElement root, string name, int max)

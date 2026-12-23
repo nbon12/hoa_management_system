@@ -7,7 +7,7 @@ import { DocumentSearchComponent } from '../../shared/document-search.component'
 import { PaginationComponent } from '../../shared/pagination.component';
 import { AddDocumentDialogComponent } from './add-document-dialog.component';
 import { WordGroupsComponent } from './word-groups.component';
-import { runConversion } from './conversion-runner';
+import { runConversion, wait } from './conversion-runner';
 import { libraryContext } from './library-context';
 import { VISIBILITIES, errorMessage, inQueue, pagesLabel, statusLabel, statusTone } from './library-format';
 
@@ -194,18 +194,28 @@ export class LibraryPageComponent implements OnDestroy {
     void this.router.navigate(this.ctx.link().concat(hit.documentId), { queryParams: { page: hit.pageNumber } });
   }
 
-  /** One document at a time, until none on this page is waiting. */
+  /** One document at a time, until none on this page is waiting. One that has to wait doesn't hold up the others. */
   private async convertWaiting(communityId: string): Promise<void> {
     if (this.converting) return;
     this.converting = true;
-    const tried = new Set<string>();
+    const finished = new Set<string>();
+    const notBefore = new Map<string, number>();
     const alive = () => !this.destroyed && this.ctx.communityId() === communityId;
     try {
       for (;;) {
-        const next = this.list()?.items.find(d => inQueue(d) && !tried.has(d.id));
-        if (!next || !alive()) break;
-        tried.add(next.id);
-        await runConversion({ step: () => this.library.step(communityId, next.id), alive, onUpdate: d => this.replace(d) });
+        const waiting = this.list()?.items.filter(d => inQueue(d) && !finished.has(d.id)) ?? [];
+        if (!waiting.length || !alive()) break;
+        const next = waiting.find(d => (notBefore.get(d.id) ?? 0) <= Date.now());
+        if (!next) {
+          // Short naps, so a document added meanwhile starts soon.
+          await wait(1000);
+          continue;
+        }
+        const ms = await runConversion({
+          step: () => this.library.step(communityId, next.id), alive, onUpdate: d => this.replace(d), leaveWhenBusy: true,
+        });
+        if (ms) notBefore.set(next.id, Date.now() + ms);
+        else finished.add(next.id);
       }
     } finally {
       this.converting = false;
@@ -214,7 +224,7 @@ export class LibraryPageComponent implements OnDestroy {
     const current = this.ctx.communityId();
     // The community changed meanwhile, and its own documents were waiting for this loop to end.
     if (current && current !== communityId) void this.convertWaiting(current);
-    else if (tried.size) void this.load();
+    else if (finished.size) void this.load();
   }
 
   private replace(document: LibraryDocument): void {

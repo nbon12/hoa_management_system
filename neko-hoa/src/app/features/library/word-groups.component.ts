@@ -56,7 +56,7 @@ export class WordGroupsComponent implements OnChanges {
 
   async load(): Promise<void> {
     try {
-      this.groups.set((await this.library.wordGroups(this.communityId())).items);
+      this.groups.set(await this.library.wordGroups(this.communityId()));
     } catch (e) {
       this.error.set(errorMessage(e, "Couldn't load the word groups."));
     }

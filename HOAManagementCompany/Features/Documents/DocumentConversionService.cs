@@ -49,7 +49,8 @@ public sealed class DocumentConversionService(
     private const string GenericFailure = "The conversion failed several times. Try again later.";
 
     /// <summary>Runs one step. The work isn't tied to the caller's request, so leaving the page doesn't waste it.</summary>
-    public async Task<ConversionStepOutcome> RunStepAsync(Guid documentId, CancellationToken ct = default)
+    /// <param name="timeLeft">Less time than a full step may take, when the caller has a deadline of its own.</param>
+    public async Task<ConversionStepOutcome> RunStepAsync(Guid documentId, CancellationToken ct = default, TimeSpan? timeLeft = null)
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
         if (!await TryLeaseAsync(db, documentId, ct))
@@ -60,7 +61,9 @@ public sealed class DocumentConversionService(
                 : ConversionStepOutcome.NotQueued;
 
         // Stop before the lease runs out, so a slow step never overlaps the next one.
-        using var time = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(10, options.Value.StepLeaseSeconds - 20)));
+        var full = TimeSpan.FromSeconds(Math.Max(10, options.Value.StepLeaseSeconds - 20));
+        var cutShort = timeLeft < full;
+        using var time = new CancellationTokenSource(cutShort ? timeLeft!.Value : full);
         try
         {
             return await ConvertNextAsync(db, documentId, time.Token);
@@ -75,6 +78,12 @@ public sealed class DocumentConversionService(
             // Someone else saved these pages after our lease ran out. Theirs stand.
             return ConversionStepOutcome.Progress;
         }
+        catch (Exception) when (cutShort && time.IsCancellationRequested)
+        {
+            // The caller ran out of time, which says nothing about the document: no attempt is counted.
+            await ReleaseAsync(documentId);
+            return ConversionStepOutcome.Busy;
+        }
         catch (Exception ex)
         {
             // The type only: a message could quote the document.
@@ -83,10 +92,14 @@ public sealed class DocumentConversionService(
         }
     }
 
-    /// <summary>Continues waiting documents until none is left or <paramref name="budget"/> is spent. Returns the steps run.</summary>
-    public async Task<int> RunQueueAsync(TimeSpan budget, CancellationToken ct = default)
+    /// <summary>
+    /// Continues waiting documents until none is left. No step starts after <paramref name="budget"/>, and one
+    /// still running at <paramref name="deadline"/> is stopped. Returns the steps run.
+    /// </summary>
+    public async Task<int> RunQueueAsync(TimeSpan budget, TimeSpan deadline, CancellationToken ct = default)
     {
-        var stopAt = clock.GetUtcNow() + budget;
+        var started = clock.GetUtcNow();
+        var stopAt = started + budget;
         var steps = 0;
         var skip = new HashSet<Guid>();
         while (clock.GetUtcNow() < stopAt && !ct.IsCancellationRequested)
@@ -103,7 +116,7 @@ public sealed class DocumentConversionService(
                 .FirstOrDefaultAsync(ct);
             if (next is not { } id)
                 break;
-            if (await RunStepAsync(id, ct) is ConversionStepOutcome.Busy or ConversionStepOutcome.NotQueued)
+            if (await RunStepAsync(id, ct, started + deadline - clock.GetUtcNow()) is ConversionStepOutcome.Busy or ConversionStepOutcome.NotQueued)
                 skip.Add(id);
             else
                 steps++;
@@ -135,7 +148,9 @@ public sealed class DocumentConversionService(
         using var pdf = PdfFile.Open(bytes);
         document.PageCount = pdf.PageCount;
 
-        var done = (await db.DocumentPages.Where(p => p.DocumentId == documentId).Select(p => p.PageNumber).ToListAsync(ct)).ToHashSet();
+        // After starting over, the earlier text stays until the new text of the same page replaces it.
+        var done = (await db.DocumentPages.Where(p => p.DocumentId == documentId && p.Version >= document.FirstPageVersion)
+            .Select(p => p.PageNumber).ToListAsync(ct)).ToHashSet();
         var missing = Enumerable.Range(1, pdf.PageCount).Where(n => !done.Contains(n)).ToList();
         var useAi = converter.IsAvailable;
 
@@ -149,12 +164,20 @@ public sealed class DocumentConversionService(
             if (!useAi && texts.All(string.IsNullOrWhiteSpace))
                 throw new ConversionFailedException(TextOnlyScan);
 
+            var earlier = await db.DocumentPages.Where(p => p.DocumentId == documentId && numbers.Contains(p.PageNumber))
+                .ToDictionaryAsync(p => p.PageNumber, ct);
             for (var i = 0; i < numbers.Count; i++)
-                db.DocumentPages.Add(new DocumentPage
-                {
-                    Id = Guid.NewGuid(), DocumentId = documentId, CommunityId = document.CommunityId,
-                    PageNumber = numbers[i], Markdown = texts[i], Version = document.FirstPageVersion,
-                });
+            {
+                if (!earlier.TryGetValue(numbers[i], out var page))
+                    db.DocumentPages.Add(page = new DocumentPage
+                    {
+                        Id = Guid.NewGuid(), DocumentId = documentId, CommunityId = document.CommunityId, PageNumber = numbers[i],
+                    });
+                // Without AI, a scanned page reads as empty. That must not wipe text it already had.
+                if (useAi || !string.IsNullOrWhiteSpace(texts[i]))
+                    page.Markdown = texts[i];
+                page.Version = Math.Max(page.Version, document.FirstPageVersion);
+            }
             document.ConversionAttempts = 0;
             document.ConversionError = null;
             document.ConversionRetryAt = null;
@@ -217,8 +240,11 @@ public sealed class DocumentConversionService(
     {
         if (draft.Title is not null && document.Name == TitleFromFileName(document.OriginalFileName))
             document.Name = draft.Title;
-        document.Summary ??= draft.Summary;
-        if (draft.Authority is { } authority && document.Authority == DefaultAuthority(document.Category))
+        if (draft.Summary is not null && (document.Summary is null || document.SummaryIsDrafted))
+            (document.Summary, document.SummaryIsDrafted) = (draft.Summary, true);
+        // "Something else" is what documents older than 033 got, so it counts as not set.
+        if (draft.Authority is { } authority
+            && (document.Authority == DocumentAuthority.Other || document.Authority == DefaultAuthority(document.Category)))
             document.Authority = authority;
         if (draft.EffectiveDate is { } date && document.EffectiveDate == DateOnly.FromDateTime(document.CreatedAt.UtcDateTime))
             document.EffectiveDate = date;
@@ -265,11 +291,21 @@ public sealed class DocumentConversionService(
         return ConversionStepOutcome.Failed;
     }
 
+    private async Task ReleaseAsync(Guid documentId)
+    {
+        await using var db = await contexts.CreateDbContextAsync();
+        await db.HoaDocuments.Where(d => d.Id == documentId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.ConversionLeaseUntil, (DateTimeOffset?)null));
+    }
+
+    /// <summary>A document that still has text for every page, from before starting over, stays usable; it only says why.</summary>
     private async Task FailAsync(Guid documentId, string reason)
     {
         await using var db = await contexts.CreateDbContextAsync();
+        var readable = await db.HoaDocuments.AnyAsync(d => d.Id == documentId && d.PageCount > 0 && d.Pages.Count >= d.PageCount);
+        var status = readable ? DocumentConversionStatus.Converted : DocumentConversionStatus.Failed;
         await db.HoaDocuments.Where(d => d.Id == documentId).ExecuteUpdateAsync(s => s
-            .SetProperty(d => d.ConversionStatus, DocumentConversionStatus.Failed)
+            .SetProperty(d => d.ConversionStatus, status)
             .SetProperty(d => d.ConversionError, reason)
             .SetProperty(d => d.ConversionLeaseUntil, (DateTimeOffset?)null));
         logger.LogWarning("DocumentConversionFailed: Document={DocumentId}", documentId);

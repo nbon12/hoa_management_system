@@ -20,11 +20,11 @@ describe('DocumentReviewComponent (033 US3)', () => {
 
   beforeEach(() => {
     library = jasmine.createSpyObj<LibraryService>('LibraryService',
-      ['get', 'file', 'page', 'savePage', 'setReviewed', 'update', 'remove', 'requestConversion', 'step', 'list', 'link']);
+      ['get', 'file', 'page', 'savePage', 'setReviewed', 'update', 'remove', 'requestConversion', 'step', 'references', 'link']);
     library.get.and.resolveTo(detailOf(doc()));
     library.file.and.resolveTo(new ArrayBuffer(1));
     library.page.and.callFake((_c, _d, n) => Promise.resolve(pageOf(n)));
-    library.list.and.resolveTo(listOf([doc(), doc({ id: 'd0', number: 3, title: 'Old Rules' })]));
+    library.references.and.resolveTo([{ id: 'd1', number: 12, title: 'Community Rules' }, { id: 'd0', number: 3, title: 'Old Rules' }]);
   });
 
   async function open(query: Record<string, string> = {}) {
@@ -118,6 +118,27 @@ describe('DocumentReviewComponent (033 US3)', () => {
     expect(await screen.findByText('Corrected')).toBeTruthy();
     expect(library.savePage).toHaveBeenCalledOnceWith('c1', 'd1', { pageNumber: 1, version: 1, markdown: 'Corrected' });
     expect(screen.getByText('Edited by Sam Lee on Dec 20, 2026.')).toBeTruthy();
+  });
+
+  it('takes no more typing while the page is being saved', async () => {
+    let finish!: () => void;
+    library.savePage.and.returnValue(new Promise(resolve => { finish = () => resolve(pageOf(1, { markdown: 'Corrected', version: 2 })); }));
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const editor = await screen.findByRole('textbox', { name: /Text of this page/ }) as HTMLTextAreaElement;
+    expect(editor.readOnly).toBeFalse();
+    fireEvent.click(button('Save'));
+    await until(() => editor.readOnly);
+    finish();
+    expect(await screen.findByText('Corrected')).toBeTruthy();
+  });
+
+  it('says when converting again stopped, and still shows the earlier text', async () => {
+    library.get.and.resolveTo(detailOf(doc({ conversionError: 'The AI service declined to convert this document.', pagesConverted: 0 })));
+    await open();
+    expect(await screen.findByText(/The last conversion didn't finish/)).toBeTruthy();
+    expect(screen.getByText(/The AI service declined/)).toBeTruthy();
+    expect(await screen.findByText('page 1')).toBeTruthy();
   });
 
   // US3-S3
