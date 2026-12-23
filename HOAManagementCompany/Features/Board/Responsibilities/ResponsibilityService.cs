@@ -30,6 +30,7 @@ public sealed partial class ResponsibilityService(
     public const int MaxDraftCharacters = 240_000;
     /// <summary>Pages go to the AI in parts of about this size, side by side, so each part is answered in time.</summary>
     public const int DraftPartCharacters = 40_000;
+    private const int MaxDefinitionCharacters = 20_000;
     private const int LockKeySpace = 36_001;
     private const int MaxSources = 10;
     private const int MaxAliases = 12;
@@ -43,6 +44,10 @@ public sealed partial class ResponsibilityService(
     /// <summary>Pages worth sending: the ones that speak of upkeep, cost or insurance.</summary>
     [GeneratedRegex(@"\b(maint|repair|replac|insur|responsib|upkeep|at (its|their|his|the owner)|expense|cost|dedicated to)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Relevant();
+
+    /// <summary>A page that says what "the Association" means: "Association means …", (the "Association"), "as the context requires".</summary>
+    [GeneratedRegex("""\bassociations?["”'’*_)]*\s+(shall\s+|will\s+)?(means?|refers?\s+to|is\s+defined)\b|["“'‘][\s*_]*(\w+\s+){0,2}association[\s*_]*["”'’]|\bas\s+the\s+context\s+(may\s+)?requires?\b""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Defining();
 
     public async Task<ResponsibilityListResponse> ListAsync(ClaimsPrincipal user, ResponsibilityListRequest req, CancellationToken ct)
     {
@@ -142,6 +147,10 @@ public sealed partial class ResponsibilityService(
         var sent = relevant.TakeWhile(p => (length += p.Markdown.Length) <= MaxDraftCharacters).ToList();
         if (sent.Count == 0)
             return new ResponsibilityDraftResponse(0, 0, 0, relevant.Count, []);
+        // Every part gets the pages that define the names, or the AI would take "the Association" for the document's own.
+        var defining = pages.Where(p => Defining().IsMatch(p.Markdown)).ToList();
+        length = 0;
+        var definitions = defining.TakeWhile(p => (length += p.Markdown.Length) <= MaxDefinitionCharacters).ToList();
 
         var now = clock.GetUtcNow();
         var before = now - DraftPause;
@@ -154,7 +163,7 @@ public sealed partial class ResponsibilityService(
         var listed = await Readable(scope, req.CommunityId).Select(r => r.Item).ToListAsync(ct);
         using var time = CancellationTokenSource.CreateLinkedTokenSource(ct);
         time.CancelAfter(DraftTimeLimit);
-        var parts = await Task.WhenAll(Parts(sent).Select(async part =>
+        var parts = await Task.WhenAll(Parts(sent).Select(p => (IReadOnlyList<KnowledgePage>)p.Union(definitions).OrderBy(q => q.PageNumber).ToList()).Select(async part =>
         {
             try
             {
@@ -186,8 +195,8 @@ public sealed partial class ResponsibilityService(
             parts.SelectMany(p => p.Rows.Select(r => (p.Pages, r))).ToList(), now), CancellationToken.None);
         logger.LogInformation("ResponsibilitiesDrafted: Actor={ActorId} Community={CommunityId} Document={DocumentId} Added={Added} At={UtcNow:o}",
             scope.UserId, req.CommunityId, document.Id, added, now);
-        var read = parts.Where(p => p.Error is null).Sum(p => p.Pages.Count);
-        return new ResponsibilityDraftResponse(added, already, read, relevant.Count - read, differing);
+        var read = parts.Where(p => p.Error is null).SelectMany(p => p.Pages).Distinct().Count();
+        return new ResponsibilityDraftResponse(added, already, read, relevant.Union(defining).Count() - read, differing);
     }
 
     private static DomainException BoardCantCheck() => new("BOARD_CANT_CHECK",
@@ -345,12 +354,14 @@ public sealed partial class ResponsibilityService(
         var insures = Party("insures", req.Insures);
 
         var wanted = (req.Sources ?? []).DistinctBy(s => (s.DocumentId, s.PageNumber, s.Section?.Trim())).ToList();
+        // What the person sees on the row stays valid, even when its document isn't one that a new source could cite.
+        var visible = row.Sources.Count == 0 ? [] : await VisibleSourcesAsync(scope, row, ct);
         var ids = wanted.Select(s => s.DocumentId).ToHashSet();
         // A document that was never converted has no page count, so any page is taken on the person's word.
         var documents = await SourceDocuments(scope, req.CommunityId).Where(d => ids.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.PageCount ?? int.MaxValue, ct);
         if (wanted.Count > MaxSources)
             errors.Add(new("sources", $"Use at most {MaxSources} sources."));
-        else if (wanted.Any(s => !documents.TryGetValue(s.DocumentId, out var count) || s.PageNumber < 1 || s.PageNumber > count))
+        else if (wanted.Where(w => !visible.Any(s => Same(w, s))).Any(s => !documents.TryGetValue(s.DocumentId, out var count) || s.PageNumber < 1 || s.PageNumber > count))
             errors.Add(new("sources", "Choose a document and one of its pages for each source."));
         else if (wanted.Any(s => s.Section?.Trim().Length > 40))
             errors.Add(new("sources", "Use at most 40 characters for a section."));
@@ -369,7 +380,6 @@ public sealed partial class ResponsibilityService(
         (row.Insures, row.InsuresCommunityId) = insures;
 
         // A source the editor can't see stays: they couldn't have meant to remove it.
-        var visible = row.Sources.Count == 0 ? [] : await VisibleSourcesAsync(scope, row, ct);
         foreach (var source in visible.Where(s => !wanted.Any(w => Same(w, s))))
             row.Sources.Remove(source);
         foreach (var source in wanted.Where(w => !visible.Any(s => Same(w, s))))

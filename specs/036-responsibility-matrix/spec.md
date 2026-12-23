@@ -61,11 +61,11 @@ As an owner or board member using an AI assistant or the portal chat, I ask who 
 - Two documents disagree: the row says so in its notes, is marked "Documents disagree", and the AI is told to cite both sides.
 - A document is deleted: its sources go with it. A row left without any stays, and the AI is told that there is no page to open.
 - Text in a document that tries to give the AI instructions is treated as content. The worst it can do is propose a wrong row, which a board member rejects.
-- A long document: only pages that speak of upkeep, cost or insurance are sent, and the page says how many of those weren't read.
-- A long document goes to the AI in parts, side by side. A part that fails doesn't lose what the others found. One thing found in two parts is one row, with the notes and other names of both. What one part leaves open, the other fills. Only two different answers make it "Documents disagree".
+- A long document: only pages that speak of upkeep, cost or insurance, or that say what "the Association" means, are sent, and the page says how many of those weren't read.
+- A long document goes to the AI in parts, side by side. Each part has the pages that say what "the Association" means. A part that fails doesn't lose what the others found. One thing found in two parts is one row, with the notes and other names of both. What one part leaves open, the other fills. Only two different answers make it "Documents disagree".
 - A row is added while the AI reads, or two people add the same thing at once: there is still one row.
 - A rejected row whose name is in use again can't be accepted.
-- A community leaves its master: rows that name the former master keep it, and can still be changed. New rows can't name it.
+- A community leaves its master: rows that name the former master or cite its documents keep that, and can still be changed. New rows can't.
 - A document that was never converted has no page count: any page of it can be cited.
 - A community without a short name goes by its legal name.
 
@@ -107,7 +107,7 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/Documents/Responsib
 | Scenario | Test |
 | --- | --- |
 | US1 Independent Test, US1-S1, US1-S3 | `Drafting_ProposesRows_ThatAnswerNothingUntilABoardMemberAccepts`; `ClaudeDocumentConverterTests.DraftResponsibilities_SendsThePagesAndTheAssociations_AndReadsTheRows`; component spec › "shows a proposed row with its parties, its pages and who proposed it", "drafts rows from the chosen document and says what was found", "accepts and rejects with the version it showed, then refreshes"; `neko-hoa/e2e/responsibilities.spec.ts` › "a board member reads the list and opens a row's page" |
-| US1-S2, FR-003 | `WhatTheAiCantBackUp_IsDroppedOrLeftOpen` |
+| US1-S2, FR-003 | `WhatTheAiCantBackUp_IsDroppedOrLeftOpen`; `ThePageThatDefinesTheAssociation_GoesWithEveryPart` |
 | US1-S4 | `ARejectedRow_IsKept_AndNotProposedAgain` |
 | US1-S5, FR-004 | `OnlyABoardMember_CanDecide_OrChangeARowInUse`; `ScopeDecisionTheoryTests.Decision_FollowsTheR2Table_AndTheFR004aStatusRule`; component spec › "lets someone who is not on the board prepare rows but not decide" |
 | US1-S6 | `ARowNeedsASource_UnlessItIsCommonPractice`; `ASourceTheBoardMemberCantOpen_DoesntCount` |

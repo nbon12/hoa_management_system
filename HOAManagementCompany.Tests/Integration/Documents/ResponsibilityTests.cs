@@ -109,6 +109,23 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         Assert.Contains("don't say which", await AnswerAsync(userId, "roofs"));
     }
 
+    // US1-S2: the AI can only leave "the Association" open if it sees the page that does, whichever part it reads.
+    [Theory]
+    [InlineData("1.3 \"Association\" means the Master Association or a Neighborhood Association, as the context requires.")]
+    [InlineData("**Association** shall mean the corporation named above.")]
+    [InlineData("Juniper Master, Inc. (the “Association”) was formed in 1990.")]
+    public async Task ThePageThatDefinesTheAssociation_GoesWithEveryPart(string definition)
+    {
+        var (community, client, _) = await BoardAsync("Juniper Flats");
+        var upkeep = "The Association maintains the paths. " + new string('x', 30_000);
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, definition, "The Association met on Tuesday.", upkeep, upkeep);
+
+        var drafted = await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }));
+
+        Assert.Equal(["1,3", "1,4"], Converter.ResponsibilityCalls.Select(c => string.Join(',', c.Pages.Select(p => p.PageNumber))).Order());
+        Assert.Equal((3, 0), (drafted.GetProperty("pagesRead").GetInt32(), drafted.GetProperty("pagesLeft").GetInt32()));
+    }
+
     // US1-S4
     [Fact]
     public async Task ARejectedRow_IsKept_AndNotProposedAgain()
@@ -247,16 +264,21 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         var company = await CreateCompanyAsync();
         var former = await CreateCommunityInAsync(company, name: "Juniper Master");
         var community = await CreateCommunityInAsync(company, name: "Juniper Flats");
-        using var client = ClientWithToken(MintToken((await CreateStaffAsync(community, CommunityRole.BoardMember)).UserId));
-        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        // Someone who can still read the former master's documents, which the row cites.
+        using var client = ClientWithToken(MintToken((await CreateCompanyAdminAsync(company)).UserId));
+        var document = await AddDocumentAsync(former, DocumentVisibility.Owner, Upkeep, Upkeep);
         var row = await AddRowAsync(community, "Roofs", document, status: ResponsibilityStatus.Proposed, change: r => r.MaintainsCommunityId = former);
         var master = new { party = "Community", communityId = former };
 
         var changed = await OkAsync(await client.PutAsJsonAsync(Rows(community, $"/{row.Id}"), Body("Roofs and gutters", document.Id, row.Version, maintains: master)));
-        var added = await OkAsync(await client.PostAsJsonAsync(Rows(community), Body("Pool", document.Id, maintains: master)), HttpStatusCode.UnprocessableEntity);
+        var refused = (await OkAsync(await client.PostAsJsonAsync(Rows(community), Body("Pool", document.Id, maintains: master)), HttpStatusCode.UnprocessableEntity))
+            .GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString());
+        var another = await OkAsync(await client.PutAsJsonAsync(Rows(community, $"/{row.Id}"), Body("Roofs", document.Id, row.Version + 1, page: 2, maintains: master)), HttpStatusCode.UnprocessableEntity);
 
         Assert.Equal(("Roofs and gutters", former), (changed.GetProperty("item").GetString(), changed.GetProperty("maintains").GetProperty("communityId").GetGuid()));
-        Assert.Equal("maintains", added.GetProperty("errors")[0].GetProperty("field").GetString());
+        Assert.Equal(document.Id, Assert.Single(changed.GetProperty("sources").EnumerateArray()).GetProperty("documentId").GetGuid());
+        Assert.Equal(["maintains", "sources"], refused);
+        Assert.Equal("sources", another.GetProperty("errors")[0].GetProperty("field").GetString());
     }
 
     // US1-S9: a document from before conversions has no page count, but its pages are real.
