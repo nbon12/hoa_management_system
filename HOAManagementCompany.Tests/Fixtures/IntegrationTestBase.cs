@@ -37,12 +37,28 @@ public abstract class IntegrationTestBase : IClassFixture<TestDatabaseFixture>, 
     private static readonly ConcurrentDictionary<string, NpgsqlDataSource> SharedTracedDataSources = new();
 
     // ── Telemetry capture (no external telemetry service — FR-024/FR-025) ──────
-    private readonly List<Activity> _exportedSpans = new();
+    private readonly SpanLog _exportedSpans = new();
     private readonly List<Metric> _exportedMetrics = new();
     private readonly InMemoryLogSink _logSink = new();
 
     /// <summary>Server spans exported to the in-memory trace exporter (synchronous on end).</summary>
-    protected IReadOnlyList<Activity> ExportedSpans => _exportedSpans;
+    protected IReadOnlyList<Activity> ExportedSpans => _exportedSpans.Snapshot();
+
+    /// <summary>The exporter adds spans while a test reads them, so reading takes a copy.</summary>
+    private sealed class SpanLog : ICollection<Activity>
+    {
+        private readonly List<Activity> _spans = [];
+        public Activity[] Snapshot() { lock (_spans) return [.. _spans]; }
+        public void Add(Activity item) { lock (_spans) _spans.Add(item); }
+        public void Clear() { lock (_spans) _spans.Clear(); }
+        public bool Contains(Activity item) => Snapshot().Contains(item);
+        public void CopyTo(Activity[] array, int arrayIndex) => Snapshot().CopyTo(array, arrayIndex);
+        public bool Remove(Activity item) { lock (_spans) return _spans.Remove(item); }
+        public int Count => Snapshot().Length;
+        public bool IsReadOnly => false;
+        public IEnumerator<Activity> GetEnumerator() => ((IEnumerable<Activity>)Snapshot()).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     /// <summary>Metrics collected by the in-memory metric reader (call <see cref="FlushTelemetry"/> first).</summary>
     protected IReadOnlyList<Metric> ExportedMetrics => _exportedMetrics;

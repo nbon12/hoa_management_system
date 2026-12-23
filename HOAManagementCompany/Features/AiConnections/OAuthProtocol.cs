@@ -120,9 +120,9 @@ public static class OAuthProtocol
             {
                 body = await JsonSerializer.DeserializeAsync<RegistrationRequest>(request.Body, cancellationToken: ct);
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or BadHttpRequestException)
             {
-                return Error("invalid_client_metadata", "Send a JSON object.");
+                return Error("invalid_client_metadata", "Send a JSON object of at most 32 KB.");
             }
             if (clients.Register(body?.ClientName, body?.RedirectUris) is not { } client)
                 return Error("invalid_redirect_uri", $"Send 1 to {OAuthClients.MaxRedirectUris} redirect_uris that use https, or http on localhost.");
@@ -144,7 +144,15 @@ public static class OAuthProtocol
             http.Response.Headers.CacheControl = "no-store";
             if (!http.Request.HasFormContentType)
                 return Error("invalid_request", "Send application/x-www-form-urlencoded.");
-            var form = await http.Request.ReadFormAsync(ct);
+            IFormCollection form;
+            try
+            {
+                form = await http.Request.ReadFormAsync(ct);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException)
+            {
+                return Error("invalid_request", "The form can't be read.");
+            }
             string? Field(string name) => form.TryGetValue(name, out var value) && value.Count == 1 ? value[0] : null;
 
             if (Field("resource") is { Length: > 0 } resource && !connections.IsThisResource(resource))

@@ -27,7 +27,7 @@ public enum KnowledgeClient
 public sealed record KnowledgeDocument(
     Guid Id, int Number, Guid CommunityId, string CommunityName, string Title, DocumentCategory Category,
     DocumentAuthority Authority, DocumentVisibility Visibility, DateOnly EffectiveDate, int? PageCount,
-    DocumentReviewStatus ReviewStatus, DocumentConversionStatus ConversionStatus, string? Summary);
+    DocumentReviewStatus ReviewStatus, DocumentConversionStatus ConversionStatus, string? Summary, int ConvertedPages);
 
 public sealed record KnowledgeCatalog(
     IReadOnlyList<KnowledgeDocument> Items, int Total, IReadOnlyList<ReadableCommunity> Communities);
@@ -231,7 +231,7 @@ public sealed class DocumentKnowledgeService(
 
     private static IQueryable<KnowledgeDocument> Project(IQueryable<HoaDocument> documents) =>
         documents.Select(d => new KnowledgeDocument(d.Id, d.ReferenceNumber, d.CommunityId, d.Community.CommunityName, d.Name,
-            d.Category, d.Authority, d.Visibility, d.EffectiveDate, d.PageCount, d.ReviewStatus, d.ConversionStatus, d.Summary));
+            d.Category, d.Authority, d.Visibility, d.EffectiveDate, d.PageCount, d.ReviewStatus, d.ConversionStatus, d.Summary, d.Pages.Count));
 
     /// <summary>Splits a marked headline into plain and matching parts, without Markdown table and heading marks.</summary>
     internal static IReadOnlyList<SnippetPart> Snippet(string headline)

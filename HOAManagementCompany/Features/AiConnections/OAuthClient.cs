@@ -142,7 +142,8 @@ public sealed class OAuthClients(
                 return Refused(url, "a missing name or return address");
             return new OAuthClient(clientId, name, redirects, url.IdnHost);
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException
+        // GetString throws InvalidOperationException for half a surrogate pair.
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidOperationException
                                    || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return Refused(url, ex.GetType().Name);

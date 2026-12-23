@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Documents;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -146,6 +148,40 @@ public partial class McpToolTests(TestDatabaseFixture fixture) : AiConnectionTes
         Assert.Contains("Rule 5.", all);
         Assert.Contains("Pages without text yet: 3,6-8. This is only part of the document", all);
         Assert.DoesNotContain("Pages without text yet", readable);
+        var (missing, _) = await CallAsync(mcp, "read_document", ("documentId", $"D{document.ReferenceNumber}"), ("pages", "6-8"));
+        Assert.Contains("Pages without text yet: 6-8.", missing);
+        Assert.DoesNotContain("text isn't available", missing);
+        Assert.Contains("| 8 pages | text for 4 of 8 pages | Draft", (await CallAsync(mcp, "catalog")).Item1);
+    }
+
+    // US2-S4: what counts is the text that is there, not how far a conversion has come.
+    [Fact]
+    public async Task ADocumentBeingConverted_IsDescribedByTheTextItHas()
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var (userId, _) = await CreateResidentAsync(await CreatePropertyAsync(community));
+        var again = await AddDocumentAsync(community, DocumentVisibility.Owner, "Old text.");
+        var fresh = await AddDocumentAsync(community, DocumentVisibility.Owner, Enumerable.Range(1, 40).Select(n => $"Rule {n}.").ToArray());
+        await WithDbAsync(db => db.DocumentPages.Where(p => p.DocumentId == fresh.Id).ExecuteDeleteAsync());
+        await WithDbAsync(db => db.HoaDocuments.Where(d => d.CommunityId == community)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.ConversionStatus, DocumentConversionStatus.Pending)));
+        await using var mcp = await McpAsync((await ConnectAsync(userId)).Access);
+
+        var catalog = (await CallAsync(mcp, "catalog")).Item1.Split('\n');
+        var (empty, _) = await CallAsync(mcp, "read_document", ("documentId", $"D{fresh.ReferenceNumber}"));
+        await WithDbAsync(async db =>
+        {
+            db.DocumentPages.AddRange(Enumerable.Range(1, 3).Select(n => new DocumentPage { Id = Guid.NewGuid(), DocumentId = fresh.Id, CommunityId = community, PageNumber = n, Markdown = $"Rule {n}." }));
+            await db.SaveChangesAsync();
+        });
+        var (some, _) = await CallAsync(mcp, "read_document", ("documentId", $"D{fresh.ReferenceNumber}"));
+
+        Assert.DoesNotContain("not available", catalog.Single(l => l.Contains($"[D{again.ReferenceNumber}]")));
+        Assert.EndsWith("text not available yet", catalog.Single(l => l.Contains($"[D{fresh.ReferenceNumber}]")));
+        Assert.Contains("This document's text isn't available yet", empty);
+        Assert.DoesNotContain("More pages follow", empty);
+        Assert.Contains($"Pages without text yet: 4-{DocumentKnowledgeService.MaxPagesPerRead}.", some);
+        Assert.Contains($"More pages follow page {DocumentKnowledgeService.MaxPagesPerRead}.", some);
     }
 
     // US2-S5

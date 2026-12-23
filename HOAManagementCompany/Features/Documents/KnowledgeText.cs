@@ -69,24 +69,26 @@ public static class KnowledgeText
             text.Append(CultureInfo.InvariantCulture, $"Replaced by [D{newer}]. Use that one for the current rules.\n");
         if (!string.IsNullOrWhiteSpace(d.Summary))
             text.Append("Summary: ").Append(OneLine(d.Summary)).Append('\n');
-        if (result.Pages.Count == 0)
-            text.Append(d.ConversionStatus == DocumentConversionStatus.Converted
-                ? "\nThis document has no such page.\n"
-                : "\nThis document's text isn't available yet. The PDF can be opened in the portal.\n");
+        if (d.ConvertedPages == 0)
+            text.Append("\nThis document's text isn't available yet. The PDF can be opened in the portal.\n");
+        else if (result.Pages.Count == 0 && result.Unconverted.Count == 0)
+            text.Append("\nThis document has no such page.\n");
         foreach (var page in result.Pages)
             text.Append(CultureInfo.InvariantCulture, $"\n<!-- page {page.PageNumber} -->\n{(page.Markdown.Length == 0 ? "(no text on this page)" : page.Markdown)}\n");
-        if (result.Pages.Count > 0 && result.Unconverted.Count > 0)
+        if (d.ConvertedPages > 0 && result.Unconverted.Count > 0)
             text.Append(CultureInfo.InvariantCulture, $"\nPages without text yet: {PageRanges.Format(result.Unconverted)}. This is only part of the document, so don't conclude that something isn't in it. The PDF can be opened in the portal.\n");
-        if (result.MorePages)
-            text.Append(CultureInfo.InvariantCulture, $"\nMore pages follow page {result.Pages.LastOrDefault()?.PageNumber}. One call returns at most {DocumentKnowledgeService.MaxPagesPerRead} pages.\n");
+        if (result.MorePages && result.Pages.Count > 0)
+            text.Append(CultureInfo.InvariantCulture, $"\nMore pages follow page {Math.Max(result.Pages[^1].PageNumber, result.Unconverted.LastOrDefault())}. One call returns at most {DocumentKnowledgeService.MaxPagesPerRead} pages.\n");
         return text.ToString();
     }
 
     private static string Pages(int? count) => count switch { null => "pages unknown", 1 => "1 page", _ => $"{count} pages" };
 
+    /// <summary>From the pages that have text, not from the conversion's progress: a new conversion keeps the old text until it replaces it.</summary>
     private static string State(KnowledgeDocument d) =>
-        d.ConversionStatus != DocumentConversionStatus.Converted ? " | text not available yet"
-        : d.ReviewStatus == DocumentReviewStatus.Draft ? " | Draft" : string.Empty;
+        d.ConvertedPages == 0 ? " | text not available yet"
+        : (d.ConvertedPages < d.PageCount ? $" | text for {d.ConvertedPages} of {d.PageCount} pages" : string.Empty)
+          + (d.ReviewStatus == DocumentReviewStatus.Draft ? " | Draft" : string.Empty);
 
     private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

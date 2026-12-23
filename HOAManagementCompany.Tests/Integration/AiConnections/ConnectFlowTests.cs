@@ -259,6 +259,7 @@ public class ConnectFlowTests(TestDatabaseFixture fixture) : AiConnectionTestBas
         { HttpStatusCode.OK, """{"client_id":"https://assistant.example/bad.json","redirect_uris":["https://assistant.example/callback"]}""" },
         { HttpStatusCode.OK, """{"client_id":"https://assistant.example/bad.json","client_name":"A","redirect_uris":["http://assistant.example/callback"]}""" },
         { HttpStatusCode.OK, """{"client_id":"https://assistant.example/bad.json","client_name":"A"}""" },
+        { HttpStatusCode.OK, """{"client_id":"https://assistant.example/bad.json","client_name":"\ud800","redirect_uris":["https://assistant.example/callback"]}""" },
         { HttpStatusCode.OK, "[]" },
         { HttpStatusCode.OK, "not json" },
         { HttpStatusCode.OK, new string(' ', 70_000) },
@@ -299,12 +300,29 @@ public class ConnectFlowTests(TestDatabaseFixture fixture) : AiConnectionTestBas
     [InlineData("""{"redirect_uris":["https://assistant.example\uFF0Fx/callback"]}""", "invalid_redirect_uri")]
     [InlineData("""{"redirect_uris":["http://assistant.example\uFF0Fx/callback"]}""", "invalid_redirect_uri")]
     [InlineData("nonsense", "invalid_client_metadata")]
+    [InlineData("""{"client_name":"\ud800"}""", "invalid_client_metadata")]
     public async Task ABadRegistration_IsRefused(string body, string error)
     {
         var res = await Client.PostAsync("/oauth/register", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         Assert.Equal(error, (await JsonAsync(res)).GetProperty("error").GetString());
+    }
+
+    // Anyone can send these, so they must not end as unhandled errors. The test server doesn't enforce the size limit.
+    [Theory]
+    [InlineData("multipart/form-data", 1)]
+    [InlineData("application/x-www-form-urlencoded", 1100)]
+    public async Task AFormThatCantBeRead_IsRefused_NotAnError(string type, int fields)
+    {
+        var content = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(string.Join('&', Enumerable.Repeat("a=1", fields))));
+        content.Headers.TryAddWithoutValidation("Content-Type", type);
+
+        var res = await Client.PostAsync("/oauth/token", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal("invalid_request", (await JsonAsync(res)).GetProperty("error").GetString());
+        Assert.DoesNotContain(LogSink.Events, e => e.Level >= Serilog.Events.LogEventLevel.Error);
     }
 
     [Fact]

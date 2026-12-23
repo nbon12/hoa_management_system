@@ -139,10 +139,10 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 | US1-S5 | `ConnectFlowTests.DontAllow_ReturnsAccessDenied_AndCreatesNothing`; `e2e/connect-ai.spec.ts` › "refusing sends the app away empty-handed…" |
 | US1-S6 | `ConnectFlowTests.AnUnusableRequest_IsRefused_BeforeAndAfterTheDecision`; `allow-access.component.spec.ts` › "explains a request that cannot be used, offers no Allow button and goes nowhere" |
 | US1-S7 | `ConnectFlowTests.ALocalApp_IsFlagged_AndMayUseAnyPort`; `allow-access.component.spec.ts` › "warns about an app on this computer" |
-| US1-S8 | `ConnectFlowTests.ACode_IsRefused_WithAWrongVerifierClientOrAddress_OrWhenLate`; `ConnectFlowTests.ASecondUseOfACode_IsRefused_AndEndsTheConnection` |
+| US1-S8 | `ConnectFlowTests.ACode_IsRefused_WithAWrongVerifierClientOrAddress_OrWhenLate`; `ConnectFlowTests.ASecondUseOfACode_IsRefused_AndEndsTheConnection`; `ConnectFlowTests.AFormThatCantBeRead_IsRefused_NotAnError` |
 | US2 Independent Test, US2-S1, SC-002 | `McpToolTests.EachRolesAi_GetsExactlyThatRolesDocuments_FromEveryTool`; `McpToolTests.AHiddenDocument_AnswersLikeAMissingOne` |
 | US2-S2 | `McpToolTests.TheServer_OffersThreeReadOnlyTools_AndTheAnsweringRules` |
-| US2-S3, US2-S4 | `McpToolTests.SearchAndRead_CarryCitationsCommunityAndDraftState`; `McpToolTests.APartlyConvertedDocument_SaysWhichPagesAreMissing` |
+| US2-S3, US2-S4 | `McpToolTests.SearchAndRead_CarryCitationsCommunityAndDraftState`; `McpToolTests.APartlyConvertedDocument_SaysWhichPagesAreMissing`; `McpToolTests.ADocumentBeingConverted_IsDescribedByTheTextItHas` |
 | US2-S5 | `McpToolTests.BadInput_TellsTheAiWhatToSend` |
 | US2-S6 | `McpToolTests.EndedMembership_TakesBoardDocumentsAway_WithoutReconnecting` |
 | US2-S7 | `McpToolTests.Calls_AreLoggedAsReadsFromMcp_WithoutContentOrSecrets` |
