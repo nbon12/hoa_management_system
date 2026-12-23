@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-23 · Who's responsible: a checked list of who maintains, pays and insures · [#PRNUM36](https://github.com/nbon12/hoa_management_system/pull/PRNUM36)
+## 2026-12-23 · Who's responsible: a checked list of who maintains, pays and insures · [#393](https://github.com/nbon12/hoa_management_system/pull/393)
 
 Spec: [036-responsibility-matrix](../specs/036-responsibility-matrix/spec.md). Last of four, after 035.
 
