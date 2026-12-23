@@ -240,6 +240,40 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         Assert.Equal(("Proposed", "Documented", false), (created.GetProperty("status").GetString(), created.GetProperty("confidence").GetString(), created.GetProperty("drafted").GetBoolean()));
     }
 
+    // US1-S9: a row can still be corrected after its community has left the master that the row names.
+    [Fact]
+    public async Task ARowThatNamesAFormerMaster_CanStillBeChanged()
+    {
+        var company = await CreateCompanyAsync();
+        var former = await CreateCommunityInAsync(company, name: "Juniper Master");
+        var community = await CreateCommunityInAsync(company, name: "Juniper Flats");
+        using var client = ClientWithToken(MintToken((await CreateStaffAsync(community, CommunityRole.BoardMember)).UserId));
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        var row = await AddRowAsync(community, "Roofs", document, status: ResponsibilityStatus.Proposed, change: r => r.MaintainsCommunityId = former);
+        var master = new { party = "Community", communityId = former };
+
+        var changed = await OkAsync(await client.PutAsJsonAsync(Rows(community, $"/{row.Id}"), Body("Roofs and gutters", document.Id, row.Version, maintains: master)));
+        var added = await OkAsync(await client.PostAsJsonAsync(Rows(community), Body("Pool", document.Id, maintains: master)), HttpStatusCode.UnprocessableEntity);
+
+        Assert.Equal(("Roofs and gutters", former), (changed.GetProperty("item").GetString(), changed.GetProperty("maintains").GetProperty("communityId").GetGuid()));
+        Assert.Equal("maintains", added.GetProperty("errors")[0].GetProperty("field").GetString());
+    }
+
+    // US1-S9: a document from before conversions has no page count, but its pages are real.
+    [Fact]
+    public async Task ADocumentThatWasNeverConverted_CanBeCited()
+    {
+        var (community, client, _) = await BoardAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner);
+        await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == document.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.PageCount, (int?)null)));
+
+        var added = await OkAsync(await client.PostAsJsonAsync(Rows(community), Body("Roofs", document.Id, page: 14)), HttpStatusCode.Created);
+
+        Assert.Equal(14, added.GetProperty("sources")[0].GetProperty("pageNumber").GetInt32());
+        Assert.Equal("sources", (await OkAsync(await client.PostAsJsonAsync(Rows(community), Body("Pool", document.Id, page: 0)), HttpStatusCode.UnprocessableEntity))
+            .GetProperty("errors")[0].GetProperty("field").GetString());
+    }
+
     // US1-S10: an editor who can't see a source neither sees it nor removes it.
     [Fact]
     public async Task ASourceTheEditorCantSee_IsHiddenAndKept()

@@ -330,7 +330,9 @@ public sealed partial class ResponsibilityService(
         if (!Enum.TryParse<DocumentVisibility>(req.Visibility, out var visibility) || !Enum.IsDefined(visibility) || !MayUse(scope, req.CommunityId, visibility))
             errors.Add(new("visibility", "Choose who can see this row."));
 
-        var associations = (await AssociationsAsync(req.CommunityId, ct)).Select(a => a.Id).ToHashSet();
+        // An association that the row already names stays a choice after the community has moved to another master.
+        var associations = (await AssociationsAsync(req.CommunityId, ct)).Select(a => a.Id)
+            .Concat(new[] { row.MaintainsCommunityId, row.PaysCommunityId, row.InsuresCommunityId }.OfType<Guid>()).ToHashSet();
         (ResponsibleParty, Guid?) Party(string field, PartyInput? input)
         {
             if (!Enum.TryParse<ResponsibleParty>(input?.Party, out var party) || !Enum.IsDefined(party)
@@ -344,7 +346,8 @@ public sealed partial class ResponsibilityService(
 
         var wanted = (req.Sources ?? []).DistinctBy(s => (s.DocumentId, s.PageNumber, s.Section?.Trim())).ToList();
         var ids = wanted.Select(s => s.DocumentId).ToHashSet();
-        var documents = await SourceDocuments(scope, req.CommunityId).Where(d => ids.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.PageCount ?? 0, ct);
+        // A document that was never converted has no page count, so any page is taken on the person's word.
+        var documents = await SourceDocuments(scope, req.CommunityId).Where(d => ids.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.PageCount ?? int.MaxValue, ct);
         if (wanted.Count > MaxSources)
             errors.Add(new("sources", $"Use at most {MaxSources} sources."));
         else if (wanted.Any(s => !documents.TryGetValue(s.DocumentId, out var count) || s.PageNumber < 1 || s.PageNumber > count))

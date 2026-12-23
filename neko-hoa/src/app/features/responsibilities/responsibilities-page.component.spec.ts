@@ -181,6 +181,16 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
     expect(screen.queryByText('Look at these rows again')).toBeNull();
   });
 
+  it('keeps an association that the row names, after the community has left it', async () => {
+    const row = rowOf({ maintains: { party: 'Community', communityId: 'c7', label: 'Former Master' } });
+    service.list.and.resolveTo(rowsOf([row]));
+    service.save.and.resolveTo(row);
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Roofs and siding' }));
+    await until(() => field('Who maintains it').value === 'Community:c7');
+    expect((field('Who maintains it') as unknown as HTMLSelectElement).selectedOptions[0].textContent).toBe('Former Master');
+  });
+
   it('names the rows that a document contradicts or adds to, until they are dealt with', async () => {
     const { toast, fixture } = await open();
     await screen.findByRole('heading', { name: 'Roofs and siding' });

@@ -65,6 +65,8 @@ As an owner or board member using an AI assistant or the portal chat, I ask who 
 - A long document goes to the AI in parts, side by side. A part that fails doesn't lose what the others found. One thing found in two parts is one row, with the notes and other names of both. What one part leaves open, the other fills. Only two different answers make it "Documents disagree".
 - A row is added while the AI reads, or two people add the same thing at once: there is still one row.
 - A rejected row whose name is in use again can't be accepted.
+- A community leaves its master: rows that name the former master keep it, and can still be changed. New rows can't name it.
+- A document that was never converted has no page count: any page of it can be cited.
 - A community without a short name goes by its legal name.
 
 ## Requirements *(mandatory)*
@@ -111,7 +113,7 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/Documents/Responsib
 | US1-S6 | `ARowNeedsASource_UnlessItIsCommonPractice`; `ASourceTheBoardMemberCantOpen_DoesntCount` |
 | US1-S7 | `TwoPeopleOnOneRow_TheSecondIsToldToLookAgain`; component spec › "says why a decision was refused and shows the row again", "reads the list again when a change is given up" |
 | US1-S8 | `DraftingIsRefused_WithoutTheAi_BeforeConversion_AndTwiceInARow`; `AnAnswerThatWasCutOff_UsesUpTheTurn`; component spec › "offers no drafting without the AI, and a way to start" |
-| US1-S9 | `AnUnusableRow_IsRefusedFieldByField`; component spec › "adds a row, and points out what is missing before sending it" |
+| US1-S9 | `AnUnusableRow_IsRefusedFieldByField`; `ARowThatNamesAFormerMaster_CanStillBeChanged`; `ADocumentThatWasNeverConverted_CanBeCited`; component spec › "keeps an association that the row names, after the community has left it"; component spec › "adds a row, and points out what is missing before sending it" |
 | US1-S10 | `ASourceTheEditorCantSee_IsHiddenAndKept` |
 | US1-S11 | `PeopleWhoDontManageDocuments_GetNothingFromThePage` |
 | US1-S12 | `ASubAssociationsBoard_CanCiteTheMastersOpenDocuments`; component spec › "offers the master association's documents as sources, and says whose they are" |

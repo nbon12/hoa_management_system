@@ -115,7 +115,12 @@ export class ResponsibilityDialogComponent implements OnInit {
   readonly error = signal('');
   private readonly citable = signal<CitableDocument[]>([]);
   private readonly dialog = viewChild.required<DialogComponent>('dialog');
-  readonly options = computed(() => partyOptions(this.list().associations));
+  /** With the associations the row already names: the community may have moved to another master since. */
+  readonly options = computed(() => {
+    const row = this.row();
+    const own = (row ? [row.maintains, row.pays, row.insures] : []).filter(p => p.communityId).map(p => ({ id: p.communityId!, name: p.label }));
+    return partyOptions([...new Map([...this.list().associations, ...own].map(a => [a.id, a])).values()]);
+  });
   /** "Checked" is what accepting gives a row, so it can't be chosen for one nobody accepted. */
   readonly confidences = computed(() => (Object.keys(CONFIDENCES) as Confidence[])
     .filter(c => this.row()?.status === 'Accepted' ? c !== 'Documented' : c !== 'Confirmed'));
