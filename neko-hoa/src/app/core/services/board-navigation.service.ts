@@ -77,6 +77,8 @@ const BOARD_NAV: NavGroupDescriptor[] = [
   ]},
   { group: null, items: [
     { label: 'Reports', route: null, stub: true },
+    // 034: every role reads some documents, so everyone can connect an AI.
+    { label: 'Connect your AI', route: '/app/connect-ai' },
   ]},
 ];
 

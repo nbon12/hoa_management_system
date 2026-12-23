@@ -59,6 +59,9 @@
     <PackageReference Include="Anthropic" Version="13.25.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
 
+    <!-- Remote MCP server (034). Pinned: 2.5.0 dropped net9.0. -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+
     <!-- Logging -->
     <PackageReference Include="Serilog.AspNetCore" Version="8.*" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.*" />

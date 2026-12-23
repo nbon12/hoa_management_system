@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { authGuard } from './auth.guard';
 import { AuthService } from '../services/auth.service';
 
-function runGuard(isLoggedIn: boolean) {
+function runGuard(isLoggedIn: boolean, url = '/app') {
   const fakeAuth = { isLoggedIn: () => isLoggedIn } as Partial<AuthService>;
   TestBed.configureTestingModule({
     providers: [
@@ -13,7 +13,7 @@ function runGuard(isLoggedIn: boolean) {
     ],
   });
   return TestBed.runInInjectionContext(() =>
-    authGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)
+    authGuard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot)
   );
 }
 
@@ -30,5 +30,12 @@ describe('authGuard', () => {
     // UrlTree has a toString() method or is a UrlTree instance
     expect(result).toBeTruthy();
     expect(typeof result).not.toBe('boolean');
+  });
+
+  // 034 US1-S2
+  it('keeps the request of an AI app through sign-in, and nothing else', () => {
+    expect(String(runGuard(false, '/connect?client_id=c&state=1'))).toBe('/login?returnUrl=%2Fconnect%3Fclient_id%3Dc%26state%3D1');
+    TestBed.resetTestingModule();
+    expect(String(runGuard(false, '/app/dashboard'))).toBe('/login');
   });
 });

@@ -81,6 +81,15 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "ArchitecturalReview__AppBaseUrl"
         value = "https://${var.frontend_domain}"
       }
+      # 034: this API's own public origin. AI connections are bound to "<origin>/mcp".
+      env {
+        name  = "AiConnections__Enabled"
+        value = tostring(var.enable_api_domain)
+      }
+      env {
+        name  = "AiConnections__PublicBaseUrl"
+        value = "https://${var.api_domain}"
+      }
 
       # The nine secret-backed env vars, each pointing at its Secret Manager secret's latest version.
       dynamic "env" {

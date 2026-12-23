@@ -28,6 +28,20 @@ public static class PageRanges
         return pages.ToList();
     }
 
+    /// <summary>The opposite of <see cref="Parse"/>: ascending pages as "3-5,9".</summary>
+    public static string Format(IReadOnlyList<int> pages)
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var from = pages[i];
+            while (i + 1 < pages.Count && pages[i + 1] == pages[i] + 1)
+                i++;
+            parts.Add(from == pages[i] ? $"{from}" : $"{from}-{pages[i]}");
+        }
+        return string.Join(',', parts);
+    }
+
     private static bool Page(string text, out int page) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out page) && page >= 1;
 }

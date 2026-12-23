@@ -27,7 +27,7 @@ public enum KnowledgeClient
 public sealed record KnowledgeDocument(
     Guid Id, int Number, Guid CommunityId, string CommunityName, string Title, DocumentCategory Category,
     DocumentAuthority Authority, DocumentVisibility Visibility, DateOnly EffectiveDate, int? PageCount,
-    DocumentReviewStatus ReviewStatus, DocumentConversionStatus ConversionStatus, string? Summary);
+    DocumentReviewStatus ReviewStatus, DocumentConversionStatus ConversionStatus, string? Summary, int ConvertedPages);
 
 public sealed record KnowledgeCatalog(
     IReadOnlyList<KnowledgeDocument> Items, int Total, IReadOnlyList<ReadableCommunity> Communities);
@@ -44,8 +44,9 @@ public sealed record KnowledgeSearchResult(IReadOnlyList<KnowledgeHit> Items, in
 
 public sealed record KnowledgePage(int PageNumber, string Markdown);
 
+/// <summary><c>Unconverted</c>: pages that were asked for and whose text isn't there yet.</summary>
 public sealed record KnowledgeReadResult(
-    KnowledgeDocument Document, IReadOnlyList<KnowledgePage> Pages, bool MorePages, int? SupersededByNumber);
+    KnowledgeDocument Document, IReadOnlyList<KnowledgePage> Pages, bool MorePages, int? SupersededByNumber, IReadOnlyList<int> Unconverted);
 
 public sealed class DocumentKnowledgeService(
     ApplicationDbContext db,
@@ -184,7 +185,8 @@ public sealed class DocumentKnowledgeService(
             .FirstOrDefaultAsync(ct);
 
         Log(scope, client, "read", [match.Number]);
-        return new KnowledgeReadResult(match, found, wanted.Count > 0 && wanted[^1] < pageCount, supersededBy);
+        return new KnowledgeReadResult(match, found, wanted.Count > 0 && wanted[^1] < pageCount, supersededBy,
+            wanted.Except(found.Select(p => p.PageNumber)).ToList());
     }
 
     /// <summary>The storage key of a document the caller may read, for a signed link; null otherwise.</summary>
@@ -229,7 +231,7 @@ public sealed class DocumentKnowledgeService(
 
     private static IQueryable<KnowledgeDocument> Project(IQueryable<HoaDocument> documents) =>
         documents.Select(d => new KnowledgeDocument(d.Id, d.ReferenceNumber, d.CommunityId, d.Community.CommunityName, d.Name,
-            d.Category, d.Authority, d.Visibility, d.EffectiveDate, d.PageCount, d.ReviewStatus, d.ConversionStatus, d.Summary));
+            d.Category, d.Authority, d.Visibility, d.EffectiveDate, d.PageCount, d.ReviewStatus, d.ConversionStatus, d.Summary, d.Pages.Count));
 
     /// <summary>Splits a marked headline into plain and matching parts, without Markdown table and heading marks.</summary>
     internal static IReadOnlyList<SnippetPart> Snippet(string headline)

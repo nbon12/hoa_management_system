@@ -20,6 +20,9 @@ export const routes: Routes = [
   { path: 'app/no-home',  canActivate: [authGuard], loadComponent: () => import('./features/landing/no-home.component').then(m => m.NoHomeComponent) },
   { path: 'app/not-live', canActivate: [authGuard], loadComponent: () => import('./features/landing/not-live.component').then(m => m.NotLiveComponent) },
 
+  // 034 US1: an AI app sends people here to allow it to read their documents. Outside the shell.
+  { path: 'connect', canActivate: [authGuard], loadComponent: () => import('./features/ai-connections/allow-access.component').then(m => m.AllowAccessComponent) },
+
   // Protected app shell
   {
     path: 'app',
@@ -31,6 +34,10 @@ export const routes: Routes = [
       // empty-path entry is redirected; explicit deep links below are matched as written.
       { path: '',          pathMatch: 'full', canActivate: [landingGuard], children: [] },
       { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+
+      // 034: connect an AI app, for everyone who is signed in. The company area has its own address, to keep its navigation.
+      { path: 'connect-ai', loadComponent: () => import('./features/ai-connections/connect-ai-page.component').then(m => m.ConnectAiPageComponent) },
+      { path: 'company/connect-ai', canActivate: [companyAdminGuard], loadComponent: () => import('./features/ai-connections/connect-ai-page.component').then(m => m.ConnectAiPageComponent) },
 
       // Payments
       { path: 'payments/statement', loadComponent: () => import('./features/payments/statement/statement.component').then(m => m.StatementComponent) },

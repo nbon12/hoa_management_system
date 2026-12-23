@@ -37,6 +37,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<DocumentPage> DocumentPages => Set<DocumentPage>();
     public DbSet<DocumentPageRevision> DocumentPageRevisions => Set<DocumentPageRevision>();
     public DbSet<KnowledgeAlias> KnowledgeAliases => Set<KnowledgeAlias>();
+    public DbSet<AiConnection> AiConnections => Set<AiConnection>();
+    public DbSet<AiConnectionSecret> AiConnectionSecrets => Set<AiConnectionSecret>();
 
     // Board member experience (025-board-overall-design).
     public DbSet<Community> Communities => Set<Community>();
@@ -310,6 +312,26 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasOne(x => x.Document).WithMany()
                 .HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable("DocumentPageRevisions");
+        });
+
+        builder.Entity<AiConnection>(e =>
+        {
+            e.Property(c => c.ClientName).HasMaxLength(80);
+            e.Property(c => c.RedirectUri).HasMaxLength(500);
+            e.Property(c => c.CodeChallenge).HasMaxLength(43);
+            e.HasIndex(c => c.UserId);
+            e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("AiConnections");
+        });
+
+        builder.Entity<AiConnectionSecret>(e =>
+        {
+            e.Property(s => s.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(s => s.Hash).HasMaxLength(64);
+            e.Property(s => s.UsedAt).IsConcurrencyToken();
+            e.HasIndex(s => s.Hash).IsUnique();
+            e.HasOne(s => s.Connection).WithMany(c => c.Secrets).HasForeignKey(s => s.ConnectionId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("AiConnectionSecrets");
         });
 
         builder.Entity<KnowledgeAlias>(e =>
