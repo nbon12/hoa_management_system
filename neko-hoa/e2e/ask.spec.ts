@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { establishSession, BOARD_EMAIL, BOARD_PASSWORD, SEED_EMAIL, SEED_PASSWORD } from './helpers/auth';
+import { expectPdfOpensAt } from './helpers/pdf';
 
 /**
  * 035 — asking about the documents in a real browser. Test environments have no AI key, so the browser
@@ -46,8 +47,7 @@ test('a board member asks, reads the answer and opens the cited page', async ({ 
   const log = page.getByRole('log');
   await expect(log).toContainText('Do I need approval for a fence?');
   await expect(log).toContainText('A fence needs approval first.');
-  const [tab] = await Promise.all([page.waitForEvent('popup'), log.getByRole('link', { name: `Open document ${reference} at page 2` }).click()]);
-  await expect.poll(() => tab.url()).toMatch(/#page=2$/);
+  await expectPdfOpensAt(page, log.getByRole('link', { name: `Open document ${reference} at page 2` }), 2);
 });
 
 test('the question box stays in reach on a phone', async ({ page }) => {
