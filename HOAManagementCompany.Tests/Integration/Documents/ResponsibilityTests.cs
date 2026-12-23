@@ -7,6 +7,7 @@ using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Documents;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Documents;
@@ -80,6 +81,9 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
 
         Assert.Equal(("Accepted", "Confirmed", 2), (accepted.GetProperty("status").GetString(), accepted.GetProperty("confidence").GetString(), accepted.GetProperty("version").GetInt32()));
         Assert.False(string.IsNullOrEmpty(accepted.GetProperty("decidedBy").GetString()));
+        var boardMember = await WithDbAsync(db => db.Users.Where(u => u.Id == userId).Select(u => (u.FirstName + " " + u.LastName).Trim()).SingleAsync());
+        Assert.Equal(boardMember, accepted.GetProperty("decidedBy").GetString());
+        Assert.Equal(Clock.UtcNow, accepted.GetProperty("decidedAt").GetDateTimeOffset());
         var answer = Assert.Single(await WhoAsync(userId, "who repairs the shingles?"));
         Assert.Equal(("Roofs", "Juniper Flats", ResponsibilityConfidence.Confirmed), (answer.Item, answer.Maintains, answer.Confidence));
         Assert.Equal([new KnowledgeCitation(document.ReferenceNumber, 2, "3.1")], answer.Sources);
@@ -160,9 +164,12 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         using var client = ClientWithToken(MintToken(userId));
 
         var decision = await client.PostAsJsonAsync(Rows(community, $"/{proposed.Id}/decision"), new { accept = true, version = 1 });
+        var rejection = await client.PostAsJsonAsync(Rows(community, $"/{proposed.Id}/decision"), new { accept = false, version = 1 });
         var change = await client.PutAsJsonAsync(Rows(community, $"/{inUse.Id}"), Body("Windows", document.Id, version: 1));
 
         Assert.Equal(HttpStatusCode.Forbidden, decision.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, rejection.StatusCode);
+        Assert.Equal(ResponsibilityStatus.Proposed, await WithDbAsync(db => db.ResponsibilityItems.Where(r => r.Id == proposed.Id).Select(r => r.Status).SingleAsync()));
         Assert.Equal("BOARD_MEMBER_REQUIRED", Code(await OkAsync(change, HttpStatusCode.Forbidden)));
         Assert.False((await OkAsync(await client.GetAsync(Rows(community)))).GetProperty("canDecide").GetBoolean());
         // They can still prepare a row for the board.
@@ -198,6 +205,14 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         var late = await client.PostAsJsonAsync(Rows(community, $"/{row.Id}/decision"), new { accept = true, version = 1 });
 
         Assert.Equal("ROW_CHANGED", Code(await OkAsync(late, HttpStatusCode.Conflict)));
+        Assert.Equal(["Roofs and gutters"], await ItemsAsync(client, community));
+
+        // Saving over the other person's change is refused the same way, and nothing changes.
+        var lateSave = await client.PutAsJsonAsync(Rows(community, $"/{row.Id}"), Body("Roofs only", document.Id, version: 1));
+
+        Assert.Equal("ROW_CHANGED", Code(await OkAsync(lateSave, HttpStatusCode.Conflict)));
+        var stored = await WithDbAsync(db => db.ResponsibilityItems.AsNoTracking().Where(r => r.Id == row.Id).Select(r => new { r.Item, r.Version, r.Status }).SingleAsync());
+        Assert.Equal(("Roofs and gutters", 2, ResponsibilityStatus.Proposed), (stored.Item, stored.Version, stored.Status));
         Assert.Equal(["Roofs and gutters"], await ItemsAsync(client, community));
     }
 
@@ -410,6 +425,13 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
 
         Assert.Contains("look it up again without community", text);
         Assert.DoesNotContain("tell the person that the list doesn't cover it", text);
+
+        // The tool the AI calls works out "narrowed" from the community it named.
+        using var scope = NewScope();
+        var toolbox = scope.ServiceProvider.GetRequiredService<KnowledgeToolbox>();
+        var viaTool = await toolbox.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, "pool", "Juniper Flats", CancellationToken.None);
+        Assert.Contains("look it up again without community", viaTool);
+        Assert.DoesNotContain("tell the person that the list doesn't cover it", viaTool);
     }
 
     // US2-S5: other names, built-in synonyms and the community's own word groups all lead to the row; the best match is first.
@@ -444,7 +466,8 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         await WhoAsync(userId, "zeppelin");
 
         var lines = LogSink.Events.Select(e => e.RenderMessage()).ToList();
-        Assert.Contains(lines, l => l.Contains("KnowledgeRead") && l.Contains("responsibility") && l.Contains(userId) && l.Contains(document.ReferenceNumber.ToString()));
+        Assert.Contains(lines, l => l.Contains("KnowledgeRead") && l.Contains("responsibility") && l.Contains(userId) && l.Contains(community.ToString())
+            && l.Contains(document.ReferenceNumber.ToString()));
         Assert.DoesNotContain(lines, l => l.Contains("zeppelin", StringComparison.OrdinalIgnoreCase));
     }
 
