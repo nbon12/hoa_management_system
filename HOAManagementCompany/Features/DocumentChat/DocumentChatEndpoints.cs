@@ -28,10 +28,7 @@ public class ChatStateEndpoint(ChatAccess access) : Endpoint<ChatCommunityReques
     public override async Task HandleAsync(ChatCommunityRequest req, CancellationToken ct)
     {
         BoardHttp.NoStore(HttpContext);
-        if (await access.StateAsync(User, req.CommunityId, ct) is { } state)
-            await SendOkAsync(state, ct);
-        else
-            await BoardHttp.ForbiddenAsync(HttpContext, ct);
+        await SendOkAsync(await access.StateAsync(User, req.CommunityId, ct), ct);
     }
 }
 
@@ -60,7 +57,7 @@ public class OwnerChatEndpoint(ChatAccess access, ICommunityScopeResolver scope,
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.OwnerChatEnabled, req.Enabled), ct);
         logger.LogInformation("OwnerChatChanged {CommunityId} {UserId} {Enabled}", req.CommunityId,
             User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, req.Enabled);
-        await SendOkAsync((await access.StateAsync(User, req.CommunityId, ct))!, ct);
+        await SendOkAsync(await access.StateAsync(User, req.CommunityId, ct), ct);
     }
 }
 
@@ -105,17 +102,52 @@ public class AskEndpoint(ChatAccess access, DocumentChatService chat, Applicatio
         HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
         HttpContext.Response.ContentType = "text/event-stream";
         HttpContext.Response.Headers["X-Accel-Buffering"] = "no";
+        await using var events = chat.AnswerAsync(usage, left, community, question, history, ct).GetAsyncEnumerator(ct);
         try
         {
-            await foreach (var item in chat.AnswerAsync(usage, left, community, question, history, ct))
+            while (await NextAsync(events, ct))
             {
-                await HttpContext.Response.WriteAsync($"event: {item.Name}\ndata: {JsonSerializer.Serialize(item, item.GetType(), Json)}\n\n", ct);
-                await HttpContext.Response.Body.FlushAsync(ct);
+                var item = events.Current;
+                await SendAsync($"event: {item.Name}\ndata: {JsonSerializer.Serialize(item, item.GetType(), Json)}\n\n", ct);
             }
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {
             // The person stopped it or left. The service has recorded that, and nobody is listening.
         }
+    }
+
+    /// <summary>
+    /// Waits for the next event. Cloudflare drops a response that is silent for about 100 seconds, and the AI
+    /// can think for longer than that, so an SSE comment goes out meanwhile. The browser skips it.
+    /// </summary>
+    private async Task<bool> NextAsync(IAsyncEnumerator<ChatEvent> events, CancellationToken ct)
+    {
+        var next = events.MoveNextAsync().AsTask();
+        while (true)
+        {
+            try
+            {
+                return await next.WaitAsync(TimeSpan.FromSeconds(options.Value.KeepAliveSeconds));
+            }
+            catch (TimeoutException) when (!next.IsCompleted)
+            {
+                try
+                {
+                    await SendAsync(": waiting\n\n", ct);
+                }
+                catch (Exception)
+                {
+                    // The person has gone. The answer notices too, and must finish before it can be disposed.
+                    return await next;
+                }
+            }
+        }
+    }
+
+    private async Task SendAsync(string text, CancellationToken ct)
+    {
+        await HttpContext.Response.WriteAsync(text, ct);
+        await HttpContext.Response.Body.FlushAsync(ct);
     }
 }

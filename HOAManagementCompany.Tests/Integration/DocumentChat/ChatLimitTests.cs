@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Tests.Fixtures;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.DocumentChat;
@@ -197,6 +198,25 @@ public class ChatLimitTests(TestDatabaseFixture fixture) : ChatTestBase(fixture)
         await AssertRefusedAsync(await PortalFor(userId).PutAsJsonAsync($"{Chat(community)}/owners", new { enabled = true }), HttpStatusCode.Forbidden, "FORBIDDEN");
 
         Assert.False((await JsonAsync(await board.GetAsync(Chat(community)))).GetProperty("ownersCanAsk").GetBoolean());
+    }
+
+    // FR-002: an archived community's documents can't be read, so it says so instead of failing.
+    [Fact]
+    public async Task AnArchivedCommunity_SaysSo_ToItsStaffAndOwners()
+    {
+        var (community, board, _) = await BoardMemberAsync();
+        await OpenToOwnersAsync(community);
+        var owner = PortalFor((await CreateResidentAsync(await CreatePropertyAsync(community))).UserId);
+        var (_, stranger, _) = await BoardMemberAsync();
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == community).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CommunityStatus.Archived)));
+
+        foreach (var client in new[] { board, owner })
+        {
+            await AssertRefusedAsync(await client.GetAsync(Chat(community)), HttpStatusCode.Conflict, "COMMUNITY_ARCHIVED");
+            await AssertRefusedAsync(await AskAsync(client, community), HttpStatusCode.Conflict, "COMMUNITY_ARCHIVED");
+        }
+        await AssertRefusedAsync(await stranger.GetAsync(Chat(community)), HttpStatusCode.Forbidden, "FORBIDDEN");
+        Assert.Empty(Claude.Requests);
     }
 
     // FR-002: nobody else, and a community they have nothing to do with looks like a missing one.

@@ -21,8 +21,8 @@ describe('AskPageComponent (035)', () => {
     chat.ask.and.callFake(() => (answer = new Subject<ChatEvent>()));
   });
 
-  async function open(area: Area = 'resident') {
-    const view = await render(AskPageComponent, { providers: askProviders(chat, area, library) });
+  async function open(area: Area = 'resident', role?: string) {
+    const view = await render(AskPageComponent, { providers: askProviders(chat, area, library, role) });
     await until(() => chat.state.calls.count() > 0);
     await view.fixture.whenStable();
     view.fixture.detectChanges();
@@ -172,6 +172,42 @@ describe('AskPageComponent (035)', () => {
     });
   }
 
+  it('unblocks a page left open when the limit resets', async () => {
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-12-23T22:30:00Z'));
+      chat.state.and.resolveTo(chatState({ available: false, blocked: 'PersonLimit', leftToday: 0 }));
+      const { fixture } = await render(AskPageComponent, { providers: askProviders(chat, 'resident', library) });
+      const settle = async () => { for (let i = 0; i < 5; i++) { await Promise.resolve(); fixture.detectChanges(); } };
+      await settle();
+      expect(screen.getByRole('alert').textContent).toContain("You've used your questions for today.");
+      chat.state.calls.reset();
+
+      jasmine.clock().tick(3_600_000); await settle(); // checked once an hour until then
+      expect(chat.state).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('alert')).toBeTruthy();
+      chat.state.and.resolveTo(chatState());
+      jasmine.clock().tick(1_802_000); await settle();
+
+      expect(chat.state).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBeFalse();
+      jasmine.clock().tick(7_200_000);
+      expect(chat.state).toHaveBeenCalledTimes(2);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('asks the server when the limit resets after the last question', async () => {
+    const { fixture, detectChanges } = await open();
+    chat.state.and.resolveTo(chatState({ available: false, blocked: 'CommunityLimit', leftToday: 0, resetsAt: new Date(2027, 0, 1, 0, 0).toISOString() }));
+    send('Roof?');
+    await say({ type: 'text', text: 'Yes.' }, done({ leftToday: 0 }));
+    await fixture.whenStable(); detectChanges();
+    expect(screen.getByRole('alert').textContent).toContain('You can ask again Jan 1, 12:00 AM.');
+  });
+
   it('mentions what is left today only when it is nearly gone', async () => {
     const { detectChanges } = await open();
     expect(screen.queryByText(/left today/)).toBeNull();
@@ -187,6 +223,20 @@ describe('AskPageComponent (035)', () => {
     expect(screen.getByText("Asking questions isn't available right now.")).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Search the documents' }).getAttribute('href')).toBe('/app/community/documents');
     expect(screen.queryByLabelText('Your question')).toBeNull();
+  });
+
+  it('offers no search page to an accountant, who has none', async () => {
+    chat.state.and.resolveTo(chatState({ available: false, blocked: 'Unavailable' }));
+    await open('board', 'Accountant');
+    expect(screen.queryByRole('link', { name: 'Search the documents' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Connect your AI' })).toBeTruthy();
+  });
+
+  it('says so in an archived community, without offering to try again', async () => {
+    chat.state.and.rejectWith(new HttpErrorResponse({ status: 409, error: { code: 'COMMUNITY_ARCHIVED', message: 'This community is archived.' } }));
+    await open('board');
+    expect(screen.getByRole('alert').textContent).toContain('This community is archived.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   // US3-S1

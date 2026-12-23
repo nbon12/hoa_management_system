@@ -27,10 +27,10 @@ describe('DocumentChatService (035)', () => {
     const second = 'event: text\ndata: {"text":"roof\\n"}\n\n';
     const last = 'event: done\ndata: {"leftToday":3,"cutShort":false,"historyShortened":false}\n\n';
     const progress = (partialText: string) => req.event({ type: HttpEventType.DownloadProgress, loaded: partialText.length, partialText } as never);
-    progress(first + second.slice(0, 20));
+    progress(': waiting\n\n' + first + second.slice(0, 20));
     expect(got).toEqual([{ type: 'text', text: 'The ' }]);
-    progress(first + second);
-    req.flush(first + second + last);
+    progress(': waiting\n\n' + first + second);
+    req.flush(': waiting\n\n' + first + second + ': waiting\n\n' + last);
 
     expect(got).toEqual([{ type: 'text', text: 'The ' }, { type: 'text', text: 'roof\n' }, { type: 'done', leftToday: 3, cutShort: false, historyShortened: false }]);
   });

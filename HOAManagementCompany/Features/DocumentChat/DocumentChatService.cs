@@ -96,15 +96,21 @@ public sealed class DocumentChatService(
         while (true)
         {
             var aggregator = new BetaMessageContentAggregator();
+            var counted = new Tokens(0, 0, 0, 0);
             await foreach (var streamed in client.Beta.Messages.CreateStreaming(Request(messages, usage.Lookups), ct).CollectAsync(aggregator).WithCancellation(ct))
             {
                 // Once anything arrives the AI is working and billing, so the question counts whatever happens.
                 usage.Outcome = DocumentChatOutcome.Interrupted;
+                if (streamed.TryPickStart(out var start))
+                    counted = Count(usage, counted, new Tokens(start.Message.Usage.InputTokens, start.Message.Usage.OutputTokens,
+                        start.Message.Usage.CacheReadInputTokens ?? 0, start.Message.Usage.CacheCreationInputTokens ?? 0));
+                else if (streamed.TryPickDelta(out var end))
+                    counted = Count(usage, counted, new Tokens(end.Usage.InputTokens ?? counted.Input, end.Usage.OutputTokens,
+                        end.Usage.CacheReadInputTokens ?? counted.CacheRead, end.Usage.CacheCreationInputTokens ?? counted.CacheWrite));
                 if (streamed.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text) && text.Text.Length > 0)
                     yield return new ChatText(text.Text);
             }
             var message = aggregator.Message();
-            Count(usage, message);
 
             var reason = message.StopReason?.Raw();
             if (reason == "refusal")
@@ -234,12 +240,19 @@ public sealed class DocumentChatService(
         _ => null,
     };
 
-    private static void Count(DocumentChatUsage usage, BetaMessage message)
+    private readonly record struct Tokens(long Input, long Output, long CacheRead, long CacheWrite);
+
+    /// <summary>
+    /// Counts as the numbers arrive, so an answer that is cut off is recorded too. The API reports running
+    /// totals for the call, so only what is new since the last report is added.
+    /// </summary>
+    private static Tokens Count(DocumentChatUsage usage, Tokens before, Tokens now)
     {
-        usage.InputTokens += message.Usage.InputTokens;
-        usage.OutputTokens += message.Usage.OutputTokens;
-        usage.CacheReadTokens += message.Usage.CacheReadInputTokens ?? 0;
-        usage.CacheWriteTokens += message.Usage.CacheCreationInputTokens ?? 0;
+        usage.InputTokens += now.Input - before.Input;
+        usage.OutputTokens += now.Output - before.Output;
+        usage.CacheReadTokens += now.CacheRead - before.CacheRead;
+        usage.CacheWriteTokens += now.CacheWrite - before.CacheWrite;
+        return now;
     }
 
     private ChatProblem Problem(DocumentChatUsage usage, Exception ex)

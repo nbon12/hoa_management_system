@@ -1,5 +1,6 @@
 import { Component, ElementRef, OnDestroy, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ChatEvent, ChatState, ChatTurn, DocumentChatService } from '../../core/services/document-chat.service';
@@ -28,6 +29,8 @@ const EXAMPLES = ['Who repairs the roof, me or the association?', 'What do I nee
 
     @if (!ctx.communityId()) {
       <div class="card"><p class="muted">No active community selected.</p></div>
+    } @else if (refused()) {
+      <div class="card" role="alert"><p>{{ refused() }}</p></div>
     } @else if (loadError()) {
       <div class="card" role="alert"><p>Couldn't open this page.</p><button type="button" class="btn ask__gap" (click)="load(ctx.communityId()!)">Try again</button></div>
     } @else if (!state()) {
@@ -41,7 +44,7 @@ const EXAMPLES = ['Who repairs the roof, me or the association?', 'What do I nee
     } @else if (state()!.blocked === 'Unavailable') {
       <div class="card">
         <p>Asking questions isn't available right now.</p>
-        <p class="ask__gap ask__row"><a class="btn" [routerLink]="ctx.documentsLink()">Search the documents</a> <a class="btn" [routerLink]="ctx.connectLink()">Connect your AI</a></p>
+        <p class="ask__gap ask__row">@if (ctx.documentsLink(); as link) { <a class="btn" [routerLink]="link">Search the documents</a> } <a class="btn" [routerLink]="ctx.connectLink()">Connect your AI</a></p>
       </div>
     } @else {
       <p class="muted">Answers come from the documents you can read, with the page to check.</p>
@@ -120,6 +123,8 @@ export class AskPageComponent implements OnDestroy {
 
   readonly state = signal<ChatState | null>(null);
   readonly loadError = signal(false);
+  /** Why the community can't be asked about at all, such as being archived. Trying again wouldn't help. */
+  readonly refused = signal<string | null>(null);
   readonly turns = signal<ChatTurn[]>([]);
   /** The question being answered. */
   readonly asking = signal<string | null>(null);
@@ -142,17 +147,31 @@ export class AskPageComponent implements OnDestroy {
         if (id) void this.load(id);
       });
     });
+    // A page left open unblocks itself when the limit resets. Every state, new or the same, sets this again.
+    effect(onCleanup => {
+      const state = this.state();
+      const id = untracked(() => this.ctx.communityId());
+      if (!state || !id || !this.limited()) return;
+      const wait = Date.parse(state.resetsAt) - Date.now() + 1000;
+      // At most an hour, because a timer can't run for a month; at least a minute, in case this clock is ahead.
+      const timer = setTimeout(() => void this.load(id), Math.min(Math.max(wait, 60_000), 3_600_000));
+      onCleanup(() => clearTimeout(timer));
+    });
   }
 
   ngOnDestroy(): void { this.running?.unsubscribe(); }
 
   async load(communityId: string): Promise<void> {
     this.loadError.set(false);
+    this.refused.set(null);
     try {
       const state = await this.chat.state(communityId);
-      if (this.ctx.communityId() === communityId) this.state.set(state);
-    } catch {
-      if (this.ctx.communityId() === communityId) this.loadError.set(!this.state());
+      if (this.ctx.communityId() === communityId) this.state.set({ ...state });
+    } catch (e) {
+      if (this.ctx.communityId() !== communityId) return;
+      if (e instanceof HttpErrorResponse && e.status === 409) this.refused.set(serverMessageOf(e) ?? "This community's documents can't be asked about.");
+      else if (this.state()) this.state.update(s => ({ ...s! }));
+      else this.loadError.set(true);
     }
   }
 
@@ -206,6 +225,8 @@ export class AskPageComponent implements OnDestroy {
         this.state.update(s => s && { ...s, leftToday: event.leftToday, blocked: event.leftToday > 0 ? s.blocked : 'PersonLimit',
           usedThisMonth: s.usedThisMonth === null ? null : s.usedThisMonth + 1 });
         this.asking.set(null);
+        // The server says when the limit resets.
+        if (event.leftToday === 0) void this.load(this.ctx.communityId()!);
         return true;
       }
       case 'problem':

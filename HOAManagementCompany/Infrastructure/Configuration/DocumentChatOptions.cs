@@ -35,6 +35,9 @@ public sealed class DocumentChatOptions
 
     /// <summary>Longest a question may take. Must stay under Cloud Run's 300-second request timeout.</summary>
     public int TimeLimitSeconds { get; set; } = 240;
+
+    /// <summary>Longest silence while the AI thinks. Must stay under Cloudflare's timeout of about 100 seconds.</summary>
+    public int KeepAliveSeconds { get; set; } = 15;
 }
 
 public sealed class DocumentChatOptionsValidator : AbstractValidator<DocumentChatOptions>
@@ -55,5 +58,6 @@ public sealed class DocumentChatOptionsValidator : AbstractValidator<DocumentCha
             .WithMessage("DocumentChat:MaxAnswerTokens must be between 1000 and 64000.");
         RuleFor(x => x.TimeLimitSeconds).InclusiveBetween(1, 290)
             .WithMessage("DocumentChat:TimeLimitSeconds must be between 1 and 290.");
+        RuleFor(x => x.KeepAliveSeconds).InclusiveBetween(1, 60).WithMessage("DocumentChat:KeepAliveSeconds must be between 1 and 60.");
     }
 }

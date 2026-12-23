@@ -69,6 +69,9 @@ As a board member or manager, I decide whether owners may ask too, and see how m
 - A very long conversation: the oldest turns are left out, and the page says so.
 - The person's access ends while they are chatting: the next tool call or question sees the new access.
 - Text in a document that tries to give the AI instructions is treated as content. The tools are read-only and can't reach beyond the person's documents.
+- An archived community: its documents can't be read, so the page and the server say that it is archived.
+- A page left open after a limit was reached lets the person ask again once the limit resets.
+- A long silence while the AI thinks doesn't end the connection.
 - A citation the person can't open, or that the AI made up, gives a plain message.
 
 ## Requirements *(mandatory)*
@@ -128,6 +131,9 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/DocumentChat`. The 
 | US3-S4 | `ChatLimitTests.AccountantsAndOwners_CannotChangeTheSetting` |
 | Edge: long conversation | `AskTests.ALongConversation_LosesItsOldestTurns_AndSaysSo` |
 | Edge: access ends | `AskTests.AccessThatEnds_IsGoneAtTheNextLookup` |
+| Edge: archived community | `ChatLimitTests.AnArchivedCommunity_SaysSo_ToItsStaffAndOwners`; `ask-page.component.spec.ts` › "says so in an archived community, without offering to try again" |
+| Edge: a page left open | `ask-page.component.spec.ts` › "unblocks a page left open when the limit resets" and "asks the server when the limit resets after the last question" |
+| Edge: a long silence, FR-003 | `AskTests.WhileTheAiThinks_TheConnectionIsKeptOpen`; `document-chat.service.spec.ts` › "emits each event once, as soon as it is complete" |
 | Edge: a citation that can't be opened | `ask-page.component.spec.ts` › "says so when the cited document cannot be opened" |
 | FR-001 | `AskTests.TheAi_GetsTheSameToolsAndRulesAsAConnectedAi` |
 | FR-002 | `ChatLimitTests.AStranger_LearnsNothing` |

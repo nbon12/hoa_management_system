@@ -23,7 +23,7 @@ These are Sakura Heights rules. The master declaration doesn't cover roofs.`;
 
 export type Area = 'resident' | 'board' | 'company';
 
-export function askProviders(chat: Partial<DocumentChatService>, area: Area = 'resident', library: Partial<LibraryService> = {}) {
+export function askProviders(chat: Partial<DocumentChatService>, area: Area = 'resident', library: Partial<LibraryService> = {}, role = 'BoardMember') {
   const none = convertToParamMap({});
   const map = convertToParamMap(area === 'company' ? { communityId: 'c3' } : {});
   return [
@@ -32,6 +32,6 @@ export function askProviders(chat: Partial<DocumentChatService>, area: Area = 'r
     { provide: LibraryService, useValue: library },
     { provide: ActivatedRoute, useValue: { paramMap: of(map), queryParamMap: of(none), snapshot: { paramMap: map, queryParamMap: none, data: area === 'resident' ? { area } : {} } } },
     { provide: CurrentHomeService, useValue: { current: signal({ communityId: 'c1' }) } },
-    { provide: AuthService, useValue: { user: signal({ memberships: [{ communityId: 'c2', role: 'BoardMember', communityStatus: 'Active' }] }) } },
+    { provide: AuthService, useValue: { user: signal({ memberships: [{ communityId: 'c2', role, communityStatus: 'Active' }] }) } },
   ];
 }

@@ -231,7 +231,24 @@ public partial class AskTests(TestDatabaseFixture fixture) : ChatTestBase(fixtur
         await Claude.Dropped.Task.WaitAsync(TimeSpan.FromSeconds(20));
         for (var i = 0; i < 100 && (await UsagesAsync(community))[0].Outcome == DocumentChatOutcome.Started; i++)
             await Task.Delay(50);
-        Assert.Equal(DocumentChatOutcome.Stopped, Assert.Single(await UsagesAsync(community)).Outcome);
+        var usage = Assert.Single(await UsagesAsync(community));
+        Assert.Equal(DocumentChatOutcome.Stopped, usage.Outcome);
+        // What the AI had reported by then is recorded, because it is billed.
+        Assert.Equal((100L, 1L, 50L, 10L), (usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens, usage.CacheWriteTokens));
+    }
+
+    // FR-003: Cloudflare drops a response that stays silent.
+    [Fact]
+    public async Task WhileTheAiThinks_TheConnectionIsKeptOpen()
+    {
+        Limits = o => { o.TimeLimitSeconds = 4; o.KeepAliveSeconds = 1; };
+        var (community, board, _) = await BoardMemberAsync();
+        Claude.Hangs();
+
+        var body = await (await AskAsync(board, community)).Content.ReadAsStringAsync();
+
+        Assert.Contains("\n\n: waiting\n\n", body);
+        Assert.Contains("CHAT_TIMEOUT", body);
     }
 
     // US1-S7, FR-006

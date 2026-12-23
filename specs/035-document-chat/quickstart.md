@@ -30,6 +30,7 @@ In a deployed environment, add the key as a new version of the environment's `an
 | `DocumentChat:MaxHistoryCharacters` | `40000` | Beyond it, the oldest turns are left out. |
 | `DocumentChat:MaxAnswerTokens` | `16000` | For one AI call, thinking included. |
 | `DocumentChat:TimeLimitSeconds` | `240` | Must stay under Cloud Run's 300. |
+| `DocumentChat:KeepAliveSeconds` | `15` | Longest silence while the AI thinks. Cloudflare drops a response after about 100 seconds of it. |
 
 ## See what it costs
 

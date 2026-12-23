@@ -20,6 +20,7 @@ public class DocumentChatOptionsValidatorTests
     {
         o => o.Model = "", o => o.QuestionsPerPersonPerDay = 0, o => o.QuestionsPerCommunityPerMonth = 0, o => o.MaxLookups = 0,
         o => o.MaxQuestionCharacters = 0, o => o.MaxHistoryCharacters = -1, o => o.MaxAnswerTokens = 10, o => o.TimeLimitSeconds = 0, o => o.TimeLimitSeconds = 300,
+        o => o.KeepAliveSeconds = 0, o => o.KeepAliveSeconds = 61,
     };
 
     [Theory]

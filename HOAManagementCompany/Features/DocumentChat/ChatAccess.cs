@@ -41,12 +41,10 @@ public sealed class ChatAccess(
 
     private bool IsOn => options.Value.Enabled && anthropic.Value.IsConfigured;
 
-    /// <summary>Null when this person has nothing to do with the community, so it looks like a missing one.</summary>
-    public async Task<ChatState?> StateAsync(ClaimsPrincipal user, Guid communityId, CancellationToken ct)
+    /// <summary>Throws the refusal when the community can't be asked about at all: see <see cref="StandingAsync"/>.</summary>
+    public async Task<ChatState> StateAsync(ClaimsPrincipal user, Guid communityId, CancellationToken ct)
     {
         var standing = await StandingAsync(user, communityId, ct);
-        if (standing == Standing.None)
-            return null;
         var canManage = await scope.DecideAsync(user, communityId, CommunityCapability.ManageDocuments, ScopeOperation.Write, ct) == ScopeDecision.Allowed;
         var person = await UsedByPersonAsync(UserId(user), ct);
         var community = await UsedInCommunityAsync(communityId, ct);
@@ -61,8 +59,6 @@ public sealed class ChatAccess(
     public async Task<(DocumentChatUsage Usage, int LeftToday)> TakeAsync(ClaimsPrincipal user, Guid communityId, CancellationToken ct)
     {
         var standing = await StandingAsync(user, communityId, ct);
-        if (standing == Standing.None)
-            throw new DomainException("FORBIDDEN", "You do not have access to this community.", StatusCodes.Status403Forbidden);
         if (Block(standing, 0, 0) is { } closed)
             throw Refusal(closed);
 
@@ -84,19 +80,28 @@ public sealed class ChatAccess(
         }, ct);
     }
 
-    private enum Standing { None, OwnerNotIncluded, MayAsk }
+    private enum Standing { OwnerNotIncluded, MayAsk }
 
+    /// <summary>
+    /// Refuses a community that isn't live. Someone who has nothing to do with it gets the same refusal as
+    /// for a community that doesn't exist.
+    /// </summary>
     private async Task<Standing> StandingAsync(ClaimsPrincipal user, Guid communityId, CancellationToken ct)
     {
         // Write, because an archived community's documents can't be read, so there is nothing to ask about.
-        if (await scope.DecideAsync(user, communityId, CommunityCapability.AskDocuments, ScopeOperation.Write, ct) == ScopeDecision.Allowed)
+        var decision = await scope.DecideAsync(user, communityId, CommunityCapability.AskDocuments, ScopeOperation.Write, ct);
+        if (decision == ScopeDecision.Allowed)
             return Standing.MayAsk;
         var userId = UserId(user);
-        var opened = await db.UserProperties.AsNoTracking()
-            .Where(up => up.UserId == userId && up.Property.CommunityId == communityId && up.Property.Community.Status == CommunityStatus.Active)
-            .Select(up => (bool?)up.Property.Community.OwnerChatEnabled)
+        var home = await db.UserProperties.AsNoTracking()
+            .Where(up => up.UserId == userId && up.Property.CommunityId == communityId)
+            .Select(up => new { up.Property.Community.Status, up.Property.Community.OwnerChatEnabled })
             .FirstOrDefaultAsync(ct);
-        return opened switch { null => Standing.None, true => Standing.MayAsk, false => Standing.OwnerNotIncluded };
+        if (home?.Status == CommunityStatus.Active)
+            return home.OwnerChatEnabled ? Standing.MayAsk : Standing.OwnerNotIncluded;
+        if (decision == ScopeDecision.Archived || home?.Status == CommunityStatus.Archived)
+            throw new DomainException("COMMUNITY_ARCHIVED", "This community is archived, so its documents can't be asked about.", StatusCodes.Status409Conflict);
+        throw BoardHttp.RefusalFor(home is null ? decision : ScopeDecision.NotActive)!;
     }
 
     private ChatBlock? Block(Standing standing, int person, int community) =>

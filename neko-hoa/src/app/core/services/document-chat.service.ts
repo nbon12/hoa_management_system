@@ -38,7 +38,8 @@ export function readEvents(text: string, start: number): { events: ChatEvent[]; 
   let next = start;
   for (let end = text.indexOf('\n\n', next); end >= 0; end = text.indexOf('\n\n', next)) {
     const [name, data] = text.slice(next, end).split('\n');
-    events.push({ type: name.replace(/^event: /, ''), ...JSON.parse(data.replace(/^data: /, '')) });
+    // A comment (": waiting") only keeps the connection open.
+    if (data) events.push({ type: name.replace(/^event: /, ''), ...JSON.parse(data.replace(/^data: /, '')) });
     next = end + 2;
   }
   return { events, next };

@@ -39,7 +39,8 @@ public abstract class ChatTestBase(TestDatabaseFixture fixture) : AiConnectionTe
     {
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("text/event-stream", res.Content.Headers.ContentType?.MediaType);
-        return (await res.Content.ReadAsStringAsync()).Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(block =>
+        return (await res.Content.ReadAsStringAsync()).Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
+            .Where(block => !block.StartsWith(':')).Select(block =>
         {
             var lines = block.Split('\n');
             return new Told(lines[0]["event: ".Length..], JsonDocument.Parse(lines[1]["data: ".Length..]).RootElement.Clone());
