@@ -97,7 +97,10 @@ public sealed record KnowledgeQuery(string AnyOf, string AllOf)
     }
 
     private static bool StartsAt(List<string> words, int index, IReadOnlyList<string> term) =>
-        index + term.Count <= words.Count && term.Select((w, k) => words[index + k] == w).All(same => same);
+        index + term.Count <= words.Count && term.Select((w, k) => SameWord(words[index + k], w)).All(same => same);
+
+    /// <summary>"shingles" finds the group that says "shingle", and the other way round.</summary>
+    private static bool SameWord(string a, string b) => a == b || a == b + "s" || b == a + "s";
 
     private static string Phrase(IReadOnlyList<string> words) => string.Join(" <-> ", words.Select(w => $"'{w}'"));
 

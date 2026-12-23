@@ -56,6 +56,7 @@ public class DocumentKnowledgeSeeder(
                 await EnsureDocumentAsync(sakura.Id, document.Name, document.Key, document.Reviewed, ct);
             await EnsureScanAsync(sakura.Id, ct);
             await EnsureWordGroupAsync(sakura.Id, ct);
+            await EnsureResponsibilitiesAsync(masterId, sakura.Id, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -153,5 +154,65 @@ public class DocumentKnowledgeSeeder(
             Id = Guid.NewGuid(), CommunityId = communityId, Terms = ["pool", "swimming pool", "natatorium"], CreatedAt = DateTimeOffset.UtcNow,
         });
         await db.SaveChangesAsync(ct);
+    }
+
+    private sealed record SeedRow(
+        string Item, string[] Aliases, ResponsibleParty Maintains, ResponsibleParty Pays, ResponsibleParty Insures, string? Notes, bool Accepted,
+        (string Key, int Page, string Section)[] Sources);
+
+    private const string MasterDeclarationKey = SeedPrefix + "master-declaration.pdf";
+    private const string SakuraDeclarationKey = "documents/governing/ccr-declaration.pdf";
+
+    // 036.
+    private static readonly SeedRow[] MasterRows =
+    [
+        new("Stormwater ponds and perimeter trail", ["pond", "retention pond", "path"], ResponsibleParty.Community, ResponsibleParty.Community, ResponsibleParty.Community,
+            null, true, [(MasterDeclarationKey, 2, "4.1")]),
+        new("Boulevard pavement, curbs and street lights", ["street", "road", "lamp"], ResponsibleParty.City, ResponsibleParty.City, ResponsibleParty.Unknown,
+            "The Master Association maintains the medians only.", true, [(MasterDeclarationKey, 2, "4.3")]),
+        new("Water and sewer mains", ["water line", "pipe"], ResponsibleParty.Utility, ResponsibleParty.Utility, ResponsibleParty.Unknown,
+            "Up to the meter.", true, [(MasterDeclarationKey, 2, "4.4")]),
+    ];
+
+    private static readonly SeedRow[] SakuraRows =
+    [
+        new("Roofs and siding", ["shingles", "gutters"], ResponsibleParty.Community, ResponsibleParty.Community, ResponsibleParty.Community,
+            "An owner who damages a roof or siding pays for the repair.", true, [(SakuraDeclarationKey, 2, "3.1"), (SakuraDeclarationKey, 2, "3.4"), (SakuraDeclarationKey, 4, "6.1")]),
+        new("Windows and doors", ["window", "front door"], ResponsibleParty.Owner, ResponsibleParty.Owner, ResponsibleParty.Unknown,
+            null, true, [(SakuraDeclarationKey, 2, "3.3")]),
+        new("Driveways, front walks and patios", ["driveway", "patio fence", "sidewalk"], ResponsibleParty.Owner, ResponsibleParty.Unknown, ResponsibleParty.Community,
+            "The owner keeps them clean and in good repair. The association replaces a driveway or a patio fence when it is worn out.", false,
+            [(SakuraDeclarationKey, 2, "3.2"), (SakuraDeclarationKey, 4, "6.1")]),
+        new("Lawns outside the patios", ["grass", "mowing"], ResponsibleParty.Community, ResponsibleParty.Unknown, ResponsibleParty.Community,
+            null, false, [(SakuraDeclarationKey, 1, "1.1"), (SakuraDeclarationKey, 2, "3.1")]),
+    ];
+
+    /// <summary>A few checked rows, and two for a board member to check. Only for a community with no rows at all.</summary>
+    private async Task EnsureResponsibilitiesAsync(Guid masterId, Guid sakuraId, CancellationToken ct)
+    {
+        var boardMemberId = await db.Users.Where(u => u.Email == "board@nekohoa.dev").Select(u => u.Id).FirstOrDefaultAsync(ct);
+        foreach (var (communityId, rows) in new[] { (masterId, MasterRows), (sakuraId, SakuraRows) })
+        {
+            if (await db.ResponsibilityItems.AnyAsync(r => r.CommunityId == communityId, ct))
+                continue;
+            var documents = await db.HoaDocuments.Where(d => d.CommunityId == communityId).ToDictionaryAsync(d => d.StorageKey, d => d.Id, ct);
+            // Rows without their document would have no source, so they wait for a start that has it.
+            foreach (var row in rows.Where(r => r.Sources.All(s => documents.ContainsKey(s.Key))))
+            {
+                Guid? Which(ResponsibleParty party) => party == ResponsibleParty.Community ? communityId : null;
+                db.ResponsibilityItems.Add(new ResponsibilityItem
+                {
+                    Id = Guid.NewGuid(), CommunityId = communityId, Item = row.Item, Aliases = row.Aliases, Notes = row.Notes,
+                    Maintains = row.Maintains, MaintainsCommunityId = Which(row.Maintains), Pays = row.Pays, PaysCommunityId = Which(row.Pays),
+                    Insures = row.Insures, InsuresCommunityId = Which(row.Insures),
+                    Confidence = row.Accepted ? ResponsibilityConfidence.Confirmed : ResponsibilityConfidence.Documented,
+                    Visibility = DocumentVisibility.Owner, Status = row.Accepted ? ResponsibilityStatus.Accepted : ResponsibilityStatus.Proposed,
+                    Drafted = true, CreatedAt = DateTimeOffset.UtcNow,
+                    DecidedAt = row.Accepted ? DateTimeOffset.UtcNow : null, DecidedByUserId = row.Accepted ? boardMemberId : null,
+                    Sources = row.Sources.Select(s => new ResponsibilitySource { Id = Guid.NewGuid(), DocumentId = documents[s.Key], PageNumber = s.Page, Section = s.Section }).ToList(),
+                });
+            }
+            await db.SaveChangesAsync(ct);
+        }
     }
 }

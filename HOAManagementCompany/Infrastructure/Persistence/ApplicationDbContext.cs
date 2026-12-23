@@ -39,6 +39,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<KnowledgeAlias> KnowledgeAliases => Set<KnowledgeAlias>();
     public DbSet<AiConnection> AiConnections => Set<AiConnection>();
     public DbSet<AiConnectionSecret> AiConnectionSecrets => Set<AiConnectionSecret>();
+    public DbSet<ResponsibilityItem> ResponsibilityItems => Set<ResponsibilityItem>();
+    public DbSet<ResponsibilitySource> ResponsibilitySources => Set<ResponsibilitySource>();
     public DbSet<DocumentChatUsage> DocumentChatUsages => Set<DocumentChatUsage>();
 
     // Board member experience (025-board-overall-design).
@@ -345,6 +347,34 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasOne(u => u.Community).WithMany().HasForeignKey(u => u.CommunityId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(u => u.User).WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable("DocumentChatUsages");
+        });
+
+        builder.Entity<ResponsibilityItem>(e =>
+        {
+            e.Property(x => x.Item).HasMaxLength(200);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.Maintains).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Pays).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Insures).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Confidence).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.CommunityId, x.Status });
+            e.HasOne(x => x.Community).WithMany().HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.MaintainsCommunity).WithMany().HasForeignKey(x => x.MaintainsCommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PaysCommunity).WithMany().HasForeignKey(x => x.PaysCommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.InsuresCommunity).WithMany().HasForeignKey(x => x.InsuresCommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("ResponsibilityItems");
+        });
+
+        builder.Entity<ResponsibilitySource>(e =>
+        {
+            e.Property(x => x.Section).HasMaxLength(40);
+            e.Property(x => x.Excerpt).HasMaxLength(300);
+            e.HasOne(x => x.Item).WithMany(i => i.Sources).HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Document).WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("ResponsibilitySources");
         });
 
         builder.Entity<KnowledgeAlias>(e =>

@@ -80,8 +80,14 @@ public partial class AskTests(TestDatabaseFixture fixture) : ChatTestBase(fixtur
         var elsewhere = await CreateCommunityInAsync(await CreateCompanyAsync());
         var numbers = new Dictionary<DocumentVisibility, int>();
         foreach (var visibility in Enum.GetValues<DocumentVisibility>())
-            numbers[visibility] = (await AddDocumentAsync(community, visibility, "The gazebo is here.")).ReferenceNumber;
-        var outside = (await AddDocumentAsync(elsewhere, DocumentVisibility.Owner, "The gazebo is elsewhere.")).ReferenceNumber;
+        {
+            var document = await AddDocumentAsync(community, visibility, "The gazebo is here.");
+            numbers[visibility] = document.ReferenceNumber;
+            await AddRowAsync(community, $"Gazebo {visibility}", document, visibility);
+        }
+        var other = await AddDocumentAsync(elsewhere, DocumentVisibility.Owner, "The gazebo is elsewhere.");
+        var outside = other.ReferenceNumber;
+        await AddRowAsync(elsewhere, "Gazebo elsewhere", other);
         var userId = caller switch
         {
             McpToolTests.Caller.Resident => (await CreateResidentAsync(await CreatePropertyAsync(community))).UserId,
@@ -99,7 +105,12 @@ public partial class AskTests(TestDatabaseFixture fixture) : ChatTestBase(fixtur
         if (tool == "read_document")
             Claude.Uses(numbers.Values.Append(outside).Select(n => (tool, (object)new { documentId = $"D{n}" })).ToArray());
         else
-            Claude.Uses((tool, tool == "search" ? new { query = "gazebo", limit = 25 } : new { }));
+            Claude.Uses((tool, tool switch
+            {
+                "search" => new { query = "gazebo", limit = 25 },
+                "who_is_responsible" => new { item = "gazebo" },
+                _ => new { },
+            }));
 
         await ToldAsync(await AskAsync(PortalFor(userId), community));
 

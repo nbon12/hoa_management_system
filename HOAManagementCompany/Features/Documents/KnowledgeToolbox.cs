@@ -16,6 +16,10 @@ public sealed class KnowledgeToolbox(DocumentKnowledgeService knowledge)
     public const string ReadDocument = "read_document";
     public const string ReadDocumentDescription = "Reads pages of one document, at most 15 per call. Read the page before relying on a search snippet.";
 
+    public const string WhoIsResponsible = "who_is_responsible";
+    public const string WhoIsResponsibleDescription = "Looks up who maintains, pays for and insures something, in a list that the association's board has checked. Returns the best rows with their sources. Use it first for questions like \"who repairs the roof\".";
+
+    public const string ItemArgument = "The thing asked about, for example \"roof\" or \"street lights\".";
     public const string CommunityArgument = "Only this community: its name or part of it. Leave out for all of them.";
     public const string CategoryArgument = "Only this category: Governing, Rules, Minutes, Budgets, Financials, Insurance, Contracts or Forms. Leave out for all of them.";
     public const string QueryArgument = "The words to look for, for example \"fence height\".";
@@ -31,6 +35,9 @@ public sealed class KnowledgeToolbox(DocumentKnowledgeService knowledge)
 
     public async Task<string> ReadAsync(string userId, KnowledgeClient client, string documentId, string? pages, CancellationToken ct) =>
         KnowledgeText.Document(await knowledge.ReadAsync(userId, client, documentId, pages, ct));
+
+    public async Task<string> WhoIsResponsibleAsync(string userId, KnowledgeClient client, string? item, string? community, CancellationToken ct) =>
+        KnowledgeText.Responsibility(await knowledge.WhoIsResponsibleAsync(userId, client, item, community, ct));
 
     private static DocumentCategory? ParseCategory(string? value)
     {

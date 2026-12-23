@@ -37,6 +37,13 @@ public sealed class KnowledgeTools(KnowledgeToolbox toolbox)
         [Description(KnowledgeToolbox.PagesArgument)] string? pages = null, CancellationToken ct = default) =>
         RunAsync(() => toolbox.ReadAsync(UserId(user), KnowledgeClient.Mcp, documentId, pages, ct));
 
+    [McpServerTool(Name = KnowledgeToolbox.WhoIsResponsible, Title = "Who's responsible", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
+    [Description(KnowledgeToolbox.WhoIsResponsibleDescription)]
+    public Task<string> WhoIsResponsibleAsync(ClaimsPrincipal user,
+        [Description(KnowledgeToolbox.ItemArgument)] string item,
+        [Description(KnowledgeToolbox.CommunityArgument)] string? community = null, CancellationToken ct = default) =>
+        RunAsync(() => toolbox.WhoIsResponsibleAsync(UserId(user), KnowledgeClient.Mcp, item, community, ct));
+
     private static string UserId(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
     /// <summary>Expected refusals are worded for people, so the AI gets the message. Anything else stays generic.</summary>

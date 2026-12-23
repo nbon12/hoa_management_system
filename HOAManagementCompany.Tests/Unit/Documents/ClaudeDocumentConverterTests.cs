@@ -70,6 +70,31 @@ public class ClaudeDocumentConverterTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => Create().ConvertPagesAsync([1], 2, default));
     }
 
+    // 036 US1-S1: what is sent for drafting rows, and that every field of the answer comes back.
+    [Fact]
+    public async Task DraftResponsibilities_SendsThePagesAndTheAssociations_AndReadsTheRows()
+    {
+        _wire.Answer("""
+            {"rows":[{"item":"Roofs","aliases":["shingles"],"maintains":"Community","maintains_association":"Juniper Flats","pays":"Owner","pays_association":"",
+            "insures":"Unknown","insures_association":"","conflict":true,"notes":"Section 3.1 and 6.1 differ.","sources":[{"page":4,"section":"3.1","quote":"repairs the roofs"}]}]}
+            """);
+
+        var rows = await Create().DraftResponsibilitiesAsync("Covenants", [new KnowledgePage(4, "The Association repairs the roofs.")],
+            ["Juniper Flats", "Juniper Master"], ["Windows"], default);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(("Roofs", ResponsibleParty.Community, "Juniper Flats", ResponsibleParty.Owner, null, ResponsibleParty.Unknown, true, "Section 3.1 and 6.1 differ."),
+            (row.Item, row.Maintains, row.MaintainsAssociation, row.Pays, row.PaysAssociation, row.Insures, row.Conflict, row.Notes));
+        Assert.Equal(new DraftedSource(4, "3.1", "repairs the roofs"), Assert.Single(row.Sources));
+        var body = _wire.Requests.Single().Body;
+        var sent = body.GetProperty("messages")[0].GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Contains("Associations: Juniper Flats; Juniper Master. The document belongs to Juniper Flats.", sent);
+        Assert.Contains("Already listed: Windows", sent);
+        Assert.Contains("<!-- page 4 -->\nThe Association repairs the roofs.", sent);
+        Assert.Contains("Never guess", body.GetProperty("system").GetRawText());
+        Assert.Equal("medium", body.GetProperty("output_config").GetProperty("effort").GetString());
+    }
+
     [Fact]
     public async Task ARefusal_IsFinal()
     {

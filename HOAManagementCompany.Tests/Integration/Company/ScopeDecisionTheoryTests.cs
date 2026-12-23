@@ -58,6 +58,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.VoteArchitecturalApplications, CommunityCapability.ViewArcSettings,
         CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
         CommunityCapability.AskDocuments,
+        CommunityCapability.ConfirmResponsibilities, // 036 FR-004: board members only
     ];
 
     private static readonly HashSet<CommunityCapability> AccountantGrants =

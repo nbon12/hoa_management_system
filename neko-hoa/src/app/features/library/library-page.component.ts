@@ -28,6 +28,7 @@ const LIMIT = 25;
     <div class="page-header">
       <h1 class="page-title">Documents <span class="hand">library</span></h1>
       <div class="page-header__actions">
+        <a class="btn" [routerLink]="ctx.link().concat('responsibilities')">Who's responsible</a>
         <a class="btn" [routerLink]="askLink()">Ask a question</a>
         <button type="button" class="btn btn--primary" [disabled]="!list()" (click)="adding.set(true)">Add a document</button>
       </div>
@@ -97,6 +98,8 @@ const LIMIT = 25;
   `,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 14px; }
+    .page-header__actions { flex-wrap: wrap; }
+    a.btn { color: var(--ink); text-decoration: none; }
     .lib__crumbs { font-size: 12px; }
     .lib__card { padding: 0; overflow: hidden; }
     .lib__scroll { overflow-x: auto; }

@@ -6,6 +6,29 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-23 · Who's responsible: a checked list of who maintains, pays and insures · [#PRNUM36](https://github.com/nbon12/hoa_management_system/pull/PRNUM36)
+
+Spec: [036-responsibility-matrix](../specs/036-responsibility-matrix/spec.md). Last of four, after 035.
+
+**What changed**
+
+- **"Who's responsible"** is a new page under Documents. The AI or a manager proposes rows, each with the pages that say so. A board member accepts, changes or rejects each one.
+- **A fourth AI tool, `who_is_responsible`**, on `/mcp` and in the portal chat. It returns accepted rows only, and the AI is told to call it first for such questions.
+- **New tables** `ResponsibilityItems` and `ResponsibilitySources`. New column `HoaDocuments.ResponsibilitiesDraftedAt`.
+
+**Contracts to know**
+
+- New capability `ConfirmResponsibilities`: board members only. Managers and Company Administrators prepare rows with `ManageDocuments`.
+- `DocumentScope.Filter` has an overload for rows. A source is shown only to people who can open its document.
+- A party of `Community` with no `CommunityId` means that the documents don't say which association. Never fill it in.
+- Word groups now match a plural to its singular, in search too: "shingles" finds what "shingle" does.
+
+**Open follow-ups**
+
+- Drafting hasn't run against the real Claude API yet, because no environment has a key.
+
+---
+
 ## 2026-12-23 · Ask your documents: a chat in the portal · [#392](https://github.com/nbon12/hoa_management_system/pull/392)
 
 Spec: [035-document-chat](../specs/035-document-chat/spec.md). Third of four, after 034.

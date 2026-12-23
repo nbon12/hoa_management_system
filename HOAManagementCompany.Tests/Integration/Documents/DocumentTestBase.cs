@@ -48,6 +48,17 @@ public sealed class FakeConverter : IDocumentConverter
             await DuringDraft(ct);
         return DraftFailure is null ? Draft : throw DraftFailure;
     }
+
+    /// <summary>What drafting the responsibility list proposes (036), and what it was given.</summary>
+    public IReadOnlyList<DraftedResponsibility> Responsibilities { get; set; } = [];
+    public List<(IReadOnlyList<KnowledgePage> Pages, IReadOnlyList<string> Associations, IReadOnlyList<string> AlreadyListed)> ResponsibilityCalls { get; } = [];
+
+    public Task<IReadOnlyList<DraftedResponsibility>> DraftResponsibilitiesAsync(string title, IReadOnlyList<KnowledgePage> pages,
+        IReadOnlyList<string> associations, IReadOnlyList<string> alreadyListed, CancellationToken ct)
+    {
+        ResponsibilityCalls.Add((pages, associations, alreadyListed));
+        return DraftFailure is null ? Task.FromResult(Responsibilities) : throw DraftFailure;
+    }
 }
 
 /// <summary>Shared harness for 033. Every helper creates its own rows, as in <see cref="CompanyTestBase"/>.</summary>
@@ -83,6 +94,26 @@ public abstract class DocumentTestBase(TestDatabaseFixture fixture) : CompanyTes
             });
         await db.SaveChangesAsync();
         return document;
+    });
+
+    /// <summary>A row of the responsibility list (036) that the association takes care of, citing page 1 of a document.</summary>
+    protected Task<ResponsibilityItem> AddRowAsync(Guid communityId, string item, HoaDocument? source,
+        DocumentVisibility visibility = DocumentVisibility.Owner, ResponsibilityStatus status = ResponsibilityStatus.Accepted,
+        Action<ResponsibilityItem>? change = null) => WithDbAsync(async db =>
+    {
+        var row = new ResponsibilityItem
+        {
+            Id = Guid.NewGuid(), CommunityId = communityId, Item = item, Maintains = ResponsibleParty.Community, MaintainsCommunityId = communityId,
+            Pays = ResponsibleParty.Community, PaysCommunityId = communityId, Insures = ResponsibleParty.Unknown,
+            Visibility = visibility, Status = status, CreatedAt = Clock.UtcNow,
+            Confidence = status == ResponsibilityStatus.Accepted ? ResponsibilityConfidence.Confirmed : ResponsibilityConfidence.Documented,
+        };
+        if (source is not null)
+            row.Sources.Add(new ResponsibilitySource { Id = Guid.NewGuid(), DocumentId = source.Id, PageNumber = 1, Section = "3.1" });
+        change?.Invoke(row);
+        db.ResponsibilityItems.Add(row);
+        await db.SaveChangesAsync();
+        return row;
     });
 
     protected Task<HoaDocument> ReloadAsync(Guid id) => WithDbAsync(async db => (await db.HoaDocuments.FindAsync(id))!);

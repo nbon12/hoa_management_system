@@ -558,6 +558,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentConve
 builder.Services.AddScoped<HOAManagementCompany.Features.Documents.IDocumentConverter,
     HOAManagementCompany.Features.Documents.ClaudeDocumentConverter>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Documents.LibraryService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Responsibilities.ResponsibilityService>();
 builder.Services.AddSingleton<HOAManagementCompany.Features.Documents.AnthropicClientFactory>();
 // The SDK applies its own timeouts and a streamed answer can outlast HttpClient's 100-second default.
 builder.Services.AddHttpClient(HOAManagementCompany.Features.Documents.AnthropicClientFactory.HttpClientName,
