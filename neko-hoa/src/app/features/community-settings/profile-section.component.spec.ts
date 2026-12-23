@@ -372,7 +372,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
       expect(within(dialog()).getAllByRole('option').map(o => o.textContent!.split(',')[0].trim()))
         .toEqual(['No parent', 'Keystone Crossing TH', 'Sakura Heights']);
       expect(within(dialog()).getByText("Archived communities can't be a parent, so they aren't listed.")).toBeTruthy();
-      expect(within(dialog()).getByText('No one gains or loses access. Access is set for each community on its own, never through the parent.')).toBeTruthy();
+      expect(within(dialog()).getByText("People here can read a parent association's documents that are open to owners, so this changes which ones they see. No other access changes.")).toBeTruthy();
     });
 
     it('refuses a loop under the field, and the person can choose again (PARENT_CYCLE)', async () => {
