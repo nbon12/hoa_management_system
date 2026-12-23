@@ -340,6 +340,16 @@ builder.Services.AddRateLimiter(o =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    // Conversion steps (033): the open page asks for these by itself, so they can't use up the person's own writes.
+    o.AddPolicy("conversion-steps", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ConversionStepsPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     // Browser telemetry proxy limiter — keyed by client IP so a single noisy client
     // cannot exhaust the window for everyone (FR-031). Permit count is env-tunable.
     var telemetryPermits = builder.Configuration.GetValue<int?>("Observability:TelemetryProxyRateLimitPerMinute") ?? 120;

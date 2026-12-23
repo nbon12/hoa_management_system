@@ -224,7 +224,7 @@ public class LibraryConversionStepEndpoint(LibraryService library, DocumentConve
     public override void Configure()
     {
         Post("/communities/{communityId:guid}/library/{documentId:guid}/conversion/steps");
-        Description(x => x.WithName("LibraryConversionStep").WithTags("Documents").RequireRateLimiting("board-writes"));
+        Description(x => x.WithName("LibraryConversionStep").WithTags("Documents").RequireRateLimiting("conversion-steps"));
     }
 
     // The call has no body, so the ids come from the route.

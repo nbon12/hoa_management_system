@@ -40,6 +40,17 @@ resource "google_cloud_run_v2_service" "api" {
         container_port = 8080
       }
 
+      # 033: a conversion step holds a scan of up to 20 MB several times over (file, split pages, base64,
+      # request), and three may run at once. The default 512 MiB runs out on the first large scan.
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "2Gi"
+        }
+        # Must be explicit once `resources` is set, or the CPU is billed around the clock.
+        cpu_idle = true
+      }
+
       # Literal runtime environment selector (matrix row 4). Dev → "Dev".
       env {
         name  = "ASPNETCORE_ENVIRONMENT"

@@ -52,6 +52,11 @@ test('a board member searches inside documents and reads the page beside its PDF
   await number.press('Enter');
   await expect(text.getByRole('heading', { name: `Text of page ${target}` })).toBeVisible();
   await expect(page.getByRole('img', { name: `Page ${target} of the PDF` })).toBeVisible();
+
+  // The address names the community, so a reload or a bookmark finds the document again.
+  await expect(page).toHaveURL(/\/app\/board\/documents\/[0-9a-f-]+\?.*community=[0-9a-f-]{36}/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'CC&R Declaration' })).toBeVisible();
 });
 
 test('a resident finds pages through the word group and never sees a Board document', async ({ page }) => {

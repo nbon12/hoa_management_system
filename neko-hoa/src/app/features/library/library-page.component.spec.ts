@@ -43,6 +43,26 @@ describe('LibraryPageComponent (033 US2, US4)', () => {
     expect(library.list.calls.mostRecent().args[0]).toBe('c9');
   });
 
+  // The address names the community, so a reload or a bookmark opens the same one for someone with several.
+  it('opens the community the address names, and puts the active one in the address', async () => {
+    const providers = libraryProviders(library, {}, { community: 'c2' }, ['c1', 'c2']);
+    await render(LibraryPageComponent, { providers });
+    await until(() => library.list.calls.count() > 0);
+    expect(library.list.calls.allArgs().map(a => a[0])).toEqual(['c2']);
+    expect(TestBed.inject(BoardNavigationService).activeCommunityId()).toBe('c2');
+
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    TestBed.inject(BoardNavigationService).setActiveCommunity('c1');
+    await until(() => navigate.calls.count() > 0);
+    expect(navigate).toHaveBeenCalledOnceWith([], { queryParams: { community: 'c1' }, queryParamsHandling: 'merge', replaceUrl: true });
+  });
+
+  it('ignores a community in the address where the person has no role', async () => {
+    await render(LibraryPageComponent, { providers: libraryProviders(library, {}, { community: 'c9' }) });
+    await until(() => library.list.calls.count() > 0);
+    expect(library.list.calls.mostRecent().args[0]).toBe('c1');
+  });
+
   it('filters and pages through the server', async () => {
     library.list.and.resolveTo(listOf([doc()], { total: 60, counts: { all: 60, needsReview: 7, failed: 0 } }));
     await open();
@@ -94,6 +114,25 @@ describe('LibraryPageComponent (033 US2, US4)', () => {
     await open();
     expect(await screen.findByText('Draft')).toBeTruthy();
     expect(library.step.calls.allArgs()).toEqual([['c1', 'd1'], ['c1', 'd2']]);
+  });
+
+  // Busy without a time for the next try: the server may be at its limit, so asking about the others changes nothing.
+  it('pauses for every document when the server is busy, then starts with another one', async () => {
+    const waiting = (id: string) => doc({ id, title: id, conversionStatus: 'Pending', pagesConverted: 0 });
+    library.list.and.resolveTo(listOf([waiting('d1'), waiting('d2')]));
+    library.step.and.callFake((_community, id) => Promise.resolve({ outcome: 'Busy' as const, document: waiting(id) }));
+    jasmine.clock().install().mockDate(new Date());
+    try {
+      const { fixture } = await open();
+      const pass = async (ms: number) => { for (let t = 0; t < ms; t += 500) { jasmine.clock().tick(500); for (let i = 0; i < 10; i++) await Promise.resolve(); } };
+      await pass(4000);
+      expect(library.step.calls.allArgs()).toEqual([['c1', 'd1']]);
+      await pass(3000);
+      expect(library.step.calls.allArgs()).toEqual([['c1', 'd1'], ['c1', 'd2']]);
+      fixture.destroy();
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('converts the next community\'s documents after switching to it mid-conversion', async () => {

@@ -200,13 +200,16 @@ export class LibraryPageComponent implements OnDestroy {
     this.converting = true;
     const finished = new Set<string>();
     const notBefore = new Map<string, number>();
+    const due = (d: LibraryDocument) => notBefore.get(d.id) ?? 0;
+    let resumeAt = 0;
     const alive = () => !this.destroyed && this.ctx.communityId() === communityId;
     try {
       for (;;) {
         const waiting = this.list()?.items.filter(d => inQueue(d) && !finished.has(d.id)) ?? [];
         if (!waiting.length || !alive()) break;
-        const next = waiting.find(d => (notBefore.get(d.id) ?? 0) <= Date.now());
-        if (!next) {
+        // The one that has waited longest, so a document held elsewhere doesn't keep the rest waiting.
+        const next = waiting.reduce((a, b) => (due(b) < due(a) ? b : a));
+        if (Math.max(due(next), resumeAt) > Date.now()) {
           // Short naps, so a document added meanwhile starts soon.
           await wait(1000);
           continue;
@@ -214,8 +217,13 @@ export class LibraryPageComponent implements OnDestroy {
         const ms = await runConversion({
           step: () => this.library.step(communityId, next.id), alive, onUpdate: d => this.replace(d), leaveWhenBusy: true,
         });
-        if (ms) notBefore.set(next.id, Date.now() + ms);
-        else finished.add(next.id);
+        if (!ms) {
+          finished.add(next.id);
+          continue;
+        }
+        notBefore.set(next.id, Date.now() + ms);
+        // Without a time for its next try, the server itself may be at its limit: the others would hear the same.
+        if (!this.list()?.items.find(d => d.id === next.id)?.conversionRetryAt) resumeAt = Date.now() + ms;
       }
     } finally {
       this.converting = false;

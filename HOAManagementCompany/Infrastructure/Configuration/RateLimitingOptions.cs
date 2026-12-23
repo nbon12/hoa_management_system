@@ -31,6 +31,9 @@ public sealed class RateLimitingOptions
     /// <summary>Per-user permits per minute for document search and document links (033).</summary>
     public int DocumentReadsPermitsPerMinute { get; set; } = 60;
 
+    /// <summary>033: steps an open Documents page asks for while it converts what is waiting.</summary>
+    public int ConversionStepsPermitsPerMinute { get; set; } = 60;
+
     /// <summary>Permit count per minute for the shared <c>"unknown"</c> partition (un-attributable requests).</summary>
     public int UnknownPermitsPerMinute { get; set; } = 30;
 

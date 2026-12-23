@@ -35,13 +35,14 @@ export function pageOf(pageNumber: number, over: Partial<LibraryPage> = {}): Lib
 
 export const refused = (status: number, error: unknown = null) => new HttpErrorResponse({ status, error });
 
-export function libraryProviders(library: Partial<LibraryService>, params: Record<string, string> = {}, query: Record<string, string> = {}) {
+export function libraryProviders(library: Partial<LibraryService>, params: Record<string, string> = {}, query: Record<string, string> = {}, communities = ['c1']) {
   const map = convertToParamMap(params);
+  const queryMap = convertToParamMap(query);
   return [
     provideRouter([{ path: '**', children: [] }]),
     { provide: LibraryService, useValue: library },
-    { provide: ActivatedRoute, useValue: { paramMap: of(map), snapshot: { paramMap: map, queryParamMap: convertToParamMap(query) } } },
-    { provide: AuthService, useValue: { user: signal({ memberships: [{ communityId: 'c1', role: 'BoardMember', communityStatus: 'Active' }] }) } },
+    { provide: ActivatedRoute, useValue: { paramMap: of(map), queryParamMap: of(queryMap), snapshot: { paramMap: map, queryParamMap: queryMap } } },
+    { provide: AuthService, useValue: { user: signal({ memberships: communities.map(communityId => ({ communityId, role: 'BoardMember', communityStatus: 'Active' })) }) } },
     { provide: CommunitySettingsService, useValue: { getSettings: () => Promise.resolve({ communityName: 'Maple Court' }) } },
   ];
 }

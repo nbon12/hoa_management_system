@@ -30,6 +30,9 @@ public sealed class LibraryService(
     public const string StoragePrefix = "community-documents/";
     private const int MaxSummary = 4000;
     private const int MaxPageCharacters = 200_000;
+
+    /// <summary>Serializes page edits with starting a document over (key space after CommunityLocks and CompanyLocks).</summary>
+    private const int DocumentLock = 33_001;
     private const int MaxWordGroups = 200;
 
     public static string UserId(ClaimsPrincipal user) =>
@@ -288,13 +291,17 @@ public sealed class LibraryService(
         if (page.Version == req.Version && page.Markdown == markdown)
             return (await WithEditorsAsync(document.Id, [(page.PageNumber, page.Markdown, page.Version)], ct))[0];
 
-        // The version check and the history row commit together, so a lost edit is impossible.
-        var saved = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        // The version check and the history row commit together, so a lost edit is impossible. The lock keeps
+        // the edit from slipping in while the document is being queued to start over.
+        var saved = await AdvisoryLock.RunAsync(db, DocumentLock, document.Id, async () =>
         {
             db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
             var updated = await db.DocumentPages
-                .Where(p => p.Id == page.Id && p.Version == req.Version)
+                .Where(p => p.Id == page.Id && p.Version == req.Version
+                            // Text that is about to be replaced can't be corrected.
+                            && !db.HoaDocuments.Any(d => d.Id == p.DocumentId && p.Version < d.FirstPageVersion
+                                                         && (d.ConversionStatus == DocumentConversionStatus.Pending
+                                                             || d.ConversionStatus == DocumentConversionStatus.Converting)))
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.Markdown, markdown).SetProperty(p => p.Version, p => p.Version + 1), ct);
             if (updated == 0)
                 return false;
@@ -304,9 +311,8 @@ public sealed class LibraryService(
                 PreviousMarkdown = page.Markdown, EditedByUserId = scope.UserId, EditedAt = clock.GetUtcNow(),
             });
             await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
             return true;
-        });
+        }, ct);
         if (!saved)
             throw new DomainException("PAGE_CHANGED", "Someone else changed this page after you opened it.", StatusCodes.Status409Conflict);
         Log(scope.UserId, req.CommunityId, document.Id, "PageEdited", $"Page:{page.PageNumber}");
@@ -330,10 +336,13 @@ public sealed class LibraryService(
     /// <summary>Queues a document that isn't converted yet, or, with StartOver, one that is.</summary>
     public async Task<LibraryDetailDto> RequestConversionAsync(ClaimsPrincipal user, ConversionRequest req, CancellationToken ct)
     {
-        var (scope, document) = await FindAsync(user, req, ct);
-        var queued = document.ConversionStatus is DocumentConversionStatus.Pending or DocumentConversionStatus.Converting;
-        if (!queued && (req.StartOver || document.ConversionStatus != DocumentConversionStatus.Converted))
+        var scope = await scopes.ResolveAsync(UserId(user), ct);
+        var changed = await AdvisoryLock.RunAsync(db, DocumentLock, req.DocumentId, async () =>
         {
+            var (_, document) = await FindAsync(user, req, ct);
+            var queued = document.ConversionStatus is DocumentConversionStatus.Pending or DocumentConversionStatus.Converting;
+            if (queued || (!req.StartOver && document.ConversionStatus == DocumentConversionStatus.Converted))
+                return false;
             if (req.StartOver)
             {
                 var highest = await db.DocumentPages.Where(p => p.DocumentId == document.Id).MaxAsync(p => (int?)p.Version, ct) ?? 0;
@@ -348,8 +357,10 @@ public sealed class LibraryService(
             document.ReviewedByUserId = null;
             document.ReviewedAt = null;
             await db.SaveChangesAsync(ct);
-            Log(scope.UserId, req.CommunityId, document.Id, req.StartOver ? "ConversionRestarted" : "ConversionRequested");
-        }
+            return true;
+        }, ct);
+        if (changed)
+            Log(scope.UserId, req.CommunityId, req.DocumentId, req.StartOver ? "ConversionRestarted" : "ConversionRequested");
         return await DetailAsync(scope, req, ct);
     }
 

@@ -77,7 +77,7 @@ type Ask = 'delete' | 'startOver' | null;
       <div class="rv__panes">
         <section class="card" aria-label="PDF page">
           @if (fileError()) { <p class="field-error" role="alert">{{ fileError() }}</p> }
-          @else { <app-pdf-page [data]="file()" [page]="page()" /> }
+          @else { <app-pdf-page [data]="file()" [page]="page()" (opened)="pdfPages.set($event)" /> }
         </section>
         <section class="card" aria-label="Converted text">
           <div class="rv__texthead">
@@ -178,7 +178,9 @@ export class DocumentReviewComponent implements OnDestroy {
   readonly askError = signal<string | null>(null);
   readonly reviewed = computed(() => this.detail()?.document.reviewStatus === 'Reviewed');
   readonly waiting = computed(() => !!this.detail() && inQueue(this.detail()!.document));
-  readonly pageCount = computed(() => this.detail()?.document.pageCount ?? 1);
+  /** Documents from before 033 have no page count until they're converted, so the PDF's own count fills in. */
+  readonly pdfPages = signal<number | null>(null);
+  readonly pageCount = computed(() => this.detail()?.document.pageCount ?? this.pdfPages() ?? 1);
   /** Changes when the page on screen may have become available. */
   private readonly available = computed(() => !this.waiting() || (this.detail()?.document.pagesConverted ?? 0) >= this.page());
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('edit');

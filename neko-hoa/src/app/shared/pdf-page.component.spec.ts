@@ -69,11 +69,14 @@ describe('PDF pages (033 US3)', () => {
 
   it('follows the page, and closes the file when it goes', async () => {
     const pdf = fake();
+    const counts: number[] = [];
     const r = await render(PdfPageComponent, {
       inputs: { data: new ArrayBuffer(1), page: 1 },
+      on: { opened: count => counts.push(count) },
       providers: [{ provide: PdfRendererService, useValue: { open: () => Promise.resolve(pdf) } }],
     });
     await until(() => pdf.render.calls.count() === 1);
+    expect(counts).toEqual([3]);
     await r.rerender({ inputs: { page: 2 }, partialUpdate: true });
     await until(() => pdf.render.calls.count() === 2);
     expect(pdf.render.calls.allArgs().map(a => a[0])).toEqual([1, 2]);

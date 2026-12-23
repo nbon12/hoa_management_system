@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { OpenPdf, PdfRendererService } from './pdf-renderer.service';
 
 /** 033: one page of a PDF, drawn to fit its column. */
@@ -23,6 +23,8 @@ export class PdfPageComponent {
   private renderer = inject(PdfRendererService);
   readonly data = input<ArrayBuffer | null>(null);
   readonly page = input(1);
+  /** Emits how many pages the PDF has once it is open. */
+  readonly opened = output<number>();
   readonly failed = signal(false);
   private readonly pdf = signal<OpenPdf | null>(null);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
@@ -45,6 +47,7 @@ export class PdfPageComponent {
           else {
             this.failed.set(false);
             this.pdf.set(pdf);
+            this.opened.emit(pdf.pageCount);
           }
         },
         () => { if (!stale) this.failed.set(true); });

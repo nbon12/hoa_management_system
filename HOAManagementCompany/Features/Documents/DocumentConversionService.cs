@@ -146,6 +146,9 @@ public sealed class DocumentConversionService(
         var bytes = await storage.DownloadAsync(document.StorageKey, ct)
                     ?? throw new ConversionFailedException("The file is missing from storage. Delete this document and add it again.");
         using var pdf = PdfFile.Open(bytes);
+        // Saved at once, so the PDF can be paged through even when the conversion fails.
+        if (document.PageCount != pdf.PageCount)
+            await db.HoaDocuments.Where(d => d.Id == documentId).ExecuteUpdateAsync(s => s.SetProperty(d => d.PageCount, pdf.PageCount), ct);
         document.PageCount = pdf.PageCount;
 
         // After starting over, the earlier text stays until the new text of the same page replaces it.

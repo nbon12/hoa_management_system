@@ -1,5 +1,6 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { until } from '../board/architectural/arc-testing';
@@ -13,6 +14,7 @@ import { detailOf, doc, libraryProviders, listOf, pageOf, refused } from './libr
 class PdfPageStub {
   readonly data = input<ArrayBuffer | null>(null);
   readonly page = input(1);
+  readonly opened = output<number>();
 }
 
 describe('DocumentReviewComponent (033 US3)', () => {
@@ -49,6 +51,18 @@ describe('DocumentReviewComponent (033 US3)', () => {
     fireEvent.change(box, { target: { value: '99' } });
     expect(await screen.findByText('page 4')).toBeTruthy();
     expect((button('Next') as HTMLButtonElement).disabled).toBeTrue();
+  });
+
+  // Documents from before 033 have no page count until they are converted.
+  it('pages through a PDF whose page count is not stored yet', async () => {
+    library.get.and.resolveTo(detailOf(doc({ pageCount: null, pagesConverted: 0, conversionStatus: 'Failed', conversionError: 'This PDF is a scan.' })));
+    const r = await open();
+    const stub = r.fixture.debugElement.query(By.directive(PdfPageStub)).componentInstance as PdfPageStub;
+    stub.opened.emit(3);
+    r.detectChanges();
+    expect(screen.getByText('of 3')).toBeTruthy();
+    fireEvent.click(button('Next'));
+    expect(await screen.findByText('PDF page 2')).toBeTruthy();
   });
 
   /** Pages after the first arrive when the test says so. */

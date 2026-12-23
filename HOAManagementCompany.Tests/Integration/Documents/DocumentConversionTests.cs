@@ -129,6 +129,45 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
         Assert.Equal([1, 3], await WithDbAsync(db => db.DocumentPageRevisions.Where(r => r.DocumentId == id).OrderBy(r => r.Version).Select(r => r.Version).ToListAsync()));
     }
 
+    // The same edge case while the new conversion waits or runs: a save that succeeded would be overwritten unseen.
+    [Fact]
+    public async Task StartingOver_RefusesASaveToTextThatIsAboutToBeReplaced()
+    {
+        var (client, community, id) = await StartedOverAsync(NumberedPdf(1), "First correction");
+        async Task RefusedAsync()
+        {
+            var response = await client.PutAsJsonAsync(Library(community, $"/{id}/pages/1"), new { markdown = "From an old editor", version = 2 });
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("PAGE_CHANGED", (await JsonAsync(response)).GetProperty("code").GetString());
+        }
+        await RefusedAsync();
+        Converter.Gate = new TaskCompletionSource();
+        var step = StepAsync(id);
+        await Converter.Entered.Task;
+        // The fixture's first conversion entered already, so wait until this step holds the lease.
+        while ((await ReloadAsync(id)).ConversionLeaseUntil is null)
+            await Task.Delay(20);
+        await RefusedAsync();
+        Converter.Gate.SetResult();
+        Assert.Equal(ConversionStepOutcome.Progress, await step);
+
+        Assert.Equal((1, "converted source page 1"), (await PagesAsync(id))[0]);
+        Assert.Equal([1], await WithDbAsync(db => db.DocumentPageRevisions.Where(r => r.DocumentId == id).Select(r => r.Version).ToListAsync()));
+    }
+
+    // Documents from before 033 have no page count; the review screen needs one even when conversion can't finish.
+    [Fact]
+    public async Task AFailedConversion_StillSavesHowManyPagesThePdfHas()
+    {
+        var (_, _, id) = await UploadedAsync(Pdf("", "", ""));
+        await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.PageCount, (int?)null)));
+        Converter.IsAvailable = false;
+
+        Assert.Equal(ConversionStepOutcome.Failed, await StepAsync(id));
+
+        Assert.Equal(3, (await ReloadAsync(id)).PageCount);
+    }
+
     private async Task<(HttpClient Client, Guid Community, Guid Document)> StartedOverAsync(byte[] pdf, string correction)
     {
         var (client, community, id) = await UploadedAsync(pdf);
