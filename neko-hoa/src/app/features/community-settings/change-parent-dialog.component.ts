@@ -29,7 +29,7 @@ import { loadParentOptions, toPickerOptions } from '../company/community-options
       </div>
       @if (loadError()) { <p class="field-error" role="alert">Couldn't load the communities. Close this and try again.</p> }
       <p class="dlg-section">{{ communityName }} becomes a sub-association of the community you choose.</p>
-      <p class="dlg-section">People here can read a parent association's documents that are open to owners, so this changes which ones they see. No other access changes.</p>
+      <p class="dlg-section">People here can read a parent association's documents and Who's responsible answers that are open to owners, so this changes which ones they see. No other access changes.</p>
       <div class="dlg-actions">
         <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="submit()">{{ busy() ? 'Changing…' : 'Change parent' }}</button>
         <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Cancel</button>
