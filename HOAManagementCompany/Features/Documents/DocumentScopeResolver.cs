@@ -43,6 +43,18 @@ public sealed class DocumentScope(string userId, IReadOnlyList<ReadableCommunity
             || (d.Visibility == DocumentVisibility.Manager && manager.Contains(d.CommunityId)));
     }
 
+    /// <summary>The same rule for rows of the responsibility list (036).</summary>
+    public IQueryable<ResponsibilityItem> Filter(IQueryable<ResponsibilityItem> rows)
+    {
+        var owner = At(DocumentVisibility.Owner);
+        var board = At(DocumentVisibility.Board);
+        var manager = At(DocumentVisibility.Manager);
+        return rows.Where(r =>
+            (r.Visibility == DocumentVisibility.Owner && owner.Contains(r.CommunityId))
+            || (r.Visibility == DocumentVisibility.Board && board.Contains(r.CommunityId))
+            || (r.Visibility == DocumentVisibility.Manager && manager.Contains(r.CommunityId)));
+    }
+
     public bool CanRead(Guid communityId, DocumentVisibility visibility) =>
         Communities.Any(c => c.Id == communityId && c.Level >= visibility);
 

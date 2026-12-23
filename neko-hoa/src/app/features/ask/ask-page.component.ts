@@ -213,7 +213,8 @@ export class AskPageComponent implements OnDestroy {
     switch (event.type) {
       case 'lookup':
         this.partial.set('');
-        this.doing.set(event.tool === 'search' ? `Searching for “${event.detail}”` : event.tool === 'read_document' ? `Reading ${event.detail}` : 'Looking through the documents');
+        this.doing.set(event.tool === 'search' ? `Searching for “${event.detail}”` : event.tool === 'read_document' ? `Reading ${event.detail}`
+          : event.tool === 'who_is_responsible' ? `Looking up who's responsible for “${event.detail}”` : 'Looking through the documents');
         return false;
       case 'text':
         this.partial.update(t => t + event.text);

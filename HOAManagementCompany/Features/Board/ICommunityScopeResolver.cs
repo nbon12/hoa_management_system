@@ -56,7 +56,10 @@ public enum CommunityCapability
     ManageDocuments,
 
     // 035 FR-002: ask the document chat. Owners get it from their home and the community's setting instead.
-    AskDocuments
+    AskDocuments,
+
+    // 036: accept, reject and change rows of the responsibility list that answers use (board members only).
+    ConfirmResponsibilities
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

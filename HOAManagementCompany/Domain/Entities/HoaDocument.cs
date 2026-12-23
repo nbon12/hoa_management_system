@@ -69,5 +69,8 @@ public class HoaDocument
     public DocumentVisibility? SuggestedVisibility { get; set; }
     public DocumentCategory? SuggestedCategory { get; set; }
 
+    /// <summary>When the AI last proposed responsibility rows from this document (036).</summary>
+    public DateTimeOffset? ResponsibilitiesDraftedAt { get; set; }
+
     public ICollection<DocumentPage> Pages { get; set; } = [];
 }

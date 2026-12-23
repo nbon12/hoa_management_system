@@ -51,7 +51,7 @@ public class DocumentKnowledgeSeederTests(TestDatabaseFixture fixture) : Documen
     }
 
     private Task<string> SnapshotAsync() => WithDbAsync(async db => string.Join("|", await db.Communities.CountAsync(),
-        await db.HoaDocuments.CountAsync(), await db.DocumentPages.CountAsync(), await db.KnowledgeAliases.CountAsync()));
+        await db.HoaDocuments.CountAsync(), await db.DocumentPages.CountAsync(), await db.KnowledgeAliases.CountAsync(), await db.ResponsibilityItems.CountAsync(), await db.ResponsibilitySources.CountAsync()));
 
     [Fact]
     public async Task SeedsTwoSearchableAssociations_Once()
@@ -61,7 +61,7 @@ public class DocumentKnowledgeSeederTests(TestDatabaseFixture fixture) : Documen
         var first = await SnapshotAsync();
         await SeedAsync();
 
-        Assert.Equal("2|8|18|1", first);
+        Assert.Equal("2|8|18|1|7|11", first);
         Assert.Equal(first, await SnapshotAsync());
         var (resident, _) = await CreateResidentAsync(await CreatePropertyAsync(sakura));
         // The sign clause conflicts between the two declarations, and both are found.
@@ -71,6 +71,12 @@ public class DocumentKnowledgeSeederTests(TestDatabaseFixture fixture) : Documen
         // Contracts are for the board.
         var contract = await KnowledgeAsync(k => k.SearchAsync(resident, KnowledgeClient.Portal, "Juniper Lane mulch price"));
         Assert.DoesNotContain(contract.Items, h => h.Title.Contains("Contract"));
+
+        // 036: a checked answer for each association, and rows left for the board to check.
+        var roof = (await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "Who repairs my roof?"))).Items;
+        Assert.Equal(("Roofs and siding", "Sakura Heights", 3), (roof[0].Item, roof[0].Maintains, roof[0].Sources.Count));
+        Assert.Equal("The city", (await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "street lights"))).Items[0].Maintains);
+        Assert.Empty((await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "driveway"))).Items);
 
         // Every page's text is really in its PDF, so a citation opens the page it names.
         using var scope = NewScope();

@@ -1445,6 +1445,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<int>("ReferenceNumber"));
 
+                    b.Property<DateTimeOffset?>("ResponsibilitiesDraftedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ReviewStatus")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -2447,6 +2450,131 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ResponsibilityItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("Aliases")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid>("CommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecidedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Drafted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Insures")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("InsuresCommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Item")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Maintains")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("MaintainsCommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Pays")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("PaysCommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InsuresCommunityId");
+
+                    b.HasIndex("MaintainsCommunityId");
+
+                    b.HasIndex("PaysCommunityId");
+
+                    b.HasIndex("CommunityId", "Status");
+
+                    b.ToTable("ResponsibilityItems", (string)null);
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ResponsibilitySource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Excerpt")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PageNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Section")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("ResponsibilitySources", (string)null);
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.UserProperty", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3421,6 +3549,57 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ResponsibilityItem", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "Community")
+                        .WithMany()
+                        .HasForeignKey("CommunityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "InsuresCommunity")
+                        .WithMany()
+                        .HasForeignKey("InsuresCommunityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "MaintainsCommunity")
+                        .WithMany()
+                        .HasForeignKey("MaintainsCommunityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "PaysCommunity")
+                        .WithMany()
+                        .HasForeignKey("PaysCommunityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Community");
+
+                    b.Navigation("InsuresCommunity");
+
+                    b.Navigation("MaintainsCommunity");
+
+                    b.Navigation("PaysCommunity");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ResponsibilitySource", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.HoaDocument", "Document")
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.ResponsibilityItem", "Item")
+                        .WithMany("Sources")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Document");
+
+                    b.Navigation("Item");
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.UserProperty", b =>
                 {
                     b.HasOne("HOAManagementCompany.Domain.Entities.Property", "Property")
@@ -3620,6 +3799,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Authorizations");
 
                     b.Navigation("DraftEntries");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ResponsibilityItem", b =>
+                {
+                    b.Navigation("Sources");
                 });
 #pragma warning restore 612, 618
         }

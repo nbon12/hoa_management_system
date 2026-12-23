@@ -233,6 +233,7 @@ public sealed class DocumentChatService(
                 KnowledgeToolbox.Search => await toolbox.SearchAsync(userId, chat, Required(call, "query"), Text(call, "community"), Text(call, "category"),
                     call.Input.TryGetValue("limit", out var limit) && limit.ValueKind == JsonValueKind.Number && limit.TryGetInt32(out var n)
                         ? n : DocumentKnowledgeService.DefaultSearchLimit, ct),
+                KnowledgeToolbox.WhoIsResponsible => await toolbox.WhoIsResponsibleAsync(userId, chat, Required(call, "item"), Text(call, "community"), ct),
                 KnowledgeToolbox.ReadDocument => await toolbox.ReadAsync(userId, chat, Required(call, "documentId"), Text(call, "pages"), ct),
                 _ => throw Invalid($"There is no tool named {call.Name}."),
             }, false);
@@ -255,6 +256,7 @@ public sealed class DocumentChatService(
     private static string? Detail(BetaToolUseBlock call) => call.Name switch
     {
         KnowledgeToolbox.Search => Text(call, "query"),
+        KnowledgeToolbox.WhoIsResponsible => Text(call, "item"),
         KnowledgeToolbox.ReadDocument => Text(call, "documentId"),
         _ => null,
     };
@@ -323,6 +325,8 @@ public sealed class DocumentChatService(
         Tool(KnowledgeToolbox.Search, KnowledgeToolbox.SearchDescription, ["query"],
             ("query", "string", KnowledgeToolbox.QueryArgument), ("community", "string", KnowledgeToolbox.CommunityArgument),
             ("category", "string", KnowledgeToolbox.CategoryArgument), ("limit", "integer", KnowledgeToolbox.LimitArgument)),
+        Tool(KnowledgeToolbox.WhoIsResponsible, KnowledgeToolbox.WhoIsResponsibleDescription, ["item"],
+            ("item", "string", KnowledgeToolbox.ItemArgument), ("community", "string", KnowledgeToolbox.CommunityArgument)),
         Tool(KnowledgeToolbox.ReadDocument, KnowledgeToolbox.ReadDocumentDescription, ["documentId"],
             ("documentId", "string", KnowledgeToolbox.DocumentIdArgument), ("pages", "string", KnowledgeToolbox.PagesArgument)),
     ];

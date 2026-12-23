@@ -19,7 +19,7 @@ public partial class McpToolTests(TestDatabaseFixture fixture) : AiConnectionTes
     {
         var data = new TheoryData<Caller, string>();
         foreach (var caller in Enum.GetValues<Caller>())
-            foreach (var tool in new[] { "catalog", "search", "read_document" })
+            foreach (var tool in new[] { "catalog", "search", "read_document", "who_is_responsible" })
                 data.Add(caller, tool);
         return data;
     }
@@ -37,8 +37,14 @@ public partial class McpToolTests(TestDatabaseFixture fixture) : AiConnectionTes
         var elsewhere = await CreateCommunityInAsync(await CreateCompanyAsync());
         var numbers = new Dictionary<DocumentVisibility, int>();
         foreach (var visibility in Enum.GetValues<DocumentVisibility>())
-            numbers[visibility] = (await AddDocumentAsync(community, visibility, "The gazebo is here.")).ReferenceNumber;
-        var outside = (await AddDocumentAsync(elsewhere, DocumentVisibility.Owner, "The gazebo is elsewhere.")).ReferenceNumber;
+        {
+            var document = await AddDocumentAsync(community, visibility, "The gazebo is here.");
+            numbers[visibility] = document.ReferenceNumber;
+            await AddRowAsync(community, $"Gazebo {visibility}", document, visibility);
+        }
+        var other = await AddDocumentAsync(elsewhere, DocumentVisibility.Owner, "The gazebo is elsewhere.");
+        var outside = other.ReferenceNumber;
+        await AddRowAsync(elsewhere, "Gazebo elsewhere", other);
         var userId = caller switch
         {
             Caller.Resident => (await CreateResidentAsync(await CreatePropertyAsync(community))).UserId,
@@ -69,9 +75,12 @@ public partial class McpToolTests(TestDatabaseFixture fixture) : AiConnectionTes
         }
         else
         {
-            var (text, isError) = tool == "search"
-                ? await CallAsync(mcp, tool, ("query", "gazebo"), ("limit", 25))
-                : await CallAsync(mcp, tool);
+            var (text, isError) = tool switch
+            {
+                "search" => await CallAsync(mcp, tool, ("query", "gazebo"), ("limit", 25)),
+                "who_is_responsible" => await CallAsync(mcp, tool, ("item", "gazebo")),
+                _ => await CallAsync(mcp, tool),
+            };
             Assert.False(isError);
             seen.UnionWith(Citation().Matches(text).Select(m => int.Parse(m.Groups[1].Value)));
         }
@@ -96,14 +105,14 @@ public partial class McpToolTests(TestDatabaseFixture fixture) : AiConnectionTes
 
     // US2-S2
     [Fact]
-    public async Task TheServer_OffersThreeReadOnlyTools_AndTheAnsweringRules()
+    public async Task TheServer_OffersFourReadOnlyTools_AndTheAnsweringRules()
     {
         var (_, userId, _) = await ResidentWithDocumentAsync();
         await using var mcp = await McpAsync((await ConnectAsync(userId)).Access);
 
         var tools = await mcp.ListToolsAsync();
 
-        Assert.Equal(["catalog", "read_document", "search"], tools.Select(t => t.Name).Order());
+        Assert.Equal(["catalog", "read_document", "search", "who_is_responsible"], tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.True(t.ProtocolTool.Annotations!.ReadOnlyHint));
         // The person comes from the token, never from an argument.
         Assert.All(tools, t => Assert.DoesNotContain("\"user\"", t.JsonSchema.GetRawText()));

@@ -143,7 +143,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 | US1-S7 | `ConnectFlowTests.ALocalApp_IsFlagged_AndMayUseAnyPort`; `allow-access.component.spec.ts` › "warns about an app on this computer" |
 | US1-S8 | `ConnectFlowTests.ACode_IsRefused_WithAWrongVerifierClientOrAddress_OrWhenLate`; `ConnectFlowTests.ASecondUseOfACode_IsRefused_AndEndsTheConnection`; `ConnectFlowTests.AFormThatCantBeRead_IsRefused_NotAnError` |
 | US2 Independent Test, US2-S1, SC-002 | `McpToolTests.EachRolesAi_GetsExactlyThatRolesDocuments_FromEveryTool`; `McpToolTests.AHiddenDocument_AnswersLikeAMissingOne` |
-| US2-S2 | `McpToolTests.TheServer_OffersThreeReadOnlyTools_AndTheAnsweringRules` |
+| US2-S2 | `McpToolTests.TheServer_OffersFourReadOnlyTools_AndTheAnsweringRules` |
 | US2-S3, US2-S4 | `McpToolTests.SearchAndRead_CarryCitationsCommunityAndDraftState`; `McpToolTests.APartlyConvertedDocument_SaysWhichPagesAreMissing`; `McpToolTests.ADocumentBeingConverted_IsDescribedByTheTextItHas` |
 | US2-S5 | `McpToolTests.BadInput_TellsTheAiWhatToSend` |
 | US2-S6 | `McpToolTests.EndedMembership_TakesBoardDocumentsAway_WithoutReconnecting` |

@@ -29,6 +29,9 @@ public class KnowledgeQueryTests
     public void WordGroups_WidenAWord_BuiltInAndCommunity()
     {
         Assert.Contains("'garbage'", KnowledgeQuery.Parse("trash", [])!.AnyOf);
+        // 036: a plural finds the group of its singular.
+        Assert.Contains("'roof'", KnowledgeQuery.Parse("shingles", [])!.AnyOf);
+        Assert.DoesNotContain("'assessment'", KnowledgeQuery.Parse("due process hearing", [])!.AnyOf);
         Assert.DoesNotContain("'natatorium'", KnowledgeQuery.Parse("pool", [])!.AnyOf);
         Assert.Contains("'natatorium'", KnowledgeQuery.Parse("pool", [["pool", "natatorium"]])!.AnyOf);
     }
