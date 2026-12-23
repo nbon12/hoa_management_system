@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { establishSession, BOARD_EMAIL, BOARD_PASSWORD } from './helpers/auth';
+import { expectPdfOpensAt } from './helpers/pdf';
 
 /**
  * 036 — the responsibility list in a real browser, against the seeded, invented rows. Read-only: the seed is
@@ -26,11 +27,7 @@ test("a board member reads the list and opens a row's page", async ({ page }) =>
   await expect(row).toContainText('An owner who damages a roof or siding pays for the repair.');
   await expect(row).toContainText('Checked');
 
-  const [pdf] = await Promise.all([
-    page.context().waitForEvent('page'),
-    row.getByRole('button', { name: 'Open CC&R Declaration, page 4' }).click(),
-  ]);
-  await expect.poll(() => pdf.url()).toMatch(/#page=4$/);
+  await expectPdfOpensAt(page, row.getByRole('button', { name: 'Open CC&R Declaration, page 4' }), 4);
 });
 
 test('on a phone, a row and its form fit the screen', async ({ page }) => {
