@@ -364,8 +364,8 @@ builder.Services.AddRateLimiter(o =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
-    // OAuth discovery, registration and tokens (034). An AI provider's servers share a few addresses, so
-    // the limit is well above a person's. The secrets themselves are 256-bit and single-use.
+    // OAuth client registration (034). An AI provider's servers share a few addresses, so the limit is well
+    // above a person's. OAuthProtocol says why discovery and tokens have none.
     o.AddPolicy(HOAManagementCompany.Features.AiConnections.OAuthProtocol.RateLimit, httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge),

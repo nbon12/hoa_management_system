@@ -75,6 +75,8 @@ public static class KnowledgeText
                 : "\nThis document's text isn't available yet. The PDF can be opened in the portal.\n");
         foreach (var page in result.Pages)
             text.Append(CultureInfo.InvariantCulture, $"\n<!-- page {page.PageNumber} -->\n{(page.Markdown.Length == 0 ? "(no text on this page)" : page.Markdown)}\n");
+        if (result.Pages.Count > 0 && result.Unconverted.Count > 0)
+            text.Append(CultureInfo.InvariantCulture, $"\nPages without text yet: {PageRanges.Format(result.Unconverted)}. This is only part of the document, so don't conclude that something isn't in it. The PDF can be opened in the portal.\n");
         if (result.MorePages)
             text.Append(CultureInfo.InvariantCulture, $"\nMore pages follow page {result.Pages.LastOrDefault()?.PageNumber}. One call returns at most {DocumentKnowledgeService.MaxPagesPerRead} pages.\n");
         return text.ToString();

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Tests.Fixtures;
@@ -127,6 +128,26 @@ public partial class McpToolTests(TestDatabaseFixture fixture) : AiConnectionTes
         Assert.Contains("<!-- page 4 -->\nThe gazebo closes at dusk.", text);
     }
 
+    // US2-S4: half a document must not pass for the whole one.
+    [Fact]
+    public async Task APartlyConvertedDocument_SaysWhichPagesAreMissing()
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var (userId, _) = await CreateResidentAsync(await CreatePropertyAsync(community));
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Enumerable.Range(1, 8).Select(n => $"Rule {n}.").ToArray());
+        await WithDbAsync(db => db.DocumentPages.Where(p => p.DocumentId == document.Id && (p.PageNumber == 3 || p.PageNumber > 5)).ExecuteDeleteAsync());
+        await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == document.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.ConversionStatus, DocumentConversionStatus.Converting)));
+        await using var mcp = await McpAsync((await ConnectAsync(userId)).Access);
+
+        var (all, _) = await CallAsync(mcp, "read_document", ("documentId", $"D{document.ReferenceNumber}"));
+        var (readable, _) = await CallAsync(mcp, "read_document", ("documentId", $"D{document.ReferenceNumber}"), ("pages", "1-2"));
+
+        Assert.Contains("Rule 5.", all);
+        Assert.Contains("Pages without text yet: 3,6-8. This is only part of the document", all);
+        Assert.DoesNotContain("Pages without text yet", readable);
+    }
+
     // US2-S5
     [Theory]
     [InlineData("search", "category", "Recipes", "Governing, ")]
@@ -219,6 +240,46 @@ public class McpRateLimitTests(TestDatabaseFixture fixture) : AiConnectionTestBa
         finally
         {
             Environment.SetEnvironmentVariable("RateLimiting__McpPermitsPerMinute", null);
+        }
+    }
+}
+
+/// <summary>A stranger who uses up the shared limit for unknown callers can't stop connected apps (034 review).</summary>
+public class OAuthRateLimitTests(TestDatabaseFixture fixture) : AiConnectionTestBase(fixture)
+{
+    private static readonly Lazy<bool> SmallLimit = new(() =>
+    {
+        Environment.SetEnvironmentVariable("RateLimiting__OAuthPermitsPerMinute", "2");
+        return true;
+    });
+
+    protected override string DatabaseConnectionString()
+    {
+        _ = SmallLimit.Value;
+        return base.DatabaseConnectionString();
+    }
+
+    [Fact]
+    public async Task ManyRegistrations_AreRefused_WhileConnectedAppsKeepRefreshing()
+    {
+        try
+        {
+            var (_, userId, _) = await ResidentWithDocumentAsync();
+            var tokens = await ConnectAsync(userId);
+
+            HttpStatusCode last = default;
+            for (var i = 0; i < 3; i++)
+                last = (await Client.PostAsJsonAsync("/oauth/register", new { redirect_uris = new[] { "https://a.example/cb" } })).StatusCode;
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, last);
+            for (var i = 0; i < 5; i++)
+                Assert.Equal(HttpStatusCode.BadRequest, (await RefreshAsync($"made-up-{i}", tokens.ClientId)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(tokens.Refresh, tokens.ClientId)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync("/.well-known/oauth-authorization-server")).StatusCode);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("RateLimiting__OAuthPermitsPerMinute", null);
         }
     }
 }

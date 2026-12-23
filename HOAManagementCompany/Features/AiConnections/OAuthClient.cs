@@ -78,14 +78,33 @@ public sealed class OAuthClients(
     /// <summary>HTTPS anywhere, or plain HTTP to this computer. Never a fragment or embedded credentials.</summary>
     public static bool IsAllowedRedirect(string? value) =>
         value is { Length: > 0 and <= MaxRedirectUriLength }
-        && Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        && TryReadUrl(value, out var uri)
         && uri.Fragment.Length == 0 && !value.Contains('#') && uri.UserInfo.Length == 0
         && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && IsLoopback(uri)));
+
+    /// <summary>
+    /// False also for an address whose host has no valid domain name. TryCreate accepts some of those, and
+    /// IdnHost, which everything here reads, then throws.
+    /// </summary>
+    private static bool TryReadUrl(string value, out Uri url)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out url!))
+            return false;
+        try
+        {
+            _ = url.IdnHost;
+            return true;
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+    }
 
     public static bool IsLoopback(Uri uri) => uri.IdnHost is "localhost" or "127.0.0.1" or "::1" or "[::1]";
 
     private static bool IsMetadataUrl(string clientId, out Uri url) =>
-        Uri.TryCreate(clientId, UriKind.Absolute, out url!)
+        TryReadUrl(clientId, out url)
         && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.AbsolutePath.Length > 1
         && url.UserInfo.Length == 0 && !clientId.Contains('#') && clientId.Length <= 1000;
 
@@ -161,22 +180,36 @@ public sealed class OAuthClients(
         ConnectTimeout = TimeSpan.FromSeconds(4),
         ConnectCallback = async (context, ct) =>
         {
-            var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
-            var address = addresses.FirstOrDefault(IsPublic)
-                          ?? throw new HttpRequestException("The host has no public address.");
-            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct);
-                return new NetworkStream(socket, ownsSocket: true);
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
+            var addresses = (await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct)).Where(IsPublic).ToList();
+            return addresses.Count == 0
+                ? throw new HttpRequestException("The host has no public address.")
+                : await DialAsync(addresses, context.DnsEndPoint.Port, ct);
         },
     };
+
+    /// <summary>Connects to the first address that answers. A dead one gets a second, so the next still has time.</summary>
+    public static async Task<Stream> DialAsync(IReadOnlyList<IPAddress> addresses, int port, CancellationToken ct)
+    {
+        for (var i = 0; ; i++)
+        {
+            var socket = new Socket(addresses[i].AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var isLast = i == addresses.Count - 1;
+            if (!isLast)
+                patience.CancelAfter(TimeSpan.FromSeconds(1));
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(addresses[i], port), patience.Token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex)
+            {
+                socket.Dispose();
+                if (isLast || ct.IsCancellationRequested || ex is not (SocketException or OperationCanceledException))
+                    throw;
+            }
+        }
+    }
 
     public static void ConfigureHttpClient(HttpClient client)
     {

@@ -83,7 +83,10 @@ public static class OAuthProtocol
 
     public static void MapOAuthProtocol(this IEndpointRouteBuilder app)
     {
-        var routes = app.MapGroup(string.Empty).AllowAnonymous().RequireRateLimiting(RateLimit).ExcludeFromDescription();
+        // Discovery is fixed text and a made-up token is refused without a query, so only registration has a
+        // rate limit. Callers without a known address share one limit, and a stranger who used it up here would
+        // otherwise stop every connected app from refreshing.
+        var routes = app.MapGroup(string.Empty).AllowAnonymous().ExcludeFromDescription();
         foreach (var path in new[] { ProtectedResource, $"{ProtectedResource}/mcp" })
             routes.MapGet(path, (IOptions<AiConnectionOptions> options) => Results.Json(new Dictionary<string, object>
             {
@@ -134,7 +137,7 @@ public static class OAuthProtocol
                 ["token_endpoint_auth_method"] = "none",
                 ["scope"] = AiConnectionService.Scope,
             }, statusCode: StatusCodes.Status201Created);
-        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32 * 1024));
+        }).RequireRateLimiting(RateLimit).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32 * 1024));
 
         routes.MapPost("/oauth/token", async (HttpContext http, AiConnectionService connections, CancellationToken ct) =>
         {

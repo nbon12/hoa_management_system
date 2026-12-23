@@ -279,12 +279,25 @@ public class ConnectFlowTests(TestDatabaseFixture fixture) : AiConnectionTestBas
         Assert.Equal("INVALID_CLIENT", Code(await JsonAsync(res)));
     }
 
+    [Fact]
+    public async Task AClientIdWithAnUnreadableHost_IsUnknown()
+    {
+        var (_, userId, _) = await ResidentWithDocumentAsync();
+
+        var res = await CheckAsync(PortalFor(userId), Ask("https://assistant.example\uFF0Fx/client.json"));
+
+        Assert.Equal("INVALID_CLIENT", Code(await JsonAsync(res)));
+        Assert.Empty(Metadata.Requested);
+    }
+
     [Theory]
     [InlineData("""{"client_name":"A"}""", "invalid_redirect_uri")]
     [InlineData("""{"redirect_uris":["http://assistant.example/callback"]}""", "invalid_redirect_uri")]
     [InlineData("""{"redirect_uris":["https://user:pw@assistant.example/callback"]}""", "invalid_redirect_uri")]
     [InlineData("""{"redirect_uris":["https://assistant.example/callback#x"]}""", "invalid_redirect_uri")]
     [InlineData("""{"redirect_uris":["javascript:alert(1)"]}""", "invalid_redirect_uri")]
+    [InlineData("""{"redirect_uris":["https://assistant.example\uFF0Fx/callback"]}""", "invalid_redirect_uri")]
+    [InlineData("""{"redirect_uris":["http://assistant.example\uFF0Fx/callback"]}""", "invalid_redirect_uri")]
     [InlineData("nonsense", "invalid_client_metadata")]
     public async Task ABadRegistration_IsRefused(string body, string error)
     {

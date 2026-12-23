@@ -153,7 +153,7 @@ public sealed class AiConnectionService(
 
     private Task<AiConnectionSecret?> FindAsync(AiSecretKind kind, string? raw, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(raw))
+        if (raw is null || !IsSealed(raw))
             return Task.FromResult<AiConnectionSecret?>(null);
         var hash = AuthCrypto.Hash(raw);
         return db.AiConnectionSecrets.Include(s => s.Connection).FirstOrDefaultAsync(s => s.Hash == hash && s.Kind == kind, ct);
@@ -181,6 +181,8 @@ public sealed class AiConnectionService(
         var now = clock.GetUtcNow();
         var connection = spent.Connection;
         var refresh = NewSecret();
+        // Before the exchange: a failure after it would cost the client the only copy of its new token.
+        await db.AiConnectionSecrets.Where(s => s.ConnectionId == connection.Id && s.ExpiresAt < now).ExecuteDeleteAsync(ct);
         spent.UsedAt = now;
         connection.ExpiresAt = now.AddDays(Options.RefreshTokenDays);
         db.AiConnectionSecrets.Add(NewRow(connection.Id, AiSecretKind.RefreshToken, refresh, connection.ExpiresAt));
@@ -193,7 +195,6 @@ public sealed class AiConnectionService(
         {
             return null; // another request spent this secret first
         }
-        await db.AiConnectionSecrets.Where(s => s.ConnectionId == connection.Id && s.ExpiresAt < now).ExecuteDeleteAsync(ct);
         if (action is not null)
             Log(action, connection);
         return new IssuedTokens(AccessToken(connection, now), Options.AccessTokenMinutes * 60, refresh);
@@ -262,7 +263,21 @@ public sealed class AiConnectionService(
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
-    private static string NewSecret() => WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+    /// <summary>
+    /// 256 random bits and a seal over them. The seal lets a made-up secret be refused without a query, which
+    /// is why /oauth/token needs no rate limit that a stranger could use up for everyone.
+    /// </summary>
+    private string NewSecret()
+    {
+        var random = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        return $"{random}.{Seal(random)}";
+    }
+
+    private bool IsSealed(string raw) =>
+        raw.Length <= 200 && raw.Split('.') is [var random, var seal] && AuthCrypto.HashesEqual(Seal(random), seal);
+
+    private string Seal(string random) =>
+        WebEncoders.Base64UrlEncode(HMACSHA256.HashData(AiTokenKeys.Derive(config, "secret-seal"), Encoding.UTF8.GetBytes(random)));
 
     private static AiConnectionSecret NewRow(Guid connectionId, AiSecretKind kind, string raw, DateTimeOffset expiresAt) => new()
     {

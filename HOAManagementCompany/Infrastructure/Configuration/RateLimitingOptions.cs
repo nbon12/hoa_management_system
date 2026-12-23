@@ -37,7 +37,7 @@ public sealed class RateLimitingOptions
     /// <summary>MCP requests per person per minute (034). One question takes several calls.</summary>
     public int McpPermitsPerMinute { get; set; } = 120;
 
-    /// <summary>OAuth discovery, registration and token requests per client address per minute (034).</summary>
+    /// <summary>OAuth client registrations per client address per minute (034).</summary>
     public int OAuthPermitsPerMinute { get; set; } = 300;
 
     /// <summary>Permit count per minute for the shared <c>"unknown"</c> partition (un-attributable requests).</summary>

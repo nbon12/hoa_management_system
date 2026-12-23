@@ -44,8 +44,9 @@ public sealed record KnowledgeSearchResult(IReadOnlyList<KnowledgeHit> Items, in
 
 public sealed record KnowledgePage(int PageNumber, string Markdown);
 
+/// <summary><c>Unconverted</c>: pages that were asked for and whose text isn't there yet.</summary>
 public sealed record KnowledgeReadResult(
-    KnowledgeDocument Document, IReadOnlyList<KnowledgePage> Pages, bool MorePages, int? SupersededByNumber);
+    KnowledgeDocument Document, IReadOnlyList<KnowledgePage> Pages, bool MorePages, int? SupersededByNumber, IReadOnlyList<int> Unconverted);
 
 public sealed class DocumentKnowledgeService(
     ApplicationDbContext db,
@@ -184,7 +185,8 @@ public sealed class DocumentKnowledgeService(
             .FirstOrDefaultAsync(ct);
 
         Log(scope, client, "read", [match.Number]);
-        return new KnowledgeReadResult(match, found, wanted.Count > 0 && wanted[^1] < pageCount, supersededBy);
+        return new KnowledgeReadResult(match, found, wanted.Count > 0 && wanted[^1] < pageCount, supersededBy,
+            wanted.Except(found.Select(p => p.PageNumber)).ToList());
     }
 
     /// <summary>The storage key of a document the caller may read, for a signed link; null otherwise.</summary>

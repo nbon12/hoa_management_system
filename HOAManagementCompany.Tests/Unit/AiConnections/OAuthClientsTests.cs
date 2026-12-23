@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using HOAManagementCompany.Features.AiConnections;
 using Xunit;
 
@@ -52,6 +53,20 @@ public class OAuthClientsTests
         Assert.Contains("no public address", ex.ToString());
     }
 
+    [Fact]
+    public async Task ADeadAddress_IsSkippedForTheNextOne()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var dead = IPAddress.Parse("127.0.0.2"); // nothing listens there
+
+        await using var stream = await OAuthClients.DialAsync([dead, IPAddress.Loopback], port, CancellationToken.None);
+
+        Assert.True(stream.CanWrite);
+        await Assert.ThrowsAsync<SocketException>(() => OAuthClients.DialAsync([dead], port, CancellationToken.None));
+    }
+
     [Theory]
     [InlineData("https://a.example/cb", true)]
     [InlineData("http://localhost:1/cb", true)]
@@ -59,6 +74,8 @@ public class OAuthClientsTests
     [InlineData("http://a.example/cb", false)]
     [InlineData("custom:/cb", false)]
     [InlineData("https://a.example/cb#f", false)]
+    [InlineData("http://a.example\uFF0Fx/cb", false)]
+    [InlineData("https://a.example\uFF0Fx/cb", false)]
     [InlineData("/cb", false)]
     [InlineData("", false)]
     [InlineData(null, false)]

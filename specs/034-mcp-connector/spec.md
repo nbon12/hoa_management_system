@@ -96,7 +96,7 @@ As someone who has never done this, I get the exact steps for the assistant I us
 - **FR-004**: Clients MUST be public clients using PKCE S256, identified by a Client ID Metadata Document or by dynamic registration.
 - **FR-005**: Metadata documents MUST be fetched over HTTPS from public addresses only, without following redirects, with size and time limits.
 - **FR-006**: Return addresses MUST match a registered one exactly, except the port of a loopback address, and MUST be HTTPS or loopback.
-- **FR-007**: Codes and refresh tokens MUST be single-use, stored only as hashes, and expire (2 minutes, 60 days).
+- **FR-007**: Codes and refresh tokens MUST be single-use, stored only as hashes, and expire (2 minutes, 60 days). A made-up one MUST be refused without reading the database, so that a flood of them needs no rate limit that would also block connected apps.
 - **FR-008**: Every `/mcp` request MUST check that its connection is still live.
 - **FR-009**: Consent MUST be given each time a client asks; nothing is approved automatically.
 - **FR-010**: Tokens, codes, queries and document text MUST NOT appear in logs, traces or Sentry. Connecting and disconnecting MUST be logged with the person, the connection and the client's host.
@@ -142,7 +142,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 | US1-S8 | `ConnectFlowTests.ACode_IsRefused_WithAWrongVerifierClientOrAddress_OrWhenLate`; `ConnectFlowTests.ASecondUseOfACode_IsRefused_AndEndsTheConnection` |
 | US2 Independent Test, US2-S1, SC-002 | `McpToolTests.EachRolesAi_GetsExactlyThatRolesDocuments_FromEveryTool`; `McpToolTests.AHiddenDocument_AnswersLikeAMissingOne` |
 | US2-S2 | `McpToolTests.TheServer_OffersThreeReadOnlyTools_AndTheAnsweringRules` |
-| US2-S3, US2-S4 | `McpToolTests.SearchAndRead_CarryCitationsCommunityAndDraftState` |
+| US2-S3, US2-S4 | `McpToolTests.SearchAndRead_CarryCitationsCommunityAndDraftState`; `McpToolTests.APartlyConvertedDocument_SaysWhichPagesAreMissing` |
 | US2-S5 | `McpToolTests.BadInput_TellsTheAiWhatToSend` |
 | US2-S6 | `McpToolTests.EndedMembership_TakesBoardDocumentsAway_WithoutReconnecting` |
 | US2-S7 | `McpToolTests.Calls_AreLoggedAsReadsFromMcp_WithoutContentOrSecrets` |
@@ -155,7 +155,8 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 | US4 Independent Test, US4-S1 | `connect-ai-page.component.spec.ts` › "shows the steps and the address for the assistant that is chosen"; `e2e/connect-ai.spec.ts` › "the page shows the steps and address for the chosen assistant, and fits a phone" |
 | US4-S2 | `connect-ai-page.component.spec.ts` › "copies the address and says so to a screen reader" |
 | US4-S3 | `ManageConnectionsTests.SwitchedOff_EverythingAnswers404_AndThePageIsTold`; `connect-ai-page.component.spec.ts` › "says so, and shows no steps, when AI connections are switched off" |
-| Edge: unknown client documents | `ConnectFlowTests.ABadMetadataDocument_MakesTheClientUnknown`; `OAuthClientsTests.TheRealFetch_NeverConnectsToThisMachine`; `OAuthClientsTests.InternalAddresses_AreNotPublic` |
+| Edge: unknown client documents | `ConnectFlowTests.ABadMetadataDocument_MakesTheClientUnknown`, `AClientIdWithAnUnreadableHost_IsUnknown`; `OAuthClientsTests.TheRealFetch_NeverConnectsToThisMachine`; `OAuthClientsTests.InternalAddresses_AreNotPublic`; `OAuthClientsTests.ADeadAddress_IsSkippedForTheNextOne` |
+| FR-007: a flood | `OAuthRateLimitTests.ManyRegistrations_AreRefused_WhileConnectedAppsKeepRefreshing` |
 | Edge: simultaneous refreshes | `ManageConnectionsTests.SimultaneousRefreshes_SucceedOnce` |
 | Edge: 60 idle days | `ManageConnectionsTests.AnIdleConnection_Expires` |
 | Edge: nothing to share | `ConnectFlowTests.SomeoneWithNoCommunity_CantAllowAnApp`; `allow-access.component.spec.ts` › "cannot be allowed when there is nothing to share" |
