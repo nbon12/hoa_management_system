@@ -13,15 +13,15 @@ cd neko-hoa && npm ci && npm start          # http://localhost:4200
 
 The dev seed adds invented documents for a master association and one sub-association. Sign in as `board@nekohoa.dev` / `Password1!` and open **Documents** in the board menu. `resident@nekohoa.dev` sees only the Owner documents, on the community Documents page.
 
-Without an AI key everything works except scanned PDFs: a PDF with a text layer is converted by reading that text.
+Without an AI key, scanned PDFs can't be converted, and the chat (035) and drafting of responsibility rows (036) are off. Everything else works: a PDF with a text layer is converted by reading that text.
 
 ## Switch on AI conversion
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `Anthropic:ApiKey` | `unset` | The API key. `unset` or empty means not configured. |
-| `Documents:AiConversionEnabled` | `true` | Kill switch for AI conversion. |
-| `Documents:ConversionModel` | `claude-opus-5-5` | The model that converts pages and drafts summaries. |
+| `Documents:AiConversionEnabled` | `true` | Kill switch for AI conversion and for drafting responsibility rows (036). |
+| `Documents:ConversionModel` | `claude-opus-5-5` | The model that converts pages and drafts summaries and responsibility rows. |
 
 The other limits (file size, pages, concurrency) are in `HOAManagementCompany/Infrastructure/Configuration/DocumentKnowledgeOptions.cs`.
 

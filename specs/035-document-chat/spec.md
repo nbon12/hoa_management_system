@@ -105,7 +105,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 - **The month's limit counts questions, not dollars.** Prices change and a question's cost is bounded by its lookups and lengths; the records keep the token counts for a real cost report.
 - **Model**: `claude-opus-5-5`, as the handoff asks, set by configuration. If it declines, even partway through an answer, the API carries on with another model. The record then names the model that answered and counts the tokens of both.
 - **Accountants** can ask, and read Owner documents only, as in 033.
-- **`who_is_responsible`** arrives with the responsibility matrix (036).
+- **`who_is_responsible`** arrived with the responsibility matrix (036, PR #393).
 
 ## Scenario → test map
 

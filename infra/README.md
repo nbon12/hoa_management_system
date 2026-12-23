@@ -13,21 +13,23 @@ Per environment the module provisions:
 - **Neon** — project / `dev` branch / database / role, and assembles the **pooled .NET keyword**
   connection string consumed as `ConnectionStrings__DefaultConnection`.
 - **Google Cloud Run** (`nekohoa-api-${env_name}`, e.g. `nekohoa-api-dev`) — scale-to-zero, port
-  8080, `ASPNETCORE_ENVIRONMENT` from input, `/health` probes, the 9 Secret Manager refs, a runtime
+  8080, `ASPNETCORE_ENVIRONMENT` from input, `/health` probes, the 10 Secret Manager refs, a runtime
   service account, and `allUsers` invoker. The container image is **pipeline-owned** (`ignore_changes`).
 - **Artifact Registry** (`images-${env_name}`) — the Docker repository CI pushes the backend image to
   (deployer SA as writer, via WIF) and Cloud Run pulls from. Per-PR `pr-*` tags are deleted after 14
   days. Cloud Run no longer pulls from Docker Hub: its `mirror.gcr.io` path rate-limits uncached tags.
-- **Secret Manager** — the nine `dev-*` secrets the deploy job maps, with `dev-db-connection`
-  auto-wired from Neon.
+- **Secret Manager** — ten `dev-*` secrets: `dev-db-connection`, auto-wired from Neon, the eight operator
+  secrets, and the optional `dev-anthropic-api-key`, which holds `unset` until someone
+  [adds a key](../specs/033-document-knowledge/quickstart.md#switch-on-ai-conversion).
 - **IAM / Workload Identity Federation** — runtime + deployer service accounts and a repo-scoped WIF
   pool/provider so this GitHub repo deploys without long-lived keys.
 - **Cloudflare** — Pages project `nekohoa-${env_name}`, the R2 documents bucket, and the
   `dev.nekohoa.com` / `api-dev.nekohoa.com` DNS records.
-- **Cloud Scheduler** (`nekohoa-arc-sweep-${env_name}`, spec 027) — an hourly `POST` to the API's
-  `/api/v1/architectural/jobs/sweep`, authenticated by the `X-Scheduler-Secret` header. The header takes
+- **Cloud Scheduler** — two hourly `POST`s to the API: `nekohoa-arc-sweep-${env_name}` (spec 027) calls
+  `/api/v1/architectural/jobs/sweep`, and `nekohoa-document-conversion-${env_name}` (spec 033) calls
+  `/api/v1/documents/jobs/convert`. Both are authenticated by the `X-Scheduler-Secret` header. The header takes
   the operator `scheduler-secret` value from tfvars / `TF_VAR_OPERATOR_SECRETS`, so rotate it there and
-  not out-of-band. PR environments get no job.
+  not out-of-band. PR environments get neither job.
 
 The one-time **state bucket** is created by [`bootstrap/state-bucket`](./bootstrap/state-bucket)
 (local state) to resolve the backend chicken-and-egg. Two workflows wrap the lifecycle:
@@ -109,7 +111,7 @@ run `dotnet run --project HOAManagementCompany -- --grant-company-admin owner@ex
 | Path | Purpose |
 |------|---------|
 | `bootstrap/state-bucket/` | One-time, local-state bootstrap of the versioned GCS state bucket + GCP API enablement. |
-| `modules/environment/` | The single reusable environment definition (Neon + Cloud Run + Artifact Registry + IAM/WIF + Secrets + Cloudflare + the ARC sweep Cloud Scheduler job). |
+| `modules/environment/` | The single reusable environment definition (Neon + Cloud Run + Artifact Registry + IAM/WIF + Secrets + Cloudflare + the Cloud Scheduler jobs). |
 | `environments/dev/` | Dev instantiation: backend prefix `state/dev`, tfvars, module block, and the account-level PR-environment billing budget (`budget.tf`, 013 SC-008). |
 | `environments/staging/` | Reuse skeleton (not applied) proving Staging/Prod need no module edits. |
 | `modules/pr-environment/` | One PR's environment (013): Neon branch `pr-<n>` forked from `pr-base`, R2 bucket `nekohoa-pr-<n>-documents`, Cloud Run `nekohoa-api-pr-<n>`, and the `pr-<n>-db-connection` / `pr-<n>-stripe-webhook` secrets. Reuses Dev's GCP project, Neon project, runtime service account and operator secrets. |
@@ -136,7 +138,8 @@ destroys it when the PR closes, `pr-env-sweep.yml` reclaims orphaned or inactive
 `CLOUDFLARE_ZONE_ID`, `DEPLOY_ALERT_WEBHOOK_URL`, `TF_VAR_BILLING_ACCOUNT_ID` (the GCP billing account,
 `XXXXXX-XXXXXX-XXXXXX`, that the 013 PR-environment budget in `environments/dev/budget.tf` is created
 under), and `TF_VAR_OPERATOR_SECRETS` (a **JSON object** of
-the eight operator secret values, e.g. `{"jwt-secret":"…","sentry-dsn":"…",…}`). The first two come
+the eight operator secret values, e.g. `{"jwt-secret":"…","sentry-dsn":"…",…}`, and optionally
+`anthropic-api-key`, which is read only when that secret is first created; add a secret version afterwards). The first two come
 straight from `tofu output` (`wif_provider`, `deployer_service_account`).
 
 **Repository variable** (consumed by both workflows): `STRIPE_PUBLISHABLE_KEY`, the non-secret

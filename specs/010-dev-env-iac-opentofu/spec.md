@@ -250,7 +250,8 @@ new isolated state target — not duplicating or editing the resource definition
 - **FR-013**: The configuration MUST provision secret-store entries with these **exact** identifiers:
   `dev-db-connection`, `dev-jwt-secret`, `dev-sentry-dsn`, `dev-stripe-secret-key`,
   `dev-stripe-webhook-secret`, `dev-storage-service-url`, `dev-storage-access-key`,
-  `dev-storage-secret-key`, `dev-scheduler-secret`.
+  `dev-storage-secret-key`, `dev-scheduler-secret`. *(Amended 2026-12-23 by PR #390: also the optional
+  `dev-anthropic-api-key`, which holds `unset` until an operator supplies a key.)*
 - **FR-014**: The `dev-db-connection` secret value MUST be wired **automatically** from the database
   connection-string output (FR-003) with no manual copy/paste.
 - **FR-015**: Secret values supplied by the operator (e.g., signing keys, third-party API
@@ -361,7 +362,7 @@ new isolated state target — not duplicating or editing the resource definition
 - **Service identities**: A runtime identity (secret accessor) and a deployer identity (deploy
   privileges + impersonation), plus the federation pool/provider that binds the GitHub repo to the
   deployer identity.
-- **Secret-store entries**: The nine named Dev secrets, one of which (`dev-db-connection`) is
+- **Secret-store entries**: The ten named Dev secrets (nine required, plus the optional `dev-anthropic-api-key` since 033), one of which (`dev-db-connection`) is
   auto-populated from the database output.
 - **Edge resources**: The frontend hosting project (`nekohoa-dev`), the Dev documents bucket, and
   the two DNS records.
