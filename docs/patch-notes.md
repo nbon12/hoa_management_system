@@ -21,6 +21,7 @@ Spec: [036-responsibility-matrix](../specs/036-responsibility-matrix/spec.md). L
 - New capability `ConfirmResponsibilities`: board members only. Managers and Company Administrators prepare rows with `ManageDocuments`.
 - `DocumentScope.Filter` has an overload for rows. A source is shown only to people who can open its document.
 - A party of `Community` with no `CommunityId` means that the documents don't say which association. Never fill it in.
+- Rows are for owners or the board, never managers only: a board member has to be able to check them. `AdvisoryLock` key space 36001 serializes changes to one community's list.
 - Word groups now match a plural to its singular, in search too: "shingles" finds what "shingle" does.
 
 **Open follow-ups**

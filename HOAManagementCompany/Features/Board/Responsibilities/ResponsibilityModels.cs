@@ -63,6 +63,18 @@ public sealed record ResponsibilityDto(
 
 public sealed record AssociationDto(Guid Id, string Name);
 
+public sealed class CitableDocumentsRequest
+{
+    public Guid CommunityId { get; set; }
+    public int? Limit { get; set; }
+    public int? Offset { get; set; }
+}
+
+/// <param name="Association">The master association, when the document is its and not this community's.</param>
+public sealed record CitableDocumentDto(Guid Id, int Number, string Title, string? Association);
+
+public sealed record CitableDocumentsResponse(IReadOnlyList<CitableDocumentDto> Items, int Total, int Limit, int Offset);
+
 public sealed record ResponsibilityCounts(int Proposed, int Accepted, int Rejected);
 
 /// <param name="CanDecide">The caller is a board member here.</param>
@@ -74,5 +86,5 @@ public sealed record ResponsibilityListResponse(
 /// <param name="Added">New rows to check.</param>
 /// <param name="AlreadyListed">Things the AI found that already have a row, a rejected one included.</param>
 /// <param name="PagesRead">Pages that mention maintenance, cost or insurance. The rest aren't sent to the AI.</param>
-/// <param name="PagesLeft">Such pages that didn't fit.</param>
+/// <param name="PagesLeft">Such pages that didn't fit, or that the AI didn't get through.</param>
 public sealed record ResponsibilityDraftResponse(int Added, int AlreadyListed, int PagesRead, int PagesLeft);

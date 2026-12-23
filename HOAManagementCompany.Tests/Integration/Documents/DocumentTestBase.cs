@@ -20,6 +20,8 @@ public sealed class FakeConverter : IDocumentConverter
     public int DraftCalls { get; private set; }
     public Exception? Failure { get; set; }
     public Exception? DraftFailure { get; set; }
+    /// <summary>Fails the part that holds this page.</summary>
+    public int? FailingPage { get; set; }
     /// <summary>Runs while the converter is "thinking" about the details.</summary>
     public Func<CancellationToken, Task>? DuringDraft { get; set; }
     public TaskCompletionSource? Gate { get; set; }
@@ -51,13 +53,25 @@ public sealed class FakeConverter : IDocumentConverter
 
     /// <summary>What drafting the responsibility list proposes (036), and what it was given.</summary>
     public IReadOnlyList<DraftedResponsibility> Responsibilities { get; set; } = [];
+    /// <summary>Runs while the AI is reading for the list.</summary>
+    public Func<Task>? DuringResponsibilities { get; set; }
+
+    private async Task<IReadOnlyList<DraftedResponsibility>> RespondAsync()
+    {
+        if (DuringResponsibilities is not null)
+            await DuringResponsibilities();
+        return Responsibilities;
+    }
+
     public List<(IReadOnlyList<KnowledgePage> Pages, IReadOnlyList<string> Associations, IReadOnlyList<string> AlreadyListed)> ResponsibilityCalls { get; } = [];
 
     public Task<IReadOnlyList<DraftedResponsibility>> DraftResponsibilitiesAsync(string title, IReadOnlyList<KnowledgePage> pages,
         IReadOnlyList<string> associations, IReadOnlyList<string> alreadyListed, CancellationToken ct)
     {
         ResponsibilityCalls.Add((pages, associations, alreadyListed));
-        return DraftFailure is null ? Task.FromResult(Responsibilities) : throw DraftFailure;
+        if (DraftFailure is not null || pages.Any(p => p.PageNumber == FailingPage))
+            throw DraftFailure ?? new InvalidOperationException("cut off");
+        return RespondAsync();
     }
 }
 

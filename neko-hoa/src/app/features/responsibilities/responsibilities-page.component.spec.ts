@@ -13,8 +13,9 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
   let library: jasmine.SpyObj<LibraryService>;
 
   beforeEach(() => {
-    service = jasmine.createSpyObj<ResponsibilityService>('ResponsibilityService', ['list', 'save', 'decide', 'draft']);
+    service = jasmine.createSpyObj<ResponsibilityService>('ResponsibilityService', ['list', 'save', 'decide', 'draft', 'documents']);
     service.list.and.resolveTo(rowsOf([rowOf()]));
+    service.documents.and.resolveTo([{ id: 'd1', number: 12, title: 'Covenants', association: null }, { id: 'd9', number: 2, title: 'Master Covenants', association: 'Maple Master' }]);
     library = jasmine.createSpyObj<LibraryService>('LibraryService', ['references', 'link']);
     library.references.and.resolveTo([{ id: 'd1', number: 12, title: 'Covenants' }, { id: 'd2', number: 13, title: 'Bylaws' }]);
   });
@@ -106,6 +107,30 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  // US1-S7: after "someone else changed this row", closing the dialog shows the row as it is now.
+  it('reads the list again when a change is given up', async () => {
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Roofs and siding' }));
+    await screen.findByRole('dialog');
+    service.save.and.rejectWith(refused(409, { code: 'ROW_CHANGED', message: 'Someone else changed this row. Look at it again.' }));
+    fireEvent.click(button('Save'));
+    await screen.findByText('Someone else changed this row. Look at it again.');
+    service.list.and.resolveTo(rowsOf([rowOf({ item: 'Roofs only', version: 4 })]));
+    fireEvent.click(button('Cancel'));
+    expect(await screen.findByRole('heading', { name: 'Roofs only' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // US1-S12
+  it("offers the master association's documents as sources, and says whose they are", async () => {
+    await open();
+    await screen.findByRole('heading', { name: 'Roofs and siding' });
+    fireEvent.click(button('Add a row'));
+    await until(() => field('Document').querySelectorAll('option').length === 3);
+    expect([...field('Document').querySelectorAll('option')].map(o => o.textContent!.trim())).toEqual(['Choose one', 'D2 · Master Covenants (Maple Master)', 'D12 · Covenants']);
+    expect(service.documents).toHaveBeenCalledWith('c1');
+  });
+
   // US1-S9
   it('adds a row, and points out what is missing before sending it', async () => {
     const { toast } = await open();
@@ -151,7 +176,7 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
     finish({ added: 4, alreadyListed: 1, pagesRead: 6, pagesLeft: 2 });
     await until(() => toast.calls.count() === 1);
     expect(service.draft).toHaveBeenCalledWith('c1', 'd2');
-    expect(toast).toHaveBeenCalledWith("4 rows to check. 1 already on the list. The document is long: 2 of its pages weren't read.");
+    expect(toast).toHaveBeenCalledWith("4 rows to check. 1 already on the list. 2 of the document's pages weren't read.");
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

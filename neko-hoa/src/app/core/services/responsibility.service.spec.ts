@@ -28,6 +28,16 @@ describe('ResponsibilityService (036)', () => {
     sent('GET', `${url}?status=Accepted&limit=25&offset=50`, null);
   });
 
+  it('collects every document a row may cite, a page at a time', async () => {
+    const docs = Array.from({ length: 101 }, (_, i) => ({ id: `d${i}`, number: i, title: 'Rules', association: null }));
+    const all = service.documents('c1');
+    http.expectOne(`${url}/documents?limit=100&offset=0`).flush({ items: docs.slice(0, 100), total: 101, limit: 100, offset: 0 });
+    await Promise.resolve();
+    await Promise.resolve();
+    http.expectOne(`${url}/documents?limit=100&offset=100`).flush({ items: docs.slice(100), total: 101, limit: 100, offset: 100 });
+    expect(await all).toEqual(docs);
+  });
+
   it('adds a row with POST, and changes one with PUT and the version it was read at', () => {
     const input = { item: 'Pool' } as ResponsibilityInput;
     void service.save('c1', input);

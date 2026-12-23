@@ -73,10 +73,10 @@ public class DocumentKnowledgeSeederTests(TestDatabaseFixture fixture) : Documen
         Assert.DoesNotContain(contract.Items, h => h.Title.Contains("Contract"));
 
         // 036: a checked answer for each association, and rows left for the board to check.
-        var roof = await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "Who repairs my roof?"));
+        var roof = (await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "Who repairs my roof?"))).Items;
         Assert.Equal(("Roofs and siding", "Sakura Heights", 3), (roof[0].Item, roof[0].Maintains, roof[0].Sources.Count));
-        Assert.Equal("The city", (await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "street lights")))[0].Maintains);
-        Assert.Empty(await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "driveway")));
+        Assert.Equal("The city", (await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "street lights"))).Items[0].Maintains);
+        Assert.Empty((await KnowledgeAsync(k => k.WhoIsResponsibleAsync(resident, KnowledgeClient.Portal, "driveway"))).Items);
 
         // Every page's text is really in its PDF, so a citation opens the page it names.
         using var scope = NewScope();

@@ -83,8 +83,9 @@ public static class KnowledgeText
         return text.ToString();
     }
 
-    public static string Responsibility(IReadOnlyList<KnowledgeResponsibility> rows)
+    public static string Responsibility(KnowledgeResponsibilities found)
     {
+        var rows = found.Items;
         if (rows.Count == 0)
             return "The responsibility list has nothing on that. Search the governing documents instead, and tell the person that the list doesn't cover it.";
         var text = new StringBuilder("Rows of the responsibility list, best match first. Confirm the answer on the cited pages.\n");
@@ -105,6 +106,8 @@ public static class KnowledgeText
             if (!string.IsNullOrWhiteSpace(r.Notes))
                 text.Append("  Notes: ").Append(OneLine(r.Notes)).Append('\n');
         }
+        if (found.Total > rows.Count)
+            text.Append(CultureInfo.InvariantCulture, $"\n{found.Total - rows.Count} more rows match. Name a community, or use the words closest to the thing itself, before you say that the list doesn't cover something.\n");
         return text.ToString();
     }
 

@@ -23,7 +23,7 @@ const rows = [
 const withRows = (list: ResponsibilityList) => applicationConfig({
   providers: [
     ...libraryProviders({ references: () => Promise.resolve([{ id: 'd1', number: 12, title: 'Covenants' }]) }),
-    { provide: ResponsibilityService, useValue: { list: () => Promise.resolve(list) } },
+    { provide: ResponsibilityService, useValue: { list: () => Promise.resolve(list), documents: () => Promise.resolve([{ id: 'd1', number: 12, title: 'Covenants', association: null }]) } },
   ],
 });
 

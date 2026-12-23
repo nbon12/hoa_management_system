@@ -34,6 +34,8 @@ As a board member, I have the AI draft rows from our declaration, check each aga
 9. **Given** a row with a missing name, a name already in use, a page that doesn't exist, a document I can't open or an unrelated association, **When** I save it, **Then** it is refused with the field to fix.
 10. **Given** a row with a source I can't open, **When** I view and save it, **Then** I don't see that source, and it isn't lost.
 11. **Given** I'm an owner, an accountant or from another community, **When** I call any of these endpoints, **Then** I get `403`.
+12. **Given** I'm on a sub-association's board, **When** I choose a row's pages, **Then** I can also choose the master's documents that I can read, and each says whose it is.
+13. **Given** a document that only managers can open, **When** a manager drafts from it, **Then** it is refused with the reason, and no row can be limited to managers, because the board couldn't check it.
 
 ---
 
@@ -51,13 +53,18 @@ As an owner or board member using an AI assistant or the portal chat, I ask who 
 4. **Given** nothing on the list matches, **When** I look it up, **Then** the AI is told to search the governing documents and to say that the list doesn't cover it.
 5. **Given** I use another word for it, **When** I look it up, **Then** the row's other names, common synonyms and the community's word groups still find it, with the best match first.
 6. **Given** any lookup, **When** it completes, **Then** the log has who, which communities and which documents, and never what was asked.
+7. **Given** more rows match than one answer holds, **When** I look something up, **Then** the AI is told how many more there are.
 
 ### Edge Cases
 
 - Two documents disagree: the row says so in its notes, is marked "Documents disagree", and the AI is told to cite both sides.
 - A document is deleted: its sources go with it. A row left without any stays, and the AI is told that there is no page to open.
 - Text in a document that tries to give the AI instructions is treated as content. The worst it can do is propose a wrong row, which a board member rejects.
-- A long document: only pages that speak of upkeep, cost or insurance are sent, and the page says how many of those didn't fit.
+- A long document: only pages that speak of upkeep, cost or insurance are sent, and the page says how many of those weren't read.
+- A long document goes to the AI in parts, side by side. A part that fails doesn't lose what the others found. If two parts disagree on one thing, it is one row marked "Documents disagree".
+- A row is added while the AI reads, or two people add the same thing at once: there is still one row.
+- A rejected row whose name is in use again can't be accepted.
+- A community without a short name goes by its legal name.
 
 ## Requirements *(mandatory)*
 
@@ -87,7 +94,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 - **A drafted row is as private as its document.** From then on its visibility is its own: a row can say "the owner pays" while the contract behind it stays with the board. Making a document more private doesn't change rows already on the list.
 - **Accepting is the check.** It turns "In the documents" into "Checked". "Documents disagree" and "Common practice" stay as they are, because accepting them doesn't settle them.
 - **Rejected rows are kept**, so drafting doesn't bring them back. There is no delete.
-- **Drafting reads one document at a time** and waits ten minutes before reading the same one again, which bounds its cost. It uses the conversion model and its switch.
+- **Drafting reads one document at a time** and waits ten minutes before reading the same one again, which bounds its cost. An answer that was cut off counts, because it is paid for; a request that never got through doesn't. All parts must finish within 90 seconds, before Cloudflare gives up on the request. It uses the conversion model and its switch.
 - **Accountants** can't open the page, as with the Documents page. They get rows open to owners when they ask.
 
 ## Scenario → test map
@@ -100,12 +107,14 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/Documents/Responsib
 | US1-S2, FR-003 | `WhatTheAiCantBackUp_IsDroppedOrLeftOpen` |
 | US1-S4 | `ARejectedRow_IsKept_AndNotProposedAgain` |
 | US1-S5, FR-004 | `OnlyABoardMember_CanDecide_OrChangeARowInUse`; `ScopeDecisionTheoryTests.Decision_FollowsTheR2Table_AndTheFR004aStatusRule`; component spec › "lets someone who is not on the board prepare rows but not decide" |
-| US1-S6 | `ARowNeedsASource_UnlessItIsCommonPractice` |
-| US1-S7 | `TwoPeopleOnOneRow_TheSecondIsToldToLookAgain`; component spec › "says why a decision was refused and shows the row again" |
-| US1-S8 | `DraftingIsRefused_WithoutTheAi_BeforeConversion_AndTwiceInARow`; component spec › "offers no drafting without the AI, and a way to start" |
+| US1-S6 | `ARowNeedsASource_UnlessItIsCommonPractice`; `ASourceTheBoardMemberCantOpen_DoesntCount` |
+| US1-S7 | `TwoPeopleOnOneRow_TheSecondIsToldToLookAgain`; component spec › "says why a decision was refused and shows the row again", "reads the list again when a change is given up" |
+| US1-S8 | `DraftingIsRefused_WithoutTheAi_BeforeConversion_AndTwiceInARow`; `AnAnswerThatWasCutOff_UsesUpTheTurn`; component spec › "offers no drafting without the AI, and a way to start" |
 | US1-S9 | `AnUnusableRow_IsRefusedFieldByField`; component spec › "adds a row, and points out what is missing before sending it" |
 | US1-S10 | `ASourceTheEditorCantSee_IsHiddenAndKept` |
 | US1-S11 | `PeopleWhoDontManageDocuments_GetNothingFromThePage` |
+| US1-S12 | `ASubAssociationsBoard_CanCiteTheMastersOpenDocuments`; component spec › "offers the master association's documents as sources, and says whose they are" |
+| US1-S13 | `ADocumentOnlyManagersCanOpen_GivesNoRows` |
 | US2 Independent Test, US2-S1, SC-001 | `McpToolTests.EachRolesAi_GetsExactlyThatRolesDocuments_FromEveryTool`; `AskTests.EachRole_GetsExactlyItsOwnDocuments_FromEveryTool`; `AnOwner_SeesOwnerRows_WithoutTheSourcesTheyCantOpen` |
 | US2-S2, FR-006 | `AnOwner_SeesOwnerRows_WithoutTheSourcesTheyCantOpen` |
 | US2-S3 | `ASubAssociationsOwner_GetsTheMastersOwnerRows_AndEachRowNamesItsAssociation` |
@@ -113,6 +122,9 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/Documents/Responsib
 | US2-S5 | `ARowIsFound_ByItsOtherNamesAndSynonyms`; `KnowledgeQueryTests.WordGroups_WidenAWord_BuiltInAndCommunity` |
 | US2-S6, FR-007 | `ALookup_IsLoggedByIds_NeverByWhatWasAsked`; for drafting, `DraftingIsRefused_WithoutTheAi_BeforeConversion_AndTwiceInARow` |
 | Edge: documents disagree, a document is deleted | `ADisagreement_AndARowWithoutPages_AreSaidPlainly` |
-| Edge: a long document | `ALongDocument_IsReadUpToTheLimit_AndTheRestIsCounted` |
+| US2-S7 | `MoreRowsThanFit_AreCounted` |
+| Edge: a long document | `ALongDocument_IsReadUpToTheLimit_AndTheRestIsCounted`; `ALongDocument_IsReadInParts_AndAPartThatFailsDoesntLoseTheRest` |
+| Edge: one name, one row | `TheSameNameAtTheSameTime_IsAddedOnce`; `ARowAddedWhileTheAiReads_IsNotAddedAgain`; `ARejectedRow_CantComeBack_WhenItsNameIsInUse` |
+| Edge: no short name, FR-003 | `ACommunityWithoutAShortName_GoesByItsLegalName` |
 | FR-005 | `McpToolTests.TheServer_OffersFourReadOnlyTools_AndTheAnsweringRules`; `AskTests.TheAi_GetsTheSameToolsAndRulesAsAConnectedAi` |
 | SC-002 | `DocumentKnowledgeSeederTests.SeedsTwoSearchableAssociations_Once` |

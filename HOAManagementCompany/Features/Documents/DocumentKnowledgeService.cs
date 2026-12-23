@@ -42,6 +42,9 @@ public sealed record KnowledgeHit(
 
 public sealed record KnowledgeSearchResult(IReadOnlyList<KnowledgeHit> Items, int Total);
 
+/// <summary>The best rows, and how many match in all.</summary>
+public sealed record KnowledgeResponsibilities(IReadOnlyList<KnowledgeResponsibility> Items, int Total);
+
 /// <summary>One row of the responsibility list (036), with the sources the reader may open.</summary>
 public sealed record KnowledgeResponsibility(
     string Item, string CommunityName, string Maintains, string Pays, string Insures, ResponsibilityConfidence Confidence, string? Notes,
@@ -162,7 +165,7 @@ public sealed class DocumentKnowledgeService(
     /// Who maintains, pays for and insures something: the best rows of the responsibility list that a board
     /// member has accepted (036). A source the caller can't read is left out of its row.
     /// </summary>
-    public async Task<IReadOnlyList<KnowledgeResponsibility>> WhoIsResponsibleAsync(string userId, KnowledgeClient client, string? item,
+    public async Task<KnowledgeResponsibilities> WhoIsResponsibleAsync(string userId, KnowledgeClient client, string? item,
         string? community = null, CancellationToken ct = default)
     {
         var scope = await ScopeAsync(userId, community, ct);
@@ -171,30 +174,35 @@ public sealed class DocumentKnowledgeService(
         if (KnowledgeQuery.Parse(item, groups) is not { } query)
         {
             Log(scope, client, "responsibility", []);
-            return [];
+            return new KnowledgeResponsibilities([], 0);
         }
 
         var (anyOf, allOf) = (query.AnyOf, query.AllOf);
-        var documents = Readable(scope, null);
-        var rows = await scope.Filter(db.ResponsibilityItems.AsNoTracking())
+        // Naming a community narrows the rows, not their sources: a row can cite its master's documents.
+        var documents = Readable(string.IsNullOrWhiteSpace(community) ? scope : await ScopeAsync(userId, null, ct), null);
+        var matching = scope.Filter(db.ResponsibilityItems.AsNoTracking())
             .Where(r => r.Status == ResponsibilityStatus.Accepted)
             .Select(r => new { Row = r, Words = EF.Functions.ToTsVector("english", r.Item + " " + string.Join(" ", r.Aliases)) })
-            .Where(r => r.Words.Matches(EF.Functions.ToTsQuery("english", anyOf)))
+            .Where(r => r.Words.Matches(EF.Functions.ToTsQuery("english", anyOf)));
+        var rows = await matching
             .OrderByDescending(r => r.Words.Matches(EF.Functions.ToTsQuery("english", allOf)))
             .ThenByDescending(r => r.Words.Rank(EF.Functions.ToTsQuery("english", anyOf), NpgsqlTsRankingNormalization.DivideBy1PlusLogLength))
             .ThenBy(r => r.Row.Item).ThenBy(r => r.Row.Id)
             .Take(MaxResponsibilities)
             .Select(r => new
             {
-                r.Row.Item, r.Row.Community.CommunityName, r.Row.Maintains, r.Row.Pays, r.Row.Insures, r.Row.Confidence, r.Row.Notes,
-                MaintainsName = r.Row.MaintainsCommunity!.CommunityName, PaysName = r.Row.PaysCommunity!.CommunityName, InsuresName = r.Row.InsuresCommunity!.CommunityName,
+                r.Row.Item, CommunityName = r.Row.Community.CommunityName == "" ? r.Row.Community.LegalName : r.Row.Community.CommunityName, r.Row.Maintains, r.Row.Pays, r.Row.Insures, r.Row.Confidence, r.Row.Notes,
+                MaintainsName = r.Row.MaintainsCommunity!.CommunityName == "" ? r.Row.MaintainsCommunity.LegalName : r.Row.MaintainsCommunity.CommunityName,
+                PaysName = r.Row.PaysCommunity!.CommunityName == "" ? r.Row.PaysCommunity.LegalName : r.Row.PaysCommunity.CommunityName,
+                InsuresName = r.Row.InsuresCommunity!.CommunityName == "" ? r.Row.InsuresCommunity.LegalName : r.Row.InsuresCommunity.CommunityName,
                 Sources = r.Row.Sources.Join(documents, s => s.DocumentId, d => d.Id, (s, d) => new KnowledgeCitation(d.ReferenceNumber, s.PageNumber, s.Section)).ToList(),
             })
             .ToListAsync(ct);
+        var total = rows.Count < MaxResponsibilities ? rows.Count : await matching.CountAsync(ct);
         Log(scope, client, "responsibility", rows.SelectMany(r => r.Sources).Select(s => s.Number));
-        return rows.Select(r => new KnowledgeResponsibility(r.Item, r.CommunityName, KnowledgeText.Party(r.Maintains, r.MaintainsName),
+        return new KnowledgeResponsibilities(rows.Select(r => new KnowledgeResponsibility(r.Item, r.CommunityName, KnowledgeText.Party(r.Maintains, r.MaintainsName),
             KnowledgeText.Party(r.Pays, r.PaysName), KnowledgeText.Party(r.Insures, r.InsuresName), r.Confidence, r.Notes,
-            r.Sources.OrderBy(s => s.Number).ThenBy(s => s.PageNumber).ToList())).ToList();
+            r.Sources.OrderBy(s => s.Number).ThenBy(s => s.PageNumber).ToList())).ToList(), total);
     }
 
     /// <summary>

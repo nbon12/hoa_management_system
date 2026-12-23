@@ -46,8 +46,11 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         (await OkAsync(await client.GetAsync(Rows(community, $"?status={status}")))).GetProperty("items").EnumerateArray()
         .Select(i => i.GetProperty("item").GetString()!).ToList();
 
-    private Task<IReadOnlyList<KnowledgeResponsibility>> WhoAsync(string userId, string item) =>
-        KnowledgeAsync(k => k.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, item));
+    private async Task<IReadOnlyList<KnowledgeResponsibility>> WhoAsync(string userId, string item, string? community = null) =>
+        (await KnowledgeAsync(k => k.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, item, community))).Items;
+
+    private async Task<string> AnswerAsync(string userId, string item) =>
+        KnowledgeText.Responsibility(await KnowledgeAsync(k => k.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, item)));
 
     // ── US1: the AI drafts, a board member decides ──────────────────────────
 
@@ -103,7 +106,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         // As private as the document it came from.
         Assert.Equal(DocumentVisibility.Board, row.Visibility);
         await OkAsync(await client.PostAsJsonAsync(Rows(community, $"/{row.Id}/decision"), new { accept = true, version = 1 }));
-        Assert.Contains("don't say which", KnowledgeText.Responsibility(await WhoAsync(userId, "roofs")));
+        Assert.Contains("don't say which", await AnswerAsync(userId, "roofs"));
     }
 
     // US1-S4
@@ -198,8 +201,8 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         Assert.Equal("NOT_CONVERTED", Code(await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), body), HttpStatusCode.Conflict)));
         await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == document.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.ConversionStatus, DocumentConversionStatus.Converted)));
 
-        // A failure doesn't use up the turn, and says nothing about the text.
-        Converter.DraftFailure = new InvalidOperationException("SENTINEL page text");
+        // A request the AI never answered doesn't use up the turn, and the log says nothing about the text.
+        Converter.DraftFailure = new HttpRequestException("SENTINEL page text");
         Assert.Equal("DRAFTING_FAILED", Code(await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), body), HttpStatusCode.BadGateway)));
         Assert.DoesNotContain(LogSink.Events, e => (e.RenderMessage() + e.Exception).Contains("SENTINEL"));
         Converter.DraftFailure = null;
@@ -270,6 +273,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         using var client = ClientWithToken(MintToken(userId));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Rows(community))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Rows(community, "/documents"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Rows(community), Body("X", Guid.Empty))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(Rows(community, $"/{row.Id}"), Body("X", Guid.Empty, 1))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Rows(community, $"/{row.Id}/decision"), new { accept = true, version = 1 })).StatusCode);
@@ -296,7 +300,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
 
         Assert.Equal("Gazebo roof", row.Item);
         Assert.Equal([open.ReferenceNumber], row.Sources.Select(s => s.Number));
-        var text = KnowledgeText.Responsibility([row]);
+        var text = await AnswerAsync(userId, "gazebo");
         Assert.Contains($"[D{open.ReferenceNumber} p.1] §3.1", text);
         Assert.DoesNotContain($"D{closed.ReferenceNumber}", text);
     }
@@ -317,10 +321,10 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         var rows = await WhoAsync(userId, "lights");
 
         Assert.Equal([("Path lights", "Juniper Flats"), ("Trail lights", "Juniper Master")], rows.Select(r => (r.Item, r.CommunityName)).Order());
-        Assert.Contains("Trail lights (Juniper Master)", KnowledgeText.Responsibility(rows));
-        var one = await KnowledgeAsync(k => k.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, "lights", "Juniper Master"));
+        Assert.Contains("Trail lights (Juniper Master)", await AnswerAsync(userId, "lights"));
+        var one = await WhoAsync(userId, "lights", "Juniper Master");
         Assert.Equal(["Trail lights"], one.Select(r => r.Item));
-        await Assert.ThrowsAsync<DomainException>(() => KnowledgeAsync(k => k.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, "lights", "Somewhere else")));
+        await Assert.ThrowsAsync<DomainException>(() => WhoAsync(userId, "lights", "Somewhere else"));
     }
 
     // US2-S4
@@ -333,7 +337,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         var (community, _, userId) = await BoardAsync();
         await AddRowAsync(community, "Roofs", null);
 
-        var text = KnowledgeText.Responsibility(await WhoAsync(userId, item));
+        var text = await AnswerAsync(userId, item);
 
         Assert.Contains("nothing on that", text);
         Assert.Contains("Search the governing documents", text);
@@ -382,7 +386,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         await AddRowAsync(community, "Gate motor", document, change: r => (r.Confidence, r.Notes) = (ResponsibilityConfidence.Conflict, "The rules say the owner."));
         await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == document.Id).ExecuteDeleteAsync());
 
-        var text = KnowledgeText.Responsibility(await WhoAsync(userId, "gate"));
+        var text = await AnswerAsync(userId, "gate");
 
         Assert.Contains("the documents disagree. Cite both sides", text);
         Assert.Contains("Notes: The rules say the owner.", text);
@@ -399,6 +403,183 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         var drafted = await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }));
 
         Assert.Equal((2, 1), (drafted.GetProperty("pagesRead").GetInt32(), drafted.GetProperty("pagesLeft").GetInt32()));
-        Assert.Equal([1, 2], Converter.ResponsibilityCalls.Single().Pages.Select(p => p.PageNumber));
+        Assert.Equal([1, 2], Converter.ResponsibilityCalls.SelectMany(c => c.Pages).Select(p => p.PageNumber));
+    }
+
+    // A long document goes out in parts: what one part finds is kept when another fails, and one thing found twice is one row.
+    [Fact]
+    public async Task ALongDocument_IsReadInParts_AndAPartThatFailsDoesntLoseTheRest()
+    {
+        var (community, client, _) = await BoardAsync("Juniper Flats");
+        string Page(string text) => text + new string('x', 30_000);
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Page("The Association maintains the roofs. "),
+            Page("Each owner maintains the roofs. "), Page("The Association maintains the pool. "));
+        Converter.Responsibilities =
+        [
+            Drafted("Roofs", "Association maintains the roofs", 1, "Juniper Flats"),
+            Drafted("Roofs", "owner maintains the roofs", 2) with { Maintains = ResponsibleParty.Owner },
+            Drafted("Pool", "maintains the pool", 3),
+        ];
+        Converter.FailingPage = 3;
+
+        var drafted = await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }));
+
+        Assert.Equal(3, Converter.ResponsibilityCalls.Count);
+        Assert.Equal((1, 0, 2, 1), (drafted.GetProperty("added").GetInt32(), drafted.GetProperty("alreadyListed").GetInt32(),
+            drafted.GetProperty("pagesRead").GetInt32(), drafted.GetProperty("pagesLeft").GetInt32()));
+        var row = (await OkAsync(await client.GetAsync(Rows(community)))).GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(("Roofs", "Conflict"), (row.GetProperty("item").GetString(), row.GetProperty("confidence").GetString()));
+        Assert.Equal([1, 2], row.GetProperty("sources").EnumerateArray().Select(s => s.GetProperty("pageNumber").GetInt32()));
+        Assert.Contains("Parts of the document differ", row.GetProperty("notes").GetString());
+    }
+
+    // US1-S8: an answer that was cut off is paid for, so trying again waits like after a success.
+    [Fact]
+    public async Task AnAnswerThatWasCutOff_UsesUpTheTurn()
+    {
+        var (community, client, _) = await BoardAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        Converter.DraftFailure = new InvalidOperationException("max_tokens");
+
+        Assert.Equal("DRAFTING_FAILED", Code(await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }), HttpStatusCode.BadGateway)));
+        Assert.Equal("DRAFTED_RECENTLY", Code(await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }), HttpStatusCode.Conflict)));
+
+        Assert.Single(Converter.ResponsibilityCalls);
+    }
+
+    // ── One name, one row ───────────────────────────────────────────────────
+
+    // US1-S9
+    [Fact]
+    public async Task ARejectedRow_CantComeBack_WhenItsNameIsInUse()
+    {
+        var (community, client, _) = await BoardAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        var rejected = await AddRowAsync(community, "Roofs", document, status: ResponsibilityStatus.Rejected);
+        await AddRowAsync(community, "ROOFS", document);
+
+        var refused = await client.PostAsJsonAsync(Rows(community, $"/{rejected.Id}/decision"), new { accept = true, version = 1 });
+
+        Assert.Equal("ROW_EXISTS", Code(await OkAsync(refused, HttpStatusCode.Conflict)));
+        Assert.Equal(["ROOFS"], await ItemsAsync(client, community, "Accepted"));
+    }
+
+    [Fact]
+    public async Task TheSameNameAtTheSameTime_IsAddedOnce()
+    {
+        var (community, client, _) = await BoardAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.PostAsJsonAsync(Rows(community), Body("Roofs", document.Id))));
+
+        Assert.Single(answers, a => a.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(4, answers.Count(a => a.StatusCode == HttpStatusCode.UnprocessableEntity));
+        Assert.Equal(["Roofs"], await ItemsAsync(client, community));
+    }
+
+    [Fact]
+    public async Task ARowAddedWhileTheAiReads_IsNotAddedAgain()
+    {
+        var (community, client, _) = await BoardAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        Converter.Responsibilities = [Drafted("Roofs", "roofs")];
+        Converter.DuringResponsibilities = () => AddRowAsync(community, "Roofs", document);
+
+        var drafted = await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }));
+
+        Assert.Equal((0, 1), (drafted.GetProperty("added").GetInt32(), drafted.GetProperty("alreadyListed").GetInt32()));
+        Assert.Empty(await ItemsAsync(client, community));
+    }
+
+    // ── What the board can open ─────────────────────────────────────────────
+
+    // US1-S13: the board has to check every row, so none may rest on a document it can't open.
+    [Fact]
+    public async Task ADocumentOnlyManagersCanOpen_GivesNoRows()
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var open = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        var closed = await AddDocumentAsync(community, DocumentVisibility.Manager, Upkeep);
+        using var manager = ClientWithToken(MintToken((await CreateManagerAsync(community)).UserId));
+
+        var drafted = await manager.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = closed.Id });
+        var added = await OkAsync(await manager.PostAsJsonAsync(Rows(community), Body("Roofs", open.Id, visibility: "Manager")), HttpStatusCode.UnprocessableEntity);
+        var list = await OkAsync(await manager.GetAsync(Rows(community)));
+
+        Assert.Equal("BOARD_CANT_CHECK", Code(await OkAsync(drafted, HttpStatusCode.Conflict)));
+        Assert.Empty(Converter.ResponsibilityCalls);
+        Assert.Equal("visibility", added.GetProperty("errors")[0].GetProperty("field").GetString());
+        Assert.Equal(["Owner", "Board"], list.GetProperty("allowedVisibilities").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    // US1-S6
+    [Fact]
+    public async Task ASourceTheBoardMemberCantOpen_DoesntCount()
+    {
+        var (community, client, _) = await BoardAsync();
+        var hidden = await AddDocumentAsync(community, DocumentVisibility.Manager, Upkeep);
+        var row = await AddRowAsync(community, "Roofs", hidden, status: ResponsibilityStatus.Proposed);
+
+        var refused = await client.PostAsJsonAsync(Rows(community, $"/{row.Id}/decision"), new { accept = true, version = 1 });
+
+        Assert.Equal("SOURCE_REQUIRED", Code(await OkAsync(refused, HttpStatusCode.UnprocessableEntity)));
+        Assert.Equal(["Roofs"], await ItemsAsync(client, community));
+    }
+
+    // US1-S12
+    [Fact]
+    public async Task ASubAssociationsBoard_CanCiteTheMastersOpenDocuments()
+    {
+        var company = await CreateCompanyAsync();
+        var master = await CreateCommunityInAsync(company, name: "Juniper Master");
+        var sub = await CreateCommunityInAsync(company, name: "Juniper Flats");
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == sub).ExecuteUpdateAsync(s => s.SetProperty(c => c.ParentCommunityId, master)));
+        var declaration = await AddDocumentAsync(master, DocumentVisibility.Owner, Upkeep);
+        await AddDocumentAsync(master, DocumentVisibility.Board, Upkeep);
+        var own = await AddDocumentAsync(sub, DocumentVisibility.Board, Upkeep);
+        var (userId, _) = await CreateStaffAsync(sub, CommunityRole.BoardMember);
+        using var client = ClientWithToken(MintToken(userId));
+
+        var documents = await OkAsync(await client.GetAsync(Rows(sub, "/documents")));
+
+        Assert.Equal(2, documents.GetProperty("total").GetInt32());
+        Assert.Equal([(own.ReferenceNumber, null), (declaration.ReferenceNumber, "Juniper Master")],
+            documents.GetProperty("items").EnumerateArray().Select(d => (d.GetProperty("number").GetInt32(), d.GetProperty("association").GetString())));
+        var row = await OkAsync(await client.PostAsJsonAsync(Rows(sub), Body("Roofs", declaration.Id)), HttpStatusCode.Created);
+        await OkAsync(await client.PostAsJsonAsync(Rows(sub, $"/{row.GetProperty("id").GetGuid()}/decision"), new { accept = true, version = 1 }));
+        // US2-S3: naming the community narrows the rows, and each keeps the master's page it cites.
+        Assert.Equal([declaration.ReferenceNumber], Assert.Single(await WhoAsync(userId, "roofs", "Juniper Flats")).Sources.Select(s => s.Number));
+    }
+
+    // US2-S7
+    [Fact]
+    public async Task MoreRowsThanFit_AreCounted()
+    {
+        var (community, _, userId) = await BoardAsync();
+        for (var i = 1; i <= 8; i++)
+            await AddRowAsync(community, $"Gate {i}", null);
+        await AddRowAsync(community, "Pool", null);
+
+        var text = await AnswerAsync(userId, "gate");
+
+        Assert.Equal(6, (await WhoAsync(userId, "gate")).Count);
+        Assert.Contains("2 more rows match. Name a community", text);
+        Assert.DoesNotContain("more rows match", await AnswerAsync(userId, "pool"));
+    }
+
+    // FR-003: a community with no short name goes by its legal name, not by "the documents don't say which".
+    [Fact]
+    public async Task ACommunityWithoutAShortName_GoesByItsLegalName()
+    {
+        var (community, client, userId) = await BoardAsync();
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == community)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.CommunityName, "").SetProperty(c => c.LegalName, "Juniper Flats Association, Inc.")));
+        await AddRowAsync(community, "Roofs", null);
+
+        var listed = (await OkAsync(await client.GetAsync(Rows(community, "?status=Accepted")))).GetProperty("items")[0];
+        var answer = Assert.Single(await WhoAsync(userId, "roofs"));
+
+        Assert.Equal("Juniper Flats Association, Inc.", listed.GetProperty("maintains").GetProperty("label").GetString());
+        Assert.Equal(("Juniper Flats Association, Inc.", "Juniper Flats Association, Inc."), (answer.CommunityName, answer.Maintains));
     }
 }

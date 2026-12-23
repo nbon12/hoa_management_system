@@ -1,8 +1,8 @@
 import { Component, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DialogComponent } from '../../shared/dialog.component';
-import { DocumentVisibility, LibraryReference, LibraryService } from '../../core/services/library.service';
-import { Confidence, Responsibility, ResponsibilityList, ResponsibilityService } from '../../core/services/responsibility.service';
+import { DocumentVisibility } from '../../core/services/library.service';
+import { CitableDocument, Confidence, Responsibility, ResponsibilityList, ResponsibilityService } from '../../core/services/responsibility.service';
 import { VISIBILITIES, errorMessage } from '../library/library-format';
 import { CONFIDENCES, partyFrom, partyKey, partyOptions } from './responsibility-format';
 
@@ -50,7 +50,7 @@ const PARTIES = [
                 <label class="field-label" [for]="'rd-doc-' + i">Document</label>
                 <select class="field" [id]="'rd-doc-' + i" [name]="'doc' + i" [(ngModel)]="s.documentId">
                   <option value="" disabled>Choose one</option>
-                  @for (d of documents(); track d.id) { <option [value]="d.id">D{{ d.number }} · {{ d.title }}</option> }
+                  @for (d of documents(); track d.id) { <option [value]="d.id">D{{ d.number }} · {{ d.title }}{{ d.association ? ' (' + d.association + ')' : '' }}</option> }
                 </select>
               </div>
               <div>
@@ -101,7 +101,6 @@ const PARTIES = [
 })
 export class ResponsibilityDialogComponent implements OnInit {
   private service = inject(ResponsibilityService);
-  private library = inject(LibraryService);
   readonly communityId = input.required<string>();
   readonly list = input.required<ResponsibilityList>();
   /** The row to change; none adds one. */
@@ -114,16 +113,16 @@ export class ResponsibilityDialogComponent implements OnInit {
   readonly visibilities = VISIBILITIES;
   readonly busy = signal(false);
   readonly error = signal('');
-  private readonly references = signal<LibraryReference[]>([]);
+  private readonly citable = signal<CitableDocument[]>([]);
   private readonly dialog = viewChild.required<DialogComponent>('dialog');
   readonly options = computed(() => partyOptions(this.list().associations));
   /** "Checked" is what accepting gives a row, so it can't be chosen for one nobody accepted. */
   readonly confidences = computed(() => (Object.keys(CONFIDENCES) as Confidence[])
     .filter(c => this.row()?.status === 'Accepted' ? c !== 'Documented' : c !== 'Confirmed'));
-  /** The row's own sources too: they can come from the master association. */
+  /** The row's own sources too, so that they show before the rest has loaded. */
   readonly documents = computed(() => {
-    const own = (this.row()?.sources ?? []).map(s => ({ id: s.documentId, number: s.number, title: s.title }));
-    return [...new Map([...this.references(), ...own].map(d => [d.id, d])).values()].sort((a, b) => a.number - b.number);
+    const own = (this.row()?.sources ?? []).map(s => ({ id: s.documentId, number: s.number, title: s.title, association: null }));
+    return [...new Map([...own, ...this.citable()].map(d => [d.id, d])).values()].sort((a, b) => a.number - b.number);
   });
 
   form = {
@@ -143,7 +142,7 @@ export class ResponsibilityDialogComponent implements OnInit {
     } else {
       this.addSource();
     }
-    this.library.references(this.communityId()).then(l => this.references.set(l), () => this.error.set("Couldn't load the documents to choose from. Close this and try again."));
+    this.service.documents(this.communityId()).then(l => this.citable.set(l), () => this.error.set("Couldn't load the documents to choose from. Close this and try again."));
   }
 
   addSource(): void { this.sources.push({ documentId: '', pageNumber: null, section: '' }); }

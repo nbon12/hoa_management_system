@@ -24,6 +24,25 @@ public class ResponsibilityListEndpoint(ResponsibilityService service, ICommunit
     }
 }
 
+/// <summary>GET …/responsibilities/documents — what a row may cite: this community's documents and its master's.</summary>
+public class CitableDocumentsEndpoint(ResponsibilityService service, ICommunityScopeResolver scope)
+    : Endpoint<CitableDocumentsRequest, CitableDocumentsResponse>
+{
+    public override void Configure()
+    {
+        Get("/communities/{communityId}/responsibilities/documents");
+        Description(x => x.WithName("ResponsibilityDocuments").WithTags("Responsibilities"));
+    }
+
+    public override async Task HandleAsync(CitableDocumentsRequest req, CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ViewDocuments, ScopeOperation.Read, ct), ct))
+            return;
+        await SendOkAsync(await service.CitableAsync(User, req, ct), ct);
+    }
+}
+
 /// <summary>POST …/responsibilities — add a row for a board member to check.</summary>
 public class ResponsibilityCreateEndpoint(ResponsibilityService service, ICommunityScopeResolver scope)
     : Endpoint<ResponsibilitySaveRequest, ResponsibilityDto>

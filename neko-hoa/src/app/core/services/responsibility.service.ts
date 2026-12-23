@@ -69,6 +69,14 @@ export interface ResponsibilityInput {
   sources: { documentId: string; pageNumber: number; section: string | null }[];
 }
 
+/** A document a row may cite. `association` names the master when the document is its. */
+export interface CitableDocument {
+  id: string;
+  number: number;
+  title: string;
+  association: string | null;
+}
+
 export interface DraftResult {
   added: number;
   alreadyListed: number;
@@ -83,6 +91,17 @@ export class ResponsibilityService {
   list(communityId: string, opts: { status: ResponsibilityStatus; limit: number; offset: number }): Promise<ResponsibilityList> {
     const params = new HttpParams().set('status', opts.status).set('limit', opts.limit).set('offset', opts.offset);
     return firstValueFrom(this.http.get<ResponsibilityList>(this.url(communityId), { params }));
+  }
+
+  /** Every document a row may cite: this association's and its master's. */
+  async documents(communityId: string): Promise<CitableDocument[]> {
+    const items: CitableDocument[] = [];
+    for (;;) {
+      const params = new HttpParams().set('limit', 100).set('offset', items.length);
+      const page = await firstValueFrom(this.http.get<Paged<CitableDocument>>(`${this.url(communityId)}/documents`, { params }));
+      items.push(...page.items);
+      if (!page.items.length || items.length >= page.total) return items;
+    }
   }
 
   /** Adds a row, or replaces `existing`. */

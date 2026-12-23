@@ -97,7 +97,7 @@ const LIMIT = 25;
     }
 
     @if (editing(); as e) {
-      <app-responsibility-dialog [communityId]="ctx.communityId()!" [list]="list()!" [row]="e === 'new' ? null : e" (saved)="onSaved($event)" (cancelled)="editing.set(null)" />
+      <app-responsibility-dialog [communityId]="ctx.communityId()!" [list]="list()!" [row]="e === 'new' ? null : e" (saved)="onSaved($event)" (cancelled)="editing.set(null); load()" />
     }
     @if (drafting()) { <app-draft-rows-dialog [communityId]="ctx.communityId()!" (drafted)="onDrafted($event)" (cancelled)="drafting.set(false)" /> }
   `,
@@ -214,7 +214,7 @@ export class ResponsibilitiesPageComponent {
     this.drafting.set(false);
     const parts = [result.added === 0 ? 'No new rows found.' : result.added === 1 ? '1 row to check.' : `${result.added} rows to check.`];
     if (result.alreadyListed) parts.push(`${result.alreadyListed} already on the list.`);
-    if (result.pagesLeft) parts.push(`The document is long: ${result.pagesLeft} of its pages weren't read.`);
+    if (result.pagesLeft) parts.push(`${result.pagesLeft} of the document's pages weren't read.`);
     this.toast.show(parts.join(' '));
     return this.show('Proposed');
   }
