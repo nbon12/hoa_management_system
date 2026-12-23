@@ -133,7 +133,7 @@ public sealed partial class ResponsibilityService(
             throw new DomainException("NOT_CONVERTED", "Rows can be drafted once all the document's pages are converted.", StatusCodes.Status409Conflict);
 
         if (document.Visibility == DocumentVisibility.Manager)
-            throw new DomainException("BOARD_CANT_CHECK", "Only managers can open this document, so the board couldn't check rows from it. Open it to the board first.", StatusCodes.Status409Conflict);
+            throw BoardCantCheck();
 
         var pages = await db.DocumentPages.AsNoTracking().Where(p => p.DocumentId == document.Id).OrderBy(p => p.PageNumber)
             .Select(p => new KnowledgePage(p.PageNumber, p.Markdown)).ToListAsync(ct);
@@ -141,7 +141,7 @@ public sealed partial class ResponsibilityService(
         var length = 0;
         var sent = relevant.TakeWhile(p => (length += p.Markdown.Length) <= MaxDraftCharacters).ToList();
         if (sent.Count == 0)
-            return new ResponsibilityDraftResponse(0, 0, 0, relevant.Count);
+            return new ResponsibilityDraftResponse(0, 0, 0, relevant.Count, []);
 
         var now = clock.GetUtcNow();
         var before = now - DraftPause;
@@ -182,13 +182,16 @@ public sealed partial class ResponsibilityService(
         }
 
         // The person may leave now, but the answer is paid for, so it is kept.
-        var (added, already) = await LockedAsync(req.CommunityId, () => AddDraftsAsync(scope, document.Id, document.Visibility, req.CommunityId, associations,
+        var (added, already, differing) = await LockedAsync(req.CommunityId, () => AddDraftsAsync(scope, document.Id, req.CommunityId, associations,
             parts.SelectMany(p => p.Rows.Select(r => (p.Pages, r))).ToList(), now), CancellationToken.None);
         logger.LogInformation("ResponsibilitiesDrafted: Actor={ActorId} Community={CommunityId} Document={DocumentId} Added={Added} At={UtcNow:o}",
             scope.UserId, req.CommunityId, document.Id, added, now);
         var read = parts.Where(p => p.Error is null).Sum(p => p.Pages.Count);
-        return new ResponsibilityDraftResponse(added, already, read, relevant.Count - read);
+        return new ResponsibilityDraftResponse(added, already, read, relevant.Count - read, differing);
     }
+
+    private static DomainException BoardCantCheck() => new("BOARD_CANT_CHECK",
+        "Only managers can open this document, so the board couldn't check rows from it. Open it to the board first.", StatusCodes.Status409Conflict);
 
     private static List<IReadOnlyList<KnowledgePage>> Parts(IReadOnlyList<KnowledgePage> pages)
     {
@@ -207,14 +210,18 @@ public sealed partial class ResponsibilityService(
         return [.. parts];
     }
 
-    private async Task<(int Added, int Already)> AddDraftsAsync(DocumentScope scope, Guid documentId, DocumentVisibility visibility, Guid communityId,
+    private async Task<(int Added, int Already, IReadOnlyList<ResponsibilityDifferenceDto> Differing)> AddDraftsAsync(DocumentScope scope, Guid documentId, Guid communityId,
         List<AssociationDto> associations, IReadOnlyList<(IReadOnlyList<KnowledgePage> Pages, DraftedResponsibility Row)> drafted, DateTimeOffset now)
     {
-        // Read now, not before the AI was asked: rows may have been added while it worked.
-        var listed = (await db.ResponsibilityItems.AsNoTracking().Where(r => r.CommunityId == communityId).Select(r => r.Item).ToListAsync())
-            .Select(Key).ToHashSet(StringComparer.Ordinal);
+        // Read now, not before the AI was asked: the document may have been closed or deleted, and rows added, while it worked.
+        var visibility = await scope.Filter(db.HoaDocuments.AsNoTracking()).Where(d => d.CommunityId == communityId && d.Id == documentId)
+            .Select(d => (DocumentVisibility?)d.Visibility).FirstOrDefaultAsync() ?? throw DocumentKnowledgeService.NotFound();
+        if (visibility == DocumentVisibility.Manager)
+            throw BoardCantCheck();
+        var listed = (await db.ResponsibilityItems.AsNoTracking().Where(r => r.CommunityId == communityId).ToListAsync()).ToLookup(r => Key(r.Item));
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var differing = new SortedDictionary<string, SortedSet<int>>(StringComparer.OrdinalIgnoreCase);
         var mine = new Dictionary<string, ResponsibilityItem>(StringComparer.Ordinal);
-        var already = 0;
         foreach (var (pages, draft) in drafted)
         {
             var text = pages.ToDictionary(p => p.PageNumber, p => Plain(p.Markdown));
@@ -222,11 +229,6 @@ public sealed partial class ResponsibilityService(
                 .DistinctBy(s => (s.PageNumber, s.Section)).Take(MaxSources).ToList();
             if (sources.Count == 0 || Trimmed(draft.Item, 200) is not { } item)
                 continue;
-            if (listed.Contains(Key(item)))
-            {
-                already++;
-                continue;
-            }
             Guid? Which(ResponsibleParty party, string? name) => party == ResponsibleParty.Community
                 ? associations.FirstOrDefault(a => string.Equals(a.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))?.Id : null;
             var row = new ResponsibilityItem
@@ -246,24 +248,58 @@ public sealed partial class ResponsibilityService(
                     Excerpt = Trimmed(s.Excerpt, 300) is { } quote && text[s.PageNumber].Contains(Plain(quote), StringComparison.OrdinalIgnoreCase) ? quote : null,
                 }).ToList(),
             };
+            if (listed.Contains(Key(item)))
+            {
+                found.Add(Key(item));
+                // Nothing is changed for them, but the board has to hear that this document says more or something else.
+                foreach (var old in listed[Key(item)].Where(r => r.Status != ResponsibilityStatus.Rejected && scope.CanRead(communityId, r.Visibility) && SaysMore(r, row)))
+                {
+                    if (!differing.TryGetValue(old.Item, out var on))
+                        differing[old.Item] = on = [];
+                    on.UnionWith(sources.Select(s => s.PageNumber));
+                }
+                continue;
+            }
             if (mine.TryAdd(Key(item), row))
                 db.ResponsibilityItems.Add(row);
             else
                 Merge(mine[Key(item)], row);
         }
         await db.SaveChangesAsync();
-        return (mine.Count, already);
+        return (mine.Count, found.Count, differing.Select(d => new ResponsibilityDifferenceDto(d.Key, [.. d.Value])).ToList());
     }
 
-    /// <summary>The same thing found in two parts of a document is one row. If they differ, that is a disagreement.</summary>
+    private static (ResponsibleParty Party, Guid? Which)[] Parties(ResponsibilityItem r) =>
+        [(r.Maintains, r.MaintainsCommunityId), (r.Pays, r.PaysCommunityId), (r.Insures, r.InsuresCommunityId)];
+
+    private static bool Contradict((ResponsibleParty Party, Guid? Which) a, (ResponsibleParty Party, Guid? Which) b) =>
+        a.Party != ResponsibleParty.Unknown && b.Party != ResponsibleParty.Unknown
+        && (a.Party != b.Party || (a.Which is not null && b.Which is not null && a.Which != b.Which));
+
+    /// <summary>True when <paramref name="read"/> names a party that the listed row leaves open, or another one.</summary>
+    private static bool SaysMore(ResponsibilityItem row, ResponsibilityItem read) =>
+        read.Confidence == ResponsibilityConfidence.Conflict && row.Confidence != ResponsibilityConfidence.Conflict
+        || Parties(row).Zip(Parties(read)).Any(p => Contradict(p.First, p.Second)
+            || (p.Second.Party != ResponsibleParty.Unknown && (p.First.Party == ResponsibleParty.Unknown || (p.First.Which is null && p.Second.Which is not null))));
+
+    private const string PartsDiffer = "Parts of the document differ on this. Check every page listed.";
+
+    /// <summary>The same thing found in two parts of a document is one row. What one part leaves open, the other fills; only two different answers are a disagreement.</summary>
     private static void Merge(ResponsibilityItem row, ResponsibilityItem other)
     {
-        (ResponsibleParty, Guid?)[] Parties(ResponsibilityItem r) => [(r.Maintains, r.MaintainsCommunityId), (r.Pays, r.PaysCommunityId), (r.Insures, r.InsuresCommunityId)];
-        if (!Parties(row).SequenceEqual(Parties(other)) || other.Confidence == ResponsibilityConfidence.Conflict)
-        {
+        var contradict = Parties(row).Zip(Parties(other)).Any(p => Contradict(p.First, p.Second));
+        static (ResponsibleParty, Guid?) Fill((ResponsibleParty Party, Guid? Which) a, (ResponsibleParty Party, Guid? Which) b) =>
+            a.Party == ResponsibleParty.Unknown || (a.Party == b.Party && a.Which is null) ? b : a;
+        var (mine, theirs) = (Parties(row), Parties(other));
+        (row.Maintains, row.MaintainsCommunityId) = Fill(mine[0], theirs[0]);
+        (row.Pays, row.PaysCommunityId) = Fill(mine[1], theirs[1]);
+        (row.Insures, row.InsuresCommunityId) = Fill(mine[2], theirs[2]);
+        if (contradict || other.Confidence == ResponsibilityConfidence.Conflict)
             row.Confidence = ResponsibilityConfidence.Conflict;
-            row.Notes = Trimmed($"{row.Notes} {other.Notes} Parts of the document differ on this. Check every page listed.", 1000);
-        }
+        // The warning goes first, so that long notes can't push it out.
+        string?[] notes = [contradict ? PartsDiffer : null, row.Notes, other.Notes];
+        row.Notes = Trimmed(notes.OfType<string>().Aggregate(string.Empty, (all, n) => all.Contains(n, StringComparison.OrdinalIgnoreCase) ? all : $"{all} {n}"), 1000);
+        row.Aliases = Names([.. row.Aliases, .. other.Aliases]);
         foreach (var source in other.Sources.Take(MaxSources - row.Sources.Count).ToList())
             row.Sources.Add(source);
     }
@@ -450,7 +486,11 @@ public sealed partial class ResponsibilityService(
     /// <summary>Letters and digits only, so a quotation matches whatever Markdown and spacing surround it.</summary>
     private static string Plain(string text) => string.Join(' ', KnowledgeQuery.Words(text));
 
-    private void Log(string userId, Guid communityId, Guid itemId, string change) =>
-        logger.LogInformation("ResponsibilityChange: Actor={ActorId} Community={CommunityId} Row={RowId} Change={Change} At={UtcNow:o}",
-            userId, communityId, itemId, change, clock.GetUtcNow());
+    /// <summary>Written once the change is committed, and once however often the lock retries.</summary>
+    private void Log(string userId, Guid communityId, Guid itemId, string change)
+    {
+        var now = clock.GetUtcNow();
+        PendingEvents.Write(() => logger.LogInformation("ResponsibilityChange: Actor={ActorId} Community={CommunityId} Row={RowId} Change={Change} At={UtcNow:o}",
+            userId, communityId, itemId, change, now));
+    }
 }

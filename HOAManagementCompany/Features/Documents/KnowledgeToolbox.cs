@@ -37,7 +37,7 @@ public sealed class KnowledgeToolbox(DocumentKnowledgeService knowledge)
         KnowledgeText.Document(await knowledge.ReadAsync(userId, client, documentId, pages, ct));
 
     public async Task<string> WhoIsResponsibleAsync(string userId, KnowledgeClient client, string? item, string? community, CancellationToken ct) =>
-        KnowledgeText.Responsibility(await knowledge.WhoIsResponsibleAsync(userId, client, item, community, ct));
+        KnowledgeText.Responsibility(await knowledge.WhoIsResponsibleAsync(userId, client, item, community, ct), !string.IsNullOrWhiteSpace(community));
 
     private static DocumentCategory? ParseCategory(string? value)
     {

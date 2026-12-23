@@ -343,6 +343,19 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         Assert.Contains("Search the governing documents", text);
     }
 
+    // US2-S4: one community's silence isn't the whole list's.
+    [Fact]
+    public async Task NothingInTheNamedCommunity_SendsTheAiToTheOthers()
+    {
+        var (community, _, userId) = await BoardAsync("Juniper Flats");
+        await AddRowAsync(community, "Roofs", null);
+
+        var text = KnowledgeText.Responsibility(await KnowledgeAsync(k => k.WhoIsResponsibleAsync(userId, KnowledgeClient.Mcp, "pool", "Juniper Flats")), narrowed: true);
+
+        Assert.Contains("look it up again without community", text);
+        Assert.DoesNotContain("tell the person that the list doesn't cover it", text);
+    }
+
     // US2-S5: other names, built-in synonyms and the community's own word groups all lead to the row; the best match is first.
     [Fact]
     public async Task ARowIsFound_ByItsOtherNamesAndSynonyms()
@@ -350,6 +363,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         var (community, _, userId) = await BoardAsync();
         await AddRowAsync(community, "Roof covering", null, change: r => r.Aliases = ["gutters"]);
         await AddRowAsync(community, "Pool house roof", null);
+        await AddRowAsync(community, "Fences/walls", null);
         await WithDbAsync(async db =>
         {
             db.KnowledgeAliases.Add(new KnowledgeAlias { Id = Guid.NewGuid(), CommunityId = community, Terms = ["pool", "natatorium"], CreatedAt = Clock.UtcNow });
@@ -360,6 +374,7 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         Assert.Equal(["Pool house roof"], (await WhoAsync(userId, "natatorium")).Select(r => r.Item));
         Assert.Equal("Pool house roof", (await WhoAsync(userId, "roof of the pool"))[0].Item);
         Assert.Equal(2, (await WhoAsync(userId, "shingles")).Count);
+        Assert.Equal(["Fences/walls"], (await WhoAsync(userId, "fence")).Select(r => r.Item));
     }
 
     // US2-S6
@@ -431,6 +446,86 @@ public class ResponsibilityTests(TestDatabaseFixture fixture) : DocumentTestBase
         Assert.Equal(("Roofs", "Conflict"), (row.GetProperty("item").GetString(), row.GetProperty("confidence").GetString()));
         Assert.Equal([1, 2], row.GetProperty("sources").EnumerateArray().Select(s => s.GetProperty("pageNumber").GetInt32()));
         Assert.Contains("Parts of the document differ", row.GetProperty("notes").GetString());
+    }
+
+    // What one part leaves open, another fills in, and neither's exceptions are lost.
+    [Fact]
+    public async Task PartsThatCompleteEachOther_AreOneRow_AndNoDisagreement()
+    {
+        var (community, client, _) = await BoardAsync("Juniper Flats");
+        string Page(string text) => text + new string('x', 30_000);
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Page("The Association maintains the roofs. "),
+            Page("Each owner insures the roofs. "), Page("Skylights are each owner's cost to maintain. "));
+        var open = Drafted("Roofs", "roofs");
+        Converter.Responsibilities =
+        [
+            open with { Notes = "The section doesn't say which association." },
+            open with { Aliases = ["skylights"], Maintains = ResponsibleParty.Unknown, Insures = ResponsibleParty.Owner, Sources = [new DraftedSource(2, "7.1", "insures the roofs")] },
+            Drafted("Roofs", "Skylights", 3, "Juniper Flats") with { Notes = "Except skylights." },
+        ];
+
+        await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }));
+
+        var row = await WithDbAsync(db => db.ResponsibilityItems.AsNoTracking().Include(r => r.Sources).SingleAsync(r => r.CommunityId == community));
+        Assert.Equal((ResponsibleParty.Community, community, ResponsibleParty.Unknown, ResponsibleParty.Owner),
+            (row.Maintains, row.MaintainsCommunityId, row.Pays, row.Insures));
+        Assert.Equal(ResponsibilityConfidence.Documented, row.Confidence);
+        Assert.Equal("The section doesn't say which association. Except skylights.", row.Notes);
+        Assert.Equal(["shingles", "skylights"], row.Aliases);
+        Assert.Equal([1, 2, 3], row.Sources.Select(s => s.PageNumber).Order());
+    }
+
+    // US1-S14: rows on the list aren't changed or proposed again, but the person hears which ones the document disagrees with.
+    [Fact]
+    public async Task ADocumentThatContradictsTheList_NamesThoseRows()
+    {
+        var (community, client, _) = await BoardAsync("Juniper Flats");
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep, Upkeep);
+        await AddRowAsync(community, "Roofs", document, change: r => (r.Maintains, r.MaintainsCommunityId) = (ResponsibleParty.Owner, null));
+        await AddRowAsync(community, "Pool", document, change: r => (r.Maintains, r.MaintainsCommunityId, r.Pays) = (ResponsibleParty.Community, community, ResponsibleParty.Unknown));
+        await AddRowAsync(community, "Gate", document, change: r => (r.Maintains, r.MaintainsCommunityId) = (ResponsibleParty.Community, community));
+        await AddRowAsync(community, "Fences", document, status: ResponsibilityStatus.Rejected, change: r => (r.Maintains, r.MaintainsCommunityId) = (ResponsibleParty.Owner, null));
+        Converter.Responsibilities =
+        [
+            Drafted("Roofs", "roofs", 1, "Juniper Flats"), Drafted("Roofs", "roofs", 2, "Juniper Flats"),
+            Drafted("Pool", "roofs", 2, "Juniper Flats") with { Pays = ResponsibleParty.Owner },
+            Drafted("Gate", "roofs"), Drafted("Fences", "roofs", 1, "Juniper Flats"),
+        ];
+
+        var drafted = await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }));
+
+        Assert.Equal((0, 4), (drafted.GetProperty("added").GetInt32(), drafted.GetProperty("alreadyListed").GetInt32()));
+        Assert.Equal(["Pool: 2", "Roofs: 1,2"], drafted.GetProperty("differing").EnumerateArray()
+            .Select(d => $"{d.GetProperty("item").GetString()}: {string.Join(',', d.GetProperty("pages").EnumerateArray().Select(p => p.GetInt32()))}"));
+        Assert.Equal(ResponsibleParty.Owner, await WithDbAsync(db => db.ResponsibilityItems.Where(r => r.CommunityId == community && r.Item == "Roofs").Select(r => r.Maintains).SingleAsync()));
+    }
+
+    // US1-S13: what counts is who can open the document when the rows are saved, not when the AI started.
+    [Theory]
+    [InlineData("restricted", HttpStatusCode.OK, null)]
+    [InlineData("closed", HttpStatusCode.Conflict, "BOARD_CANT_CHECK")]
+    [InlineData("deleted", HttpStatusCode.NotFound, "DOCUMENT_NOT_FOUND")]
+    public async Task ADocumentThatChangesWhileTheAiReads_IsNotOpenedUpByItsRows(string change, HttpStatusCode status, string? code)
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        using var client = ClientWithToken(MintToken((await CreateManagerAsync(community)).UserId));
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, Upkeep);
+        Converter.Responsibilities = [Drafted("Roofs", "roofs")];
+        Converter.DuringResponsibilities = () => WithDbAsync(db => change == "deleted"
+            ? db.HoaDocuments.Where(d => d.Id == document.Id).ExecuteDeleteAsync()
+            : db.HoaDocuments.Where(d => d.Id == document.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility,
+                change == "closed" ? DocumentVisibility.Manager : DocumentVisibility.Board)));
+
+        var answer = await OkAsync(await client.PostAsJsonAsync(Rows(community, "/drafts"), new { documentId = document.Id }), status);
+
+        var rows = await WithDbAsync(db => db.ResponsibilityItems.Where(r => r.CommunityId == community).Select(r => r.Visibility).ToListAsync());
+        if (code is null)
+            Assert.Equal([DocumentVisibility.Board], rows);
+        else
+        {
+            Assert.Equal(code, Code(answer));
+            Assert.Empty(rows);
+        }
     }
 
     // US1-S8: an answer that was cut off is paid for, so trying again waits like after a success.

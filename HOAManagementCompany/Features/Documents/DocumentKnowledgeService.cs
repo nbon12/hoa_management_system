@@ -180,9 +180,10 @@ public sealed class DocumentKnowledgeService(
         var (anyOf, allOf) = (query.AnyOf, query.AllOf);
         // Naming a community narrows the rows, not their sources: a row can cite its master's documents.
         var documents = Readable(string.IsNullOrWhiteSpace(community) ? scope : await ScopeAsync(userId, null, ct), null);
+        // Without its punctuation, as pages are searched: Postgres takes "Roofs/siding" for a file name.
         var matching = scope.Filter(db.ResponsibilityItems.AsNoTracking())
             .Where(r => r.Status == ResponsibilityStatus.Accepted)
-            .Select(r => new { Row = r, Words = EF.Functions.ToTsVector("english", r.Item + " " + string.Join(" ", r.Aliases)) })
+            .Select(r => new { Row = r, Words = EF.Functions.ToTsVector("english", ApplicationDbContext.RegexpReplace(r.Item + " " + string.Join(" ", r.Aliases), "[^[:alnum:]]+", " ", "g")) })
             .Where(r => r.Words.Matches(EF.Functions.ToTsQuery("english", anyOf)));
         var rows = await matching
             .OrderByDescending(r => r.Words.Matches(EF.Functions.ToTsQuery("english", allOf)))

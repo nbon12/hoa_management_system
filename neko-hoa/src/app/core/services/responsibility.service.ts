@@ -82,6 +82,8 @@ export interface DraftResult {
   alreadyListed: number;
   pagesRead: number;
   pagesLeft: number;
+  /** Rows already on the list that the document adds to or contradicts. They aren't changed. */
+  differing: { item: string; pages: number[] }[];
 }
 
 @Injectable({ providedIn: 'root' })

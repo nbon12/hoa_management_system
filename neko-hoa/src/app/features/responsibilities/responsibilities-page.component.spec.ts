@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { until } from '../board/architectural/arc-testing';
 import { LibraryService } from '../../core/services/library.service';
-import { ResponsibilityService } from '../../core/services/responsibility.service';
+import { DraftResult, ResponsibilityService } from '../../core/services/responsibility.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TestBed } from '@angular/core/testing';
 import { libraryProviders, refused } from '../library/library-testing';
@@ -21,9 +21,9 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
   });
 
   const open = async () => {
-    await render(ResponsibilitiesPageComponent, { providers: [...libraryProviders(library), { provide: ResponsibilityService, useValue: service }] });
+    const { fixture } = await render(ResponsibilitiesPageComponent, { providers: [...libraryProviders(library), { provide: ResponsibilityService, useValue: service }] });
     const toast = spyOn(TestBed.inject(ToastService), 'show');
-    return { toast };
+    return { toast, fixture };
   };
   const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
   const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
@@ -169,15 +169,27 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
     fireEvent.click(button('Draft rows'));
     await screen.findByText('Rows were just drafted from this document. Try again in ten minutes.');
 
-    let finish!: (r: { added: number; alreadyListed: number; pagesRead: number; pagesLeft: number }) => void;
+    let finish!: (r: DraftResult) => void;
     service.draft.and.returnValue(new Promise(resolve => { finish = resolve; }));
     fireEvent.click(button('Draft rows'));
     await screen.findByText('Reading the document. This can take a few minutes.');
-    finish({ added: 4, alreadyListed: 1, pagesRead: 6, pagesLeft: 2 });
+    finish({ added: 4, alreadyListed: 1, pagesRead: 6, pagesLeft: 2, differing: [] });
     await until(() => toast.calls.count() === 1);
     expect(service.draft).toHaveBeenCalledWith('c1', 'd2');
     expect(toast).toHaveBeenCalledWith("4 rows to check. 1 already on the list. 2 of the document's pages weren't read.");
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Look at these rows again')).toBeNull();
+  });
+
+  it('names the rows that a document contradicts or adds to, until they are dealt with', async () => {
+    const { toast, fixture } = await open();
+    await screen.findByRole('heading', { name: 'Roofs and siding' });
+    await fixture.componentInstance.onDrafted({ added: 0, alreadyListed: 3, pagesRead: 2, pagesLeft: 0, differing: [{ item: 'Fences', pages: [4] }, { item: 'Pool', pages: [2, 7] }] });
+    const notice = await screen.findByRole('group', { name: 'Look at these rows again' });
+    expect([...notice.querySelectorAll('li')].map(li => li.textContent!.trim())).toEqual(['Fences: page 4', 'Pool: pages 2, 7']);
+    expect(toast).toHaveBeenCalledWith('No new rows found. 3 already on the list. 2 of those need another look.');
+    fireEvent.click(button('Done'));
+    await until(() => !screen.queryByText('Look at these rows again'));
   });
 
   it('offers no drafting without the AI, and a way to start', async () => {

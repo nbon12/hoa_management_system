@@ -73,9 +73,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<HoaPaymentConfig> HoaPaymentConfigs => Set<HoaPaymentConfig>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
+    /// <summary>Postgres's own function, for queries only.</summary>
+    public static string RegexpReplace(string source, string pattern, string replacement, string flags) => throw new NotSupportedException();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(RegexpReplace))!).HasName("regexp_replace").IsBuiltIn();
 
         builder.Entity<UserProperty>(e =>
         {

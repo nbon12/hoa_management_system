@@ -35,7 +35,8 @@ As a board member, I have the AI draft rows from our declaration, check each aga
 10. **Given** a row with a source I can't open, **When** I view and save it, **Then** I don't see that source, and it isn't lost.
 11. **Given** I'm an owner, an accountant or from another community, **When** I call any of these endpoints, **Then** I get `403`.
 12. **Given** I'm on a sub-association's board, **When** I choose a row's pages, **Then** I can also choose the master's documents that I can read, and each says whose it is.
-13. **Given** a document that only managers can open, **When** a manager drafts from it, **Then** it is refused with the reason, and no row can be limited to managers, because the board couldn't check it.
+13. **Given** a document that only managers can open, **When** a manager drafts from it, **Then** it is refused with the reason, and no row can be limited to managers, because the board couldn't check it. If the document is closed to the board or deleted while the AI reads, nothing is saved.
+14. **Given** a row already on the list, **When** I draft from a document that names a party the row leaves open, or a different one, **Then** the row isn't changed, and the page names it with the pages to compare.
 
 ---
 
@@ -50,7 +51,7 @@ As an owner or board member using an AI assistant or the portal chat, I ask who 
 1. **Given** accepted rows of every visibility, **When** each role's AI calls `who_is_responsible`, **Then** it gets exactly the rows that role may see. Proposed and rejected rows are never returned.
 2. **Given** a row that cites a document I can't open, **When** I look it up, **Then** that source is left out.
 3. **Given** I live in a sub-association, **When** I look something up, **Then** I also get the master's rows that are open to owners, and every row names its association.
-4. **Given** nothing on the list matches, **When** I look it up, **Then** the AI is told to search the governing documents and to say that the list doesn't cover it.
+4. **Given** nothing on the list matches, **When** I look it up, **Then** the AI is told to search the governing documents and to say that the list doesn't cover it. If it had asked about one community only, it is told to look in the others first.
 5. **Given** I use another word for it, **When** I look it up, **Then** the row's other names, common synonyms and the community's word groups still find it, with the best match first.
 6. **Given** any lookup, **When** it completes, **Then** the log has who, which communities and which documents, and never what was asked.
 7. **Given** more rows match than one answer holds, **When** I look something up, **Then** the AI is told how many more there are.
@@ -61,7 +62,7 @@ As an owner or board member using an AI assistant or the portal chat, I ask who 
 - A document is deleted: its sources go with it. A row left without any stays, and the AI is told that there is no page to open.
 - Text in a document that tries to give the AI instructions is treated as content. The worst it can do is propose a wrong row, which a board member rejects.
 - A long document: only pages that speak of upkeep, cost or insurance are sent, and the page says how many of those weren't read.
-- A long document goes to the AI in parts, side by side. A part that fails doesn't lose what the others found. If two parts disagree on one thing, it is one row marked "Documents disagree".
+- A long document goes to the AI in parts, side by side. A part that fails doesn't lose what the others found. One thing found in two parts is one row, with the notes and other names of both. What one part leaves open, the other fills. Only two different answers make it "Documents disagree".
 - A row is added while the AI reads, or two people add the same thing at once: there is still one row.
 - A rejected row whose name is in use again can't be accepted.
 - A community without a short name goes by its legal name.
@@ -114,11 +115,12 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/Documents/Responsib
 | US1-S10 | `ASourceTheEditorCantSee_IsHiddenAndKept` |
 | US1-S11 | `PeopleWhoDontManageDocuments_GetNothingFromThePage` |
 | US1-S12 | `ASubAssociationsBoard_CanCiteTheMastersOpenDocuments`; component spec › "offers the master association's documents as sources, and says whose they are" |
-| US1-S13 | `ADocumentOnlyManagersCanOpen_GivesNoRows` |
+| US1-S13 | `ADocumentOnlyManagersCanOpen_GivesNoRows`; `ADocumentThatChangesWhileTheAiReads_IsNotOpenedUpByItsRows` |
+| US1-S14 | `ADocumentThatContradictsTheList_NamesThoseRows`; component spec › "names the rows that a document contradicts or adds to, until they are dealt with" |
 | US2 Independent Test, US2-S1, SC-001 | `McpToolTests.EachRolesAi_GetsExactlyThatRolesDocuments_FromEveryTool`; `AskTests.EachRole_GetsExactlyItsOwnDocuments_FromEveryTool`; `AnOwner_SeesOwnerRows_WithoutTheSourcesTheyCantOpen` |
 | US2-S2, FR-006 | `AnOwner_SeesOwnerRows_WithoutTheSourcesTheyCantOpen` |
 | US2-S3 | `ASubAssociationsOwner_GetsTheMastersOwnerRows_AndEachRowNamesItsAssociation` |
-| US2-S4 | `NothingListed_SaysSo_AndPointsToTheDocuments` |
+| US2-S4 | `NothingListed_SaysSo_AndPointsToTheDocuments`; `NothingInTheNamedCommunity_SendsTheAiToTheOthers` |
 | US2-S5 | `ARowIsFound_ByItsOtherNamesAndSynonyms`; `KnowledgeQueryTests.WordGroups_WidenAWord_BuiltInAndCommunity` |
 | US2-S6, FR-007 | `ALookup_IsLoggedByIds_NeverByWhatWasAsked`; for drafting, `DraftingIsRefused_WithoutTheAi_BeforeConversion_AndTwiceInARow` |
 | Edge: documents disagree, a document is deleted | `ADisagreement_AndARowWithoutPages_AreSaidPlainly` |

@@ -51,6 +51,15 @@ const LIMIT = 25;
         </div>
         @if (status() === 'Proposed' && !list()!.canDecide && list()!.items.length) { <p class="muted">You can prepare these rows. A board member accepts them.</p> }
 
+        @if (differing().length) {
+          <div class="card card--dashed" role="group" aria-labelledby="rs-differing">
+            <h2 class="section-title" id="rs-differing">Look at these rows again</h2>
+            <p>That document adds to or contradicts rows already on the list. They haven't been changed.</p>
+            <ul class="rs__differing">@for (d of differing(); track d.item) { <li><strong>{{ d.item }}</strong>: {{ d.pages.length === 1 ? 'page' : 'pages' }} {{ d.pages.join(', ') }}</li> }</ul>
+            <button type="button" class="btn" (click)="differing.set([])">Done</button>
+          </div>
+        }
+
         <ul class="rs__rows">
           @for (r of list()!.items; track r.id) {
             <li class="card">
@@ -106,6 +115,7 @@ const LIMIT = 25;
     .rs__crumbs { font-size: 12px; }
     .rs__gap { margin-top: 12px; }
     .rs__rows, .rs__sources { list-style: none; display: flex; flex-direction: column; }
+    .rs__differing { margin: 8px 0 12px 18px; }
     .rs__rows { gap: 12px; }
     .rs__sources { gap: 6px; margin: 10px 0; font-size: 13px; }
     .rs__parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; margin: 10px 0; }
@@ -135,6 +145,8 @@ export class ResponsibilitiesPageComponent {
   readonly busy = signal(false);
   readonly editing = signal<Responsibility | 'new' | null>(null);
   readonly drafting = signal(false);
+  /** What the last drafting found that rows already on the list don't say. */
+  readonly differing = signal<DraftResult['differing']>([]);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   /** Only the newest request may fill the page. */
   private request = 0;
@@ -155,6 +167,7 @@ export class ResponsibilitiesPageComponent {
         this.list.set(null);
         this.editing.set(null);
         this.drafting.set(false);
+        this.differing.set([]);
         this.status.set('Proposed');
         this.offset.set(0);
         if (id) void this.load();
@@ -212,8 +225,10 @@ export class ResponsibilitiesPageComponent {
 
   onDrafted(result: DraftResult): Promise<void> {
     this.drafting.set(false);
+    this.differing.set(result.differing);
     const parts = [result.added === 0 ? 'No new rows found.' : result.added === 1 ? '1 row to check.' : `${result.added} rows to check.`];
     if (result.alreadyListed) parts.push(`${result.alreadyListed} already on the list.`);
+    if (result.differing.length) parts.push(`${result.differing.length === 1 ? '1 of those needs' : `${result.differing.length} of those need`} another look.`);
     if (result.pagesLeft) parts.push(`${result.pagesLeft} of the document's pages weren't read.`);
     this.toast.show(parts.join(' '));
     return this.show('Proposed');

@@ -87,4 +87,7 @@ public sealed record ResponsibilityListResponse(
 /// <param name="AlreadyListed">Things the AI found that already have a row, a rejected one included.</param>
 /// <param name="PagesRead">Pages that mention maintenance, cost or insurance. The rest aren't sent to the AI.</param>
 /// <param name="PagesLeft">Such pages that didn't fit, or that the AI didn't get through.</param>
-public sealed record ResponsibilityDraftResponse(int Added, int AlreadyListed, int PagesRead, int PagesLeft);
+/// <param name="Differing">Listed rows that these pages add to or contradict. The rows themselves aren't changed.</param>
+public sealed record ResponsibilityDraftResponse(int Added, int AlreadyListed, int PagesRead, int PagesLeft, IReadOnlyList<ResponsibilityDifferenceDto> Differing);
+
+public sealed record ResponsibilityDifferenceDto(string Item, IReadOnlyList<int> Pages);

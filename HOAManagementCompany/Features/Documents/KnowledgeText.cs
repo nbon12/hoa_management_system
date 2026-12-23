@@ -83,9 +83,11 @@ public static class KnowledgeText
         return text.ToString();
     }
 
-    public static string Responsibility(KnowledgeResponsibilities found)
+    public static string Responsibility(KnowledgeResponsibilities found, bool narrowed = false)
     {
         var rows = found.Items;
+        if (rows.Count == 0 && narrowed)
+            return "The responsibility list has nothing on that for the community you named. The person's other associations weren't checked: look it up again without community before you say that the list doesn't cover it.";
         if (rows.Count == 0)
             return "The responsibility list has nothing on that. Search the governing documents instead, and tell the person that the list doesn't cover it.";
         var text = new StringBuilder("Rows of the responsibility list, best match first. Confirm the answer on the cited pages.\n");
