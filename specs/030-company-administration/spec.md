@@ -446,6 +446,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **FR-001**: System MUST model the **management company** as its own record that owns its communities, its Company Administrators and its default settings. There is exactly one per deployment for now. Nothing in the model may assume there can only ever be one.
 - **FR-002**: System MUST store a company-level **Company Administrator** role, separate from community memberships, and resolve it server-side on every request. It MUST NOT be derived from any community role, and no community role may be derived from it.
 - **FR-003**: Holding the Company Administrator role MUST NOT by itself grant board powers in any community: no vote, no recording or resending of ARC outcomes, no reading of ARC applications or attachments, and no association-wide homeowner or financial data beyond what this spec's pages show. A Company Administrator who needs those must hold the matching community membership.
+  - *Extended by 033 to 036 (2026-12-23):* the role also lets them read and manage the documents of their company's communities, ask the document chat, and prepare responsibility rows. Accepting, rejecting or changing a row in use still needs a Board Member membership (036 FR-004).
 - **FR-003a**: Nobody may grant a membership, appointment, invitation, resident link or Company Administrator role to their own account or to their own email. Such a request MUST be refused with `SELF_GRANT_NOT_ALLOWED`. A Company Administrator who needs a community role must get it from another Company Administrator or from that community's Community Manager. (A Community Manager becoming the first manager of a community they add, FR-008, is not a grant.)
 - **FR-004**: Every authorization check in this spec, except invitation acceptance, MUST be decided server-side through the spec 025 community-scope resolver. The resolver is extended so that its capabilities encode the permissions table exactly (FR-005). Capability names are set in the plan; the owner's examples are ManageCommunities, AppointCommunityManagers, ManageCompanyDefaults and ManageCompanyAdministrators. There are three kinds of check:
   - **(a) Community-scoped.** Passed by that community's effective Community Manager and by a Company Administrator, decided per community and never through the parent link. They cover:
@@ -471,7 +472,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
      - Archived: refuse with `COMMUNITY_ARCHIVED`, except Restore and ending memberships by a Company Administrator, and the reads allowed by FR-012 and FR-012a;
      - Onboarding: refuse resident actions with `COMMUNITY_NOT_ACTIVE` (FR-012a).
   3. Only then apply entity rules, for example `LAST_MANAGER` or spec 027's application rules.
-- **FR-005**: Permissions MUST match the table above. Any action not listed for a role is refused.
+- **FR-005**: Permissions MUST match the table above. Any action not listed for a role is refused. *(Amended 2026-12-23: the table covers this spec's own actions. Specs 033, 035 and 036 add the capabilities `ViewDocuments`, `ManageDocuments`, `AskDocuments` and `ConfirmResponsibilities`, and say who holds each.)*
 
 ### Communities
 
@@ -538,7 +539,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **FR-016**: A parent MAY be set when a community is added. A Company Administrator may choose any non-archived community; a Community Manager only one they manage. Changing the parent later is Company Administrator only.
   - A community MUST NOT become its own ancestor (`PARENT_CYCLE`).
   - An archived community cannot be chosen as a parent (`PARENT_ARCHIVED`).
-  - The parent link MUST NOT change anyone's access (spec 025).
+  - The parent link MUST NOT change anyone's access (spec 025). *(Amended 2026-12-23 by PRs #390 and #393, one exception: with an Active parent, people with rights in the sub-association can also read the parent's Owner documents, and its accepted responsibility rows that are open to owners. See 025 FR-012.)*
 - **FR-017**: A Community Manager MUST be able to edit their own community's legal name, community name, county, formation date, management start date and description, but not its status or parent. A Company Administrator may edit all of them. The FR-006 rules apply on edit, with one difference: a required field that has a value cannot be cleared, but a field left empty by the spec 025 backfill may stay empty until filled. The Profile section flags any missing required fields.
 
   Profile fields save **one at a time** (Clarifications 2026-10-14). When the person finishes a field, that field alone is validated and saved, and a short "Saved" text with a checkmark appears next to it. A field that fails validation shows its message under it, is not saved and keeps what was typed. Each field save is logged with old and new values (FR-033). `[no WFb]`
@@ -674,7 +675,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
   It MUST sort A–Z by community name by default, let the community name, status and parent columns be sorted, filter by status and by "No manager", search by community name or legal name (case-insensitive partial match), and paginate with a default of 25 and a maximum of 100 (Clarifications 2026-10-14). `[no WFb]`
 - **FR-035**: The portfolio MUST NOT be offered to anyone but a Company Administrator, and a direct request from anyone else MUST be refused with 403 `FORBIDDEN`.
-- **FR-036**: A Company Administrator MUST be able to open the **company area** from the top-bar account controls (spec 025 FR-019) without holding any community membership. The company area holds the portfolio, Add community, Company defaults, Company administrators, and each community's Community settings page. Holding the grant alone does not show the spec 025 board-mode control and unlocks no other board page (FR-003). A Community Manager reaches Add community from board mode. `[no WFb]`
+- **FR-036**: A Company Administrator MUST be able to open the **company area** from the top-bar account controls (spec 025 FR-019) without holding any community membership. The company area holds the portfolio, Add community, Company defaults, Company administrators, and each community's Community settings page. *(Extended by 033 to 036: also each community's Documents, Who's responsible and Ask your documents pages, and Connect your AI.)* Holding the grant alone does not show the spec 025 board-mode control and unlocks no other board page (FR-003). A Community Manager reaches Add community from board mode. `[no WFb]`
 - **FR-036a**: Sign-in, token refresh, mode switch and the current-user endpoint MUST succeed for a user with no linked home. Their tokens carry no property, and every resident endpoint refuses them (FR-024g). After sign-in, a user with no usable home lands, in this order:
   1. in board mode, if they hold an effective non-resident membership in an Onboarding or Active community;
   2. otherwise in the company area, if they are a Company Administrator;
@@ -735,7 +736,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - a Community Manager's parent picker (only communities they manage);
   - spec 025's "My Communities".
 
-  Cross-community access stays denied by default (025 FR-013). Community scope never follows the parent link.
+  Cross-community access stays denied by default (025 FR-013). Community scope never follows the parent link, except for reading the parent's Owner documents and accepted rows (033, 036; see 025 FR-012).
 - **Authorization**: Every action is checked server-side on every request, through the 025 resolver extended per FR-004 and in the FR-004a order. The checks use the persisted Company Administrator grant, community memberships and resident links. Resident endpoints in every spec re-check the resident link and community status on each request (FR-024g). The client's mode, route or token claims are never an authorization input. Frontend checks only hide controls a user can't use. Constitution §3 ("an HOA MUST have at least one ... management administrator at all times") is met in three ways:
   - FR-020's open-ended-manager rule;
   - FR-010's activation and restore rules;

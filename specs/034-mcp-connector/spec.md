@@ -43,7 +43,7 @@ As a connected person, my AI can list, search and read the documents I may read,
 **Acceptance Scenarios**:
 
 1. **Given** documents of every visibility, **When** each role's AI calls `catalog`, `search` or `read_document`, **Then** it gets exactly the documents that role can read in the portal, and a document outside that is answered as if it didn't exist.
-2. **Given** a connected AI, **When** it lists the tools, **Then** it finds `catalog`, `search` and `read_document`, each marked read-only, and server instructions that require citations `[D12 p.3]` and naming the association.
+2. **Given** a connected AI, **When** it lists the tools, **Then** it finds `catalog`, `search`, `read_document` and, since 036, `who_is_responsible`, each marked read-only, and server instructions that require citations `[D12 p.3]` and naming the association.
 3. **Given** a search with matches, **When** it completes, **Then** each hit reads `[D12 p.3] (community) title`, says when the document is a Draft, and has a snippet.
 4. **Given** a document, **When** the AI reads pages "3-5", **Then** it gets a header with title, community, category, authority, effective date and review status, then the pages with `<!-- page N -->` markers.
 5. **Given** bad input, such as an unknown category or an unreadable page list, **When** a tool is called, **Then** the AI gets a tool error that says what to send instead.
@@ -124,7 +124,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 - **The consent page is the portal's own page**, and the metadata points to it directly, so people sign in where they always do.
 - **Access tokens** are signed, last an hour and are checked against the live connection on every request, so disconnecting works at once.
 - **One scope**, `documents:read`. Refresh tokens are always issued; a client that also asks for `offline_access` is accepted.
-- **`who_is_responsible`**, the fourth tool in the handoff, arrives with the responsibility matrix (036).
+- **`who_is_responsible`**, the fourth tool in the handoff, arrived with the responsibility matrix (036, PR #393).
 - **There is no profile page yet**, so connections are managed on the Connect your AI page itself, which every signed-in person can open.
 - **ChatGPT's own documentation** couldn't be opened from the build environment; its steps follow several published guides and avoid claims about plans.
 - **Per-PR environments** share Dev's settings and so advertise Dev's address. Connecting an AI is tested in the automated suite and works in Dev.
