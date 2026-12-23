@@ -79,8 +79,11 @@ test.describe('Logout', () => {
     await establishSession(page);
     await page.goto('/app/dashboard');
     await expect(page.getByRole('button', { name: /Sign out/i })).toBeVisible({ timeout: 10_000 });
+    // The page moves to /login before the server has ended the session. Loading another page then would cancel that request.
+    const ended = page.waitForResponse(r => r.url().endsWith('/auth/logout') && r.request().method() === 'POST');
     await page.getByRole('button', { name: /Sign out/i }).click();
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+    expect((await ended).status()).toBe(204);
 
     // Visiting a protected route now should redirect back to login
     await page.goto('/app/dashboard');
