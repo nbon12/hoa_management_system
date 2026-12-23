@@ -86,6 +86,8 @@ As someone who has never done this, I get the exact steps for the assistant I us
 - The client's metadata document can't be fetched, is too large, redirects, names a different `client_id`, or lives at a private network address: the request is refused as an unknown client, and no private address is ever contacted.
 - Two refreshes with the same token within seconds of each other are a client race, not theft: one succeeds, the other gets `invalid_grant`, and the connection lives on.
 - A connection unused for 60 days expires.
+- A token request whose form can't be read, or is larger than 32 KB, is refused with `invalid_request`. It isn't an error on our side, so nothing is logged as one.
+- A document is described by the pages that have text, whatever its conversion is doing: one that is being converted again keeps its old text, and one that is partly converted says how many of its pages have text.
 - A person with no readable community can't allow an app; the page says there is nothing to share yet.
 
 ## Requirements *(mandatory)*

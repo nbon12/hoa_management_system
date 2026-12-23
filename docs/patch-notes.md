@@ -21,6 +21,7 @@ Spec: [034-mcp-connector](../specs/034-mcp-connector/spec.md). Second of four, a
 
 - AI tokens have the audience `<API origin>/mcp` and are refused by the portal's API; portal tokens are refused by `/mcp`. Keep it that way when touching the JWT setup.
 - `KnowledgeText` holds the tool output format and the answering rules. The portal chat (035) uses the same text.
+- `KnowledgeDocument.ConvertedPages` says how much text a document has. Use it rather than `ConversionStatus`, which only says how a conversion is going.
 - The sign-in page accepts a `returnUrl`, but only for `/connect?…`. Don't widen it: it guards against open redirects.
 
 **Shared UI**
@@ -29,6 +30,7 @@ Spec: [034-mcp-connector](../specs/034-mcp-connector/spec.md). Second of four, a
 
 **Open follow-ups**
 
+- `RateLimiting:TrustedEdge` isn't set in any environment, so callers without a known address share one limit. A flood of anonymous requests can hold up new app registrations, not connected apps.
 - `AiConnections:Enabled` is off unless the environment has its own API domain. It is on in Dev.
 
 ---
