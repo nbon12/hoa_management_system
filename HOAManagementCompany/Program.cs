@@ -221,6 +221,9 @@ builder.Services.AddValidatedOptions<DocumentKnowledgeOptions, DocumentKnowledge
     builder.Configuration, DocumentKnowledgeOptions.SectionName);
 builder.Services.AddValidatedOptions<AnthropicOptions, AnthropicOptionsValidator>(
     builder.Configuration, AnthropicOptions.SectionName);
+// Portal document chat (035): switch, model and limits.
+builder.Services.AddValidatedOptions<DocumentChatOptions, DocumentChatOptionsValidator>(
+    builder.Configuration, DocumentChatOptions.SectionName);
 // AI connections (034): the remote MCP server, its public address and token lifetimes.
 builder.Services.AddValidatedOptions<AiConnectionOptions, AiConnectionOptionsValidator>(
     builder.Configuration, AiConnectionOptions.SectionName);
@@ -550,6 +553,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Residents.ResidentAcces
 // ── Document knowledge base (033-document-knowledge) ──────────────────────
 builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentScopeResolver>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentKnowledgeService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.KnowledgeToolbox>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentConversionService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Documents.IDocumentConverter,
     HOAManagementCompany.Features.Documents.ClaudeDocumentConverter>();
@@ -558,6 +562,10 @@ builder.Services.AddSingleton<HOAManagementCompany.Features.Documents.AnthropicC
 // The SDK applies its own timeouts and a streamed answer can outlast HttpClient's 100-second default.
 builder.Services.AddHttpClient(HOAManagementCompany.Features.Documents.AnthropicClientFactory.HttpClientName,
     http => http.Timeout = Timeout.InfiniteTimeSpan);
+
+// ── Portal document chat (035-document-chat) ──────────────────────────────
+builder.Services.AddScoped<HOAManagementCompany.Features.DocumentChat.ChatAccess>();
+builder.Services.AddScoped<HOAManagementCompany.Features.DocumentChat.DocumentChatService>();
 
 // ── AI connections: MCP server and OAuth (034-mcp-connector) ──────────────
 builder.Services.AddAiConnections();

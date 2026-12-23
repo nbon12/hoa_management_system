@@ -53,7 +53,10 @@ public enum CommunityCapability
     ViewDocuments,
 
     // 033: add, convert, edit, review and delete documents, and edit word groups.
-    ManageDocuments
+    ManageDocuments,
+
+    // 035 FR-002: ask the document chat. Owners get it from their home and the community's setting instead.
+    AskDocuments
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

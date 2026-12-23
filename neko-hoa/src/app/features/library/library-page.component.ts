@@ -28,6 +28,7 @@ const LIMIT = 25;
     <div class="page-header">
       <h1 class="page-title">Documents <span class="hand">library</span></h1>
       <div class="page-header__actions">
+        <a class="btn" [routerLink]="askLink()">Ask a question</a>
         <button type="button" class="btn btn--primary" [disabled]="!list()" (click)="adding.set(true)">Add a document</button>
       </div>
     </div>
@@ -111,6 +112,8 @@ export class LibraryPageComponent implements OnDestroy {
   private router = inject(Router);
   private toast = inject(ToastService);
   readonly ctx = libraryContext();
+  /** 035 */
+  readonly askLink = computed(() => this.ctx.inCompanyArea() ? ['/app/company/communities', this.ctx.communityId(), 'ask'] : ['/app/board/ask']);
 
   readonly limit = LIMIT;
   readonly visibilities = VISIBILITIES;

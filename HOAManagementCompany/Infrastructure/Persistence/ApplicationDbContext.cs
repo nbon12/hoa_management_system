@@ -39,6 +39,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<KnowledgeAlias> KnowledgeAliases => Set<KnowledgeAlias>();
     public DbSet<AiConnection> AiConnections => Set<AiConnection>();
     public DbSet<AiConnectionSecret> AiConnectionSecrets => Set<AiConnectionSecret>();
+    public DbSet<DocumentChatUsage> DocumentChatUsages => Set<DocumentChatUsage>();
 
     // Board member experience (025-board-overall-design).
     public DbSet<Community> Communities => Set<Community>();
@@ -332,6 +333,18 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(s => s.Hash).IsUnique();
             e.HasOne(s => s.Connection).WithMany(c => c.Secrets).HasForeignKey(s => s.ConnectionId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable("AiConnectionSecrets");
+        });
+
+        builder.Entity<DocumentChatUsage>(e =>
+        {
+            e.Property(u => u.Outcome).HasConversion<string>().HasMaxLength(20);
+            e.Property(u => u.Model).HasMaxLength(100);
+            // The two counts made before every question.
+            e.HasIndex(u => new { u.CommunityId, u.AskedAt });
+            e.HasIndex(u => new { u.UserId, u.AskedAt });
+            e.HasOne(u => u.Community).WithMany().HasForeignKey(u => u.CommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(u => u.User).WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.SetNull);
+            e.ToTable("DocumentChatUsages");
         });
 
         builder.Entity<KnowledgeAlias>(e =>

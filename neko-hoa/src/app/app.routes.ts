@@ -61,12 +61,15 @@ export const routes: Routes = [
       { path: 'community/calendar',      loadComponent: () => import('./features/community/calendar/calendar.component').then(m => m.CalendarComponent) },
       { path: 'community/violations',    loadComponent: () => import('./features/community/violations/violations.component').then(m => m.ViolationsComponent) },
       { path: 'community/documents',     loadComponent: () => import('./features/community/documents/documents.component').then(m => m.DocumentsComponent) },
+      // 035: ask a question about the documents. The board and company areas have their own addresses, below.
+      { path: 'community/ask', data: { area: 'resident' }, loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
 
       // Board (025) — guarded by authGuard + boardGuard; role-gated routes carry requiredRoles.
       { path: 'board/home',        canActivate: [boardGuard], loadComponent: () => import('./features/board/community-home/community-home.component').then(m => m.CommunityHomeComponent) },
       { path: 'board/communities', canActivate: [boardGuard], loadComponent: () => import('./features/board/communities/communities.component').then(m => m.CommunitiesComponent) },
       { path: 'board/metrics',     canActivate: [boardGuard], loadComponent: () => import('./features/board/metrics/metrics-page.component').then(m => m.BoardMetricsPageComponent) },
       { path: 'board/architectural', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/architectural/applications-page.component').then(m => m.ApplicationsPageComponent) },
+      { path: 'board/ask', canActivate: [boardGuard], loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
       // 033: the community's document library and the review screen.
       { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
       { path: 'board/documents/:documentId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
@@ -92,6 +95,7 @@ export const routes: Routes = [
       // 030 US7 / FR-037: grant and revoke the Company Administrator role.
       { path: 'company/administrators', canActivate: [companyAdminGuard], loadComponent: () => import('./features/company/company-administrators.component').then(m => m.CompanyAdministratorsComponent) },
       { path: 'company/defaults', canActivate: [companyAdminGuard], data: { mode: 'company' }, loadComponent: () => import('./features/company/company-defaults.component').then(m => m.CompanyDefaultsComponent) },
+      { path: 'company/communities/:communityId/ask', canActivate: [companyAdminGuard], loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
       { path: 'company/communities/:communityId/documents', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
       { path: 'company/communities/:communityId/documents/:documentId', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
       { path: 'company/communities/:communityId/settings', pathMatch: 'full', redirectTo: 'company/communities/:communityId/settings/profile' },

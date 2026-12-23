@@ -6,6 +6,33 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-23 · Ask your documents: a chat in the portal · [#392](https://github.com/nbon12/hoa_management_system/pull/392)
+
+Spec: [035-document-chat](../specs/035-document-chat/spec.md). Third of four, after 034.
+
+**What changed**
+
+- **"Ask your documents"** is a new page in the resident and board menus, and in the company area from a community's Documents page. The answer streams in, and its citations open the PDF at the page.
+- **The portal pays for these answers**, so questions are counted: 30 per person per day and 500 per community per month by default (`DocumentChat` options). Only counts and tokens are stored (`DocumentChatUsages`), never a question or an answer.
+- **Owners can't ask until their board allows it** with "Owners can ask too" on that page (`Communities.OwnerChatEnabled`).
+- The chat is off until the environment has a Claude API key.
+
+**Contracts to know**
+
+- `KnowledgeToolbox` defines the AI's tools once, for `/mcp` and the chat. Add or change a tool there.
+- `POST /communities/{id}/document-chat` answers with server-sent events (`lookup`, `text`, `done`, `problem`), or a JSON refusal. Text before a `lookup` is a remark, not the answer.
+- New capability `AskDocuments`: board, manager, accountant and Company Administrator.
+
+**Shared UI**
+
+- `openInTab` (`neko-hoa/src/app/shared/open-in-tab.ts`) opens a signed link in a new tab safely. Use it instead of copying the pattern.
+
+**Open follow-ups**
+
+- The question set hasn't been answered by a real AI yet. The quickstart has the command.
+
+---
+
 ## 2026-12-23 · Connect your own AI: an MCP server over the association's documents · [#391](https://github.com/nbon12/hoa_management_system/pull/391)
 
 Spec: [034-mcp-connector](../specs/034-mcp-connector/spec.md). Second of four, after 033.
