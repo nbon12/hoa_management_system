@@ -18,5 +18,7 @@ export function arcContext() {
   return {
     communityId,
     isManager: computed(() => roles().has('CommunityManager')),
+    /** The roles the Documents page is open to (app.routes.ts). */
+    managesDocuments: computed(() => roles().has('CommunityManager') || roles().has('BoardMember')),
   };
 }

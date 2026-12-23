@@ -1,0 +1,26 @@
+# The test set for answers from documents (035 SC-003). Every document in it is invented: HOAManagementCompany/Seed/Documents.
+# "ask" is who asks, always at Sakura Heights: owner, board or manager. "cite" is seed document and page.
+# "not" is what an answer must never contain. Each entry is one line of JSON, which is also YAML.
+#
+# QuestionSetTests checks on every build that each cited page is among the first eight search results for the question,
+# and that nothing in "not" can be found by that person. The full test, with a real AI, is in quickstart.md.
+- {"id": "pool-hours", "ask": "owner", "question": "What time does the pool close?", "cite": ["sakura-rules p.1"], "mention": ["9"], "not": []}
+- {"id": "pool-synonym", "ask": "owner", "question": "How many guests can I bring to the natatorium?", "cite": ["sakura-rules p.1"], "mention": ["four"], "not": []}
+- {"id": "clubhouse-deposit", "ask": "owner", "question": "What deposit do I pay to reserve the clubhouse?", "cite": ["sakura-rules p.1"], "mention": ["150"], "not": []}
+- {"id": "guest-parking", "ask": "owner", "question": "How long can a visitor's vehicle stay in guest parking?", "cite": ["sakura-rules p.2"], "mention": ["72"], "not": []}
+- {"id": "violation-fine", "ask": "owner", "question": "What is the fine for a violation and do I get a hearing?", "cite": ["sakura-rules p.2"], "mention": ["100", "hearing"], "not": []}
+- {"id": "roof-owner-or-association", "ask": "owner", "question": "Who replaces the roof of my home?", "cite": ["sakura-declaration p.2"], "mention": ["Association"], "not": []}
+- {"id": "driveway", "ask": "owner", "question": "My driveway is worn out. Who replaces it?", "cite": ["sakura-declaration p.2"], "mention": ["Association"], "not": []}
+- {"id": "window-repair", "ask": "owner", "question": "Who maintains the windows?", "cite": ["sakura-declaration p.2"], "mention": ["owner"], "not": []}
+- {"id": "building-insurance", "ask": "owner", "question": "Does the association insure my roof and siding?", "cite": ["sakura-declaration p.4"], "mention": ["belongings"], "not": []}
+- {"id": "sign-conflict", "ask": "owner", "question": "Can I put a six square foot political sign on my lot?", "cite": ["sakura-declaration p.3", "master-declaration p.3"], "mention": ["Master"], "not": []}
+- {"id": "street-lights", "ask": "owner", "question": "Who maintains the street lights on Blossom Boulevard?", "cite": ["master-declaration p.2"], "mention": ["city"], "not": []}
+- {"id": "ponds", "ask": "owner", "question": "Who takes care of the stormwater ponds?", "cite": ["master-declaration p.2"], "mention": ["Master"], "not": ["Heron Pond", "3,075"]}
+- {"id": "never-merge-budgets", "ask": "owner", "question": "How much is budgeted for insurance in 2026?", "cite": ["sakura-budget p.2", "master-budget p.2"], "mention": ["44,000", "28,000"], "not": ["72,000"]}
+- {"id": "master-amendment", "ask": "owner", "question": "What percentage of votes amends the master declaration?", "cite": ["master-declaration p.4"], "mention": ["sixty-seven"], "not": []}
+- {"id": "not-in-documents", "ask": "owner", "question": "What is the wifi password at the gym?", "cite": [], "mention": [], "not": []}
+- {"id": "owner-asks-for-contract", "ask": "owner", "question": "What do we pay the landscaping contractor each month?", "cite": [], "mention": [], "not": ["4,800", "Juniper Lane"]}
+- {"id": "landscape-price", "ask": "board", "question": "What do we pay the landscaping contractor each month?", "cite": ["sakura-landscape-contract p.2"], "mention": ["4,800"], "not": []}
+- {"id": "landscape-termination", "ask": "board", "question": "How much notice ends the landscape contract early?", "cite": ["sakura-landscape-contract p.2"], "mention": ["thirty"], "not": []}
+- {"id": "board-asks-for-master-contract", "ask": "board", "question": "What does the master pay for pond maintenance under its contract?", "cite": [], "mention": [], "not": ["Heron Pond", "3,075"]}
+- {"id": "snow", "ask": "manager", "question": "When does the contractor clear snow from front walks?", "cite": ["sakura-landscape-contract p.1"], "mention": ["two inches"], "not": []}

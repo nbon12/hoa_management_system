@@ -4,6 +4,7 @@ import { LibraryDetail, LibraryPage, LibraryService } from '../../core/services/
 import { ToastService } from '../../core/services/toast.service';
 import { DialogComponent } from '../../shared/dialog.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
+import { openInTab } from '../../shared/open-in-tab';
 import { PdfPageComponent } from '../../shared/pdf-page.component';
 import { refusalCodeOf } from '../../shared/refusal-messages';
 import { formatPlainDate } from '../../shared/date-format';
@@ -273,16 +274,9 @@ export class DocumentReviewComponent implements OnDestroy {
   }
 
   async openPdf(): Promise<void> {
-    // Opened first, so the browser ties it to the click; the opener is severed before it navigates.
-    const tab = window.open('about:blank', '_blank');
     try {
-      const url = await this.library.link(this.id(), this.page());
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = url;
-      } else window.open(url, '_blank', 'noopener,noreferrer');
+      await openInTab(() => this.library.link(this.id(), this.page()));
     } catch (e) {
-      tab?.close();
       this.toast.show(errorMessage(e, "Couldn't open the PDF. Try again."));
     }
   }

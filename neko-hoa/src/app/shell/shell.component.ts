@@ -202,6 +202,7 @@ export class ShellComponent implements OnInit {
       { label: 'Calendar',      route: '/app/community/calendar' },
       { label: 'Violations',    route: '/app/community/violations' },
       { label: 'Documents',     route: '/app/community/documents' },
+      { label: 'Ask your documents', route: '/app/community/ask' },
       { label: 'Connect your AI', route: '/app/connect-ai' },
     ]},
   ];

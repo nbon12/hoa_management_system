@@ -79,6 +79,14 @@ describe('BoardNavigationService.buildNav (pure derivation)', () => {
     expect(documents('Accountant').locked).toBeTrue();
   });
 
+  it('035: every role can open Ask your documents', () => {
+    for (const role of ['BoardMember', 'CommunityManager', 'Accountant']) {
+      const ask = item(BoardNavigationService.buildNav({ roles: [role], communityCount: 1 }), 'Ask your documents')!;
+      expect(ask.route).toBe('/app/board/ask');
+      expect(ask.locked || ask.disabled).toBeFalsy();
+    }
+  });
+
   it('027: Architectural Applications is live for board members and managers, locked for accountants', () => {
     for (const role of ['BoardMember', 'CommunityManager']) {
       const arc = item(BoardNavigationService.buildNav({ roles: [role], communityCount: 1 }), 'Architectural Applications')!;

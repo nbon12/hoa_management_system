@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { CommunityService } from '../../../core/services/community.service';
 import { DocumentHit, LibraryService } from '../../../core/services/library.service';
+import { openInTab } from '../../../shared/open-in-tab';
 import { DocumentSearchComponent } from '../../../shared/document-search.component';
 import { HOADocument, DocumentCategory } from '../../../core/models';
 
@@ -171,18 +172,9 @@ export class DocumentsComponent implements OnInit {
   private async openUrl(id: string, getUrl: () => Promise<string>) {
     this.error.set('');
     this.downloadingId.set(id);
-    const tab = window.open('about:blank', '_blank');
     try {
-      const url = await getUrl();
-      if (tab) {
-        // 020-D FR-D6: sever the opener BEFORE navigating — after is a reverse-tabnabbing window.
-        tab.opener = null;
-        tab.location.href = url;
-      } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
+      await openInTab(getUrl);
     } catch (e: any) {
-      tab?.close();
       this.error.set(e?.error?.message ?? 'Download failed. Please try again.');
     } finally {
       this.downloadingId.set(null);
