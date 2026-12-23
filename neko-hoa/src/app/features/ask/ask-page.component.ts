@@ -282,12 +282,14 @@ export class AskPageComponent implements OnDestroy {
 
   async letOwnersAsk(box: HTMLInputElement): Promise<void> {
     const enabled = box.checked;
+    const communityId = this.ctx.communityId()!;
     this.saving.set(true);
     try {
-      this.state.set(await this.chat.letOwnersAsk(this.ctx.communityId()!, enabled));
+      const saved = await this.chat.letOwnersAsk(communityId, enabled);
+      if (this.ctx.communityId() === communityId) this.state.set(saved);
       this.toast.show(enabled ? 'Owners can ask now.' : 'Owners can no longer ask.');
     } catch {
-      box.checked = !enabled;
+      if (this.ctx.communityId() === communityId) box.checked = !enabled;
       this.toast.show("Couldn't save that. Try again.");
     } finally {
       this.saving.set(false);

@@ -120,6 +120,23 @@ public class ChatLimitTests(TestDatabaseFixture fixture) : ChatTestBase(fixture)
         Assert.Equal((200L, 40L, 100L, 20L), (usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens, usage.CacheWriteTokens));
     }
 
+    // US2-S5: a model that declines partway hands over. Only the second one's lookup runs and goes back, and both are counted.
+    [Fact]
+    public async Task WhenAnotherModelTakesOver_TheAnswerGoesOn_AndBothAreCounted()
+    {
+        var (community, board, _) = await BoardMemberAsync();
+        Claude.HandsOver("claude-opus-4-8", "search", new { query = "x" }).Fails();
+
+        await ToldAsync(await AskAsync(board, community));
+
+        var echoed = Claude.Requests[1].GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(["text", "fallback", "thinking", "tool_use"], echoed[^2].GetProperty("content").EnumerateArray().Select(b => b.GetProperty("type").GetString()));
+        Assert.Equal("toolu_kept", Assert.Single(echoed[^1].GetProperty("content").EnumerateArray()).GetProperty("tool_use_id").GetString());
+        var usage = Assert.Single(await UsagesAsync(community));
+        Assert.Equal(("claude-opus-4-8", 1), (usage.Model, usage.Lookups));
+        Assert.Equal((210L, 27L, 50L, 10L), (usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens, usage.CacheWriteTokens));
+    }
+
     // US2-S6
     [Fact]
     public async Task AtTheLookupLimit_TheAiMustAnswer()

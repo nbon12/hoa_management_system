@@ -1,10 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.DocumentChat;
 using HOAManagementCompany.Tests.Fixtures;
 using HOAManagementCompany.Tests.Integration.AiConnections;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.DocumentChat;
@@ -235,6 +238,25 @@ public partial class AskTests(TestDatabaseFixture fixture) : ChatTestBase(fixtur
         Assert.Equal(DocumentChatOutcome.Stopped, usage.Outcome);
         // What the AI had reported by then is recorded, because it is billed.
         Assert.Equal((100L, 1L, 50L, 10L), (usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens, usage.CacheWriteTokens));
+    }
+
+    // US2-S4: the page asks what is left as soon as it hears that a question failed, and it must not count.
+    [Fact]
+    public async Task AFailedQuestion_IsRecordedBeforeThePageHearsOfIt()
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var (userId, _) = await CreateStaffAsync(community, CommunityRole.BoardMember);
+        var usage = new DocumentChatUsage { Id = Guid.NewGuid(), CommunityId = community, UserId = userId, AskedAt = Clock.UtcNow, Outcome = DocumentChatOutcome.Started, Model = "x" };
+        await WithDbAsync(async db => { db.DocumentChatUsages.Add(usage); await db.SaveChangesAsync(); });
+        Claude.Fails();
+        using var scope = NewScope();
+
+        await using var events = scope.ServiceProvider.GetRequiredService<DocumentChatService>()
+            .AnswerAsync(usage, 1, "Juniper Flats", "When?", [], default).GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+
+        Assert.IsType<ChatProblem>(events.Current);
+        Assert.Equal(DocumentChatOutcome.Failed, (await UsagesAsync(community)).Single().Outcome);
     }
 
     // FR-003: Cloudflare drops a response that stays silent.

@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Observable, Subject, throwError } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { ChatEvent, DocumentChatService } from '../../core/services/document-chat.service';
 import { LibraryService } from '../../core/services/library.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -261,6 +263,23 @@ describe('AskPageComponent (035)', () => {
     await fixture.whenStable(); detectChanges();
     expect(chat.letOwnersAsk).toHaveBeenCalledOnceWith('c2', true);
     expect(toggle.checked).toBeTrue();
+  });
+
+  it("doesn't show one community's setting in another, when the person moves on before it is saved", async () => {
+    chat.state.and.resolveTo(managing());
+    let saved!: (state: ReturnType<typeof managing>) => void;
+    chat.letOwnersAsk.and.returnValue(new Promise(resolve => { saved = resolve; }));
+    const { fixture, detectChanges } = await open('board');
+    fireEvent.click(screen.getByRole('checkbox'));
+    chat.state.and.resolveTo(managing({ usedThisMonth: 7 }));
+    (TestBed.inject(AuthService).user as unknown as WritableSignal<unknown>).set({ memberships: [{ communityId: 'c5', role: 'BoardMember', communityStatus: 'Active' }] });
+    detectChanges();
+    await until(() => !!screen.queryByText('7 of 500 questions used this month'));
+    saved(managing({ ownersCanAsk: true }));
+    await fixture.whenStable(); detectChanges();
+    expect(chat.state.calls.mostRecent().args[0]).toBe('c5');
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBeFalse();
+    expect(screen.getByText('7 of 500 questions used this month')).toBeTruthy();
   });
 
   it('puts the checkbox back when saving fails', async () => {

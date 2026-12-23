@@ -130,7 +130,8 @@ public class AskEndpoint(ChatAccess access, DocumentChatService chat, Applicatio
             {
                 return await next.WaitAsync(TimeSpan.FromSeconds(options.Value.KeepAliveSeconds));
             }
-            catch (TimeoutException) when (!next.IsCompleted)
+            // An event that arrives just as the time runs out is returned on the next turn.
+            catch (TimeoutException) when (!next.IsFaulted)
             {
                 try
                 {

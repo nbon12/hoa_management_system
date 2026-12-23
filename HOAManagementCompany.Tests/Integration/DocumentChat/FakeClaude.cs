@@ -36,6 +36,32 @@ public sealed class FakeClaude : HttpMessageHandler
         }
     }, "tool_use"));
 
+    /// <summary>The first model writes a little, starts a lookup and declines. Another takes over and asks for its own.</summary>
+    public FakeClaude HandsOver(string to, string tool, object input) => Script(_ => Stream(events =>
+    {
+        void Block(int index, object block, object? delta = null)
+        {
+            events("content_block_start", new { type = "content_block_start", index, content_block = block });
+            if (delta is not null)
+                events("content_block_delta", new { type = "content_block_delta", index, delta });
+            events("content_block_stop", new { type = "content_block_stop", index });
+        }
+        Block(0, new { type = "thinking", thinking = "", signature = "" }, new { type = "signature_delta", signature = "declined" });
+        Block(1, new { type = "text", text = "" }, new { type = "text_delta", text = "Let me look." });
+        Block(2, new { type = "tool_use", id = "toolu_declined", name = tool, input = new { }, caller = new { type = "direct" } }, new { type = "input_json_delta", partial_json = JsonSerializer.Serialize(input) });
+        Block(3, new { type = "fallback", from = new { model = "claude-opus-5-5" }, to = new { model = to }, trigger = new { type = "refusal", category = (string?)null } });
+        Block(4, new { type = "thinking", thinking = "", signature = "" }, new { type = "signature_delta", signature = "kept" });
+        Block(5, new { type = "tool_use", id = "toolu_kept", name = tool, input = new { }, caller = new { type = "direct" } }, new { type = "input_json_delta", partial_json = JsonSerializer.Serialize(input) });
+    }, "tool_use", new
+    {
+        output_tokens = 20,
+        iterations = new object[]
+        {
+            new { type = "message", model = "claude-opus-5-5", input_tokens = 100, output_tokens = 7, cache_read_input_tokens = 50, cache_creation_input_tokens = 10, cache_creation = (object?)null },
+            new { type = "fallback_message", model = to, input_tokens = 110, output_tokens = 20, cache_read_input_tokens = 0, cache_creation_input_tokens = 0, cache_creation = (object?)null },
+        },
+    }));
+
     /// <summary>Refuses the request itself, so nothing is produced. 400 isn't retried by the SDK.</summary>
     public FakeClaude Fails() => Script(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
     {
@@ -84,13 +110,13 @@ public sealed class FakeClaude : HttpMessageHandler
         events("content_block_stop", new { type = "content_block_stop", index = 0 });
     };
 
-    private static HttpResponseMessage Stream(Action<Action<string, object>> content, string stopReason)
+    private static HttpResponseMessage Stream(Action<Action<string, object>> content, string stopReason, object? usage = null)
     {
         var body = new StringBuilder();
         var events = Append(body);
         Start(events);
         content(events);
-        events("message_delta", new { type = "message_delta", delta = new { stop_reason = stopReason, stop_sequence = (string?)null }, usage = new { output_tokens = 20 } });
+        events("message_delta", new { type = "message_delta", delta = new { stop_reason = stopReason, stop_sequence = (string?)null }, usage = usage ?? new { output_tokens = 20 } });
         events("message_stop", new { type = "message_stop" });
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body.ToString(), Encoding.UTF8, "text/event-stream") };
     }

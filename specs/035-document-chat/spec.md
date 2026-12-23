@@ -103,7 +103,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 - **A question counts toward the community it is asked in.** The AI can still read all of the person's documents, so a sub-association question can be checked against the master's rules.
 - **Defaults**: 30 questions per person per day and 500 per community per month, both in UTC, at most eight lookups for each. These are starting points; the usage records show whether they fit.
 - **The month's limit counts questions, not dollars.** Prices change and a question's cost is bounded by its lookups and lengths; the records keep the token counts for a real cost report.
-- **Model**: `claude-opus-5-5`, as the handoff asks, set by configuration. If it declines, the API retries on another model.
+- **Model**: `claude-opus-5-5`, as the handoff asks, set by configuration. If it declines, even partway through an answer, the API carries on with another model. The record then names the model that answered and counts the tokens of both.
 - **Accountants** can ask, and read Owner documents only, as in 033.
 - **`who_is_responsible`** arrives with the responsibility matrix (036).
 
@@ -123,11 +123,11 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/DocumentChat`. The 
 | US2 Independent Test, US2-S1 | `ChatLimitTests.ThePersonsDay_EndsAtTheLimit_AndStartsAgainAtMidnight`; `ask-page.component.spec.ts` › "says when asking resumes after PersonLimit, and keeps the question" |
 | US2-S2 | `ChatLimitTests.TheCommunitysMonth_EndsForEveryoneThere_AndNobodyElse`; `ask-page.component.spec.ts` › "says when asking resumes after CommunityLimit, and keeps the question" |
 | US2-S3, SC-002 | `ChatLimitTests.SimultaneousQuestions_CannotShareTheLastOne` |
-| US2-S4 | `ChatLimitTests.AQuestionTheAiNeverStarted_DoesNotCount_ButOneItStartedDoes` |
-| US2-S5 | `ChatLimitTests.AnAnsweredQuestion_LeavesOneRecordOfItsCost` |
+| US2-S4 | `ChatLimitTests.AQuestionTheAiNeverStarted_DoesNotCount_ButOneItStartedDoes`; `AskTests.AFailedQuestion_IsRecordedBeforeThePageHearsOfIt` |
+| US2-S5 | `ChatLimitTests.AnAnsweredQuestion_LeavesOneRecordOfItsCost`; `ChatLimitTests.WhenAnotherModelTakesOver_TheAnswerGoesOn_AndBothAreCounted` |
 | US2-S6 | `ChatLimitTests.AtTheLookupLimit_TheAiMustAnswer` |
 | US2-S7 | `ChatLimitTests.SwitchedOffOrWithoutAKey_ItSaysSo_AndRefuses`; `ask-page.component.spec.ts` › "points to search and Connect your AI when the chat is off" |
-| US3 Independent Test, US3-S1, US3-S2, US3-S3 | `ChatLimitTests.Owners_AreLeftOut_UntilTheirOwnBoardLetsThemIn`; `ask-page.component.spec.ts` › "tells an owner the board has not opened it, and offers Connect your AI" and "lets a board member open it to owners and see the month" |
+| US3 Independent Test, US3-S1, US3-S2, US3-S3 | `ChatLimitTests.Owners_AreLeftOut_UntilTheirOwnBoardLetsThemIn`; `ask-page.component.spec.ts` › "tells an owner the board has not opened it, and offers Connect your AI" and "lets a board member open it to owners and see the month"; "doesn't show one community's setting in another, when the person moves on before it is saved" |
 | US3-S4 | `ChatLimitTests.AccountantsAndOwners_CannotChangeTheSetting` |
 | Edge: long conversation | `AskTests.ALongConversation_LosesItsOldestTurns_AndSaysSo` |
 | Edge: access ends | `AskTests.AccessThatEnds_IsGoneAtTheNextLookup` |

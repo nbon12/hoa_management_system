@@ -54,6 +54,7 @@ public sealed class DocumentChatService(
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(options.Value.TimeLimitSeconds));
 
+        var recorded = false;
         usage.Outcome = DocumentChatOutcome.Stopped; // Unless something below says otherwise, the person left.
         var events = RunAsync(usage, leftToday, communityName, question, history, limit.Token).GetAsyncEnumerator(limit.Token);
         try
@@ -71,17 +72,26 @@ public sealed class DocumentChatService(
                 {
                     next = Problem(usage, ex);
                 }
+                if (next is ChatDone or ChatProblem)
+                {
+                    // First, because the page asks what is left as soon as it hears that this is over.
+                    await RecordAsync(usage);
+                    recorded = true;
+                }
                 yield return next;
-                if (next is ChatProblem)
+                if (recorded)
                     break;
             }
         }
         finally
         {
             await events.DisposeAsync();
-            if (ct.IsCancellationRequested && usage.Outcome == DocumentChatOutcome.Interrupted)
-                usage.Outcome = DocumentChatOutcome.Stopped;
-            await RecordAsync(usage);
+            if (!recorded)
+            {
+                if (ct.IsCancellationRequested && usage.Outcome == DocumentChatOutcome.Interrupted)
+                    usage.Outcome = DocumentChatOutcome.Stopped;
+                await RecordAsync(usage);
+            }
         }
     }
 
@@ -102,10 +112,15 @@ public sealed class DocumentChatService(
                 // Once anything arrives the AI is working and billing, so the question counts whatever happens.
                 usage.Outcome = DocumentChatOutcome.Interrupted;
                 if (streamed.TryPickStart(out var start))
+                {
+                    usage.Model = start.Message.Model.Raw();
                     counted = Count(usage, counted, new Tokens(start.Message.Usage.InputTokens, start.Message.Usage.OutputTokens,
                         start.Message.Usage.CacheReadInputTokens ?? 0, start.Message.Usage.CacheCreationInputTokens ?? 0));
+                }
+                else if (streamed.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickBetaFallback(out var handover))
+                    usage.Model = handover.To.Model.Raw();
                 else if (streamed.TryPickDelta(out var end))
-                    counted = Count(usage, counted, new Tokens(end.Usage.InputTokens ?? counted.Input, end.Usage.OutputTokens,
+                    counted = Count(usage, counted, PerAttempt(end.Usage.Iterations) ?? new Tokens(end.Usage.InputTokens ?? counted.Input, end.Usage.OutputTokens,
                         end.Usage.CacheReadInputTokens ?? counted.CacheRead, end.Usage.CacheCreationInputTokens ?? counted.CacheWrite));
                 if (streamed.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text) && text.Text.Length > 0)
                     yield return new ChatText(text.Text);
@@ -126,8 +141,12 @@ public sealed class DocumentChatService(
                 yield break;
             }
 
+            // A model that declined partway leaves its unfinished work before the last handover. Only its text counts:
+            // the API refuses its reasoning and its lookups if they come back.
+            var handedOver = message.Content.ToList().FindLastIndex(b => b.TryPickFallback(out _));
+            var kept = message.Content.Where((b, i) => i >= handedOver || b.TryPickText(out _) || b.TryPickFallback(out _)).ToList();
             var results = new List<BetaContentBlockParam>();
-            foreach (var call in message.Content.Select(b => b.Value).OfType<BetaToolUseBlock>())
+            foreach (var call in kept.Select(b => b.Value).OfType<BetaToolUseBlock>())
             {
                 if (usage.Lookups >= options.Value.MaxLookups)
                 {
@@ -141,7 +160,7 @@ public sealed class DocumentChatService(
             }
             if (results.Count == 0)
                 throw new InvalidOperationException("The AI asked for a tool without naming one.");
-            messages.Add(new BetaAssistantMessageParam { Content = message.Content.Select(b => new BetaContentBlockParam(b.Json)).ToList() });
+            messages.Add(new BetaAssistantMessageParam { Content = kept.Select(b => new BetaContentBlockParam(b.Json)).ToList() });
             messages.Add(new BetaUserMessageParam { Content = results });
         }
     }
@@ -255,6 +274,18 @@ public sealed class DocumentChatService(
         return now;
     }
 
+    /// <summary>What every attempt used, one that declined partway included: the top-level counts are the last attempt's only.</summary>
+    private static Tokens? PerAttempt(IReadOnlyList<Iteration>? attempts)
+    {
+        var used = (attempts ?? []).Select(a => a.Value switch
+        {
+            BetaMessageIterationUsage m => new Tokens(m.InputTokens, m.OutputTokens, m.CacheReadInputTokens, m.CacheCreationInputTokens),
+            BetaFallbackMessageIterationUsage f => new Tokens(f.InputTokens, f.OutputTokens, f.CacheReadInputTokens, f.CacheCreationInputTokens),
+            _ => new Tokens(0, 0, 0, 0),
+        }).ToList();
+        return used.Count == 0 ? null : new Tokens(used.Sum(t => t.Input), used.Sum(t => t.Output), used.Sum(t => t.CacheRead), used.Sum(t => t.CacheWrite));
+    }
+
     private ChatProblem Problem(DocumentChatUsage usage, Exception ex)
     {
         if (usage.Outcome != DocumentChatOutcome.Interrupted)
@@ -272,7 +303,7 @@ public sealed class DocumentChatService(
         {
             // Not the request's token: the person may already have left. A failed tool query can't block this either.
             await db.DocumentChatUsages.Where(u => u.Id == usage.Id).ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.Outcome, usage.Outcome).SetProperty(u => u.Lookups, usage.Lookups)
+                .SetProperty(u => u.Outcome, usage.Outcome).SetProperty(u => u.Model, usage.Model).SetProperty(u => u.Lookups, usage.Lookups)
                 .SetProperty(u => u.InputTokens, usage.InputTokens).SetProperty(u => u.OutputTokens, usage.OutputTokens)
                 .SetProperty(u => u.CacheReadTokens, usage.CacheReadTokens).SetProperty(u => u.CacheWriteTokens, usage.CacheWriteTokens), CancellationToken.None);
         }
