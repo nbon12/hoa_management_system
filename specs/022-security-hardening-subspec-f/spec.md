@@ -150,7 +150,7 @@ Each requirement, where it is enforced, and the automated test that holds it.
 
 | Requirement | Where | Test |
 |---|---|---|
-| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (23 cases, including instructions injected into the title and body) |
+| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (24 cases, including instructions injected into the title and body) |
 | FR-F2 (merge only through required checks) | `.routines/dependabot-merge.md` step 4 hands the merge to `.github/workflows/auto-merge.yml`, which waits for every check | auto-merge's own fail-closed `REQUIRE_CHECKS` guard |
 | FR-F4 (not silent) | `.routines/dependabot-merge.md` step 6: one push notification per run | n/a (routine prompt) |
 | FR-F5 (no passthrough allow entry) | `.claude/settings.json` | `.github/scripts/assert-agent-config.py` |

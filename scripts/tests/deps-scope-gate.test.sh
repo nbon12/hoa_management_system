@@ -120,6 +120,16 @@ expect added defer "is added, not modified" "a file that isn't a plain modificat
 fixture closed 'pr["state"] = "closed"'
 expect closed defer "not open" "a closed PR is deferred"
 
+out="$(python3 "$GATE" "$WORK/injected.pr.json" "$WORK/injected.files.json" || true)"
+if python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["branch"] == "deps/npm_and_yarn/neko-hoa/probe-image-size-7.5.0", d["branch"]
+assert {"file": "neko-hoa/package.json", "line": '"probe-image-size": "^7.5.0",', "from": "7.4.0", "to": "7.5.0"} in d["changes"], d["changes"]
+assert "SYSTEM" not in json.dumps(d) and "IGNORE" not in json.dumps(d)
+PY
+then ok "the gate names the branch and the bump from the head ref and the diff, not the title"; else bad "gate branch/changes output"; fi
+
 printf 'not json' > "$WORK/bad.pr.json"; printf '[]' > "$WORK/bad.files.json"
 rc=0; python3 "$GATE" "$WORK/bad.pr.json" "$WORK/bad.files.json" > "$WORK/bad.out" || rc=$?
 if [ "$rc" -eq 2 ] && grep -q '"defer"' "$WORK/bad.out"; then ok "bad input defers (exit 2)"; else bad "bad input defers (exit $rc)"; fi

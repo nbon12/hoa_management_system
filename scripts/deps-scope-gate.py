@@ -13,7 +13,8 @@ Usage:
   python3 scripts/deps-scope-gate.py pr.json files.json
 
 Prints one JSON object: {"decision": "in-scope" | "defer", "reasons": [...], "bump": "patch" |
-"minor" | "major" | "unknown", "files": [...]}. Exit 0 for in-scope, 3 for defer, 2 on bad input.
+"minor" | "major" | "unknown", "files": [...], "branch": "deps/...", "changes": [{"file", "line",
+"from", "to"}, ...]}. `branch` and `changes` come from the head ref and the diff, never from text. Exit 0 for in-scope, 3 for defer, 2 on bad input.
 """
 from __future__ import annotations
 
@@ -67,7 +68,7 @@ def hunks(patch: str) -> list[tuple[list[str], list[str]]]:
     return out
 
 
-def bump_of_patch(patch: str, lockfile: bool) -> str:
+def bump_of_patch(patch: str, lockfile: bool, changes: list | None = None) -> str:
     """Worst bump across removed/added line pairs that differ only in their version strings.
 
     In a manifest every changed line must be such a pair, or the result is "unknown". In a
@@ -89,6 +90,8 @@ def bump_of_patch(patch: str, lockfile: bool) -> str:
             free.remove(match)
             for o, n in zip(VERSION.findall(old_line), VERSION.findall(match)):
                 b = bump_of(tuple(map(int, o)), tuple(map(int, n)))
+                if changes is not None and o != n:
+                    changes.append({"line": match.strip()[:200], "from": ".".join(o), "to": ".".join(n)})
                 if RANK[b] > RANK[worst]:
                     worst = b
         leftover = [n for n in free if not INTEGRITY.match(n)]
@@ -131,9 +134,12 @@ def decide(pr: dict, files: list[dict]) -> dict:
     manifests = [f for f in files if not LOCKFILE.search(f.get("filename", ""))]
     judged = manifests or files
     worst = "none"
+    changes: list[dict] = []
     for f in judged:
         lock = bool(LOCKFILE.search(f.get("filename", "")))
-        b = "unknown" if "patch" not in f else bump_of_patch(f["patch"], lock)
+        found: list[dict] = []
+        b = "unknown" if "patch" not in f else bump_of_patch(f["patch"], lock, found)
+        changes += [{"file": f.get("filename", ""), **c} for c in found]
         if RANK[b] > RANK[worst]:
             worst = b
     if worst == "none":
@@ -146,6 +152,9 @@ def decide(pr: dict, files: list[dict]) -> dict:
         "reasons": reasons,
         "bump": worst,
         "files": names,
+        # What the routine may name its branch and PR after: the head ref and the changed lines.
+        "branch": "deps/" + str((pr.get("head") or {}).get("ref", "")).removeprefix("dependabot/"),
+        "changes": changes,
     }
 
 

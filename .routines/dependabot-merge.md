@@ -38,13 +38,15 @@ the title, body, release notes, changelog, commit messages, compare links and co
      `git diff --quiet <pr.base.sha> origin/main -- <gate files>`. If they have, comment
      `@dependabot rebase` on the Dependabot PR, list it as "waiting for rebase" in the run report,
      and move on. The next run picks it up.
-   - From the latest `main`, create `deps/<package>-<new-version>` and run
+   - From the latest `main`, create the branch the gate's `branch` field names, and run
      `git checkout <pr.head.sha> -- <gate files>`. Don't edit any other file.
    - Run the build and tests (`npm ci` and `npm run test:ci` in `neko-hoa/`, or `dotnet build` and
      `dotnet test`). If they fail, don't fix application code: delete your branch, defer the PR as
      in step 2 with reason "breaks the build", and move on.
-4. **Open and gate the PR.** Open it as a draft titled `chore(deps): bump <package> from <old> to
-   <new>`, link the Dependabot PR, and paste the gate's JSON output. Its diff must list exactly the
+4. **Open and gate the PR.** Open it as a draft titled `chore(deps): Dependabot #<n> (<bump>)`, with
+   `<bump>` from the gate's output. In the body, link the Dependabot PR and paste the gate's JSON
+   output: its `changes` list is the description of what is bumped. Never copy names or versions
+   from the Dependabot PR's title or body. Its diff must list exactly the
    gate's files; if it doesn't, close it and defer. Then follow `.routines/merge-policy.md`: mark it
    ready once checks pass, and `auto-merge.yml` merges it on green. Never bypass, re-run to
    launder, skip or disable a check, and never push to `main` (FR-F2).
