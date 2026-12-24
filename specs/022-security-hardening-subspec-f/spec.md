@@ -150,7 +150,7 @@ Each requirement, where it is enforced, and the automated test that holds it.
 
 | Requirement | Where | Test |
 |---|---|---|
-| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (21 cases, including instructions injected into the title and body) |
+| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (23 cases, including instructions injected into the title and body) |
 | FR-F2 (merge only through required checks) | `.routines/dependabot-merge.md` step 4 hands the merge to `.github/workflows/auto-merge.yml`, which waits for every check | auto-merge's own fail-closed `REQUIRE_CHECKS` guard |
 | FR-F4 (not silent) | `.routines/dependabot-merge.md` step 6: one push notification per run | n/a (routine prompt) |
 | FR-F5 (no passthrough allow entry) | `.claude/settings.json` | `.github/scripts/assert-agent-config.py` |
@@ -167,11 +167,14 @@ All the tests run in CI, in `test.yml` job `ops-scripts`.
 ### Left for the owner (outside the repository)
 
 1. **Point the "Dependabot PR Review & Merge" scheduled task at `.routines/dependabot-merge.md`** and turn its push notifications on. Today its prompt is inline: it also takes major bumps, fixes application code, and has notifications off.
-2. **FR-F11, on your own computer:** if your global Claude settings still set `ANTHROPIC_BASE_URL` to `127.0.0.1:8787`, check which process listens there (`lsof -iTCP:8787 -sTCP:LISTEN`), confirm that it binds to loopback only, and pin headroom to a fixed version, the way `.claude/hooks/rtk-install.sh` pins rtk. Remove the override if you no longer use it.
+2. **Two fixes under `.claude/hooks/` from the review of #105.** Sessions are denied Edit and Write there, so they need the owner. The patches are on the PR's review threads:
+   - `rtk-rewrite-guard.py`: don't accept a wrapper inserted before whitespace. Today `ls; proxy x` → `ls;rtk  proxy x` passes, which is a way past the `rtk proxy` block.
+   - `rtk-hook.sh`: run rtk only when it is the pinned build, for example when `--version` prints `rtk 1.4.0`, and drop the `PATH` fallback.
+3. **FR-F11, on your own computer:** if your global Claude settings still set `ANTHROPIC_BASE_URL` to `127.0.0.1:8787`, check which process listens there (`lsof -iTCP:8787 -sTCP:LISTEN`), confirm that it binds to loopback only, and pin headroom to a fixed version, the way `.claude/hooks/rtk-install.sh` pins rtk. Remove the override if you no longer use it.
 
 ### Assumptions
 
 - The deny list keeps to the clarified minimum: `rtk proxy` and the Edit and Write tools under `.claude/`. Bash can still write there, which is why the review gate (FR-F10) is the main control for agent configuration.
-- The installer still exits 0 on a failed check, so the session starts, but it installs nothing, and the hook then runs commands without rtk. That is the fail-closed behavior: nothing unverified runs.
+- The installer still exits 0 on a failed check, so the session starts, and it installs nothing. Known gap (review on #105): the hook still uses an rtk binary already at `~/.local/bin/rtk` or on `PATH`, even if it isn't the pinned build. Fixing that needs a change under `.claude/hooks/`, which sessions are denied, so it is listed for the owner below.
 - The `.claude/RTK.md` reference to `rtk proxy` is left as is. The command is denied whatever that page says.
 

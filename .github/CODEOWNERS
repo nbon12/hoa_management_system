@@ -6,3 +6,6 @@
 /.github/              @nbon12
 /.specify/memory/      @nbon12
 CLAUDE.md              @nbon12
+/scripts/deps-scope-gate.py               @nbon12
+/scripts/tests/agent-tooling.test.sh     @nbon12
+/scripts/tests/deps-scope-gate.test.sh   @nbon12

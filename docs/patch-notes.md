@@ -12,7 +12,7 @@ Spec: [022-security-hardening-subspec-f](../specs/022-security-hardening-subspec
 
 **What changed**
 
-- **rtk is pinned.** `.claude/hooks/rtk-install.sh` installs rtk 1.4.0 from its release archive and checks the SHA-256 pinned in the script. It no longer pipes `install.sh` from `master` into a shell. On a mismatch it installs nothing, and Bash commands run without rtk.
+- **rtk is pinned.** `.claude/hooks/rtk-install.sh` installs rtk 1.4.0 from its release archive and checks the SHA-256 pinned in the script. It no longer pipes `install.sh` from `master` into a shell. On a mismatch it installs nothing. An rtk that is already installed still runs, even if it isn't the pinned build (open follow-up).
 - **rtk's rewrites are checked.** `.claude/hooks/rtk-hook.sh` passes rtk's output through `.claude/hooks/rtk-rewrite-guard.py`. A rewrite goes through only when it inserts `rtk ` in front of words of the original command, and the guard never forwards a permission decision.
 - **Deny list** in `.claude/settings.json`: `rtk proxy`, and the Edit and Write tools under `.claude/`.
 - **`.claude/` is a guarded path** (`GUARDED_PATHS` in `auto-merge.yml`, `.routines/merge-policy.md`) and is in the new `.github/CODEOWNERS`.
@@ -26,6 +26,7 @@ Spec: [022-security-hardening-subspec-f](../specs/022-security-hardening-subspec
 
 **Open follow-ups**
 
+- Owner: two fixes under `.claude/hooks/` from the review, since sessions can't edit there. The guard lets `ls;rtk  proxy x` through (a wrapper inserted before whitespace), and the hook runs any installed rtk, not only the pinned build. The patches are on #105's review threads.
 - Owner: point the "Dependabot PR Review & Merge" scheduled task at `.routines/dependabot-merge.md` and turn its notifications on. Then check the `127.0.0.1:8787` model proxy and the headroom pin on your own machine (spec 022, "Left for the owner").
 
 ---

@@ -90,6 +90,8 @@ jobs:
             ^\.claude/
             ^scripts/pr-env-
             ^scripts/spec-test-review
+            ^scripts/deps-scope-gate
+            ^scripts/tests/(agent-tooling|deps-scope-gate)\.test\.sh$
             ^\.routines/
             ^\.specify/memory/constitution\.md$
             (^|/)CLAUDE\.md$

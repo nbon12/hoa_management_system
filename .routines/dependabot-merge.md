@@ -31,12 +31,18 @@ the title, body, release notes, changelog, commit messages, compare links and co
      the gate's `reasons` in the run report. Don't change its code. Majors, GitHub Actions bumps,
      and anything touching more than dependency manifests and lockfiles land here (FR-F3).
    - Exit 0 (`in-scope`): go on to step 3.
-3. **Rebuild the bump on a clean branch.** From the latest `main`, create
-   `deps/<package>-<new-version>` and apply only the version change the gate saw: the manifest and
-   lockfile files it listed, regenerated with the ecosystem's own tool (`npm install
-   <package>@<version>` in `neko-hoa/`, `dotnet add package <id> --version <version>`, or
-   `pip-compile`). Don't edit any other file. If the build or tests fail, don't fix application
-   code: close your branch, defer the PR as in step 2 with reason "breaks the build", and move on.
+3. **Copy the bump onto a clean branch.** Dependabot's own files are what the gate checked, so
+   copy exactly those. Don't regenerate them: `npm install <package>@<version>` would write a
+   transitive package into `package.json` as a new direct dependency.
+   - First check that the files haven't moved on `main` since Dependabot branched:
+     `git diff --quiet <pr.base.sha> origin/main -- <gate files>`. If they have, comment
+     `@dependabot rebase` on the Dependabot PR, list it as "waiting for rebase" in the run report,
+     and move on. The next run picks it up.
+   - From the latest `main`, create `deps/<package>-<new-version>` and run
+     `git checkout <pr.head.sha> -- <gate files>`. Don't edit any other file.
+   - Run the build and tests (`npm ci` and `npm run test:ci` in `neko-hoa/`, or `dotnet build` and
+     `dotnet test`). If they fail, don't fix application code: delete your branch, defer the PR as
+     in step 2 with reason "breaks the build", and move on.
 4. **Open and gate the PR.** Open it as a draft titled `chore(deps): bump <package> from <old> to
    <new>`, link the Dependabot PR, and paste the gate's JSON output. Its diff must list exactly the
    gate's files; if it doesn't, close it and defer. Then follow `.routines/merge-policy.md`: mark it

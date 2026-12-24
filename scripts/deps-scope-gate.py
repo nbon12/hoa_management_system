@@ -120,6 +120,12 @@ def decide(pr: dict, files: list[dict]) -> dict:
     for name in names:
         if not ALLOWED_FILES.match(name) or ".." in PurePosixPath(name).parts:
             reasons.append(f"changes a file outside dependency manifests: {name}")
+    for f in files:
+        if f.get("status", "modified") != "modified":
+            reasons.append(f"file {f.get('filename', '')} is {f.get('status')}, not modified")
+        prev = f.get("previous_filename")
+        if prev and (not ALLOWED_FILES.match(prev) or ".." in PurePosixPath(prev).parts):
+            reasons.append(f"renames a file from outside dependency manifests: {prev}")
 
     # Manifests say what was asked for; lockfiles are judged only when no manifest changed.
     manifests = [f for f in files if not LOCKFILE.search(f.get("filename", ""))]

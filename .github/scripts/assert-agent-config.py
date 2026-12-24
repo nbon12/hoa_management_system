@@ -26,7 +26,8 @@ ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).reso
 SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"]
 REQUIRED_DENY = {"Bash(rtk proxy:*)", "Bash(rtk proxy *)", "Edit(.claude/**)", "Write(.claude/**)"}
 PASSTHROUGH = re.compile(
-    r"^Bash(\((\*|:\*|\s*(rtk\s+proxy|sh|bash|zsh|env|eval|exec|xargs|sudo)\b.*)\))?$"
+    r"^Bash(\((\*|:\*|\s*(rtk|sh|bash|zsh|env|eval|exec|xargs|sudo|python3?|node|npx|perl|ruby)"
+    r"([\s:].*)?)\))?$"
 )
 
 failures: list[str] = []

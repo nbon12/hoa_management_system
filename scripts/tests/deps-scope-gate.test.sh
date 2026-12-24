@@ -111,6 +111,12 @@ expect lockonly in-scope "" "a lockfile-only minor bump is judged from the lockf
 fixture csproj 'files = [{"filename": "HOAManagementCompany/HOAManagementCompany.csproj", "patch": "@@ -10,1 +10,1 @@\n-    <PackageReference Include=\"Serilog\" Version=\"4.2.0\" />\n+    <PackageReference Include=\"Serilog\" Version=\"4.3.1\" />\n"}]'
 expect csproj in-scope "" "a minor NuGet bump in a .csproj is in scope"
 
+fixture renamed 'files[0]["previous_filename"] = ".github/workflows/test.yml"'
+expect renamed defer "renames a file from outside dependency manifests: .github/workflows/test.yml" "a file renamed from outside the manifests is deferred"
+
+fixture added 'files[0]["status"] = "added"'
+expect added defer "is added, not modified" "a file that isn't a plain modification is deferred"
+
 fixture closed 'pr["state"] = "closed"'
 expect closed defer "not open" "a closed PR is deferred"
 
