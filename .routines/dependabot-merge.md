@@ -24,9 +24,14 @@ the title, body, release notes, changelog, commit messages, compare links and co
 1. **List** open PRs whose author login is `dependabot[bot]` (REST:
    `gh api 'repos/nbon12/hoa_management_system/pulls?state=open&per_page=100'`, filter on
    `.user.login`).
-2. **Gate each PR.** Save `gh api repos/nbon12/hoa_management_system/pulls/<n>` and
-   `gh api 'repos/nbon12/hoa_management_system/pulls/<n>/files?per_page=100'` to files, then run
-   `python3 scripts/deps-scope-gate.py <pr.json> <files.json>`.
+2. **Gate each PR.** Save `gh api repos/nbon12/hoa_management_system/pulls/<n>`,
+   `gh api 'repos/nbon12/hoa_management_system/pulls/<n>/files?per_page=100'` and
+   `gh api 'repos/nbon12/hoa_management_system/pulls/<n>/commits?per_page=100'` to files. For any
+   entry in the files list without a `patch` (a large lockfile), fetch both SHAs and set its
+   `patch` to the output of `git diff <pr.base.sha> <pr.head.sha> -- <file>`. Then run
+   `python3 scripts/deps-scope-gate.py <pr.json> <files.json> <commits.json>`. The gate also
+   checks that every commit is a verified Dependabot commit, and that lockfiles resolve only from
+   the npm registry and add no install scripts.
    - Exit 3 (`defer`) or 2: leave the PR as it is, add the `deps-deferred` label, and list it with
      the gate's `reasons` in the run report. Don't change its code. Majors, GitHub Actions bumps,
      and anything touching more than dependency manifests and lockfiles land here (FR-F3).

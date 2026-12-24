@@ -2,6 +2,9 @@
 # The merge gate itself is .routines/merge-policy.md: these paths are also GUARDED_PATHS in
 # .github/workflows/auto-merge.yml, so they never auto-merge and get the independent review first.
 /.claude/              @nbon12
+/.mcp.json             @nbon12
+/.cursor/              @nbon12
+/.specify/scripts/     @nbon12
 /.routines/            @nbon12
 /.github/              @nbon12
 /.specify/memory/      @nbon12

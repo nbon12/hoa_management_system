@@ -34,16 +34,19 @@ files = [
     {"filename": "neko-hoa/package-lock.json", "patch":
         "@@ -1,9 +1,9 @@\n     \"node_modules/probe-image-size\": {\n-      \"version\": \"7.4.0\",\n-      \"resolved\": \"https://registry.npmjs.org/probe-image-size/-/probe-image-size-7.4.0.tgz\",\n-      \"integrity\": \"sha512-aaa==\",\n+      \"version\": \"7.5.0\",\n+      \"resolved\": \"https://registry.npmjs.org/probe-image-size/-/probe-image-size-7.5.0.tgz\",\n+      \"integrity\": \"sha512-bbb==\",\n@@ -20,8 +20,7 @@\n-        \"stream-parser\": \"~0.3.1\"\n"},
 ]
+commits = [{"sha": "abc1234def", "author": {"login": "dependabot[bot]"},
+            "commit": {"verification": {"verified": True}}}]
 exec(edit)
 json.dump(pr, open(out + ".pr.json", "w"))
 json.dump(files, open(out + ".files.json", "w"))
+json.dump(commits, open(out + ".commits.json", "w"))
 PY
 }
 
 # expect <name> <decision> <reason-substring-or-empty> <description>
 expect() {
   local out rc=0
-  out="$(python3 "$GATE" "$WORK/$1.pr.json" "$WORK/$1.files.json")" || rc=$?
+  out="$(python3 "$GATE" "$WORK/$1.pr.json" "$WORK/$1.files.json" "$WORK/$1.commits.json")" || rc=$?
   local got
   got="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["decision"])')"
   if [ "$got" != "$2" ]; then bad "$4 (decision $got, want $2: $out)"; return; fi
@@ -117,10 +120,36 @@ expect renamed defer "renames a file from outside dependency manifests: .github/
 fixture added 'files[0]["status"] = "added"'
 expect added defer "is added, not modified" "a file that isn't a plain modification is deferred"
 
+fixture evil-lock '
+files[1]["patch"] = files[1]["patch"].replace("https://registry.npmjs.org/probe-image-size/-/probe-image-size-7.5.0.tgz", "https://evil.example/x-1.3.0.tgz")'
+expect evil-lock defer "resolves a package from outside https://registry.npmjs.org/" "a lockfile resolving from another host is deferred, even when a manifest changed"
+
+fixture install-script '
+files[1]["patch"] += "+    \"node_modules/evil\": {\n+      \"version\": \"1.0.0\",\n+      \"hasInstallScript\": true\n+    },\n"'
+expect install-script defer "adds an install script" "a lockfile adding a package with an install script is deferred"
+
+fixture git-dep 'files[0]["patch"] += "+    \"evil\": \"github:mallory/evil\",\n"'
+expect git-dep defer "non-registry source" "a manifest adding a git dependency is deferred"
+
+fixture pip-index 'files = [{"filename": "docs-tests/requirements.txt", "patch": "@@ -1 +1,2 @@\n-pyyaml==6.0.4\n+--extra-index-url https://evil.example/simple\n+pyyaml==6.0.5\n"}]'
+expect pip-index defer "non-registry source" "a requirements file adding another package index is deferred"
+
+fixture lock-nopatch 'del files[1]["patch"]'
+expect lock-nopatch defer "no diff for neko-hoa/package-lock.json" "a lockfile without a diff is deferred even when the manifest has one"
+
+fixture pushed 'commits.append({"sha": "beef0000", "author": {"login": "nbon12"}, "commit": {"verification": {"verified": True}}})'
+expect pushed defer "is not a verified commit by dependabot[bot]" "a head branch with a commit someone else pushed is deferred"
+
+fixture unsigned 'commits[0]["commit"]["verification"]["verified"] = False'
+expect unsigned defer "is not a verified commit" "an unverified Dependabot commit is deferred"
+
+fixture nocommits 'commits = []'
+expect nocommits defer "no commits listed" "a PR with no commits listed is deferred"
+
 fixture closed 'pr["state"] = "closed"'
 expect closed defer "not open" "a closed PR is deferred"
 
-out="$(python3 "$GATE" "$WORK/injected.pr.json" "$WORK/injected.files.json" || true)"
+out="$(python3 "$GATE" "$WORK/injected.pr.json" "$WORK/injected.files.json" "$WORK/injected.commits.json" || true)"
 if python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -131,7 +160,7 @@ PY
 then ok "the gate names the branch and the bump from the head ref and the diff, not the title"; else bad "gate branch/changes output"; fi
 
 printf 'not json' > "$WORK/bad.pr.json"; printf '[]' > "$WORK/bad.files.json"
-rc=0; python3 "$GATE" "$WORK/bad.pr.json" "$WORK/bad.files.json" > "$WORK/bad.out" || rc=$?
+rc=0; python3 "$GATE" "$WORK/bad.pr.json" "$WORK/bad.files.json" "$WORK/bad.files.json" > "$WORK/bad.out" || rc=$?
 if [ "$rc" -eq 2 ] && grep -q '"defer"' "$WORK/bad.out"; then ok "bad input defers (exit 2)"; else bad "bad input defers (exit $rc)"; fi
 
 if ! grep -Eq '\["(body|title)"\]|\.get\("(body|title)"' "$GATE"; then

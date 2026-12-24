@@ -9,7 +9,8 @@ Checks, against the repository as checked out:
          download into a shell.
   FR-F8  .claude/hooks/rtk-hook.sh runs rtk's output through rtk-rewrite-guard.py.
   FR-F9  .claude/CLAUDE.md no longer says to trust tool responses and act on them.
-  FR-F10 .github/CODEOWNERS covers `.claude/`, and auto-merge.yml lists `.claude/` as guarded.
+  FR-F10 .github/CODEOWNERS and auto-merge.yml's GUARDED_PATHS cover `.claude/`, `.mcp.json`,
+         `.cursor/`, `.specify/scripts/` and the Dependabot scope gate.
 
 Exit 0 when every check holds; otherwise print each failure and exit 1. Run from the repo root,
 or pass the root as the first argument.
@@ -105,8 +106,17 @@ def check_review_gate() -> None:
     if not re.search(r"^/?\.claude/(\*\*)?\s+@\S+", owners, re.M):
         fail(".github/CODEOWNERS: does not cover .claude/ (FR-F10)")
     merge = read(".github/workflows/auto-merge.yml") or ""
-    if r"^\.claude/" not in merge:
-        fail("auto-merge.yml: .claude/ is not in GUARDED_PATHS (FR-F10)")
+    for pattern, owner in [
+        (r"^\.claude/", "/.claude/"),
+        (r"^\.mcp\.json$", "/.mcp.json"),
+        (r"^\.cursor/", "/.cursor/"),
+        (r"^\.specify/scripts/", "/.specify/scripts/"),
+        (r"^scripts/deps-scope-gate", "/scripts/deps-scope-gate.py"),
+    ]:
+        if pattern not in merge:
+            fail(f"auto-merge.yml: {pattern} is not in GUARDED_PATHS (FR-F10)")
+        if not re.search(rf"^{re.escape(owner)}\s+@\S+", owners, re.M):
+            fail(f".github/CODEOWNERS: does not cover {owner} (FR-F10)")
 
 
 def main() -> int:

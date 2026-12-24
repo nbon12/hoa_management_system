@@ -150,7 +150,7 @@ Each requirement, where it is enforced, and the automated test that holds it.
 
 | Requirement | Where | Test |
 |---|---|---|
-| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (24 cases, including instructions injected into the title and body) |
+| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (32 cases, including instructions injected into the title and body) |
 | FR-F2 (merge only through required checks) | `.routines/dependabot-merge.md` step 4 hands the merge to `.github/workflows/auto-merge.yml`, which waits for every check | auto-merge's own fail-closed `REQUIRE_CHECKS` guard |
 | FR-F4 (not silent) | `.routines/dependabot-merge.md` step 6: one push notification per run | n/a (routine prompt) |
 | FR-F5 (no passthrough allow entry) | `.claude/settings.json` | `.github/scripts/assert-agent-config.py` |
@@ -170,6 +170,8 @@ All the tests run in CI, in `test.yml` job `ops-scripts`.
 2. **Two fixes under `.claude/hooks/` from the review of #105.** Sessions are denied Edit and Write there, so they need the owner. The patches are on the PR's review threads:
    - `rtk-rewrite-guard.py`: don't accept a wrapper inserted before whitespace. Today `ls; proxy x` → `ls;rtk  proxy x` passes, which is a way past the `rtk proxy` block.
    - `rtk-hook.sh`: run rtk only when it is the pinned build, for example when `--version` prints `rtk 1.4.0`, and drop the `PATH` fallback.
+   - `rtk-hook.sh`: emit a rewrite only when `command -v rtk` resolves to that verified binary, because the rewritten `rtk …` runs whichever `rtk` comes first on `PATH`.
+   - `rtk-install.sh` (optional): honour `RTK_BASE_URL` and `RTK_EXPECTED_SHA256` only in tests, so session environment variables can't swap in another archive and digest.
 3. **FR-F11, on your own computer:** if your global Claude settings still set `ANTHROPIC_BASE_URL` to `127.0.0.1:8787`, check which process listens there (`lsof -iTCP:8787 -sTCP:LISTEN`), confirm that it binds to loopback only, and pin headroom to a fixed version, the way `.claude/hooks/rtk-install.sh` pins rtk. Remove the override if you no longer use it.
 
 ### Assumptions

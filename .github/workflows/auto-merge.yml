@@ -88,6 +88,9 @@ jobs:
           GUARDED_PATHS: |
             ^\.github/
             ^\.claude/
+            ^\.mcp\.json$
+            ^\.cursor/
+            ^\.specify/scripts/
             ^scripts/pr-env-
             ^scripts/spec-test-review
             ^scripts/deps-scope-gate

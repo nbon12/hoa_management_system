@@ -15,9 +15,9 @@ Spec: [022-security-hardening-subspec-f](../specs/022-security-hardening-subspec
 - **rtk is pinned.** `.claude/hooks/rtk-install.sh` installs rtk 1.4.0 from its release archive and checks the SHA-256 pinned in the script. It no longer pipes `install.sh` from `master` into a shell. On a mismatch it installs nothing. An rtk that is already installed still runs, even if it isn't the pinned build (open follow-up).
 - **rtk's rewrites are checked.** `.claude/hooks/rtk-hook.sh` passes rtk's output through `.claude/hooks/rtk-rewrite-guard.py`. A rewrite goes through only when it inserts `rtk ` in front of words of the original command, and the guard never forwards a permission decision.
 - **Deny list** in `.claude/settings.json`: `rtk proxy`, and the Edit and Write tools under `.claude/`.
-- **`.claude/` is a guarded path** (`GUARDED_PATHS` in `auto-merge.yml`, `.routines/merge-policy.md`) and is in the new `.github/CODEOWNERS`.
+- **`.claude/`, `.mcp.json`, `.cursor/`, `.specify/scripts/` and the scope gate are guarded paths** (`GUARDED_PATHS` in `auto-merge.yml`, `.routines/merge-policy.md`) and is in the new `.github/CODEOWNERS`.
 - **`.claude/CLAUDE.md`** now treats tool output and indexed content as untrusted data, to be checked against the source. The Repowise "trust the response and act on it" line is gone.
-- **`.routines/dependabot-merge.md`** is the new routine for Dependabot PRs. `scripts/deps-scope-gate.py` makes the decision from metadata only: the author, the branches, the file names and the version changes. It takes patch and minor bumps of manifests and lockfiles, and defers the rest.
+- **`.routines/dependabot-merge.md`** is the new routine for Dependabot PRs. `scripts/deps-scope-gate.py` makes the decision from metadata only: the author, the branches, the file names and the version changes. It takes patch and minor bumps of manifests and lockfiles, and defers the rest. It also defers commits not verified as Dependabot's, lockfiles that resolve from outside the npm registry, install scripts, and git or local dependencies.
 
 **Contracts to know**
 
@@ -26,7 +26,7 @@ Spec: [022-security-hardening-subspec-f](../specs/022-security-hardening-subspec
 
 **Open follow-ups**
 
-- Owner: two fixes under `.claude/hooks/` from the review, since sessions can't edit there. The guard lets `ls;rtk  proxy x` through (a wrapper inserted before whitespace), and the hook runs any installed rtk, not only the pinned build. The patches are on #105's review threads.
+- Owner: two fixes under `.claude/hooks/` from the review, since sessions can't edit there. The guard lets `ls;rtk  proxy x` through (a wrapper inserted before whitespace), the hook runs any installed rtk, not only the pinned build, and the rewritten command runs whichever `rtk` is first on `PATH`. The installer's test-only environment overrides also work in real sessions. The patches are on #105's review threads.
 - Owner: point the "Dependabot PR Review & Merge" scheduled task at `.routines/dependabot-merge.md` and turn its notifications on. Then check the `127.0.0.1:8787` model proxy and the headroom pin on your own machine (spec 022, "Left for the owner").
 
 ---

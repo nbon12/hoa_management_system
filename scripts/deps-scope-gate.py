@@ -10,11 +10,16 @@ text is written by whoever publishes the package, so it is data, never instructi
 Usage:
   gh api repos/<owner>/<repo>/pulls/<n> > pr.json
   gh api 'repos/<owner>/<repo>/pulls/<n>/files?per_page=100' > files.json
-  python3 scripts/deps-scope-gate.py pr.json files.json
+  gh api 'repos/<owner>/<repo>/pulls/<n>/commits?per_page=100' > commits.json
+  python3 scripts/deps-scope-gate.py pr.json files.json commits.json
+
+A file the API lists without a `patch` (a large lockfile) is deferred. The routine can add the patch
+itself from `git diff <base.sha> <head.sha> -- <file>` before it runs the gate.
 
 Prints one JSON object: {"decision": "in-scope" | "defer", "reasons": [...], "bump": "patch" |
 "minor" | "major" | "unknown", "files": [...], "branch": "deps/...", "changes": [{"file", "line",
-"from", "to"}, ...]}. `branch` and `changes` come from the head ref and the diff, never from text. Exit 0 for in-scope, 3 for defer, 2 on bad input.
+"from", "to"}, ...]}. `branch` and `changes` come from the head ref and the diff, never from
+text. Exit 0 for in-scope, 3 for defer, 2 on bad input.
 """
 from __future__ import annotations
 
@@ -50,6 +55,14 @@ def bump_of(old: tuple[int, ...], new: tuple[int, ...]) -> str:
     return "none"
 
 
+TRUSTED_REGISTRY = "https://registry.npmjs.org/"
+RESOLVED = re.compile(r'"resolved"\s*:\s*"([^"]*)"')
+# Markers on an added line that a routine version bump never needs: install scripts, packages from
+# outside the registry, local links, alternative package indexes.
+DANGEROUS = re.compile(
+    r'"hasInstallScript"|"link"\s*:\s*true|"(file|link|git\+[a-z]+|github|gitlab|bitbucket):'
+    r'|git\+(https?|ssh)://|http://|--(extra-)?index-url|--find-links|--trusted-host'
+)
 LOCKFILE = re.compile(r"(^|/)(package-lock\.json|packages\.lock\.json)$")
 INTEGRITY = re.compile(r'^\s*"(integrity|contentHash)"\s*:')
 
@@ -100,8 +113,35 @@ def bump_of_patch(patch: str, lockfile: bool, changes: list | None = None) -> st
     return worst
 
 
-def decide(pr: dict, files: list[dict]) -> dict:
+def supply_chain_issues(f: dict) -> list[str]:
+    """Problems on the added lines of one file, manifest or lockfile alike."""
+    issues: list[str] = []
+    name = f.get("filename", "")
+    for line in (f.get("patch") or "").splitlines():
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        m = RESOLVED.search(line)
+        if m and not m.group(1).startswith(TRUSTED_REGISTRY):
+            issues.append(f"{name}: resolves a package from outside {TRUSTED_REGISTRY}")
+        if DANGEROUS.search(line):
+            issues.append(f"{name}: adds an install script, link or non-registry source")
+    return sorted(set(issues))
+
+
+def commit_issues(commits: list[dict]) -> list[str]:
+    if not commits:
+        return ["no commits listed for the head branch"]
+    for c in commits:
+        author = (c.get("author") or {}).get("login")
+        verified = (((c.get("commit") or {}).get("verification")) or {}).get("verified")
+        if author != TRUSTED_AUTHOR or verified is not True:
+            return [f"commit {str(c.get('sha', ''))[:7]} is not a verified commit by {TRUSTED_AUTHOR}"]
+    return []
+
+
+def decide(pr: dict, files: list[dict], commits: list[dict]) -> dict:
     reasons: list[str] = []
+    reasons += commit_issues(commits)
     if (pr.get("user") or {}).get("login") != TRUSTED_AUTHOR:
         reasons.append(f"author is not {TRUSTED_AUTHOR}")
     if not str((pr.get("head") or {}).get("ref", "")).startswith("dependabot/"):
@@ -133,6 +173,11 @@ def decide(pr: dict, files: list[dict]) -> dict:
     # Manifests say what was asked for; lockfiles are judged only when no manifest changed.
     manifests = [f for f in files if not LOCKFILE.search(f.get("filename", ""))]
     judged = manifests or files
+    for f in files:
+        if "patch" not in f:
+            reasons.append(f"no diff for {f.get('filename', '')}; it can't be checked")
+        reasons += supply_chain_issues(f)
+
     worst = "none"
     changes: list[dict] = []
     for f in judged:
@@ -164,12 +209,14 @@ def main(argv: list[str]) -> int:
             pr = json.load(fh)
         with open(argv[2], encoding="utf-8") as fh:
             files = json.load(fh)
-        if not isinstance(pr, dict) or not isinstance(files, list):
-            raise ValueError("expected a PR object and a files list")
+        with open(argv[3], encoding="utf-8") as fh:
+            commits = json.load(fh)
+        if not isinstance(pr, dict) or not isinstance(files, list) or not isinstance(commits, list):
+            raise ValueError("expected a PR object, a files list and a commits list")
     except (IndexError, OSError, ValueError) as exc:
         print(json.dumps({"decision": "defer", "reasons": [f"bad input: {exc}"]}))
         return 2
-    result = decide(pr, files)
+    result = decide(pr, files, commits)
     print(json.dumps(result))
     return 0 if result["decision"] == "in-scope" else 3
 
