@@ -3,7 +3,7 @@
 **Feature Branch**: `022-security-hardening-subspec-f`
 **Split from**: [016 umbrella](../016-security-hardening/spec.md) — shared plan/tasks/research/data-model/contracts live there.
 **Created**: 2026-07-01
-**Status**: Draft
+**Status**: Implemented in-repo (2026-12-24); out-of-repo steps listed under Implementation status
 
 ## Overview
 
@@ -143,3 +143,35 @@ The channel through which the local agent's prompts and completions flow is a kn
 - The read-only helper commands the allow-list intends to permit remain available after the passthrough entry is removed.
 - The update tooling that keeps pins current can advance the agent-tooling installer pin over time.
 - CI has no in-pipeline AI today; this sub-spec's job is to keep it that way and to constrain the out-of-pipeline agents that do hold privilege.
+
+## Implementation status (2026-12-24)
+
+Each requirement, where it is enforced, and the automated test that holds it.
+
+| Requirement | Where | Test |
+|---|---|---|
+| FR-F1, FR-F3 (metadata-only, patch/minor scope) | `scripts/deps-scope-gate.py`, run by `.routines/dependabot-merge.md` | `scripts/tests/deps-scope-gate.test.sh` (21 cases, including instructions injected into the title and body) |
+| FR-F2 (merge only through required checks) | `.routines/dependabot-merge.md` step 4 hands the merge to `.github/workflows/auto-merge.yml`, which waits for every check | auto-merge's own fail-closed `REQUIRE_CHECKS` guard |
+| FR-F4 (not silent) | `.routines/dependabot-merge.md` step 6: one push notification per run | n/a (routine prompt) |
+| FR-F5 (no passthrough allow entry) | `.claude/settings.json` | `.github/scripts/assert-agent-config.py` |
+| FR-F6 (minimal deny: `rtk proxy`, Edit/Write under `.claude/`) | `.claude/settings.json` `permissions.deny` | `.github/scripts/assert-agent-config.py` |
+| FR-F7 (pinned, checksum-verified installer, fail closed) | `.claude/hooks/rtk-install.sh` (rtk 1.4.0, SHA-256 per target pinned in the script) | `scripts/tests/agent-tooling.test.sh` and `assert-agent-config.py` |
+| FR-F8 (constrained rewrite) | `.claude/hooks/rtk-hook.sh` and `.claude/hooks/rtk-rewrite-guard.py`: only `rtk ` wrappers inserted, no permission decision forwarded | `scripts/tests/agent-tooling.test.sh` |
+| FR-F9 (verify before acting) | `.claude/CLAUDE.md` "Trust posture" section, and the reworded Repowise line | `assert-agent-config.py` fails if "trust the response and act on it" comes back |
+| FR-F10 (agent config is review-gated) | `.github/CODEOWNERS` covers `.claude/`; `^\.claude/` is in `GUARDED_PATHS` of `.github/workflows/auto-merge.yml`, so such PRs get the independent review in `.routines/merge-policy.md` | `assert-agent-config.py` |
+| FR-F11 (model channel, headroom) | Nothing in the repository sets `ANTHROPIC_BASE_URL` or installs headroom: both live only in the owner's own machine configuration | Left for the owner, below |
+| SC-F7 (no in-CI model on untrusted PR content) | Re-reviewed. Since this spec, `claude.yml` (spec 032) and `spec-test-review.yml` run a model in CI. Both skip fork PRs; `claude.yml` runs only for `OWNER`, `MEMBER` or `COLLABORATOR` authors, and `spec-test-review.yml` skips Dependabot. Spec 032 lists untrusted thread text as an accepted edge case | Owner decision recorded in spec 032 |
+
+All the tests run in CI, in `test.yml` job `ops-scripts`.
+
+### Left for the owner (outside the repository)
+
+1. **Point the "Dependabot PR Review & Merge" scheduled task at `.routines/dependabot-merge.md`** and turn its push notifications on. Today its prompt is inline: it also takes major bumps, fixes application code, and has notifications off.
+2. **FR-F11, on your own computer:** if your global Claude settings still set `ANTHROPIC_BASE_URL` to `127.0.0.1:8787`, check which process listens there (`lsof -iTCP:8787 -sTCP:LISTEN`), confirm that it binds to loopback only, and pin headroom to a fixed version, the way `.claude/hooks/rtk-install.sh` pins rtk. Remove the override if you no longer use it.
+
+### Assumptions
+
+- The deny list keeps to the clarified minimum: `rtk proxy` and the Edit and Write tools under `.claude/`. Bash can still write there, which is why the review gate (FR-F10) is the main control for agent configuration.
+- The installer still exits 0 on a failed check, so the session starts, but it installs nothing, and the hook then runs commands without rtk. That is the fail-closed behavior: nothing unverified runs.
+- The `.claude/RTK.md` reference to `rtk proxy` is left as is. The command is denied whatever that page says.
+

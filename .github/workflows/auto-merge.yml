@@ -87,6 +87,7 @@ jobs:
           # rename. .routines/merge-policy.md points here: this is the one list of guarded paths.
           GUARDED_PATHS: |
             ^\.github/
+            ^\.claude/
             ^scripts/pr-env-
             ^scripts/spec-test-review
             ^\.routines/
