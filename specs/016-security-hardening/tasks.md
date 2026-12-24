@@ -78,17 +78,17 @@
 **Depends on**: US1 T016 (branch protection) for FR-F2.
 
 ### Tests / assertions for US2
-- [ ] T022 [P] [US2] Add an assertion (script `.github/scripts/assert-agent-config.py`) that `.claude/settings.local.json`/global contain no `Bash(rtk proxy *)` allow entry and DO contain the required deny entries.
-- [ ] T023 [P] [US2] Add a shell test for `.claude/hooks/rtk-install.sh` verifying it refuses to install when the downloaded artifact's checksum does not match the pinned value (fail-closed).
+- [x] T022 [P] [US2] Add an assertion (script `.github/scripts/assert-agent-config.py`) that `.claude/settings.local.json`/global contain no `Bash(rtk proxy *)` allow entry and DO contain the required deny entries.
+- [x] T023 [P] [US2] Add a shell test for `.claude/hooks/rtk-install.sh` verifying it refuses to install when the downloaded artifact's checksum does not match the pinned value (fail-closed).
 
 ### Implementation for US2
-- [ ] T024 [US2] Remove `Bash(rtk proxy *)` from `.claude/settings.local.json` allow list (and the global `~/.claude/settings.json` if present in-repo scope); document the removal.
-- [ ] T025 [US2] Add a minimal targeted deny list to `.claude/settings.local.json` (deny arbitrary passthrough and writes to `.claude/**`); confirm deny precedence.
-- [ ] T026 [US2] Pin `.claude/hooks/rtk-install.sh` to an immutable rtk version + verify a published checksum/signature before executing; replace the `curl … master | sh` pattern; fail closed on mismatch. Apply the same pin+verify to the third-party `headroom` plugin/binary in the command path (FR-F11).
-- [ ] T027 [P] [US2] Constrain `.claude/hooks/rtk-hook.sh` so the rewrite output is limited to known-safe wrapper prefixes (or surfaced for inspection) rather than executed as opaque trusted output.
-- [ ] T028 [P] [US2] Reword `.claude/CLAUDE.md`: elevate "always verify against actual source before making changes"; remove the "trust the response and act on it" instruction for Repowise/tool/indexed content.
+- [x] T024 [US2] Remove `Bash(rtk proxy *)` from `.claude/settings.local.json` allow list (and the global `~/.claude/settings.json` if present in-repo scope); document the removal.
+- [x] T025 [US2] Add a minimal targeted deny list to `.claude/settings.local.json` (deny arbitrary passthrough and writes to `.claude/**`); confirm deny precedence.
+- [x] T026 [US2] Pin `.claude/hooks/rtk-install.sh` to an immutable rtk version + verify a published checksum/signature before executing; replace the `curl … master | sh` pattern; fail closed on mismatch. Apply the same pin+verify to the third-party `headroom` plugin/binary in the command path (FR-F11).
+- [x] T027 [P] [US2] Constrain `.claude/hooks/rtk-hook.sh` so the rewrite output is limited to known-safe wrapper prefixes (or surfaced for inspection) rather than executed as opaque trusted output.
+- [x] T028 [P] [US2] Reword `.claude/CLAUDE.md`: elevate "always verify against actual source before making changes"; remove the "trust the response and act on it" instruction for Repowise/tool/indexed content.
 - [ ] T029 [P] [US2] Confirm ownership of `ANTHROPIC_BASE_URL` `127.0.0.1:8787`, restrict access, and document it (as dev-only) in `.claude/` or `docs/`; keep the proxy per clarification.
-- [ ] T030 [P] [US2] Ensure `CODEOWNERS` (T017) covers `.claude/**` so agent-config changes are review-routed.
+- [x] T030 [P] [US2] Ensure `CODEOWNERS` (T017) covers `.claude/**` so agent-config changes are review-routed.
 - [ ] T031 [US2] (Out-of-repo) Reconfigure the cloud Dependabot merge routine: decide only from `gh pr view --json ...` metadata, assert `author == dependabot[bot]`, restrict to patch/minor, enable notifications, never parse PR body/changelog as instructions. Record the end-state in `specs/016-security-hardening/spec-ai-supply-chain.md` and note the dashboard change is applied.
 
 **Checkpoint**: US2 independently testable; merge-routine end-state documented.

@@ -46,7 +46,8 @@ draft. It can't check the rest, so:
 ## Guarded paths
 
 These are the code that enforces the guardrails, or that moves money or identity: all of `.github/`,
-`scripts/pr-env-*`, `scripts/spec-test-review*`, `.routines/`, the constitution, any `CLAUDE.md`, `infra/`, Auth, Payments and
+`.claude/` (agent permissions, hooks and instructions), `.mcp.json`, `.cursor/`, `.specify/scripts/`, `scripts/pr-env-*`, `scripts/spec-test-review*`, `scripts/deps-scope-gate*` and the agent-tooling and
+deps-scope-gate tests under `scripts/tests/`, `.routines/`, the constitution, any `CLAUDE.md`, `infra/`, Auth, Payments and
 migrations. The exact list is `GUARDED_PATHS` in `.github/workflows/auto-merge.yml`, which keeps these
 PRs out of auto-merge. Change the list there, and only there.
 

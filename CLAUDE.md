@@ -107,7 +107,7 @@ or PR. Routines that post to GitHub restate this rule in one line and point here
 
 ## Merging your own PR
 
-Open your PR as a draft, and mark it ready only once [`.routines/merge-policy.md`](.routines/merge-policy.md)'s rules hold: green checks, settled reviews, a ready description and patch notes when required. Marking it ready is the decision to merge: `.github/workflows/auto-merge.yml` then squash-merges it once every check passes and every conversation is resolved. A PR that touches guarded paths (`.github/`, `scripts/pr-env-*`, `.routines/`, `CLAUDE.md`, `infra/`, Auth, Payments, migrations) isn't auto-merged: it needs an independent automated review, then the session merges it and sends nbon12 a push notification. Constitution changes stay owner-merged.
+Open your PR as a draft, and mark it ready only once [`.routines/merge-policy.md`](.routines/merge-policy.md)'s rules hold: green checks, settled reviews, a ready description and patch notes when required. Marking it ready is the decision to merge: `.github/workflows/auto-merge.yml` then squash-merges it once every check passes and every conversation is resolved. A PR that touches guarded paths (`.github/`, `.claude/`, `scripts/pr-env-*`, `.routines/`, `CLAUDE.md`, `infra/`, Auth, Payments, migrations) isn't auto-merged: it needs an independent automated review, then the session merges it and sends nbon12 a push notification. Constitution changes stay owner-merged.
 
 ## Spec Kit workflow: PR watching
 

@@ -2,6 +2,14 @@
   "permissions": {
     "allow": [
       "mcp__Claude_Preview__preview_screenshot"
+    ],
+    "deny": [
+      "Bash(rtk proxy:*)",
+      "Bash(rtk proxy *)",
+      "Edit(.claude/**)",
+      "Write(.claude/**)",
+      "Edit(**/.claude/**)",
+      "Write(**/.claude/**)"
     ]
   },
   "hooks": {
