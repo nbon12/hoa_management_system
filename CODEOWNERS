@@ -1,0 +1,7 @@
+# 021-E T017 / 016 T030: advisory code ownership. Under the status-checks-only branch protection
+# (FR-E7a, accepted risk) these entries route review requests; they do not block a merge.
+/.claude/   @nbon12
+/.github/   @nbon12
+/infra/     @nbon12
+/.routines/ @nbon12
+/CODEOWNERS @nbon12

@@ -1,13 +1,13 @@
 services:
   db:
-    image: postgres:17
+    image: postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
     restart: unless-stopped
     environment:
       POSTGRES_DB: nekohoa
       POSTGRES_USER: nekohoa
       POSTGRES_PASSWORD: nekohoa
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,15 +20,15 @@ services:
       - app_network
 
   minio:
-    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z  # minio/minio is no longer published on Docker Hub
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372  # minio/minio is no longer published on Docker Hub
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - minio_data:/data
     healthcheck:
@@ -43,15 +43,15 @@ services:
   # .NET Aspire Dashboard — zero-config local telemetry viewer (FR-006/FR-014).
   # Local-dev only; not deployed. Anonymous mode, no login token.
   aspire-dashboard:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.0
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.0@sha256:d595645ca7f5c075174db998302d8fb09e040516b14dfcb06dd02996659e1c77
     restart: unless-stopped
     environment:
       DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
       # Expose the OTLP/HTTP (protobuf) receiver on 18890 (FR-022).
       DOTNET_DASHBOARD_OTLP_HTTP_ENDPOINT_URL: "http://0.0.0.0:18890"
     ports:
-      - "18888:18888"   # Dashboard UI
-      - "18890:18890"   # OTLP/HTTP receiver
+      - "127.0.0.1:18888:18888"   # Dashboard UI
+      - "127.0.0.1:18890:18890"   # OTLP/HTTP receiver
     networks:
       - app_network
 
@@ -65,7 +65,7 @@ services:
       dockerfile: HOAManagementCompany/Dockerfile
     restart: unless-stopped
     ports:
-      - "5212:8080"
+      - "127.0.0.1:5212:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
@@ -103,7 +103,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "4200:80"
+      - "127.0.0.1:4200:8080"
     depends_on:
       - api
     networks:

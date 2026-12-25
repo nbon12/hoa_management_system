@@ -6,6 +6,31 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-25 · CI/CD and container least privilege, part 1 (021-E) · [#388](https://github.com/nbon12/hoa_management_system/pull/388)
+
+Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98). Supersedes the spec-only draft [#104](https://github.com/nbon12/hoa_management_system/pull/104).
+
+**Behavior and contract changes**
+
+- Every third-party action is pinned to a commit SHA. New check **ci-hardening** (`.github/workflows/ci-hardening.yml`) fails a PR that adds a tag-pinned action, a job-level secret in `infra-plan`/`pr-env`/teardown/sweep, operator secrets in the infra plan, a root or tag-pinned container image, or a compose port bound to all interfaces.
+- `infra-plan` no longer receives `TF_VAR_OPERATOR_SECRETS` or `DEPLOY_ALERT_WEBHOOK_URL`: it plans with placeholders (no resource diff; secret versions ignore `secret_data`). Provider inputs are on the tofu steps only.
+- `pr-env`, `pr-env-teardown` and `pr-env-sweep`: `TF_VAR_*` moved from job env to the tofu steps. In `pr-env`, the frontend build (`npm ci`) is split from the Pages deploy. The deploy alone gets the Cloudflare token and uses the SHA-pinned `cloudflare/wrangler-action`, never a wrangler from the PR's `node_modules`. The assertion now flags any `npm`/`npx`/yarn/pnpm step that holds a secret.
+- Containers: the API images run as the non-root `app` user (`USER $APP_UID`); the UI image is now `nginx-unprivileged` and **listens on 8080** (compose maps `127.0.0.1:4200:8080`). All base and compose images are digest-pinned; Dependabot's `docker` and `docker-compose` ecosystems keep them current.
+- Local compose ports bind to `127.0.0.1` only. Reaching Postgres/MinIO/the dashboard from another machine on your network no longer works.
+- Sonar's branch argument is validated by `.github/scripts/safe-branch-name.sh` before use.
+- Advisory `CODEOWNERS` added (review routing only; not a merge gate).
+
+**Assumptions**
+
+- FR-E5's required-reviewer environment is superseded by constitution section 14 (no human gates); automated guards stand in.
+
+**Open follow-ups (issue #98)**
+
+- FR-E3/FR-E4 are only partly met. The plan still runs as the Owner deployer SA, so PR-authored HCL can read secret versions during `tofu plan`. Untrusted steps in `pr-env` can still write `$GITHUB_ENV`/`$GITHUB_PATH` and reach later secret-holding steps. Fixes: the read-only plan SA (T009/T010), and moving the build and e2e into separate jobs (T012 remainder).
+- T009/T010: drop `roles/owner`, split read-only plan SA and main-only apply SA (ref-scoped WIF). T011 remainder: read-only Neon/Cloudflare tokens for the plan. T019: distinct per-PR Neon roles. T016: `main` branch protection (admin setting).
+
+---
+
 ## 2026-12-23 · Who's responsible: a checked list of who maintains, pays and insures · [#393](https://github.com/nbon12/hoa_management_system/pull/393)
 
 Spec: [036-responsibility-matrix](../specs/036-responsibility-matrix/spec.md). Last of four, after 035.
