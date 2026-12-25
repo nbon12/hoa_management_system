@@ -19,6 +19,7 @@ using Amazon.S3;
 using FastEndpoints;
 using FastEndpoints.Swagger;
 using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Features.AiConnections;
 using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Features.Payments;
 using HOAManagementCompany.Infrastructure.Configuration;
@@ -216,6 +217,17 @@ builder.Services.AddValidatedOptions<RateLimitingOptions, RateLimitingOptionsVal
     builder.Configuration, RateLimitingOptions.SectionName);
 builder.Services.AddValidatedOptions<ArcUploadOptions, ArcUploadOptionsValidator>(
     builder.Configuration, ArcUploadOptions.SectionName);
+// Document knowledge base (033): upload and conversion limits, and the optional Claude API key.
+builder.Services.AddValidatedOptions<DocumentKnowledgeOptions, DocumentKnowledgeOptionsValidator>(
+    builder.Configuration, DocumentKnowledgeOptions.SectionName);
+builder.Services.AddValidatedOptions<AnthropicOptions, AnthropicOptionsValidator>(
+    builder.Configuration, AnthropicOptions.SectionName);
+// Portal document chat (035): switch, model and limits.
+builder.Services.AddValidatedOptions<DocumentChatOptions, DocumentChatOptionsValidator>(
+    builder.Configuration, DocumentChatOptions.SectionName);
+// AI connections (034): the remote MCP server, its public address and token lifetimes.
+builder.Services.AddValidatedOptions<AiConnectionOptions, AiConnectionOptionsValidator>(
+    builder.Configuration, AiConnectionOptions.SectionName);
 // 016-A FR-A4: sign-in lockout thresholds, applied to ASP.NET Core Identity.
 builder.Services.AddValidatedOptions<IdentityLockoutOptions, IdentityLockoutOptionsValidator>(
     builder.Configuration, IdentityLockoutOptions.SectionName);
@@ -323,6 +335,47 @@ builder.Services.AddRateLimiter(o =>
             partitionKey => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ResidentWritesPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // Document search and links (033): ranked full-text queries, partitioned per authenticated user.
+    o.AddPolicy("document-reads", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.DocumentReadsPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // Conversion steps (033): the open page asks for these by itself, so they can't use up the person's own writes.
+    o.AddPolicy("conversion-steps", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            partitionKey => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = PermitsFor(partitionKey, rateLimitingOptions.ConversionStepsPermitsPerMinute, rateLimitingOptions),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // MCP calls (034), per person, whichever of their AI apps makes them.
+    o.AddPolicy("mcp", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolvePaymentsPartition(httpContext),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimitingOptions.McpPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // OAuth client registration (034). An AI provider's servers share a few addresses, so the limit is well
+    // above a person's. OAuthProtocol says why discovery and tokens have none.
+    o.AddPolicy(HOAManagementCompany.Features.AiConnections.OAuthProtocol.RateLimit, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimitingOptions.OAuthPermitsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -526,6 +579,34 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyEmailRen
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Residents.ResidentRemovalService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Residents.ResidentAccess>();
 
+// ── Document knowledge base (033-document-knowledge) ──────────────────────
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentScopeResolver>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentKnowledgeService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.KnowledgeToolbox>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.DocumentConversionService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Documents.IDocumentConverter,
+    HOAManagementCompany.Features.Documents.ClaudeDocumentConverter>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Documents.LibraryService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Responsibilities.ResponsibilityService>();
+builder.Services.AddSingleton<HOAManagementCompany.Features.Documents.AnthropicClientFactory>();
+// The SDK applies its own timeouts and a streamed answer can outlast HttpClient's 100-second default.
+builder.Services.AddHttpClient(HOAManagementCompany.Features.Documents.AnthropicClientFactory.HttpClientName,
+    http => http.Timeout = Timeout.InfiniteTimeSpan);
+
+// ── Portal document chat (035-document-chat) ──────────────────────────────
+builder.Services.AddScoped<HOAManagementCompany.Features.DocumentChat.ChatAccess>();
+builder.Services.AddScoped<HOAManagementCompany.Features.DocumentChat.DocumentChatService>();
+
+// ── AI connections: MCP server and OAuth (034-mcp-connector) ──────────────
+builder.Services.AddAiConnections();
+builder.Services.AddMcpServer(o =>
+    {
+        o.ServerInfo = new() { Name = "nekohoa-documents", Title = "NekoHOA documents", Version = "1.0.0" };
+        o.ServerInstructions = HOAManagementCompany.Features.Documents.KnowledgeText.Instructions;
+    })
+    .WithHttpTransport(o => o.Stateless = true)
+    .WithTools<HOAManagementCompany.Features.AiConnections.KnowledgeTools>();
+
 // ── Seeder (registered for DI so --seed flag can resolve it) ───────────────
 builder.Services.AddScoped<HOAManagementCompany.Seed.DatabaseSeeder>();
 builder.Services.AddScoped<HOAManagementCompany.Seed.DocumentStorageInitializer>();
@@ -560,6 +641,7 @@ if (setupExitCode is not null)
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseCors();
+app.UseAiConnectionSwitch();
 app.UseAuthentication();
 app.UseAuthorization();
 // Push the authenticated user's subject GUID into the LogContext BEFORE request logging,
@@ -576,6 +658,12 @@ app.UseSerilogRequestLogging(o =>
 app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
+
+// 034: OAuth discovery and tokens at the root of the host, and the MCP server itself.
+app.MapOAuthProtocol();
+app.MapMcp("/mcp")
+    .RequireAuthorization(p => p.AddAuthenticationSchemes(OAuthProtocol.Scheme).RequireAuthenticatedUser())
+    .RequireRateLimiting("mcp");
 
 app.UseFastEndpoints(c =>
 {

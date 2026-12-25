@@ -1,0 +1,28 @@
+Title: 2026 HOA Operating Budget
+Category: Budgets
+Authority: Budget
+Visibility: Owner
+Effective: 2026-01-01
+Summary: The Sakura Heights operating budget for 2026, with income from monthly assessments and spending on landscaping, roofs and siding, the pool and clubhouse, insurance, management and reserves.
+<!-- page 1 -->
+# 2026 Operating Budget
+
+## Sakura Heights Homeowners Association
+
+| Income | 2026 |
+|---|---|
+| Monthly assessments ($250 for each home) | $288,000 |
+| Clubhouse rentals | $3,600 |
+| **Total income** | **$291,600** |
+<!-- page 2 -->
+## Expenses
+
+| Expense | 2026 |
+|---|---|
+| Landscaping and lawns | $57,600 |
+| Roof and siding repairs | $48,000 |
+| Pool and clubhouse | $39,500 |
+| Insurance | $44,000 |
+| Management | $36,000 |
+| Reserve contribution | $66,500 |
+| **Total expenses** | **$291,600** |

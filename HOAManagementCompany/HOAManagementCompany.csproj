@@ -46,9 +46,21 @@
          BCL assets into this net9.0 app for the same reason the OpenTelemetry pin below exists. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.*" />
 
+    <!-- Transitive security pin (011). FastEndpoints.Swagger brings YamlDotNet 16.2.0, flagged by the image
+         gate as CVE-2026-142212 (HIGH, stack exhaustion), fixed in 18.1.2. It only writes swagger.yaml. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+
     <!-- Payments & alerts (006-stripe-payments) -->
     <PackageReference Include="Stripe.net" Version="47.*" />
     <PackageReference Include="Twilio" Version="7.*" />
+
+    <!-- Document knowledge base (033). Anthropic converts PDFs to Markdown. PdfPig (Apache-2.0) counts
+         and splits pages, and extracts text when AI conversion is off. Both pinned exactly. -->
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+
+    <!-- Remote MCP server (034). Pinned: 2.5.0 dropped net9.0. -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
 
     <!-- Logging -->
     <PackageReference Include="Serilog.AspNetCore" Version="8.*" />
@@ -79,6 +91,8 @@
 
   <ItemGroup>
     <Content Include="testdata\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 033: the synthetic association documents DocumentKnowledgeSeeder loads (dev-like environments only). -->
+    <EmbeddedResource Include="Seed\Documents\*" LogicalName="Seed.Documents.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Keep local-only environment configs OUT of the published image (011-trivy-security-scanning).

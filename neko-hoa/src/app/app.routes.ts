@@ -20,6 +20,9 @@ export const routes: Routes = [
   { path: 'app/no-home',  canActivate: [authGuard], loadComponent: () => import('./features/landing/no-home.component').then(m => m.NoHomeComponent) },
   { path: 'app/not-live', canActivate: [authGuard], loadComponent: () => import('./features/landing/not-live.component').then(m => m.NotLiveComponent) },
 
+  // 034 US1: an AI app sends people here to allow it to read their documents. Outside the shell.
+  { path: 'connect', canActivate: [authGuard], loadComponent: () => import('./features/ai-connections/allow-access.component').then(m => m.AllowAccessComponent) },
+
   // Protected app shell
   {
     path: 'app',
@@ -31,6 +34,10 @@ export const routes: Routes = [
       // empty-path entry is redirected; explicit deep links below are matched as written.
       { path: '',          pathMatch: 'full', canActivate: [landingGuard], children: [] },
       { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent) },
+
+      // 034: connect an AI app, for everyone who is signed in. The company area has its own address, to keep its navigation.
+      { path: 'connect-ai', loadComponent: () => import('./features/ai-connections/connect-ai-page.component').then(m => m.ConnectAiPageComponent) },
+      { path: 'company/connect-ai', canActivate: [companyAdminGuard], loadComponent: () => import('./features/ai-connections/connect-ai-page.component').then(m => m.ConnectAiPageComponent) },
 
       // Payments
       { path: 'payments/statement', loadComponent: () => import('./features/payments/statement/statement.component').then(m => m.StatementComponent) },
@@ -54,12 +61,20 @@ export const routes: Routes = [
       { path: 'community/calendar',      loadComponent: () => import('./features/community/calendar/calendar.component').then(m => m.CalendarComponent) },
       { path: 'community/violations',    loadComponent: () => import('./features/community/violations/violations.component').then(m => m.ViolationsComponent) },
       { path: 'community/documents',     loadComponent: () => import('./features/community/documents/documents.component').then(m => m.DocumentsComponent) },
+      // 035: ask a question about the documents. The board and company areas have their own addresses, below.
+      { path: 'community/ask', data: { area: 'resident' }, loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
 
       // Board (025) — guarded by authGuard + boardGuard; role-gated routes carry requiredRoles.
       { path: 'board/home',        canActivate: [boardGuard], loadComponent: () => import('./features/board/community-home/community-home.component').then(m => m.CommunityHomeComponent) },
       { path: 'board/communities', canActivate: [boardGuard], loadComponent: () => import('./features/board/communities/communities.component').then(m => m.CommunitiesComponent) },
       { path: 'board/metrics',     canActivate: [boardGuard], loadComponent: () => import('./features/board/metrics/metrics-page.component').then(m => m.BoardMetricsPageComponent) },
       { path: 'board/architectural', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/architectural/applications-page.component').then(m => m.ApplicationsPageComponent) },
+      { path: 'board/ask', canActivate: [boardGuard], loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
+      // 033: the community's document library and the review screen.
+      { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
+      // 036: before the document address, which would take the word for an id.
+      { path: 'board/documents/responsibilities', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/responsibilities/responsibilities-page.component').then(m => m.ResponsibilitiesPageComponent) },
+      { path: 'board/documents/:documentId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
       // 030 US5 / FR-030: the old ARC settings address opens the Architectural review section; the old address is replaced.
       { path: 'board/arc-settings', pathMatch: 'full', redirectTo: 'board/settings/architectural-review' },
       // 030 T091 / R20: the old memberships page is now Community settings › Managers and memberships.
@@ -82,6 +97,10 @@ export const routes: Routes = [
       // 030 US7 / FR-037: grant and revoke the Company Administrator role.
       { path: 'company/administrators', canActivate: [companyAdminGuard], loadComponent: () => import('./features/company/company-administrators.component').then(m => m.CompanyAdministratorsComponent) },
       { path: 'company/defaults', canActivate: [companyAdminGuard], data: { mode: 'company' }, loadComponent: () => import('./features/company/company-defaults.component').then(m => m.CompanyDefaultsComponent) },
+      { path: 'company/communities/:communityId/ask', canActivate: [companyAdminGuard], loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
+      { path: 'company/communities/:communityId/documents', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
+      { path: 'company/communities/:communityId/documents/responsibilities', canActivate: [companyAdminGuard], loadComponent: () => import('./features/responsibilities/responsibilities-page.component').then(m => m.ResponsibilitiesPageComponent) },
+      { path: 'company/communities/:communityId/documents/:documentId', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
       { path: 'company/communities/:communityId/settings', pathMatch: 'full', redirectTo: 'company/communities/:communityId/settings/profile' },
       { path: 'company/communities/:communityId/settings/:section', canActivate: [companyAdminGuard], data: { settingsMode: 'company' }, loadComponent: () => import('./features/community-settings/community-settings-page.component').then(m => m.CommunitySettingsPageComponent) },
     ]

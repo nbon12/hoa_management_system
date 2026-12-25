@@ -7,6 +7,7 @@ export const COMPANY_NAV: readonly { label: string; route: string }[] = [
   { label: 'Add community', route: '/app/company/communities/new' },
   { label: 'Company defaults', route: '/app/company/defaults' },
   { label: 'Company administrators', route: '/app/company/administrators' },
+  { label: 'Connect your AI', route: '/app/company/connect-ai' },
 ];
 
 /**

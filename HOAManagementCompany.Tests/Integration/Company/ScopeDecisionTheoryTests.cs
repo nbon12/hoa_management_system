@@ -37,6 +37,8 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ManageResidents, CommunityCapability.ViewArcSettings,
         CommunityCapability.ManageArcSettings, CommunityCapability.ManageCommunityLifecycle,
         CommunityCapability.ViewCommunitySettings,
+        CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments, // 033 FR-009
+        CommunityCapability.AskDocuments, // 035 FR-002
     ];
 
     private static readonly HashSet<CommunityCapability> ManagerGrants =
@@ -46,15 +48,21 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ManageCommunityManagers, CommunityCapability.EditCommunityProfile,
         CommunityCapability.ManageResidents, CommunityCapability.ViewArcSettings,
         CommunityCapability.ManageArcSettings, CommunityCapability.ViewCommunitySettings,
+        CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
+        CommunityCapability.AskDocuments,
     ];
 
     private static readonly HashSet<CommunityCapability> BoardMemberGrants =
     [
         CommunityCapability.ViewAssociationData, CommunityCapability.ViewArchitecturalApplications,
         CommunityCapability.VoteArchitecturalApplications, CommunityCapability.ViewArcSettings,
+        CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
+        CommunityCapability.AskDocuments,
+        CommunityCapability.ConfirmResponsibilities, // 036 FR-004: board members only
     ];
 
-    private static readonly HashSet<CommunityCapability> AccountantGrants = [CommunityCapability.ViewAssociationData];
+    private static readonly HashSet<CommunityCapability> AccountantGrants =
+        [CommunityCapability.ViewAssociationData, CommunityCapability.AskDocuments];
 
     public static IEnumerable<object[]> Cases() =>
         from caller in Enum.GetValues<Caller>()

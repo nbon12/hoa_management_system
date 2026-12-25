@@ -295,7 +295,7 @@ test.describe('Documents', () => {
   });
 
   test('READ: search "budget" filters to matching documents', async ({ page }) => {
-    const search = page.locator('input[placeholder*="Search documents"]');
+    const search = page.locator('input[placeholder*="Filter by name"]');
     await search.fill('budget');
     await page.waitForTimeout(400);
     const rows = page.locator('.data-table tbody tr');
@@ -308,7 +308,7 @@ test.describe('Documents', () => {
   });
 
   test('READ: clearing search restores all documents', async ({ page }) => {
-    const search = page.locator('input[placeholder*="Search documents"]');
+    const search = page.locator('input[placeholder*="Filter by name"]');
     await search.fill('budget');
     await page.waitForTimeout(400);
     const filteredCount = await page.locator('.data-table tbody tr').count();

@@ -46,7 +46,7 @@ tofu plan -out tf.plan
 tofu apply tf.plan
 ```
 
-This creates Neon, Cloud Run `nekohoa-api-dev`, the Artifact Registry repository `images-dev` (while the temporary `import` block in `main.tf` remains, it adopts an existing `images-dev`; on a fresh project create the repository first or delete that block), the hourly Cloud Scheduler job `nekohoa-arc-sweep-dev` (027), the PR-environment billing budget (013), the SAs + WIF, the nine secrets (with
+This creates Neon, Cloud Run `nekohoa-api-dev`, the Artifact Registry repository `images-dev` (while the temporary `import` block in `main.tf` remains, it adopts an existing `images-dev`; on a fresh project create the repository first or delete that block), the hourly Cloud Scheduler jobs `nekohoa-arc-sweep-dev` (027) and `nekohoa-document-conversion-dev` (033), the PR-environment billing budget (013), the SAs + WIF, the ten secrets (with
 `dev-db-connection` auto-wired), Pages `nekohoa-dev`, the R2 bucket, and DNS with the API record
 **unproxied** so Google can issue the custom-domain certificate.
 

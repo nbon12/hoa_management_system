@@ -17,11 +17,17 @@ public class BackendTracingTests(TestDatabaseFixture fixture) : IntegrationTestB
         await Client.PostAsJsonAsync("/api/v1/auth/login",
             new { email = "resident@nekohoa.dev", password = "Password1!" });
 
-        FlushTelemetry();
-
-        var serverSpan = ExportedSpans.FirstOrDefault(s =>
-            s.Kind == ActivityKind.Server &&
-            s.TagObjects.Any(t => t.Key == "http.request.method"));
+        // The response can arrive just before the request's span ends.
+        Activity? serverSpan = null;
+        for (var i = 0; i < 100 && serverSpan is null; i++)
+        {
+            FlushTelemetry();
+            serverSpan = ExportedSpans.FirstOrDefault(s =>
+                s.Kind == ActivityKind.Server &&
+                s.TagObjects.Any(t => t.Key == "http.request.method"));
+            if (serverSpan is null)
+                await Task.Delay(50);
+        }
 
         Assert.NotNull(serverSpan);
 

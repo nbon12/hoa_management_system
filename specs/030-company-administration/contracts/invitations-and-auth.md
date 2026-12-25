@@ -112,7 +112,7 @@ FR-022a: create an account from the link. No claim code.
 
 ## Resident access on every request (FR-024g, FR-012a)
 
-Every resident endpoint calls `ResidentAccess.RequireAsync(User, op)` first (R8). Spec 029's endpoints do it through their single authorization point, `ResidentArcScope`:
+Every resident endpoint calls `ResidentAccess.RequireAsync(User, op)` first (R8). Spec 029's endpoints do it through their single authorization point, `ResidentArcScope`. The document search, link and chat endpoints (033, 035) aren't tied to one home: they re-check homes and community status on each request through `DocumentScopeResolver` and `ChatAccess`:
 
 | Operation | Endpoints |
 |---|---|

@@ -20,6 +20,14 @@ public sealed class RateLimitingOptionsValidator : AbstractValidator<RateLimitin
             .WithMessage("RateLimiting:BoardWritesPermitsPerMinute must be at least 1.");
         RuleFor(x => x.ResidentWritesPermitsPerMinute).GreaterThanOrEqualTo(1)
             .WithMessage("RateLimiting:ResidentWritesPermitsPerMinute must be at least 1.");
+        RuleFor(x => x.ConversionStepsPermitsPerMinute).GreaterThanOrEqualTo(1)
+            .WithMessage("RateLimiting:ConversionStepsPermitsPerMinute must be at least 1.");
+        RuleFor(x => x.DocumentReadsPermitsPerMinute).GreaterThanOrEqualTo(1)
+            .WithMessage("RateLimiting:DocumentReadsPermitsPerMinute must be at least 1.");
+        RuleFor(x => x.McpPermitsPerMinute).GreaterThanOrEqualTo(1)
+            .WithMessage("RateLimiting:McpPermitsPerMinute must be at least 1.");
+        RuleFor(x => x.OAuthPermitsPerMinute).GreaterThanOrEqualTo(1)
+            .WithMessage("RateLimiting:OAuthPermitsPerMinute must be at least 1.");
         RuleFor(x => x.UnknownPermitsPerMinute).GreaterThanOrEqualTo(1)
             .WithMessage("RateLimiting:UnknownPermitsPerMinute must be at least 1.");
         RuleFor(x => x.GlobalPermitsPerMinute).GreaterThanOrEqualTo(1)

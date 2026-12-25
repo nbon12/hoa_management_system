@@ -130,13 +130,15 @@ public class CommunityScopeResolver(ApplicationDbContext db) : ICommunityScopeRe
 
     private static bool RoleGrants(CommunityRole role, CommunityCapability capability) => capability switch
     {
-        CommunityCapability.ViewAssociationData =>
+        CommunityCapability.ViewAssociationData or CommunityCapability.AskDocuments =>
             role is CommunityRole.BoardMember or CommunityRole.CommunityManager or CommunityRole.Accountant,
         CommunityCapability.ViewArchitecturalApplications =>
             role is CommunityRole.BoardMember or CommunityRole.CommunityManager,
-        CommunityCapability.VoteArchitecturalApplications =>
+        CommunityCapability.VoteArchitecturalApplications or CommunityCapability.ConfirmResponsibilities =>
             role is CommunityRole.BoardMember,
         CommunityCapability.ViewArcSettings =>
+            role is CommunityRole.BoardMember or CommunityRole.CommunityManager,
+        CommunityCapability.ViewDocuments or CommunityCapability.ManageDocuments =>
             role is CommunityRole.BoardMember or CommunityRole.CommunityManager,
         CommunityCapability.ManageMemberships
             or CommunityCapability.ManageArchitecturalReview
@@ -160,5 +162,10 @@ public class CommunityScopeResolver(ApplicationDbContext db) : ICommunityScopeRe
         or CommunityCapability.ViewArcSettings
         or CommunityCapability.ManageArcSettings
         or CommunityCapability.ManageCommunityLifecycle
-        or CommunityCapability.ViewCommunitySettings;
+        or CommunityCapability.ViewCommunitySettings
+        // 033: company administrators manage the communities' documents, which 030 FR-003's
+        // exclusion of association member and financial data doesn't cover.
+        or CommunityCapability.ViewDocuments
+        or CommunityCapability.ManageDocuments
+        or CommunityCapability.AskDocuments;
 }

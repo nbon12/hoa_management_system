@@ -125,6 +125,9 @@ function communities(n: number): string {
                         </td>
                         <td>
                           <a class="link" [routerLink]="settingsLink(c)" [attr.aria-label]="'Community settings for ' + c.communityName">Community settings</a>
+                          @if (c.status !== 'Archived') {
+                            · <a class="link" [routerLink]="['/app/company/communities', c.id, 'documents']" [attr.aria-label]="'Documents for ' + c.communityName">Documents</a>
+                          }
                         </td>
                       </tr>
                     }
