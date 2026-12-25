@@ -517,11 +517,15 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         var list = await client.SendAsync(OperatorRequest(HttpMethod.Get, "/api/v1/payments/settlement-review", secret: secret));
         var resolve = await client.SendAsync(OperatorRequest(HttpMethod.Post,
             $"/api/v1/payments/settlement-review/{item.Id}/resolve", new { resolutionNote = "x" }, secret));
+        // An invalid body must not leak validation detail ahead of the secret check.
+        var emptyNote = await client.SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/resolve", new { resolutionNote = "" }, secret));
         var dismiss = await client.SendAsync(OperatorRequest(HttpMethod.Post,
             $"/api/v1/payments/settlement-review/{item.Id}/dismiss", new { resolutionNote = "x" }, secret));
 
         Assert.Equal(HttpStatusCode.Unauthorized, list.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, resolve.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, emptyNote.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, dismiss.StatusCode);
         Assert.Equal(SettlementReviewStatus.Open,
             await WithDbAsync(db => db.SettlementReviewQueue.Where(i => i.Id == item.Id).Select(i => i.Status).FirstAsync()));
@@ -564,7 +568,7 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
     [Theory]
     [InlineData("resolve", SettlementReviewStatus.Resolved)]
     [InlineData("dismiss", SettlementReviewStatus.Dismissed)]
-    public async Task Close_SetsStatusOnce_ThenConflicts_AndNeverTouchesTheLedger(string action, SettlementReviewStatus expected)
+    public async Task Close_SetsStatusOnce_ThenConflicts(string action, SettlementReviewStatus expected)
     {
         var item = await SeedReviewItemAsync();
         var client = CreateClient();
@@ -582,12 +586,70 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         Assert.NotNull(stored.ResolvedAt);
         Assert.Equal(operatorId, stored.ResolvedByUserId);
         Assert.Equal("Checked with Stripe dashboard", stored.ResolutionNote);
-        Assert.Equal(0, await LedgerRowsAsync(item.TransactionId));
 
         var again = await client.SendAsync(OperatorRequest(HttpMethod.Post, url, new { resolutionNote = "again" }));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("ALREADY_CLOSED",
             JsonDocument.Parse(await again.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Dismiss_BenignMismatch_SettlesTheHeldPaymentOnce()
+    {
+        var item = await SeedReviewItemAsync();
+        var client = CreateClient();
+
+        var res = await client.SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/dismiss", new { resolutionNote = "Stripe fee display only" }));
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(item.TransactionId));
+        Assert.Equal(1, await PaymentCreditsAsync(item.TransactionId));
+        Assert.True(await HasReceiptAsync(item.TransactionId));
+        Assert.Equal(250m, await WithDbAsync(db => db.LedgerEntries
+            .Where(e => e.TransactionId == item.TransactionId).Select(e => e.PaymentAmount).FirstAsync()));
+    }
+
+    [Fact]
+    public async Task Resolve_ClosesTheHeldPaymentAsFailed_WithNoCredit()
+    {
+        var item = await SeedReviewItemAsync();
+        var client = CreateClient();
+
+        var res = await client.SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/resolve", new { resolutionNote = "Refunded at Stripe" }));
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(TransactionStatus.Failed, await StatusAsync(item.TransactionId));
+        Assert.Equal(0, await LedgerRowsAsync(item.TransactionId));
+        Assert.Equal("settlement_review_resolved", await WithDbAsync(db => db.PaymentTransactions
+            .Where(t => t.Id == item.TransactionId).Select(t => t.FailureCode).FirstAsync()));
+    }
+
+    [Fact]
+    public async Task RefundOrDisputeOfAHeldPayment_DoesNotChargeTheOwner()
+    {
+        // The held payment was never credited, so its refund or chargeback takes nothing back.
+        var item = await SeedReviewItemAsync();
+        var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
+
+        await ProcessWebhookAsync(EventUtility.ParseEvent(JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type = "charge.refunded",
+            api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+            data = new { @object = new { id = txn.StripeChargeId, @object = "charge", amount_refunded = 24000L } },
+        })));
+        await ProcessWebhookAsync(EventUtility.ParseEvent(JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type = "charge.dispute.created",
+            api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+            data = new { @object = new { id = $"dp_{Guid.NewGuid():N}", @object = "dispute", charge = txn.StripeChargeId, status = "needs_response" } },
+        })));
+
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+        Assert.Equal(TransactionStatus.Disputed, await StatusAsync(txn.Id));
+        Assert.Equal(240m, await WithDbAsync(db => db.PaymentTransactions
+            .Where(t => t.Id == txn.Id).Select(t => t.CumulativeRefundedAmount).FirstAsync()));
     }
 
     [Fact]

@@ -1,9 +1,9 @@
 using FastEndpoints;
-using FluentValidation;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Payments.Jobs;
+using HOAManagementCompany.Features.Payments.Webhooks;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -13,8 +13,8 @@ namespace HOAManagementCompany.Features.Payments.Settlement;
 // <!-- REPOWISE:START domain=settlement-review -->
 // Settlement review queue (018 FR-B5, contracts/settlement-review.md): operator-only endpoints to
 // list settlements blocked by the amount cross-check and to resolve or dismiss them. Gated by the
-// X-Scheduler-Secret operator secret (research D-B6); responses are no-store. Resolution is a
-// records action — it never writes to the ledger.
+// X-Scheduler-Secret operator secret (research D-B6); responses are no-store. Dismiss settles the
+// held payment normally (benign mismatch); resolve closes it as Failed with no credit.
 // <!-- REPOWISE:END -->
 
 public sealed record SettlementReviewItemResponse(
@@ -52,13 +52,6 @@ public sealed class ResolveSettlementReviewRequest
     public string ResolutionNote { get; set; } = string.Empty;
 }
 
-public sealed class ResolveSettlementReviewValidator : Validator<ResolveSettlementReviewRequest>
-{
-    public ResolveSettlementReviewValidator()
-    {
-        RuleFor(x => x.ResolutionNote).NotEmpty().MaximumLength(2000);
-    }
-}
 
 internal static class SettlementReviewGate
 {
@@ -109,14 +102,20 @@ public sealed class ListSettlementReviewEndpoint(ApplicationDbContext db, IOptio
 }
 
 /// <summary>Shared close logic for resolve and dismiss: open → terminal, once.</summary>
-public abstract class CloseSettlementReviewEndpoint(ApplicationDbContext db, IOptions<JobsOptions> options)
+public abstract class CloseSettlementReviewEndpoint(
+    ApplicationDbContext db, IOptions<JobsOptions> options, WebhookProcessor processor)
     : Endpoint<ResolveSettlementReviewRequest, SettlementReviewItemResponse>
 {
     protected abstract SettlementReviewStatus TargetStatus { get; }
 
     public override async Task HandleAsync(ResolveSettlementReviewRequest req, CancellationToken ct)
     {
+        // The secret is checked before the body is validated, so an unauthenticated caller only
+        // ever sees 401 (no validation detail).
         SettlementReviewGate.Require(HttpContext, options);
+        if (string.IsNullOrWhiteSpace(req.ResolutionNote) || req.ResolutionNote.Length > 2000)
+            throw new DomainException("VALIDATION_FAILED",
+                "resolutionNote is required (at most 2000 characters).", StatusCodes.Status422UnprocessableEntity);
 
         // One conditional UPDATE, so two concurrent closes can't both win: only the request that
         // finds the item still Open changes it; the other gets 409.
@@ -135,6 +134,22 @@ public abstract class CloseSettlementReviewEndpoint(ApplicationDbContext db, IOp
         if (closed == 0)
             throw new DomainException("ALREADY_CLOSED", "Settlement review item is already closed.", StatusCodes.Status409Conflict);
 
+        // The held payment reaches an end state: dismissed settles it, resolved closes it.
+        try
+        {
+            await processor.ApplyReviewDecisionAsync(item.TransactionId, TargetStatus, ct);
+        }
+        catch
+        {
+            // Reopen the item so the operator can retry; the payment is still Pending.
+            await db.SettlementReviewQueue
+                .Where(i => i.Id == req.Id && i.Status == TargetStatus)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(i => i.Status, SettlementReviewStatus.Open)
+                    .SetProperty(i => i.ResolvedAt, (DateTimeOffset?)null), CancellationToken.None);
+            throw;
+        }
+
         Logger.LogInformation(
             "audit payments.settlement-review {Status} item {ItemId} transaction {TransactionId} property {PropertyId}",
             item.Status, item.Id, item.TransactionId, item.PropertyId);
@@ -143,8 +158,9 @@ public abstract class CloseSettlementReviewEndpoint(ApplicationDbContext db, IOp
 }
 
 /// <summary>POST /payments/settlement-review/{id}/resolve — the discrepancy was handled.</summary>
-public sealed class ResolveSettlementReviewEndpoint(ApplicationDbContext db, IOptions<JobsOptions> options)
-    : CloseSettlementReviewEndpoint(db, options)
+public sealed class ResolveSettlementReviewEndpoint(
+    ApplicationDbContext db, IOptions<JobsOptions> options, WebhookProcessor processor)
+    : CloseSettlementReviewEndpoint(db, options, processor)
 {
     protected override SettlementReviewStatus TargetStatus => SettlementReviewStatus.Resolved;
 
@@ -157,8 +173,9 @@ public sealed class ResolveSettlementReviewEndpoint(ApplicationDbContext db, IOp
 }
 
 /// <summary>POST /payments/settlement-review/{id}/dismiss — the mismatch was judged benign.</summary>
-public sealed class DismissSettlementReviewEndpoint(ApplicationDbContext db, IOptions<JobsOptions> options)
-    : CloseSettlementReviewEndpoint(db, options)
+public sealed class DismissSettlementReviewEndpoint(
+    ApplicationDbContext db, IOptions<JobsOptions> options, WebhookProcessor processor)
+    : CloseSettlementReviewEndpoint(db, options, processor)
 {
     protected override SettlementReviewStatus TargetStatus => SettlementReviewStatus.Dismissed;
 

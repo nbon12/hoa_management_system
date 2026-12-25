@@ -17,7 +17,7 @@ Spec: [`specs/018-security-hardening-subspec-b/spec.md`](../specs/018-security-h
 - A settlement whose `amount_received` differs from `Total`, compared exactly in minor units, writes **no credit**, stays `Pending`, and adds one `SettlementReviewQueue` row. Test fixtures that fire `payment_intent.succeeded` must include a matching `amount_received`.
 - A client `Idempotency-Key` is forwarded to Stripe as `{propertyId:N}:{key}` (`IdempotencyService.ForProvider`), since Stripe's key space is account-wide.
 - `PaymentTransactions` idempotency keys are now unique per property (`IX_PaymentTransactions_PropertyId_IdempotencyKey`), not globally. On a concurrent same-key confirm, the original transaction is returned instead of a 500.
-- New operator endpoints, gated by `X-Scheduler-Secret` and sent with `no-store`: `GET /api/v1/payments/settlement-review`, and `POST /api/v1/payments/settlement-review/{id}/resolve` and `…/dismiss`. Resolving or dismissing an item never writes to the ledger. The contract is `contracts/settlement-review.md`.
+- New operator endpoints, gated by `X-Scheduler-Secret` and sent with `no-store`: `GET /api/v1/payments/settlement-review`, and `POST /api/v1/payments/settlement-review/{id}/resolve` and `…/dismiss`. Dismiss settles the held payment normally (one credit for the gross amount). Resolve closes it as `Failed` with no credit. A refund or chargeback on a held, never-credited payment writes nothing to the ledger. The contract is `contracts/settlement-review.md`.
 
 **Shared pieces to reuse**
 
