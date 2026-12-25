@@ -10,6 +10,9 @@ import {
 } from '../models';
 
 // ── Paginated API response wrapper ──────────────────────────────────────────
+/** Most pages of documents fetched in one load (100 each). */
+const DOCUMENT_PAGE_CAP = 20;
+
 // 019-C FR-C2: lists take limit/offset (max 100); page/pageSize are deprecated aliases.
 interface ApiPage<T> { items: T[]; totalCount: number; limit: number; offset: number; page: number; pageSize: number; }
 
@@ -119,10 +122,18 @@ export class CommunityService {
       if (category === 'Pinned') params = params.set('pinned', 'true');
       else params = params.set('category', category);
     }
-    const res = await firstValueFrom(
-      this.http.get<ApiPage<ApiDocument>>(`${this.base}/community/documents`, { params })
-    );
-    return res.items.map(d => this._mapDocument(d));
+    // 019-C FR-C2: the API returns at most 100 per call, so follow offset until every document is
+    // loaded (bounded, in case totalCount keeps moving).
+    const items: ApiDocument[] = [];
+    for (let page = 0; page < DOCUMENT_PAGE_CAP; page++) {
+      const res = await firstValueFrom(
+        this.http.get<ApiPage<ApiDocument>>(`${this.base}/community/documents`,
+          { params: params.set('offset', String(items.length)) })
+      );
+      items.push(...res.items);
+      if (res.items.length === 0 || items.length >= res.totalCount) break;
+    }
+    return items.map(d => this._mapDocument(d));
   }
 
   async getDocumentDownloadUrl(documentId: string): Promise<{ url: string; expiresAt: string }> {

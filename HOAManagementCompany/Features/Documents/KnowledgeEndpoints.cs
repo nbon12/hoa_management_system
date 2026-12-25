@@ -88,7 +88,8 @@ public class DocumentConversionJobEndpoint(DocumentConversionService conversion,
     {
         Post("/documents/jobs/convert");
         AllowAnonymous();
-        Description(x => x.WithName("RunDocumentConversion").WithTags("Documents"));
+        // 019-C: a scheduler-secret system path — never in the global default limiter.
+        Description(x => x.WithName("RunDocumentConversion").WithTags("Documents").DisableRateLimiting());
     }
 
     public override async Task HandleAsync(CancellationToken ct)

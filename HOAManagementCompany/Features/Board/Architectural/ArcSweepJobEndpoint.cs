@@ -18,7 +18,9 @@ public class ArcSweepJobEndpoint(ArcSweepService sweep, IOptions<JobsOptions> op
     {
         Post("/architectural/jobs/sweep");
         AllowAnonymous();
-        Description(x => x.WithName("RunArchitecturalSweep").WithTags("Board"));
+        // 019-C: a system path (shared-secret / signature-authenticated) — never in the global
+        // default limiter, so no stranger filling the shared bucket can stop it.
+        Description(x => x.WithName("RunArchitecturalSweep").WithTags("Board").DisableRateLimiting());
     }
 
     public override async Task HandleAsync(CancellationToken ct)

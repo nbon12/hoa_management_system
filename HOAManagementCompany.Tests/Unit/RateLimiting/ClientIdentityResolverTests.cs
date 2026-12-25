@@ -127,4 +127,35 @@ public class ClientIdentityResolverTests
             ClientIdentityResolver.ResolvePaymentsPartition(userA),
             ClientIdentityResolver.ResolvePaymentsPartition(userB));
     }
+
+    // ── client partition (019-C telemetry + global limiter) ─────────────────────────────────
+
+    [Fact]
+    public void Client_UsesTrustedEdgeIp_WhenEdgeVerified()
+    {
+        var ctx = ContextWith(("X-Edge-Auth", "edge-secret"), ("CF-Connecting-IP", "203.0.113.7"));
+        ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("10.0.0.1");
+        Assert.Equal("203.0.113.7", ClientIdentityResolver.ResolveClientPartition(ctx, ConfiguredEdge));
+    }
+
+    [Fact]
+    public void Client_FallsBackToConnectionAddress_WhenNotEdgeVerified()
+    {
+        // No edge secret configured (or a forged CF-Connecting-IP): each connection keeps its own
+        // bucket instead of every caller collapsing into the shared "unknown" one.
+        var a = ContextWith(("CF-Connecting-IP", "203.0.113.7"));
+        a.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("198.51.100.1");
+        var b = ContextWith();
+        b.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("198.51.100.2");
+
+        Assert.Equal("conn:198.51.100.1", ClientIdentityResolver.ResolveClientPartition(a, new TrustedEdgeOptions()));
+        Assert.Equal("conn:198.51.100.2", ClientIdentityResolver.ResolveClientPartition(b, ConfiguredEdge));
+    }
+
+    [Fact]
+    public void Client_IsUnknown_WithNoEdgeAndNoConnectionAddress()
+    {
+        Assert.Equal(ClientIdentityResolver.UnknownPartition,
+            ClientIdentityResolver.ResolveClientPartition(ContextWith(), ConfiguredEdge));
+    }
 }

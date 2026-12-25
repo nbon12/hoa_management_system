@@ -205,7 +205,9 @@ export class OwnerComponent implements OnInit {
   async save() {
     this.saving.set(true);
     try {
-      const updated = await this.svc.updateOwner(this.form);
+      // Send only what changed (review on #102): an untouched value stored before the 019-C field
+      // rules (e.g. a non-E.164 phone) must not block saving another field.
+      const updated = await this.svc.updateOwner(this.changedFields());
       this.form = { ...updated };
       this._original = { ...this.form };
       this.saved.set(true);
@@ -216,6 +218,15 @@ export class OwnerComponent implements OnInit {
       this.saving.set(false);
       this.editing.set(false);
     }
+  }
+
+  changedFields(): Partial<Owner> {
+    const changed: Partial<Owner> = {};
+    for (const key of Object.keys(this.form) as (keyof Owner)[]) {
+      if (key === 'pendingEmail') continue;
+      if (this.form[key] !== this._original[key]) (changed as any)[key] = this.form[key];
+    }
+    return changed;
   }
 
   async confirmEmail() {

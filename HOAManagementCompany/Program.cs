@@ -379,31 +379,34 @@ builder.Services.AddRateLimiter(o =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
-    // Browser telemetry proxy limiter (019-C FR-C3). Partitioned by the trusted-edge client IP,
-    // exactly like `auth`: the connection address behind the edge is the edge's, so keying on it put
-    // every real user in one bucket while an attacker spread across edge addresses got many. The
-    // shared "unknown" bucket takes the stricter of the two quotas. Permit count is env-tunable.
+    // Browser telemetry proxy limiter (019-C FR-C3). Partitioned by the trusted-edge client IP on
+    // edge-verified requests: behind the edge the connection address is the edge's, so keying on it
+    // put every real user in one bucket. Requests that aren't edge-verified keep the per-connection
+    // bucket they had before (ClientIdentityResolver.ResolveClientPartition), so an environment with
+    // no edge secret configured doesn't collapse every user into one bucket. Env-tunable.
     var telemetryPermits = builder.Configuration.GetValue<int?>("Observability:TelemetryProxyRateLimitPerMinute") ?? 120;
     o.AddPolicy("telemetry", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
-            ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge),
+            ClientIdentityResolver.ResolveClientPartition(httpContext, rateLimitingOptions.TrustedEdge),
             partitionKey => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = partitionKey == ClientIdentityResolver.UnknownPartition
-                    ? Math.Min(telemetryPermits, rateLimitingOptions.UnknownPermitsPerMinute)
-                    : telemetryPermits,
+                PermitLimit = telemetryPermits,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
     // Global default (019-C FR-C4): every endpoint WITHOUT a named policy — anonymous registration,
     // reads, the rest — is limited per client: the signed-in user when there is one, else the
-    // trusted-edge client IP, else the shared "unknown" bucket. Endpoints with their own policy (or
-    // that opt out) and the /health probe are left to that policy alone. Generous by design: it is a
+    // trusted-edge client IP, else the connection address. Endpoints with their own policy (or
+    // that opt out), unmatched routes and the /health probe are left alone. Generous by design: it is a
     // backstop against floods, not a product quota.
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
     {
         var endpoint = httpContext.GetEndpoint();
-        if (httpContext.Request.Path.StartsWithSegments("/health")
+        // No endpoint (a 404) does no work, so it isn't counted: junk traffic can't fill a client's
+        // bucket. System paths (scheduler jobs, the Stripe webhook, OAuth discovery/token) opt out
+        // with DisableRateLimiting so nothing a stranger does can stop them.
+        if (endpoint is null
+            || httpContext.Request.Path.StartsWithSegments("/health")
             || endpoint?.Metadata.GetMetadata<EnableRateLimitingAttribute>() is not null
             || endpoint?.Metadata.GetMetadata<DisableRateLimitingAttribute>() is not null)
             return RateLimitPartition.GetNoLimiter("policied");
@@ -411,7 +414,7 @@ builder.Services.AddRateLimiter(o =>
         var user = ClientIdentityResolver.ResolvePaymentsPartition(httpContext);
         var key = user != ClientIdentityResolver.UnknownPartition
             ? "user:" + user
-            : "client:" + ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge);
+            : "client:" + ClientIdentityResolver.ResolveClientPartition(httpContext, rateLimitingOptions.TrustedEdge);
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = rateLimitingOptions.GlobalPermitsPerMinute,

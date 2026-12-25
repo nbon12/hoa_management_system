@@ -151,4 +151,23 @@ describe('CommunityService', () => {
       });
     }
   });
+
+  // Review on #102: documents are capped at 100 per call, so the service follows offset to the end.
+  it('getDocuments() pages through offset until totalCount is reached', async () => {
+    const doc = (i: number) => ({ id: `d${i}`, name: `Doc ${i}`, category: 'Rules', effectiveDate: '2026-01-01', fileSizeLabel: '1 KB', pinned: false });
+    const promise = svc.getDocuments();
+
+    const first = http.expectOne(r => r.url.endsWith('/community/documents') && r.params.get('offset') === '0');
+    expect(first.request.params.get('limit')).toBe('100');
+    first.flush({ items: Array.from({ length: 100 }, (_, i) => doc(i)), totalCount: 150, limit: 100, offset: 0, page: 1, pageSize: 100 });
+    await new Promise(r => setTimeout(r));
+
+    const second = http.expectOne(r => r.url.endsWith('/community/documents') && r.params.get('offset') === '100');
+    second.flush({ items: Array.from({ length: 50 }, (_, i) => doc(100 + i)), totalCount: 150, limit: 100, offset: 100, page: 2, pageSize: 100 });
+
+    const docs = await promise;
+    expect(docs.length).toBe(150);
+    expect(docs[149].name).toBe('Doc 149');
+    http.verify();
+  });
 });

@@ -8,6 +8,7 @@ public class EmailVerification
     public string Email { get; set; } = string.Empty;   // normalized, lowercased
     public string Purpose { get; set; } = string.Empty; // "registration" | "email_change"
     public string? UserId { get; set; }                 // null pre-registration; set for email-change
+    public Guid? PropertyId { get; set; }               // 019-C FR-C6: the home an email change is for
 
     public string CodeHash { get; set; } = string.Empty; // SHA-256 of the one-time code (never raw)
     public DateTimeOffset ExpiresAt { get; set; }

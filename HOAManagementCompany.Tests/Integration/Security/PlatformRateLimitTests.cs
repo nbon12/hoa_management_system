@@ -76,16 +76,39 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
     [Fact]
     public async Task AnonymousEndpointWithoutAPolicy_FallsUnderTheGlobalDefaultLimiter()
     {
-        // The Stripe webhook is anonymous and has no named policy; an unsigned body is refused, but
-        // only after the global limiter has counted it.
-        HttpContent Body() => new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        // The e2e test-support lookup is anonymous with no named policy (it answers 404 while disabled,
+        // but only after the global limiter has counted the matched endpoint).
+        const string url = "/api/v1/e2e/auth-codes";
 
         for (var i = 0; i < GlobalLimit; i++)
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe", Body(), "203.0.113.50"));
-        Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe", Body(), "203.0.113.50"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Get, url, null, "203.0.113.50"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Get, url, null, "203.0.113.50"));
 
         // Per client: another client is unaffected.
-        Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe", Body(), "198.51.100.51"));
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Get, url, null, "198.51.100.51"));
+    }
+
+    [Fact]
+    public async Task SystemPaths_AndUnmatchedRoutes_AreNeverInTheGlobalLimiter()
+    {
+        // Scheduler jobs hit the run.app host directly (no edge header), so they and Stripe share the
+        // "unknown" bucket with any stranger. Fill it with junk 404s and unpolicied calls first...
+        for (var i = 0; i < GlobalLimit * 2; i++)
+            Assert.Equal(HttpStatusCode.NotFound, await SendAsync(HttpMethod.Post, "/api/v1/no-such-route", null, null));
+        for (var i = 0; i < GlobalLimit; i++)
+            await SendAsync(HttpMethod.Get, "/api/v1/e2e/auth-codes", null, null);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Get, "/api/v1/e2e/auth-codes", null, null));
+
+        // ...then every system path still gets through.
+        foreach (var url in new[]
+                 {
+                     "/api/v1/payments/jobs/run-drafts", "/api/v1/payments/jobs/reconcile",
+                     "/api/v1/architectural/jobs/sweep", "/api/v1/documents/jobs/convert",
+                     "/api/v1/payments/webhooks/stripe",
+                 })
+            for (var i = 0; i < GlobalLimit * 2; i++)
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, url,
+                    new StringContent("{}", System.Text.Encoding.UTF8, "application/json"), null));
     }
 
     [Fact]
@@ -111,7 +134,6 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
         for (var i = 0; i < TelemetryLimit; i++)
             await SendAsync(HttpMethod.Post, "/api/v1/telemetry", Otlp(), "203.0.113.41");
         for (var i = 0; i < GlobalLimit; i++)
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe",
-                new StringContent("{}", System.Text.Encoding.UTF8, "application/json"), "203.0.113.41"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Get, "/api/v1/e2e/auth-codes", null, "203.0.113.41"));
     }
 }

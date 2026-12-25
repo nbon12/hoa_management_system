@@ -126,6 +126,28 @@ public class OwnerProfileTests(TestDatabaseFixture fixture) : OwnerProfileTestBa
         Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
     }
 
+    [Fact]
+    public async Task EmailChange_RequestedForAnotherHome_IsNotShownOrConfirmableHere()
+    {
+        // The same user asked for a change while another of their homes was selected.
+        await SignInAsync(ResidentEmail);
+        const string newEmail = "other-home-019c@nekohoa.dev";
+        using (var scope = Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var me = await users.FindByEmailAsync(ResidentEmail);
+            await scope.ServiceProvider.GetRequiredService<EmailVerificationService>().RequestAsync(
+                newEmail, EmailVerificationService.PurposeEmailChange, me!.Id, CancellationToken.None, Guid.NewGuid());
+        }
+        var code = Mailbox.CodesByEmail[newEmail];
+
+        Assert.NotEqual(newEmail, (await GetOwnerAsync()).GetProperty("pendingEmail").ToString());
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
+    }
+
     public static TheoryData<string, object> InvalidPatches() => new()
     {
         { "firstName", new { firstName = new string('a', 101) } },
@@ -236,5 +258,27 @@ public class OwnerEmailChangeTests(TestDatabaseFixture fixture) : OwnerProfileTe
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
         Assert.Equal("EMAIL_IN_USE", (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         Assert.Equal(current, (await GetOwnerAsync()).GetProperty("email").GetString());
+    }
+}
+
+// 019-C FR-C6 (review on #102): an email change mails an address the caller picks, so the PATCH has
+// the per-user `resident-writes` limit — a resident can't mail-bomb through it.
+public class OwnerPatchRateLimitTests(TestDatabaseFixture fixture) : OwnerProfileTestBase(fixture)
+{
+    private const int Limit = 3;
+
+    protected override IEnumerable<KeyValuePair<string, string?>> ExtraConfiguration() =>
+        new Dictionary<string, string?> { ["RateLimiting:ResidentWritesPermitsPerMinute"] = Limit.ToString() };
+
+    [Fact]
+    public async Task EmailChangeRequests_AreLimitedPerUser()
+    {
+        await SignInAsync(ResidentEmail);
+
+        for (var i = 0; i < Limit; i++)
+            Assert.Equal(HttpStatusCode.OK, (await PatchAsync(new { email = $"bomb{i}-019c@nekohoa.dev" })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await PatchAsync(new { email = "bomb-over-019c@nekohoa.dev" })).StatusCode);
+
+        Assert.Equal(Limit, Mailbox.CodesByEmail.Keys.Count(k => k.StartsWith("bomb", StringComparison.Ordinal)));
     }
 }

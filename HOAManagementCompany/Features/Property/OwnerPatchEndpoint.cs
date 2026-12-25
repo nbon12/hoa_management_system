@@ -12,7 +12,9 @@ public class OwnerPatchEndpoint(ResidentAccess access, PropertyService propertyS
     public override void Configure()
     {
         Patch("/property/owner");
-        Description(x => x.WithName("PatchOwner").WithTags("Property"));
+        // 019-C FR-C6: an email change sends mail to an address the caller picks, so this write has
+        // the per-user `resident-writes` limit, not just the global backstop.
+        Description(x => x.WithName("PatchOwner").WithTags("Property").RequireRateLimiting("resident-writes"));
     }
 
     public override async Task HandleAsync(OwnerPatchRequest req, CancellationToken ct)

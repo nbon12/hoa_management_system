@@ -31,12 +31,13 @@ public class PropertyService(
             ?? throw new DomainException("NOT_FOUND", "Owner not found.", 404);
         var property = await db.Properties.Include(x => x.Community).FirstOrDefaultAsync(x => x.Id == propertyId, ct)
             ?? throw new DomainException("NOT_FOUND", "Property not found.", 404);
-        return MapOwner(owner, property, await PendingEmailAsync(userId, ct));
+        return MapOwner(owner, property, await PendingEmailAsync(userId, propertyId, ct));
     }
 
-    private async Task<string?> PendingEmailAsync(string? userId, CancellationToken ct) =>
+    // A pending change belongs to the user AND the home it was asked for (review finding on #102).
+    private async Task<string?> PendingEmailAsync(string? userId, Guid propertyId, CancellationToken ct) =>
         userId is null ? null
-            : (await emailVerification.PendingForUserAsync(userId, EmailVerificationService.PurposeEmailChange, ct))?.Email;
+            : (await emailVerification.PendingForUserAsync(userId, EmailVerificationService.PurposeEmailChange, propertyId, ct))?.Email;
 
     public async Task<OwnerDto> PatchOwnerAsync(Guid propertyId, string userId, OwnerPatchRequest req, CancellationToken ct = default)
     {
@@ -77,11 +78,11 @@ public class PropertyService(
 
         if (emailChangeRequested)
         {
-            await emailVerification.RequestAsync(requestedEmail!, EmailVerificationService.PurposeEmailChange, userId, ct);
+            await emailVerification.RequestAsync(requestedEmail!, EmailVerificationService.PurposeEmailChange, userId, ct, propertyId);
             logger.LogInformation("Owner email change requested for property {PropertyId}; awaiting verification", propertyId);
         }
 
-        return MapOwner(owner, property, await PendingEmailAsync(userId, ct));
+        return MapOwner(owner, property, await PendingEmailAsync(userId, propertyId, ct));
     }
 
     /// <summary>
@@ -98,7 +99,7 @@ public class PropertyService(
             ?? throw new DomainException("NOT_FOUND", "Property not found.", 404);
 
         var verification = await emailVerification.ConfirmForUserAsync(
-                req.Email, req.Code, EmailVerificationService.PurposeEmailChange, userId, ct)
+                req.Email, req.Code, EmailVerificationService.PurposeEmailChange, userId, propertyId, ct)
             ?? throw new DomainException("INVALID_OR_EXPIRED", "The code is invalid or has expired.", 400);
         var newEmail = verification.Email;
 

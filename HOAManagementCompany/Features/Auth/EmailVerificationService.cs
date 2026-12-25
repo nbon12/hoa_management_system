@@ -18,7 +18,7 @@ public class EmailVerificationService(
     private const int ProofExpiryMinutes = 15;
     private const int MaxAttempts = 5;
 
-    public async Task RequestAsync(string email, string purpose, string? userId, CancellationToken ct)
+    public async Task RequestAsync(string email, string purpose, string? userId, CancellationToken ct, Guid? propertyId = null)
     {
         var normalized = Normalize(email);
         var code = AuthCrypto.NewNumericCode();
@@ -27,6 +27,7 @@ public class EmailVerificationService(
             Email = normalized,
             Purpose = purpose,
             UserId = userId,
+            PropertyId = propertyId,
             CodeHash = AuthCrypto.Hash(code),
             ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(CodeExpiryMinutes)
         });
@@ -37,30 +38,32 @@ public class EmailVerificationService(
 
     // Returns an opaque proof token on success, or null (generic failure — no enumeration signal).
     public async Task<string?> ConfirmAsync(string email, string code, string purpose, CancellationToken ct) =>
-        (await ConfirmRowAsync(email, code, purpose, userId: null, ct))?.Proof;
+        (await ConfirmRowAsync(email, code, purpose, userId: null, propertyId: null, ct))?.Proof;
 
     // 019-C FR-C6: confirms a code requested by this user only (email change). Returns the confirmed
     // (tracked) record, or null on any failure; the caller applies the change and marks it consumed.
     public async Task<EmailVerification?> ConfirmForUserAsync(
-        string email, string code, string purpose, string userId, CancellationToken ct) =>
-        (await ConfirmRowAsync(email, code, purpose, userId, ct))?.Row;
+        string email, string code, string purpose, string userId, Guid propertyId, CancellationToken ct) =>
+        (await ConfirmRowAsync(email, code, purpose, userId, propertyId, ct))?.Row;
 
     // The most recent pending email-change request this user made, if its code is still live.
-    public Task<EmailVerification?> PendingForUserAsync(string userId, string purpose, CancellationToken ct) =>
+    public Task<EmailVerification?> PendingForUserAsync(string userId, string purpose, Guid propertyId, CancellationToken ct) =>
         db.EmailVerifications
-            .Where(v => v.UserId == userId && v.Purpose == purpose && v.ConfirmedAt == null
+            .Where(v => v.UserId == userId && v.PropertyId == propertyId && v.Purpose == purpose && v.ConfirmedAt == null
                         && v.ExpiresAt > DateTimeOffset.UtcNow)
             .OrderByDescending(v => v.CreatedAt)
             .FirstOrDefaultAsync(ct);
 
     private async Task<(EmailVerification Row, string Proof)?> ConfirmRowAsync(
-        string email, string code, string purpose, string? userId, CancellationToken ct)
+        string email, string code, string purpose, string? userId, Guid? propertyId, CancellationToken ct)
     {
         var normalized = Normalize(email);
         var query = db.EmailVerifications
             .Where(v => v.Email == normalized && v.Purpose == purpose && v.ConfirmedAt == null);
         if (userId is not null)
             query = query.Where(v => v.UserId == userId);
+        if (propertyId is not null)
+            query = query.Where(v => v.PropertyId == propertyId);
         var row = await query
             .OrderByDescending(v => v.CreatedAt)
             .FirstOrDefaultAsync(ct);
