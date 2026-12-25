@@ -615,7 +615,7 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         var stored = await WithDbAsync(db => db.SettlementReviewQueue.AsNoTracking().FirstAsync(i => i.Id == item.Id));
         Assert.Equal(expected, stored.Status);
         Assert.NotNull(stored.ResolvedAt);
-        Assert.Equal(operatorId, stored.ResolvedByUserId);
+        Assert.Null(stored.ResolvedByUserId);   // a body-supplied id is ignored: the secret names no person
         Assert.Equal("Checked with Stripe dashboard", stored.ResolutionNote);
 
         var again = await client.SendAsync(OperatorRequest(HttpMethod.Post, url, new { resolutionNote = "again" }));
@@ -678,7 +678,7 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         })));
 
         Assert.Equal(0, await LedgerRowsAsync(txn.Id));
-        Assert.Equal(TransactionStatus.PartiallyRefunded, await StatusAsync(txn.Id));   // dispute leaves it held
+        Assert.Equal(TransactionStatus.Disputed, await StatusAsync(txn.Id));   // recorded, but no chargeback
         Assert.Equal(240m, await WithDbAsync(db => db.PaymentTransactions
             .Where(t => t.Id == txn.Id).Select(t => t.CumulativeRefundedAmount).FirstAsync()));
     }
@@ -697,15 +697,26 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
 
         await ProcessWebhookAsync(DisputeEvent("charge.dispute.created", txn.StripeChargeId!, "needs_response"));
-        await ProcessWebhookAsync(DisputeEvent("charge.dispute.closed", txn.StripeChargeId!, "won"));
-        Assert.Equal(TransactionStatus.Pending, await StatusAsync(txn.Id));
+        Assert.Equal(TransactionStatus.Disputed, await StatusAsync(txn.Id));
         Assert.Equal(0, await LedgerRowsAsync(txn.Id));
 
-        var res = await CreateClient().SendAsync(OperatorRequest(HttpMethod.Post,
+        // While the dispute is open, a dismiss can't credit the owner.
+        var client = CreateClient();
+        var early = await client.SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/dismiss", new { resolutionNote = "benign" }));
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.closed", txn.StripeChargeId!, "won"));
+        Assert.Equal(TransactionStatus.Pending, await StatusAsync(txn.Id));   // held again, nothing restored
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+
+        var res = await client.SendAsync(OperatorRequest(HttpMethod.Post,
             $"/api/v1/payments/settlement-review/{item.Id}/dismiss", new { resolutionNote = "benign" }));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
         Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
+        Assert.Equal(1, await LedgerRowsAsync(txn.Id));   // no second credit from the won dispute
     }
 
     [Fact]

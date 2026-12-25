@@ -48,7 +48,6 @@ public sealed class ListSettlementReviewRequest
 public sealed class ResolveSettlementReviewRequest
 {
     public Guid Id { get; set; }
-    public Guid? ResolvedByUserId { get; set; }
     public string ResolutionNote { get; set; } = string.Empty;
 }
 
@@ -118,7 +117,9 @@ public abstract class CloseSettlementReviewEndpoint(
                 "resolutionNote is required (at most 2000 characters).", StatusCodes.Status422UnprocessableEntity);
 
         // The close and the decision commit together under a row lock (see CloseReviewAsync).
-        var item = await processor.CloseReviewAsync(req.Id, TargetStatus, req.ResolvedByUserId, req.ResolutionNote.Trim(), ct);
+        // ResolvedByUserId stays null: the shared operator secret identifies no person, so a
+        // client-supplied id would be an unverified claim. The note carries who acted.
+        var item = await processor.CloseReviewAsync(req.Id, TargetStatus, resolvedByUserId: null, req.ResolutionNote.Trim(), ct);
 
         Logger.LogInformation(
             "audit payments.settlement-review {Status} item {ItemId} transaction {TransactionId} property {PropertyId}",

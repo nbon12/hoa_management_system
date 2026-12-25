@@ -25,7 +25,7 @@ Each item shows `transactionId`, `expectedAmount`, `providerAmount`, `currency`,
 
 ```bash
 curl -s -X POST -H "X-Scheduler-Secret: $OPERATOR_SECRET" -H "Content-Type: application/json" \
-  -d '{"resolvedByUserId":"<operator-user-id-or-omit>","resolutionNote":"Refund issued for 12c short-settle; owner notified."}' \
+  -d '{"resolutionNote":"<your name>: refund issued for 12c short-settle; owner notified."}' \
   "$API/api/v1/payments/settlement-review/<id>/resolve"
 ```
 
