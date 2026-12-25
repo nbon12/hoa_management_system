@@ -120,6 +120,15 @@ public sealed class WebhookProcessor(
             return SettlementOutcome.AlreadySettled;
         }
 
+        // An open review item means an operator owns this payment now: no event credits it, even one
+        // reporting a matching amount, until the item is dismissed (FR-B5).
+        if (await db.SettlementReviewQueue.AnyAsync(r => r.TransactionId == txn.Id && r.Status == SettlementReviewStatus.Open, ct))
+        {
+            txn.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return SettlementOutcome.HeldForReview;
+        }
+
         if (!SettlementAmounts.Matches(txn.Total, amountReceivedMinor))
         {
             await HoldForReviewAsync(txn, amountReceivedMinor, ct);
@@ -216,10 +225,10 @@ public sealed class WebhookProcessor(
             .ExecuteUpdateAsync(u => u
                 .SetProperty(t => t.Status, TransactionStatus.Succeeded)
                 .SetProperty(t => t.UpdatedAt, now)
-                .SetProperty(t => t.StripeChargeId, t => t.StripeChargeId ?? chargeId)
-                .SetProperty(t => t.StripeBalanceTransactionId, t => t.StripeBalanceTransactionId ?? balanceTxn)
-                .SetProperty(t => t.ProcessorFeeAmount, t => t.ProcessorFeeAmount ?? processorFee)
-                .SetProperty(t => t.StripePayoutId, t => t.StripePayoutId ?? payout), ct);
+                .SetProperty(t => t.StripeChargeId, t => chargeId ?? t.StripeChargeId)
+                .SetProperty(t => t.StripeBalanceTransactionId, t => balanceTxn ?? t.StripeBalanceTransactionId)
+                .SetProperty(t => t.ProcessorFeeAmount, t => processorFee ?? t.ProcessorFeeAmount)
+                .SetProperty(t => t.StripePayoutId, t => payout ?? t.StripePayoutId), ct);
         if (flipped == 0) return false;
 
         // Keep the tracked copy in step without a second, full-row write.
@@ -500,8 +509,12 @@ public sealed class WebhookProcessor(
                 await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
                     $"Dispute won – funds restored – {dispute.Id}", entryType: LedgerEntryType.Credit, ct: ct);
             }
-            // Back to where it was before the dispute: settled if it was credited, else still held.
-            txn.Status = await HasSettlementCreditAsync(txn, ct) ? TransactionStatus.Succeeded : TransactionStatus.Pending;
+            // Back to where it was before the dispute: settled if it was credited; still held if its
+            // review item is open; otherwise the operator already resolved it, so it stays closed.
+            txn.Status = await HasSettlementCreditAsync(txn, ct) ? TransactionStatus.Succeeded
+                : await db.SettlementReviewQueue.AnyAsync(r => r.TransactionId == txn.Id && r.Status == SettlementReviewStatus.Open, ct)
+                    ? TransactionStatus.Pending
+                    : TransactionStatus.Failed;
             metrics.RecordPaymentProcessed("dispute_won");
         }
         else if (dispute.Status == "lost")

@@ -720,6 +720,50 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
     }
 
     [Fact]
+    public async Task OpenReviewItem_BlocksALaterMatchingSettlement_UntilDismissed()
+    {
+        var item = await SeedReviewItemAsync();
+        var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
+
+        await ProcessWebhookAsync(SucceededEvent(txn, 25000));   // now matching, but the item is open
+
+        Assert.Equal(TransactionStatus.Pending, await StatusAsync(txn.Id));
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+    }
+
+    [Fact]
+    public async Task DisputeWonAfterResolve_KeepsThePaymentClosed()
+    {
+        var item = await SeedReviewItemAsync();
+        var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.created", txn.StripeChargeId!, "needs_response"));
+        var res = await CreateClient().SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/resolve", new { resolutionNote = "handled at Stripe" }));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.closed", txn.StripeChargeId!, "won"));
+
+        Assert.Equal(TransactionStatus.Failed, await StatusAsync(txn.Id));
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+    }
+
+    [Fact]
+    public async Task Settlement_StoresTheEventsChargeId_WhenItDiffersFromConfirm()
+    {
+        var txn = await SeedPendingAchAsync();
+        var newCharge = $"ch_test_{Guid.NewGuid():N}";
+        await ProcessWebhookAsync(EventUtility.ParseEvent(JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type = "payment_intent.succeeded",
+            api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+            data = new { @object = new { id = txn.StripePaymentIntentId, @object = "payment_intent", latest_charge = newCharge, amount_received = 25000L } },
+        })));
+
+        Assert.Equal(newCharge, await WithDbAsync(db =>
+            db.PaymentTransactions.Where(t => t.Id == txn.Id).Select(t => t.StripeChargeId).FirstAsync()));
+    }
+
+    [Fact]
     public async Task DisputeLostOnAHeldPayment_ClosesItWithNoLedgerEntryOrFee()
     {
         var item = await SeedReviewItemAsync();
