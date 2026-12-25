@@ -14,7 +14,7 @@ using NpgsqlTypes;
 namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261225102914_AddPaymentsIntegrity")]
+    [Migration("20261225123239_AddPaymentsIntegrity")]
     partial class AddPaymentsIntegrity
     {
         /// <inheritdoc />
@@ -1329,6 +1329,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<string>("ProofHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("PropertyId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Purpose")
                         .IsRequired()

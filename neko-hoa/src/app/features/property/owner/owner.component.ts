@@ -27,6 +27,22 @@ import { Owner, AddressHistory, Property } from '../../../core/models';
       <div class="alert alert--success"><span>✓</span> Profile updated.</div>
     }
 
+    @if (form.pendingEmail) {
+      <div class="alert" data-testid="pending-email">
+        <span>📧</span>
+        <div style="flex:1;">
+          We sent a 6-digit code to <strong>{{ form.pendingEmail }}</strong>. Your email changes once you enter it.
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <input class="field" name="emailCode" inputmode="numeric" maxlength="6" placeholder="123456"
+                   style="max-width:120px;" [(ngModel)]="emailCode">
+            <button class="btn btn--primary" (click)="confirmEmail()"
+                    [disabled]="confirming() || emailCode.length !== 6">Confirm email</button>
+          </div>
+          @if (confirmError()) { <div class="muted" role="alert" style="margin-top:6px;">{{ confirmError() }}</div> }
+        </div>
+      </div>
+    }
+
     <!-- Profile header card -->
     <div class="card" style="display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;">
       <div class="avatar avatar--lg">{{ form.firstName[0] }}{{ form.lastName[0] }}</div>
@@ -137,6 +153,9 @@ export class OwnerComponent implements OnInit {
   editing = signal(false);
   saving  = signal(false);
   saved   = signal(false);
+  confirming   = signal(false);
+  confirmError = signal<string | null>(null);
+  emailCode = '';
 
   form: Owner = { firstName:'', lastName:'', ownerName2:null, memberSince:null, accountNumber:'',
     communityName:'', propertyAddress:'', votingRights:false, email:'', phone:null,
@@ -186,7 +205,9 @@ export class OwnerComponent implements OnInit {
   async save() {
     this.saving.set(true);
     try {
-      const updated = await this.svc.updateOwner(this.form);
+      // Send only what changed (review on #102): an untouched value stored before the 019-C field
+      // rules (e.g. a non-E.164 phone) must not block saving another field.
+      const updated = await this.svc.updateOwner(this.changedFields());
       this.form = { ...updated };
       this._original = { ...this.form };
       this.saved.set(true);
@@ -196,6 +217,33 @@ export class OwnerComponent implements OnInit {
     } finally {
       this.saving.set(false);
       this.editing.set(false);
+    }
+  }
+
+  changedFields(): Partial<Owner> {
+    const changed: Partial<Owner> = {};
+    for (const key of Object.keys(this.form) as (keyof Owner)[]) {
+      if (key === 'pendingEmail') continue;
+      if (this.form[key] !== this._original[key]) (changed as any)[key] = this.form[key];
+    }
+    return changed;
+  }
+
+  async confirmEmail() {
+    if (!this.form.pendingEmail) return;
+    this.confirming.set(true);
+    this.confirmError.set(null);
+    try {
+      const updated = await this.svc.confirmOwnerEmail(this.form.pendingEmail, this.emailCode);
+      this.form = { ...updated };
+      this._original = { ...this.form };
+      this.emailCode = '';
+      this.saved.set(true);
+      setTimeout(() => this.saved.set(false), 3000);
+    } catch (e: any) {
+      this.confirmError.set(e?.error?.message ?? 'That code did not work.');
+    } finally {
+      this.confirming.set(false);
     }
   }
 }

@@ -41,6 +41,21 @@ public static class ClientIdentityResolver
     }
 
     /// <summary>
+    /// 019-C: the per-client key for the <c>telemetry</c> policy and the global default limiter. The
+    /// trusted-edge client IP when the request is edge-verified; otherwise the connection address
+    /// (prefixed so it never collides with an edge IP), so an environment with no edge secret keeps
+    /// per-connection buckets rather than collapsing every caller into one shared bucket.
+    /// </summary>
+    public static string ResolveClientPartition(HttpContext context, TrustedEdgeOptions edge)
+    {
+        var trusted = ResolveAuthPartition(context, edge);
+        if (trusted != UnknownPartition)
+            return trusted;
+        var connection = context.Connection.RemoteIpAddress?.ToString();
+        return string.IsNullOrWhiteSpace(connection) ? UnknownPartition : "conn:" + connection;
+    }
+
+    /// <summary>
     /// Resolves the <c>payments</c> partition key: the authenticated user's subject claim, otherwise
     /// <see cref="UnknownPartition"/>. Requires the limiter to run after authentication.
     /// </summary>

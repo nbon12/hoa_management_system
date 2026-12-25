@@ -83,4 +83,33 @@ describe('PropertyService', () => {
       expect(fields.find(f => f.key === 'email')?.shared).toBeFalse();
     });
   });
+
+  // 019-C FR-C6: an email change waits for the code sent to the new address.
+  describe('owner email change', () => {
+    const owner = {
+      id: 'o1', firstName: 'Jane', lastName: 'Resident', ownerName2: null,
+      email: 'resident@nekohoa.dev', phone: null, accountNumber: 'SAKURA-001',
+      communityName: 'Sakura Heights HOA', propertyAddress: '1 Sakura Drive', memberSince: '2005-06-01',
+      votingRights: true, mailingToProperty: true, paperlessStatements: true, smsReminders: false,
+    };
+
+    it('updateOwner() surfaces the pending email and keeps the current one', async () => {
+      const promise = svc.updateOwner({ email: 'new@nekohoa.dev' });
+      http.expectOne(`${BASE}/property/owner`).flush({ ...owner, pendingEmail: 'new@nekohoa.dev' });
+      const updated = await promise;
+      expect(updated.email).toBe('resident@nekohoa.dev');
+      expect(updated.pendingEmail).toBe('new@nekohoa.dev');
+    });
+
+    it('confirmOwnerEmail() posts the address and code and returns the applied email', async () => {
+      const promise = svc.confirmOwnerEmail('new@nekohoa.dev', '123456');
+      const req = http.expectOne(`${BASE}/property/owner/email/confirm`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ email: 'new@nekohoa.dev', code: '123456' });
+      req.flush({ ...owner, email: 'new@nekohoa.dev', pendingEmail: null });
+      const confirmed = await promise;
+      expect(confirmed.email).toBe('new@nekohoa.dev');
+      expect(confirmed.pendingEmail).toBeNull();
+    });
+  });
 });

@@ -89,6 +89,8 @@ export interface Owner {
   mailingToProperty: boolean;
   paperlessStatements: boolean;
   smsReminders: boolean;
+  /** 019-C FR-C6: a new email waiting for its confirmation code; it is not applied until confirmed. */
+  pendingEmail?: string | null;
 }
 
 export interface AddressHistory {

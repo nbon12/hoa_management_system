@@ -1,8 +1,12 @@
 namespace HOAManagementCompany.Features.Community.Models;
 
-public record AnnouncementListRequest(int Page = 1, int PageSize = 50, string? Category = null, bool? Pinned = null);
+// 019-C FR-C2 / T095: list requests take `limit`/`offset` (1 ≤ limit ≤ 100, offset ≥ 0, default
+// limit 50). `page`/`pageSize` remain as deprecated aliases, clamped the same way (PageWindow).
+// Responses echo the applied window in both shapes.
 
-public record AnnouncementListResponse(IEnumerable<AnnouncementDto> Items, int TotalCount, int Page, int PageSize);
+public record AnnouncementListRequest(int? Page = null, int? PageSize = null, string? Category = null, bool? Pinned = null, int? Limit = null, int? Offset = null);
+
+public record AnnouncementListResponse(IEnumerable<AnnouncementDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
 
 public record AnnouncementDto(Guid Id, string Title, string Body, string Category, DateTimeOffset PublishedAt, bool Pinned, int LikeCount, int CommentCount, string AuthorName, string? AuthorRole, string? ImageUrl);
 
@@ -12,23 +16,23 @@ public record PollOptionDto(int OptionIndex, string OptionText, int VoteCount, d
 
 public record PollVoteRequest(int OptionIndex);
 
-public record ViolationListRequest(int Page = 1, int PageSize = 50, string? Status = null, string? Category = null);
+public record ViolationListRequest(int? Page = null, int? PageSize = null, string? Status = null, string? Category = null, int? Limit = null, int? Offset = null);
 
-public record ViolationListResponse(IEnumerable<ViolationDto> Items, int TotalCount, int Page, int PageSize);
+public record ViolationListResponse(IEnumerable<ViolationDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
 
 public record ViolationDto(Guid Id, string Title, string? Description, string Category, string Status, DateOnly IssuedDate, DateOnly? ResolvedDate, DateOnly? DueDate, decimal? FineAmount, string? ImageUrl);
 
-public record EventListRequest(int Page = 1, int PageSize = 50, string? StartDate = null, string? EndDate = null, string[]? Category = null);
+public record EventListRequest(int? Page = null, int? PageSize = null, string? StartDate = null, string? EndDate = null, string[]? Category = null, int? Limit = null, int? Offset = null);
 
-public record EventListResponse(IEnumerable<EventDto> Items, int TotalCount, int Page, int PageSize);
+public record EventListResponse(IEnumerable<EventDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
 
 public record EventDto(Guid Id, string Title, string? Description, DateTimeOffset EventDate, string? Location, string Category, bool RsvpEnabled, int RsvpCount);
 
 public record EventRsvpRequest(bool Attending);
 
-public record DocumentListRequest(int Page = 1, int PageSize = 50, string? Category = null, string? Search = null, bool? Pinned = null);
+public record DocumentListRequest(int? Page = null, int? PageSize = null, string? Category = null, string? Search = null, bool? Pinned = null, int? Limit = null, int? Offset = null);
 
-public record DocumentListResponse(IEnumerable<DocumentDto> Items, int TotalCount, int Page, int PageSize);
+public record DocumentListResponse(IEnumerable<DocumentDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
 
 public record DocumentDto(Guid Id, string Name, string Category, DateOnly EffectiveDate, string FileSizeLabel, bool Pinned);
 
