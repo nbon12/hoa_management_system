@@ -1,3 +1,4 @@
+using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Board;
@@ -35,12 +36,15 @@ public class PaymentService(
         if (!string.IsNullOrWhiteSpace(req.Search))
             query = query.Where(e => e.Description.Contains(req.Search) || (e.DocumentNumber != null && e.DocumentNumber.Contains(req.Search)));
 
+        // 019-C FR-C2: 64-bit, capped page arithmetic — a huge `page` can't overflow into a
+        // negative Skip. The validator already bounds pageSize to 1..200.
+        var window = PageWindow.Resolve(null, null, req.Page, req.PageSize, defaultLimit: 50, maxLimit: 200);
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(e => e.EntryDate)
             .ThenByDescending(e => e.Sequence)
-            .Skip((req.Page - 1) * req.PageSize)
-            .Take(req.PageSize)
+            .Skip(window.Offset)
+            .Take(window.Limit)
             .Select(e => new LedgerItemDto(e.Id, e.EntryDate, e.DocumentNumber, e.Description, e.ChargeAmount, e.PaymentAmount, e.RunningBalance, e.EntryType.ToString()))
             .ToListAsync(ct);
 

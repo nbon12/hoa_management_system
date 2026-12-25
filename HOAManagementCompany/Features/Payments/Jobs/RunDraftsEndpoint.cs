@@ -27,7 +27,9 @@ public class RunDraftsEndpoint(
     {
         Post("/payments/jobs/run-drafts");
         AllowAnonymous();
-        Description(x => x.WithName("RunRecurringDrafts").WithTags("Payments"));
+        // 019-C: a system path (shared-secret / signature-authenticated) — never in the global
+        // default limiter, so no stranger filling the shared bucket can stop it.
+        Description(x => x.WithName("RunRecurringDrafts").WithTags("Payments").DisableRateLimiting());
     }
 
     public override async Task HandleAsync(CancellationToken ct)

@@ -21,21 +21,22 @@ public sealed class DevToolsOptions
 
     /// <summary>
     /// When true, the global exception handler returns full exception detail in its response body.
-    /// Null means "unset" — resolved at startup to <see cref="StartupOptions.IsDevLike"/>. Always
-    /// forced off in Production regardless of configuration (mirrors the Swagger invariant), so
-    /// production responses never leak stack traces or internal paths (FR-009/SC-007).
+    /// Null means "unset" — resolved at startup. 019-C FR-C5: detail is for LOCAL development only.
+    /// Every other environment — the internet-reachable deployed <c>Dev</c> host included — gets a
+    /// generic message plus a correlation ID, and is forced off even when configured on; the full
+    /// exception stays in the server-side logs under that correlation ID.
     /// </summary>
     public bool? ExposeExceptionDetail { get; set; }
 
     /// <summary>
-    /// Applies environment-derived defaults after binding: when <see cref="ExposeExceptionDetail"/>
-    /// was not set explicitly it defaults to dev-like; Production then forces it off unconditionally.
+    /// Applies environment-derived defaults after binding: <see cref="ExposeExceptionDetail"/>
+    /// defaults to on only in local <c>Development</c>, and is forced off in every other environment.
     /// </summary>
     public void ApplyEnvironmentDefaults(IHostEnvironment environment)
     {
-        ExposeExceptionDetail ??= StartupOptions.IsDevLike(environment);
+        ExposeExceptionDetail ??= environment.IsDevelopment();
 
-        if (environment.IsProduction())
+        if (!environment.IsDevelopment())
             ExposeExceptionDetail = false;
     }
 }

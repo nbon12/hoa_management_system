@@ -85,7 +85,8 @@ public static class OAuthProtocol
     {
         // Discovery is fixed text and a made-up token is refused without a query, so only registration has a
         // rate limit. Callers without a known address share one limit, and a stranger who used it up here would
-        // otherwise stop every connected app from refreshing.
+        // otherwise stop every connected app from refreshing. Discovery and tokens opt out of the 019-C global
+        // default limiter explicitly for the same reason.
         var routes = app.MapGroup(string.Empty).AllowAnonymous().ExcludeFromDescription();
         foreach (var path in new[] { ProtectedResource, $"{ProtectedResource}/mcp" })
             routes.MapGet(path, (IOptions<AiConnectionOptions> options) => Results.Json(new Dictionary<string, object>
@@ -95,7 +96,7 @@ public static class OAuthProtocol
                 ["scopes_supported"] = new[] { AiConnectionService.Scope },
                 ["bearer_methods_supported"] = new[] { "header" },
                 ["resource_name"] = "NekoHOA documents",
-            }));
+            })).DisableRateLimiting();
 
         routes.MapGet(AuthorizationServer, (IOptions<AiConnectionOptions> options, AppLinks links) => Results.Json(new Dictionary<string, object>
         {
@@ -111,7 +112,7 @@ public static class OAuthProtocol
             ["code_challenge_methods_supported"] = new[] { "S256" },
             ["client_id_metadata_document_supported"] = true,
             ["authorization_response_iss_parameter_supported"] = true,
-        }));
+        })).DisableRateLimiting();
 
         routes.MapPost("/oauth/register", async (HttpRequest request, OAuthClients clients, TimeProvider clock, CancellationToken ct) =>
         {
@@ -179,7 +180,7 @@ public static class OAuthProtocol
                     ["refresh_token"] = tokens.RefreshToken,
                     ["scope"] = AiConnectionService.Scope,
                 });
-        }).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32 * 1024));
+        }).DisableAntiforgery().DisableRateLimiting().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(32 * 1024));
     }
 
     private static IResult Error(string error, string description) =>

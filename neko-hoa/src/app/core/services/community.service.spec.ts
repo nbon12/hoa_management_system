@@ -108,7 +108,7 @@ describe('CommunityService', () => {
           { id: 'd1', name: '2026 Budget', category: 'Budgets', effectiveDate: '2026-01-01', fileSizeLabel: '1.2 MB', pinned: true },
           { id: 'd2', name: 'CC&R', category: 'Governing', effectiveDate: '2005-06-01', fileSizeLabel: '5.0 MB', pinned: false },
         ],
-        totalCount: 2, page: 1, pageSize: 200,
+        totalCount: 2, page: 1, pageSize: 100,
       });
       const docs = await promise;
       expect(docs.length).toBe(2);
@@ -130,5 +130,44 @@ describe('CommunityService', () => {
       expect(result.url).toContain('ccr.pdf');
       expect(result.expiresAt).toBeTruthy();
     });
+  });
+
+  // 019-C FR-C2: lists ask with the limit/offset contract, never above the 100 maximum.
+  describe('list paging', () => {
+    const lists: [string, (s: CommunityService) => Promise<unknown>, string][] = [
+      ['/community/announcements', s => s.getAnnouncements(), '50'],
+      ['/community/violations',    s => s.getViolations(),    '100'],
+      ['/community/events',        s => s.getCalendarEvents(), '100'],
+      ['/community/documents',     s => s.getDocuments(),     '100'],
+    ];
+    for (const [path, call, limit] of lists) {
+      it(`sends limit=${limit} and no pageSize to ${path}`, async () => {
+        const promise = call(svc);
+        const req = http.expectOne(r => r.url.endsWith(path));
+        expect(req.request.params.get('limit')).toBe(limit);
+        expect(req.request.params.has('pageSize')).toBeFalse();
+        req.flush({ items: [], totalCount: 0, limit: Number(limit), offset: 0, page: 1, pageSize: Number(limit) });
+        await promise;
+      });
+    }
+  });
+
+  // Review on #102: documents are capped at 100 per call, so the service follows offset to the end.
+  it('getDocuments() pages through offset until totalCount is reached', async () => {
+    const doc = (i: number) => ({ id: `d${i}`, name: `Doc ${i}`, category: 'Rules', effectiveDate: '2026-01-01', fileSizeLabel: '1 KB', pinned: false });
+    const promise = svc.getDocuments();
+
+    const first = http.expectOne(r => r.url.endsWith('/community/documents') && r.params.get('offset') === '0');
+    expect(first.request.params.get('limit')).toBe('100');
+    first.flush({ items: Array.from({ length: 100 }, (_, i) => doc(i)), totalCount: 150, limit: 100, offset: 0, page: 1, pageSize: 100 });
+    await new Promise(r => setTimeout(r));
+
+    const second = http.expectOne(r => r.url.endsWith('/community/documents') && r.params.get('offset') === '100');
+    second.flush({ items: Array.from({ length: 50 }, (_, i) => doc(100 + i)), totalCount: 150, limit: 100, offset: 100, page: 2, pageSize: 100 });
+
+    const docs = await promise;
+    expect(docs.length).toBe(150);
+    expect(docs[149].name).toBe('Doc 149');
+    http.verify();
   });
 });
