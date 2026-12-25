@@ -14,7 +14,7 @@ using NpgsqlTypes;
 namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261225123239_AddPaymentsIntegrity")]
+    [Migration("20261225102914_AddPaymentsIntegrity")]
     partial class AddPaymentsIntegrity
     {
         /// <inheritdoc />

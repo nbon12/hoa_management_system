@@ -27,7 +27,7 @@ Spec: [`specs/018-security-hardening-subspec-b/spec.md`](../specs/018-security-h
 
 **Migration**
 
-- `20261225123239_AddPaymentsIntegrity` is forward-only. The ledger index has no pre-flight check, so a historical duplicate `Payment` credit halts startup on purpose. See `runbooks/ledger-dup-index-failure.md`.
+- `20261225102914_AddPaymentsIntegrity` is forward-only. The ledger index has no pre-flight check, so a historical duplicate `Payment` credit halts startup on purpose. See `runbooks/ledger-dup-index-failure.md`.
 
 **Open follow-ups**
 

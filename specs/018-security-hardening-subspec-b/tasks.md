@@ -8,7 +8,7 @@
 
 - [x] B001 `SettlementReviewItem` entity and `SettlementReviewStatus` enum (`Domain/Entities/SettlementReviewItem.cs`, `Domain/Enums/SettlementReviewStatus.cs`)
 - [x] B002 DbContext config: the `SettlementReviewQueue` table (unique `TransactionId`, plus `Status` and `PropertyId` indexes); the partial unique `IX_LedgerEntries_TransactionId_EntryType` on `Payment` rows; the per-property `IX_PaymentTransactions_PropertyId_IdempotencyKey` replacing the global key index; and index names in `PaymentIndexNames`
-- [x] B003 Forward-only migration `20261225123239_AddPaymentsIntegrity`, with fail-loud and rollback notes in its doc comment (runbook `runbooks/ledger-dup-index-failure.md`)
+- [x] B003 Forward-only migration `20261225102914_AddPaymentsIntegrity`, with fail-loud and rollback notes in its doc comment (runbook `runbooks/ledger-dup-index-failure.md`)
 
 ## Phase 2: US1, credit each settled payment exactly once (P1, FR-B1/B2/B3)
 
