@@ -3,7 +3,7 @@
 **Feature Branch**: `018-security-hardening-subspec-b`
 **Split from**: [016 umbrella](../016-security-hardening/spec.md) — shared plan/tasks/research/data-model/contracts live there.
 **Created**: 2026-07-01
-**Status**: Draft
+**Status**: Implemented (2026-12-25)
 
 ## Overview
 
@@ -110,3 +110,6 @@ A ledger credit is written only when the settled amount reported by the payment 
 - The card path's existing single-transaction pattern is the reference model to extend to the ACH path.
 - Compensating ledger entries (refunds/reversals/chargebacks) legitimately share a transaction id with the original payment but differ by entry type, so the uniqueness backstop is keyed on (transaction, entry type), not transaction alone.
 - Provider-reported amounts are available at settlement time for the cross-check.
+- *(Decided 2026-12-25, implementation.)* Repeat partial refunds share both the transaction id **and** the `Refund` entry type, so a plain `(TransactionId, EntryType)` unique index would reject them. The index is **partial**: it covers only `Payment` entries (`WHERE "TransactionId" IS NOT NULL AND "EntryType" = 'Payment'`). It still guarantees one settlement credit per transaction, and every compensating entry type stays unconstrained. A won dispute's re-credit is now written as `Credit`, not a second `Payment`.
+- *(Decided 2026-12-25.)* Partial captures or provider-side amount adjustments (Edge Cases) are handled the same as any other mismatch: no credit, one review record, the transaction stays `Pending`. Nothing in the product enables partial capture today.
+- *(Decided 2026-12-25.)* The review endpoints use the operator shared-secret gate (research D-B6), with no role claim. The plan flagged this for confirmation. Under constitution §14 there is no confirmation gate, so it stands as decided and is reported in the PR and patch notes.

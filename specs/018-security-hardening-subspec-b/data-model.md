@@ -25,7 +25,7 @@ Entity `SettlementReviewItem` (table `SettlementReviewQueue`). Holds settlements
 
 ## Changed: `LedgerEntries` — settlement uniqueness backstop (FR-B2)
 
-- **Add** unique index `IX_LedgerEntries_TransactionId_EntryType` on `(TransactionId, EntryType)`.
+- **Add** unique index `IX_LedgerEntries_TransactionId_EntryType` on `(TransactionId, EntryType)`, **partial on `Payment` rows** (`WHERE "TransactionId" IS NOT NULL AND "EntryType" = 'Payment'`). *(Refined 2026-12-25: repeat partial refunds share the `Refund` type, so an unfiltered index would reject them. See research, Implementation decisions.)*
   - Permits distinct compensating entries (Refund/Reversal/Chargeback each have a different `EntryType`) while preventing a **second `Payment` credit** per transaction.
   - `TransactionId` is nullable (manual/adjustment entries have none); Postgres treats NULLs as distinct, so null-`TransactionId` rows are unaffected — a partial `WHERE "TransactionId" IS NOT NULL` filter makes this explicit and is preferred.
 - **Retain** existing unique `(PropertyId, Sequence)`.
