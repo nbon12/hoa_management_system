@@ -389,6 +389,30 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
     }
 
     [Fact]
+    public async Task US2_1_SameKeyFromTwoProperties_ReachesStripeNamespacedPerProperty()
+    {
+        // Stripe's idempotency key space is account-wide, so the forwarded key carries the property.
+        await EnsureOwnerAsync(SecondPropertyId);
+        var first = await ResidentClientAsync("resident@nekohoa.dev");
+        var second = await ResidentClientAsync("resident2@nekohoa.dev");
+        var key = $"idem_intent_{Guid.NewGuid():N}";
+
+        foreach (var client in new[] { first, second })
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/intent")
+            {
+                Content = JsonContent.Create(new { amount = 120m, method = "card" }),
+            };
+            request.Headers.Add(IdempotencyService.HeaderName, key);
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
+        }
+
+        var forwarded = Stripe.CreatedIntents.Where(i => i.IdempotencyKey?.EndsWith(key) == true)
+            .Select(i => i.IdempotencyKey).ToList();
+        Assert.Equal(new[] { $"{PropertyId:N}:{key}", $"{SecondPropertyId:N}:{key}" }, forwarded);
+    }
+
+    [Fact]
     public async Task US2_2_ConcurrentSameKeySameProperty_ReturnsTheOriginalTransaction_NotAServerError()
     {
         var client = await ResidentClientAsync("resident@nekohoa.dev");

@@ -36,7 +36,10 @@ public class CreateIntentEndpoint(ResidentAccess access, IStripeGateway gateway,
         var fee = feeCalculator.Calculate(req.Amount, method, funding, cfg);
 
         var amountCents = (long)Math.Round(fee.Total * 100m, MidpointRounding.AwayFromZero);
-        var idempotencyKey = HttpContext.Request.Headers[IdempotencyService.HeaderName].FirstOrDefault();
+        // Stripe scopes idempotency keys to the whole account, so a key is namespaced by property
+        // before it leaves us; otherwise one home's key could replay another's intent (018 FR-B4).
+        var idempotencyKey = IdempotencyService.ForProvider(
+            propertyId, HttpContext.Request.Headers[IdempotencyService.HeaderName].FirstOrDefault());
         var metadata = new Dictionary<string, string>
         {
             ["propertyId"] = propertyId.ToString(),
