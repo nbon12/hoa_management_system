@@ -58,6 +58,26 @@ def test_npx_step_with_secret_fails(tmp_path):
     assert scoping.main([f]) == 1
 
 
+def test_tojson_secrets_at_job_level_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    env:\n      ALL: ${{ toJSON(secrets) }}\n    steps: []\n")
+    assert scoping.main([f]) == 1
+
+
+def test_bracket_secret_at_job_level_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    env:\n      K: ${{ secrets['NEON_API_KEY'] }}\n    steps: []\n")
+    assert scoping.main([f]) == 1
+
+
+def test_inline_secret_in_npm_run_step_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    steps:\n      - run: TOKEN=${{ secrets.CLOUDFLARE_API_TOKEN }} npm run build\n")
+    assert scoping.main([f]) == 1
+
+
+def test_node_script_step_with_secret_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    steps:\n      - run: node scripts/x.mjs\n        env:\n          T: ${{ secrets.STRIPE_SECRET_KEY_TEST }}\n")
+    assert scoping.main([f]) == 1
+
+
 def test_step_scoped_secret_on_tofu_step_passes(tmp_path):
     f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    env:\n      IMAGE: x/${{ secrets.GCP_PROJECT_ID }}\n    steps:\n      - run: npm ci\n      - run: tofu apply\n        env:\n          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}\n")
     assert scoping.main([f]) == 0

@@ -5,8 +5,9 @@ For each guarded workflow (default: the infra-plan and per-PR environment workfl
   * no workflow-level or job-level `env:` value may reference `secrets.*`;
   * infra-plan.yml must never pass the operator-secret set (`secrets.TF_VAR_OPERATOR_SECRETS`) or the
     alert webhook secret anywhere: its plan uses placeholders (FR-E3);
-  * no `run:` step that executes package code (`npm ci/install/run/exec`, `npx`, yarn, pnpm) may carry
-    `secrets.*` in its env (FR-E4): `npx` resolves binaries from the PR-installed node_modules.
+  * no `run:` step that executes package code (`npm ci/i/install/run/exec/test`, `npx`, yarn, pnpm, `node`)
+    may reference a secret in its env or inline in the script (FR-E4). Any form of the secrets context
+    counts: `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)`.
 """
 import pathlib
 import re
@@ -20,19 +21,29 @@ GUARDED = [
     ".github/workflows/pr-env-teardown.yml",
     ".github/workflows/pr-env-sweep.yml",
 ]
-SECRET = re.compile(r"\bsecrets\.([A-Za-z0-9_]+)")
+# Any use of the secrets context: secrets.NAME, secrets['NAME'], toJSON(secrets), ...
+SECRET_ANY = re.compile(r"\bsecrets\b(?:\s*\.\s*([A-Za-z0-9_]+)|\s*\[\s*['\"]([A-Za-z0-9_]+)['\"]\s*\])?")
 # Identifiers stored as secrets for tidiness, not credentials: they grant nothing on their own.
 NOT_CREDENTIALS = {"GCP_PROJECT_ID"}
-PR_CODE = re.compile(r"\bnpm (ci|install|run|exec)\b|\bnpx\b|\byarn\b|\bpnpm\b")
+PR_CODE = re.compile(r"\bnpm\s+(ci|i|install|run|exec|test)\b|\bnpx\b|\byarn\b|\bpnpm\b|\bnode\s")
 PLAN_FORBIDDEN = ("secrets.TF_VAR_OPERATOR_SECRETS", "secrets.DEPLOY_ALERT_WEBHOOK_URL")
 
 
+def has_credential(value):
+    """True if value references any secret other than the NOT_CREDENTIALS identifiers."""
+    if not isinstance(value, str):
+        return False
+    # Only expressions count: a shell word like `gcloud secrets versions access` is not the context.
+    expr = " ".join(re.findall(r"\$\{\{(.*?)\}\}", value, re.S))
+    for m in SECRET_ANY.finditer(expr):
+        name = m.group(1) or m.group(2)
+        if name is None or name not in NOT_CREDENTIALS:  # bare `secrets` (e.g. toJSON(secrets)) counts
+            return True
+    return False
+
+
 def secret_keys(env):
-    out = []
-    for k, v in (env or {}).items():
-        if isinstance(v, str) and any(n not in NOT_CREDENTIALS for n in SECRET.findall(v)):
-            out.append(k)
-    return out
+    return [k for k, v in (env or {}).items() if has_credential(v)]
 
 
 def check(path: pathlib.Path):
@@ -47,9 +58,11 @@ def check(path: pathlib.Path):
         for i, step in enumerate(job.get("steps") or []):
             run = step.get("run") or ""
             if PR_CODE.search(run):
+                name = step.get("name", f"step {i}")
                 for k in secret_keys(step.get("env")):
-                    name = step.get("name", f"step {i}")
-                    errs.append(f"job '{job_id}' step '{name}' runs PR-authored install/e2e code with secret env {k}")
+                    errs.append(f"job '{job_id}' step '{name}' runs PR-authored package code with secret env {k}")
+                if has_credential(run):
+                    errs.append(f"job '{job_id}' step '{name}' runs PR-authored package code with a secret inline in run:")
     if path.name == "infra-plan.yml":
         for needle in PLAN_FORBIDDEN:
             if needle in text:

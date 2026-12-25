@@ -33,6 +33,11 @@ updates:
       - /
       - /HOAManagementCompany
       - /neko-hoa
+    # Digests and minor/patch tags only: a major bump (postgres 17 -> 18, aspnet 9.0 -> 10.0) changes
+    # on-disk data formats or the runtime, and nothing in CI starts the compose stack to catch it.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: weekly
     commit-message:
@@ -42,6 +47,11 @@ updates:
 
   - package-ecosystem: docker-compose
     directory: /
+    # Digests and minor/patch tags only: a major bump (postgres 17 -> 18, aspnet 9.0 -> 10.0) changes
+    # on-disk data formats or the runtime, and nothing in CI starts the compose stack to catch it.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: weekly
     commit-message:
