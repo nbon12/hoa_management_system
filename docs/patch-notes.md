@@ -6,6 +6,34 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-25 · Payments Integrity: exactly-once ACH settlement, per-property idempotency, settlement amount review · [#399](https://github.com/nbon12/hoa_management_system/pull/399)
+
+Spec: [`specs/018-security-hardening-subspec-b/spec.md`](../specs/018-security-hardening-subspec-b/spec.md). Closes #95.
+
+**Behavior and contract changes**
+
+- ACH settlement (`WebhookProcessor.SettleSucceededAsync`, shared by the webhook and the reconcile sweep) commits the status flip, the ledger credit and the receipt in one transaction. Its signature gains `long amountReceivedMinor`: pass the provider's `AmountReceived`.
+- The new partial unique index `IX_LedgerEntries_TransactionId_EntryType` allows **one `Payment` ledger entry per transaction**. A second insert raises a unique violation, which the settlement path collapses to a no-op. Anything else that re-credits a transaction must use another entry type: a won dispute now writes `Credit` (`LedgerService.AddPaymentAsync` takes `entryType`).
+- A settlement whose `amount_received` differs from `Total`, compared exactly in minor units, writes **no credit**, stays `Pending`, and adds one `SettlementReviewQueue` row. Test fixtures that fire `payment_intent.succeeded` must include a matching `amount_received`.
+- `PaymentTransactions` idempotency keys are now unique per property (`IX_PaymentTransactions_PropertyId_IdempotencyKey`), not globally. On a concurrent same-key confirm, the original transaction is returned instead of a 500.
+- New operator endpoints, gated by `X-Scheduler-Secret` and sent with `no-store`: `GET /api/v1/payments/settlement-review`, and `POST /api/v1/payments/settlement-review/{id}/resolve` and `…/dismiss`. Resolving or dismissing an item never writes to the ledger. The contract is `contracts/settlement-review.md`.
+
+**Shared pieces to reuse**
+
+- `Features/Payments/Jobs/OperatorSecret.cs` holds the constant-time operator-secret check. `ReconcileEndpoint` uses it now.
+- `Infrastructure/Persistence/PaymentIndexNames.cs` holds the index names to match on when collapsing a unique violation.
+- `Features/Payments/Settlement/SettlementAmounts.cs` converts amounts to minor units and compares them.
+
+**Migration**
+
+- `20261221102735_AddPaymentsIntegrity` is forward-only. The ledger index has no pre-flight check, so a historical duplicate `Payment` credit halts startup on purpose. See `runbooks/ledger-dup-index-failure.md`.
+
+**Open follow-ups**
+
+- There's no role model yet, so the review queue uses the shared operator secret (research D-B6). Move it to a role once one exists.
+
+---
+
 ## 2026-12-01 · Repowise health gate self-heals a stale index cache (unblocks all PR merges) · [#354](https://github.com/nbon12/hoa_management_system/pull/354)
 
 CI/tooling only; no application behavior change.
