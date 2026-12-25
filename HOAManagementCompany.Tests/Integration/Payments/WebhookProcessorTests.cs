@@ -58,9 +58,10 @@ public class WebhookProcessorTests(TestDatabaseFixture fixture) : PaymentTestBas
             data = new { @object = dataObject },
         }));
 
-    private static Event SucceededEvent(string intentId, string chargeId) => Evt(
+    // amount_received defaults to the seeded 250.00 total so the 018 amount cross-check matches.
+    private static Event SucceededEvent(string intentId, string chargeId, long amountReceived = 25000) => Evt(
         "payment_intent.succeeded",
-        new { id = intentId, @object = "payment_intent", latest_charge = chargeId });
+        new { id = intentId, @object = "payment_intent", latest_charge = chargeId, amount_received = amountReceived });
 
     private static Event FailedEvent(string intentId, string code) => Evt(
         "payment_intent.payment_failed",

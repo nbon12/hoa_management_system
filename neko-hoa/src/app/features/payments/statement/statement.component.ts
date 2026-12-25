@@ -88,8 +88,8 @@ import { LedgerEntry } from '../../../core/models';
               <tr [style.background]="row.balance > 0 && !row.payment ? 'var(--pink)' : ''">
                 <td>
                   <span class="pill"
-                        [style.background]="row.type === 'Payment' ? 'var(--lav-2)' : 'var(--pink-2)'">
-                    {{ row.type === 'Payment' ? 'payment' : 'charge' }}
+                        [style.background]="row.payment ? 'var(--lav-2)' : 'var(--pink-2)'">
+                    {{ row.payment ? 'payment' : 'charge' }}
                   </span>
                 </td>
                 <td>{{ row.date | date:'MM/dd/yy' }}</td>

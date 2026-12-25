@@ -71,9 +71,15 @@ public sealed class LedgerService(ApplicationDbContext db)
     /// A payment larger than the amount owed drives <c>RunningBalance</c> negative — that negative
     /// is the resident's credit balance (FR-007c); no separate row is needed for the math.
     /// </summary>
+    /// <remarks>
+    /// A transaction has at most one <see cref="LedgerEntryType.Payment"/> entry — its settlement
+    /// credit, guarded by a unique index (018 FR-B2). A later re-credit of the same transaction
+    /// (e.g. a won dispute) passes <see cref="LedgerEntryType.Credit"/>.
+    /// </remarks>
     public Task<LedgerEntry> AddPaymentAsync(
         Guid propertyId, Guid transactionId, decimal amount, string description,
-        DateOnly? entryDate = null, string? documentNumber = null, CancellationToken ct = default) =>
+        DateOnly? entryDate = null, string? documentNumber = null,
+        LedgerEntryType entryType = LedgerEntryType.Payment, CancellationToken ct = default) =>
         AppendAsync(new LedgerEntry
         {
             PropertyId = propertyId,
@@ -82,7 +88,7 @@ public sealed class LedgerService(ApplicationDbContext db)
             DocumentNumber = documentNumber,
             Description = description,
             PaymentAmount = amount,
-            EntryType = LedgerEntryType.Payment,
+            EntryType = entryType,
         }, ct);
 
     /// <summary>

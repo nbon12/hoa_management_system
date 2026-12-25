@@ -18,7 +18,10 @@ public class ResidentAccessStaticAnalysisTests
     //  • ReconcileEndpoint, RunDraftsEndpoint — secret-authenticated scheduler jobs (006).
     //  • StripeWebhookEndpoint — signature-authenticated processor callbacks (006); archived
     //    communities keep receiving them (030 FR-012).
-    private static readonly string[] AllowList = ["ReconcileEndpoint.cs", "RunDraftsEndpoint.cs", "StripeWebhookEndpoint.cs"];
+    //  • SettlementReviewEndpoints — operator-secret-authenticated review queue (018 D-B6); not
+    //    resident-accessible (a resident token alone is refused with 401).
+    private static readonly string[] AllowList =
+        ["ReconcileEndpoint.cs", "RunDraftsEndpoint.cs", "StripeWebhookEndpoint.cs", "SettlementReviewEndpoints.cs"];
 
     private static readonly Regex ClaimRead = new(@"FindFirst\(""(propertyId|communityId)""\)|RequirePropertyId\(\)|RequireCommunityId\(\)");
 

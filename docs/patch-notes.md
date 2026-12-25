@@ -6,6 +6,37 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-25 · Payments Integrity: exactly-once ACH settlement, per-property idempotency, settlement amount review · [#399](https://github.com/nbon12/hoa_management_system/pull/399)
+
+Spec: [`specs/018-security-hardening-subspec-b/spec.md`](../specs/018-security-hardening-subspec-b/spec.md). Closes #95.
+
+**Behavior and contract changes**
+
+- ACH settlement (`WebhookProcessor.SettleSucceededAsync`, shared by the webhook and the reconcile sweep) commits the status flip, the ledger credit and the receipt in one transaction. Its signature gains `long amountReceivedMinor`: pass the provider's `AmountReceived`.
+- The new partial unique index `IX_LedgerEntries_TransactionId_EntryType` allows **one `Payment` ledger entry per transaction**. A second insert raises a unique violation, which the settlement path collapses to a no-op. Anything else that re-credits a transaction must use another entry type: a won dispute now writes `Credit` (`LedgerService.AddPaymentAsync` takes `entryType`).
+- A settlement whose `amount_received` differs from `Total`, compared exactly in minor units, writes **no credit**, stays `Pending`, and adds one `SettlementReviewQueue` row. Test fixtures that fire `payment_intent.succeeded` must include a matching `amount_received`.
+- A client `Idempotency-Key` is forwarded to Stripe as `{propertyId:N}:{key}` (`IdempotencyService.ForProvider`), since Stripe's key space is account-wide.
+- `PaymentTransactions` idempotency keys are now unique per property (`IX_PaymentTransactions_PropertyId_IdempotencyKey`), not globally. On a concurrent same-key confirm, the original transaction is returned instead of a 500.
+- New operator endpoints, gated by `X-Scheduler-Secret` and sent with `no-store`: `GET /api/v1/payments/settlement-review`, and `POST /api/v1/payments/settlement-review/{id}/resolve` and `…/dismiss`. Dismiss settles the held payment normally (one credit for the gross amount). Resolve closes it as `Failed` with no credit. A refund or chargeback on a held, never-credited payment writes nothing to the ledger. The contract is `contracts/settlement-review.md`.
+
+**Shared pieces to reuse**
+
+- `Features/Payments/Jobs/OperatorSecret.cs` holds the constant-time operator-secret check. `ReconcileEndpoint` uses it now.
+- `Infrastructure/Persistence/PaymentIndexNames.cs` holds the index names to match on when collapsing a unique violation.
+- `Features/Payments/Settlement/SettlementAmounts.cs` converts amounts to minor units and compares them.
+
+**Migration**
+
+- `20261225102914_AddPaymentsIntegrity` is forward-only. The ledger index has no pre-flight check, so a historical duplicate `Payment` credit halts startup on purpose. See `runbooks/ledger-dup-index-failure.md`.
+
+**Open follow-ups**
+
+- There's no role model yet, so the review queue uses the shared operator secret (research D-B6). Move it to a role once one exists. Until then, `ResolvedByUserId` stays null and the resolution note names who acted.
+- That secret is also the Cloud Scheduler's (`Jobs:SchedulerSharedSecret`). A dedicated operator secret needs a new secret provisioned, which only the owner can do.
+- The review endpoints have no rate limit yet.
+
+---
+
 ## 2026-12-25 · Security hardening sub-spec C: platform & data protection · [#102](https://github.com/nbon12/hoa_management_system/pull/102)
 
 Spec: [019 sub-spec C](../specs/019-security-hardening-subspec-c/spec.md) (umbrella tasks US4 T048–T060, T095 in [016 tasks](../specs/016-security-hardening/tasks.md)).
