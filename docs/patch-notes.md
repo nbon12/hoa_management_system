@@ -31,7 +31,9 @@ Spec: [`specs/018-security-hardening-subspec-b/spec.md`](../specs/018-security-h
 
 **Open follow-ups**
 
-- There's no role model yet, so the review queue uses the shared operator secret (research D-B6). Move it to a role once one exists.
+- There's no role model yet, so the review queue uses the shared operator secret (research D-B6). Move it to a role once one exists. Until then, `ResolvedByUserId` stays null and the resolution note names who acted.
+- That secret is also the Cloud Scheduler's (`Jobs:SchedulerSharedSecret`). A dedicated operator secret needs a new secret provisioned, which only the owner can do.
+- The review endpoints have no rate limit yet.
 
 ---
 
