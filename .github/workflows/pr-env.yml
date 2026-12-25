@@ -198,12 +198,16 @@ jobs:
           # 020-D FR-D2: stamp the enforcing CSP with this PR's API origin (same posture as Dev).
           node scripts/stamp-headers.mjs "${API_URL}"
           node scripts/stamp-headers.test.mjs dist/neko-hoa/browser/_headers
+      # Deploy with the SHA-pinned wrangler-action from the repo root (no package.json there), so the
+      # wrangler that holds the token is never one resolved from the PR's neko-hoa/node_modules.
+      # Same pattern as test.yml's Dev preview deploy. Residual risk (021-E follow-up): an earlier
+      # untrusted step in this job can still write $GITHUB_ENV/$GITHUB_PATH; only a job split fixes that.
       - name: Deploy frontend (Pages branch pr-${{ env.PRN }})
-        working-directory: neko-hoa
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler pages deploy dist/neko-hoa/browser --project-name=nekohoa-dev --branch="pr-${PRN}"
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy neko-hoa/dist/neko-hoa/browser --project-name=nekohoa-dev --branch=pr-${{ github.event.number }}
 
       # 8. US1 real-resource proof: confirm the PR's checks ran against the REAL per-PR Neon branch + R2
       #    bucket (not substitutes). Lightweight reachability assertion (SC-001 evidence at the infra

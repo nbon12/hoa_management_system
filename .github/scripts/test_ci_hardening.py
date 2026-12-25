@@ -53,6 +53,11 @@ def test_npm_ci_step_with_secret_fails(tmp_path):
     assert scoping.main([f]) == 1
 
 
+def test_npx_step_with_secret_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    steps:\n      - run: npx wrangler pages deploy dist\n        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n")
+    assert scoping.main([f]) == 1
+
+
 def test_step_scoped_secret_on_tofu_step_passes(tmp_path):
     f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    env:\n      IMAGE: x/${{ secrets.GCP_PROJECT_ID }}\n    steps:\n      - run: npm ci\n      - run: tofu apply\n        env:\n          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}\n")
     assert scoping.main([f]) == 0

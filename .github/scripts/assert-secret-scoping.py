@@ -5,7 +5,8 @@ For each guarded workflow (default: the infra-plan and per-PR environment workfl
   * no workflow-level or job-level `env:` value may reference `secrets.*`;
   * infra-plan.yml must never pass the operator-secret set (`secrets.TF_VAR_OPERATOR_SECRETS`) or the
     alert webhook secret anywhere: its plan uses placeholders (FR-E3);
-  * no step that runs `npm ci` / `npm install` / e2e may carry `secrets.*` in its env (FR-E4).
+  * no `run:` step that executes package code (`npm ci/install/run/exec`, `npx`, yarn, pnpm) may carry
+    `secrets.*` in its env (FR-E4): `npx` resolves binaries from the PR-installed node_modules.
 """
 import pathlib
 import re
@@ -22,7 +23,7 @@ GUARDED = [
 SECRET = re.compile(r"\bsecrets\.([A-Za-z0-9_]+)")
 # Identifiers stored as secrets for tidiness, not credentials: they grant nothing on their own.
 NOT_CREDENTIALS = {"GCP_PROJECT_ID"}
-PR_CODE = re.compile(r"\bnpm (ci|install|run e2e|exec)\b|\bnpx playwright\b|\bnpm run e2e")
+PR_CODE = re.compile(r"\bnpm (ci|install|run|exec)\b|\bnpx\b|\byarn\b|\bpnpm\b")
 PLAN_FORBIDDEN = ("secrets.TF_VAR_OPERATOR_SECRETS", "secrets.DEPLOY_ALERT_WEBHOOK_URL")
 
 
