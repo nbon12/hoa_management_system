@@ -1,0 +1,240 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Features.Auth;
+using Microsoft.AspNetCore.Identity;
+using HOAManagementCompany.Tests.Fixtures;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
+
+namespace HOAManagementCompany.Tests.Integration.Security;
+
+/// <summary>Records the codes the app would email, so a test can play the mailbox owner.</summary>
+public sealed class CapturingAuthNotifier : IAuthNotifier
+{
+    public ConcurrentDictionary<string, string> CodesByEmail { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task SendVerificationCodeAsync(string email, string code, CancellationToken ct = default)
+    {
+        CodesByEmail[email] = code;
+        return Task.CompletedTask;
+    }
+
+    public Task SendClaimCodeAsync(string contact, string code, CancellationToken ct = default) => Task.CompletedTask;
+}
+
+public abstract class OwnerProfileTestBase(TestDatabaseFixture fixture) : IntegrationTestBase(fixture)
+{
+    protected const string ResidentEmail = "resident@nekohoa.dev";
+    protected const string Password = "Password1!";
+    protected readonly CapturingAuthNotifier Mailbox = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        services.RemoveAll<IAuthNotifier>();
+        services.AddSingleton<IAuthNotifier>(Mailbox);
+    }
+
+    protected async Task<HttpStatusCode> SignInAsync(string email)
+    {
+        var res = await Client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = Password });
+        if (res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", body.GetProperty("token").GetString());
+        }
+        return res.StatusCode;
+    }
+
+    protected async Task<JsonElement> GetOwnerAsync()
+    {
+        var res = await Client.GetAsync("/api/v1/property/owner");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return await res.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    protected Task<HttpResponseMessage> PatchAsync(object body) =>
+        Client.PatchAsJsonAsync("/api/v1/property/owner", body);
+}
+
+// 019-C FR-C6 / T051 / T058 (US3 scenario 2): no immediate email change; bounded, validated fields;
+// privileged fields cannot be over-posted.
+public class OwnerProfileTests(TestDatabaseFixture fixture) : OwnerProfileTestBase(fixture)
+{
+    [Fact]
+    public async Task EmailChange_DoesNotApplyImmediately_AndSendsACodeToTheNewAddress()
+    {
+        await SignInAsync(ResidentEmail);
+        const string newEmail = "pending-019c@nekohoa.dev";
+
+        var res = await PatchAsync(new { email = newEmail });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(ResidentEmail, body.GetProperty("email").GetString());
+        Assert.Equal(newEmail, body.GetProperty("pendingEmail").GetString());
+        Assert.True(Mailbox.CodesByEmail.ContainsKey(newEmail));
+
+        var owner = await GetOwnerAsync();
+        Assert.Equal(ResidentEmail, owner.GetProperty("email").GetString());
+        Assert.Equal(newEmail, owner.GetProperty("pendingEmail").GetString());
+
+        // The login identity has not moved either.
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(ResidentEmail));
+    }
+
+    [Fact]
+    public async Task EmailChange_WrongCode_IsRefused_AndChangesNothing()
+    {
+        await SignInAsync(ResidentEmail);
+        const string newEmail = "wrong-code-019c@nekohoa.dev";
+        await PatchAsync(new { email = newEmail });
+        var real = Mailbox.CodesByEmail[newEmail];
+        var wrong = real == "000000" ? "111111" : "000000";
+
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code = wrong });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal("INVALID_OR_EXPIRED", (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task EmailChange_CodeRequestedByAnotherUser_CannotBeConfirmed()
+    {
+        // resident2 (a different account) has an email-change request pending; resident holds the
+        // code but must not be able to spend it.
+        const string newEmail = "cross-user-019c@nekohoa.dev";
+        using (var scope = Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var other = await users.FindByEmailAsync("resident2@nekohoa.dev");
+            await scope.ServiceProvider.GetRequiredService<EmailVerificationService>().RequestAsync(
+                newEmail, EmailVerificationService.PurposeEmailChange, other!.Id, CancellationToken.None);
+        }
+        var code = Mailbox.CodesByEmail[newEmail];
+
+        await SignInAsync(ResidentEmail);
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
+    }
+
+    public static TheoryData<string, object> InvalidPatches() => new()
+    {
+        { "firstName", new { firstName = new string('a', 101) } },
+        { "firstName", new { firstName = "" } },
+        { "lastName", new { lastName = new string('a', 101) } },
+        { "ownerName2", new { ownerName2 = new string('a', 201) } },
+        { "mailingAddress", new { mailingAddress = new string('a', 501) } },
+        { "email", new { email = new string('a', 250) + "@x.io" } },
+        { "email", new { email = "not-an-email" } },
+        { "phone", new { phone = "555-12" } },
+        { "phone", new { phone = "call me maybe" } },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidPatches))]
+    public async Task OversizedOrMalformedField_IsRejectedWithFieldMessage(string field, object patch)
+    {
+        await SignInAsync(ResidentEmail);
+
+        var res = await PatchAsync(patch);
+
+        Assert.Equal((HttpStatusCode)422, res.StatusCode);
+        var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("VALIDATION_ERROR", body.GetProperty("code").GetString());
+        Assert.Contains(body.GetProperty("errors").EnumerateArray(),
+            e => string.Equals(e.GetProperty("field").GetString(), field, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("(919) 555-1234", "+19195551234")]
+    [InlineData("919.555.1234", "+19195551234")]
+    [InlineData("+44 20 7946 0958", "+442079460958")]
+    public async Task Phone_IsStoredAsE164(string typed, string stored)
+    {
+        await SignInAsync(ResidentEmail);
+
+        var res = await PatchAsync(new { phone = typed });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(stored, (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("phone").GetString());
+    }
+
+    [Fact]
+    public async Task PrivilegedFields_CannotBeOverPosted()
+    {
+        await SignInAsync(ResidentEmail);
+        var before = await GetOwnerAsync();
+
+        var res = await PatchAsync(new
+        {
+            votingRights = !before.GetProperty("votingRights").GetBoolean(),
+            accountNumber = "HACKED-0001",
+            communityName = "Elsewhere",
+            id = Guid.NewGuid(),
+        });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var after = await GetOwnerAsync();
+        Assert.Equal(before.GetProperty("votingRights").GetBoolean(), after.GetProperty("votingRights").GetBoolean());
+        Assert.Equal(before.GetProperty("accountNumber").GetString(), after.GetProperty("accountNumber").GetString());
+        Assert.Equal(before.GetProperty("communityName").GetString(), after.GetProperty("communityName").GetString());
+        Assert.Equal(before.GetProperty("id").GetString(), after.GetProperty("id").GetString());
+    }
+}
+
+// 019-C FR-C6 / T051 / T057: the change applies only after the owner proves control of the new
+// address, and the login identity follows it. Its own class: it moves the seeded resident's email.
+public class OwnerEmailChangeTests(TestDatabaseFixture fixture) : OwnerProfileTestBase(fixture)
+{
+    [Fact]
+    public async Task VerifiedEmailChange_AppliesOnConfirm_AndSyncsTheLoginIdentity()
+    {
+        await SignInAsync(ResidentEmail);
+        const string newEmail = "Moved-019c@NekoHOA.dev";
+        await PatchAsync(new { email = newEmail });
+        var code = Mailbox.CodesByEmail[newEmail];
+
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(newEmail.ToLowerInvariant(), body.GetProperty("email").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("pendingEmail").ValueKind);
+
+        // Sign-in follows the verified address; the old one no longer works.
+        Client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(HttpStatusCode.Unauthorized, await SignInAsync(ResidentEmail));
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(newEmail));
+        Assert.Equal(newEmail.ToLowerInvariant(), (await GetOwnerAsync()).GetProperty("email").GetString());
+
+        // The code is single-use.
+        var again = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task EmailChange_ToAnAddressAnotherAccountUses_IsRefusedOnConfirm()
+    {
+        // Run against whichever address the seeded resident currently signs in with.
+        var current = await SignInAsync(ResidentEmail) == HttpStatusCode.OK ? ResidentEmail : "moved-019c@nekohoa.dev";
+        await SignInAsync(current);
+        const string taken = "resident2@nekohoa.dev";
+        await PatchAsync(new { email = taken });
+        var code = Mailbox.CodesByEmail[taken];
+
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = taken, code });
+
+        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+        Assert.Equal("EMAIL_IN_USE", (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(current, (await GetOwnerAsync()).GetProperty("email").GetString());
+    }
+}

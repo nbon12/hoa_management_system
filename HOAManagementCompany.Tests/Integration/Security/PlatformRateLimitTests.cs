@@ -8,7 +8,7 @@ namespace HOAManagementCompany.Tests.Integration.Security;
 
 // 019-C FR-C3 / FR-C4 (US2 scenarios 2 and 3): the telemetry limiter partitions by the verified
 // trusted-edge client identity, not the shared edge address; and endpoints without a named policy —
-// anonymous registration included — fall under a per-client global default limiter.
+// anonymous ones included — fall under a per-client global default limiter.
 public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTestBase(fixture)
 {
     private const string EdgeHeader = "X-Edge-Auth";
@@ -20,6 +20,7 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
     {
         ["Observability:TelemetryProxyRateLimitPerMinute"] = TelemetryLimit.ToString(),
         ["RateLimiting:GlobalPermitsPerMinute"] = GlobalLimit.ToString(),
+        ["RateLimiting:AuthPermitsPerMinute"] = GlobalLimit.ToString(),
         ["RateLimiting:TrustedEdge:SecretHeaderName"] = EdgeHeader,
         ["RateLimiting:TrustedEdge:SecretHeaderValue"] = EdgeSecret,
     };
@@ -57,8 +58,9 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
     }
 
     [Fact]
-    public async Task AnonymousRegistration_FallsUnderTheGlobalDefaultLimiter()
+    public async Task AnonymousRegistration_IsRateLimited()
     {
+        // Registration carries the per-client `auth` policy (016-A FR-A2), set to GlobalLimit here.
         HttpContent Register() => JsonContent.Create(new
         {
             verificationToken = "not-a-real-proof", claimCode = "XXXX-XXXX", firstName = "A", lastName = "B",
@@ -68,9 +70,22 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
         for (var i = 0; i < GlobalLimit; i++)
             Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/auth/register", Register(), "203.0.113.30"));
         Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/auth/register", Register(), "203.0.113.30"));
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/auth/register", Register(), "198.51.100.31"));
+    }
+
+    [Fact]
+    public async Task AnonymousEndpointWithoutAPolicy_FallsUnderTheGlobalDefaultLimiter()
+    {
+        // The Stripe webhook is anonymous and has no named policy; an unsigned body is refused, but
+        // only after the global limiter has counted it.
+        HttpContent Body() => new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+
+        for (var i = 0; i < GlobalLimit; i++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe", Body(), "203.0.113.50"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe", Body(), "203.0.113.50"));
 
         // Per client: another client is unaffected.
-        Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/auth/register", Register(), "198.51.100.31"));
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe", Body(), "198.51.100.51"));
     }
 
     [Fact]
@@ -91,9 +106,12 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
         for (var i = 0; i < GlobalLimit * 2; i++)
             Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Get, "/health", null, "203.0.113.40"));
 
-        // Login has its own `auth` policy (default 20/min here), so it is not cut off at the global 4.
-        for (var i = 0; i < GlobalLimit * 2; i++)
-            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(HttpMethod.Post, "/api/v1/auth/login",
-                JsonContent.Create(new { email = "nobody@nekohoa.dev", password = "Wrong1!" }), "203.0.113.41"));
+        // Telemetry has its own policy (3/min here). Its requests do not spend the global bucket: the
+        // same client can still make GlobalLimit un-policied calls afterwards.
+        for (var i = 0; i < TelemetryLimit; i++)
+            await SendAsync(HttpMethod.Post, "/api/v1/telemetry", Otlp(), "203.0.113.41");
+        for (var i = 0; i < GlobalLimit; i++)
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, await SendAsync(HttpMethod.Post, "/api/v1/payments/webhooks/stripe",
+                new StringContent("{}", System.Text.Encoding.UTF8, "application/json"), "203.0.113.41"));
     }
 }

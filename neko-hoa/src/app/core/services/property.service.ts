@@ -19,6 +19,7 @@ interface ApiOwner {
   votingRights: boolean; mailingToProperty: boolean;
   paperlessStatements: boolean; smsReminders: boolean;
   ownerName2: string | null; memberSince: string | null;
+  pendingEmail?: string | null;
 }
 
 interface ApiAddressHistory {
@@ -77,6 +78,7 @@ export class PropertyService {
       mailingToProperty:   o.mailingToProperty,
       paperlessStatements: o.paperlessStatements,
       smsReminders:        o.smsReminders,
+      pendingEmail:        o.pendingEmail ?? null,
     };
   }
 
@@ -113,6 +115,22 @@ export class PropertyService {
       communityName: o.communityName, propertyAddress: o.propertyAddress,
       votingRights: o.votingRights, email: o.email, phone: o.phone,
       mailingToProperty: o.mailingToProperty, paperlessStatements: false, smsReminders: false,
+      pendingEmail: o.pendingEmail ?? null,
+    };
+  }
+
+  /** 019-C FR-C6: applies a pending email change with the code sent to the new address. */
+  async confirmOwnerEmail(email: string, code: string): Promise<Owner> {
+    const o = await firstValueFrom(
+      this.http.post<ApiOwner>(`${this.base}/property/owner/email/confirm`, { email, code })
+    );
+    return {
+      firstName: o.firstName, lastName: o.lastName, ownerName2: o.ownerName2 ?? null,
+      memberSince: o.memberSince, accountNumber: o.accountNumber,
+      communityName: o.communityName, propertyAddress: o.propertyAddress,
+      votingRights: o.votingRights, email: o.email, phone: o.phone,
+      mailingToProperty: o.mailingToProperty, paperlessStatements: o.paperlessStatements,
+      smsReminders: o.smsReminders, pendingEmail: o.pendingEmail ?? null,
     };
   }
 

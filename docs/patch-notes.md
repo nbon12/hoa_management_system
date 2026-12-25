@@ -6,6 +6,32 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-25 · Security hardening sub-spec C: platform & data protection · [#102](https://github.com/nbon12/hoa_management_system/pull/102)
+
+Spec: [019 sub-spec C](../specs/019-security-hardening-subspec-c/spec.md) (umbrella tasks US4 T048–T060, T095 in [016 tasks](../specs/016-security-hardening/tasks.md)).
+
+**Behavior and contract changes**
+
+- **Logs are scrubbed (FR-C1).** `TelemetryScrubbingEnricher` is registered, so `{Email}` and the other sensitive fields are `[REDACTED]` in every Serilog sink. An integration test fails if it is dropped.
+- **Paging is clamped (FR-C2, T095).** The community announcements, violations, events and documents lists take `limit`/`offset`: limit 1–100, default 50, offset ≥ 0. `page`/`pageSize` still work as deprecated aliases and are clamped the same way. Responses add `limit` and `offset` next to `page`/`pageSize`. **Documents now return at most 100 per call (was 200).** The ledger's page math is 64-bit and capped, so a huge `page` no longer causes a 500. Shared helper: `Features/Common/PageWindow.cs`.
+- **Rate limits (FR-C3/C4).** The `telemetry` policy is keyed by the trusted-edge client IP (as `auth` is), not the connection address. A new **global default limiter** covers every endpoint without a named policy: per signed-in user, else per trusted-edge IP, else the shared `unknown` bucket. Its limit is `RateLimiting:GlobalPermitsPerMinute`, default 600. Endpoints with their own `RequireRateLimiting`, and `/health`, are not counted. Registration already had the `auth` policy (016-A).
+- **500s on Dev are generic now (FR-C5).** `DevTools:ExposeExceptionDetail` defaults to on in local `Development` only, and is forced off everywhere else, **deployed `Dev` included** (014 had turned it on there). Every 500 body carries `correlationId`: the trace ID, or the request ID if there is none. The same ID is logged with the exception, so search the logs for it instead of reading the response.
+- **Verified email change and field caps (FR-C6).** `PATCH /property/owner` no longer changes the email. It sends a code to the new address and returns `pendingEmail`. `POST /property/owner/email/confirm {email, code}` applies the change, and only for the user who asked. When the signed-in account's login was the owner's old address, the login email and username move too. An address that another account signs in with is refused with `409 EMAIL_IN_USE`. Field caps: first and last name 100, second owner 200, email 254, mailing address 500. Phone input like `(919) 555-1234` is accepted and **stored as E.164**. The owner page shows a code box while a change is pending.
+- **Security headers (FR-C7).** `SecurityHeadersMiddleware` runs first in the pipeline. It adds nosniff, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP, Permissions-Policy and a deny-all CSP (skipped under `/swagger`). HSTS is sent everywhere except local Development. Every header is set only when absent, so the app never duplicates one the edge adds.
+
+**Assumptions recorded (decided without a human gate)**
+
+- Global limit is 600/min per client. It is a flood backstop, not a quota. Raise it with `RateLimiting__GlobalPermitsPerMinute` if the SPA ever hits it.
+- A bare 10-digit phone number is read as North American (+1), since the product's communities are in the US.
+- The login identity is synced only when it was the owner's previous email. A co-resident who edits the owner's contact email does not have their own sign-in moved.
+- The confirm step has its own resident endpoint, not the anonymous `/auth/verify-email/confirm`, so a code can only be spent by the account that asked for it.
+
+**Open follow-ups**
+
+- None required. The board and company list endpoints already used `Paging.Normalize` (limit ≤ 100).
+
+---
+
 ## 2026-12-01 · Repowise health gate self-heals a stale index cache (unblocks all PR merges) · [#354](https://github.com/nbon12/hoa_management_system/pull/354)
 
 CI/tooling only; no application behavior change.

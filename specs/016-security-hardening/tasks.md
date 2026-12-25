@@ -135,22 +135,22 @@
 **Independent Test**: emitted log events show `[REDACTED]`; extreme page sizes clamped (no 500/full scan); Dev 500 returns generic+correlationId; profile oversize rejected; responses carry header baseline.
 
 ### Tests for US4 (write first, must fail)
-- [ ] T048 [P] [US4] Integration test asserting the scrubbing enricher is registered and `{Email}` is redacted in emitted log events — `HOAManagementCompany.Tests/Integration/Security/LogScrubbingTests.cs`.
-- [ ] T049 [P] [US4] Theory for pagination bounds (PageSize huge, Page overflow) → clamped, no server error — `.../Security/PaginationBoundsTests.cs`.
-- [ ] T050 [P] [US4] Test deployed-non-local error shape = generic message + correlationId; local Development shows detail — `.../Security/ErrorShapeTests.cs`.
-- [ ] T051 [P] [US4] Test verified email change (no immediate change; applies after confirm) + profile length/E.164 validation + over-posting rejected — `.../Security/OwnerProfileTests.cs`.
-- [ ] T052 [P] [US4] Test security-header baseline present on responses — `.../Security/SecurityHeadersTests.cs`.
+- [x] T048 [P] [US4] Integration test asserting the scrubbing enricher is registered and `{Email}` is redacted in emitted log events — `HOAManagementCompany.Tests/Integration/Security/LogScrubbingTests.cs`.
+- [x] T049 [P] [US4] Theory for pagination bounds (PageSize huge, Page overflow) → clamped, no server error — `.../Security/PaginationBoundsTests.cs`.
+- [x] T050 [P] [US4] Test deployed-non-local error shape = generic message + correlationId; local Development shows detail — `.../Security/ErrorShapeTests.cs`.
+- [x] T051 [P] [US4] Test verified email change (no immediate change; applies after confirm) + profile length/E.164 validation + over-posting rejected — `.../Security/OwnerProfileTests.cs`.
+- [x] T052 [P] [US4] Test security-header baseline present on responses — `.../Security/SecurityHeadersTests.cs`.
 
 ### Implementation for US4
-- [ ] T053 [US4] Register `TelemetryScrubbingEnricher` in `Program.cs` Serilog setup (`AddSingleton<ILogEventEnricher>` so `ReadFrom.Services` composes it).
-- [ ] T054 [P] [US4] Add FluentValidation `Validator<T>` clamping Page≥1, 1≤PageSize≤100 for the four Community list requests in `Features/Community/Models/CommunityModels.cs`; overflow-safe `Skip` in `CommunityService.cs`.
-- [ ] T055 [P] [US4] Partition the `telemetry` rate-limit policy by `ClientIdentityResolver.ResolveAuthPartition` in `Program.cs`; add a global default limiter for un-policied endpoints (incl. registration).
-- [ ] T056 [US4] Change `Features/Common/GlobalExceptionHandler.cs` to return generic message + correlationId for deployed non-local; full detail only local Development; production preserved.
-- [ ] T057 [US4] Implement verified email change in `Features/Property/PropertyService.cs`/`OwnerPatchEndpoint.cs` (reuse `EmailVerification` purpose=email_change); apply on confirm; sync identity store.
-- [ ] T058 [P] [US4] Add MaximumLength + E.164 phone validation to the owner-patch DTO validator; keep privileged fields non-editable.
-- [ ] T059 [P] [US4] Add security-headers middleware to the `Program.cs` pipeline (nosniff, frame options, HSTS where applicable).
-- [ ] T060 [US4] Refresh Repowise markers for changed platform files.
-- [ ] T095 [P] [US4] Accept `limit`/`offset` as the collection pagination contract (constitution §4/§5) with documented default+max (`1 ≤ limit ≤ 100`, `offset ≥ 0`); retain `Page`/`PageSize` as deprecated aliases mapped to limit/offset, clamped identically — `Features/Community/Models/CommunityModels.cs` + `contracts/owner-profile-and-platform.md`. Resolves the pagination constitution deviation (X2).
+- [x] T053 [US4] Register `TelemetryScrubbingEnricher` in `Program.cs` Serilog setup (`AddSingleton<ILogEventEnricher>` so `ReadFrom.Services` composes it).
+- [x] T054 [P] [US4] Add FluentValidation `Validator<T>` clamping Page≥1, 1≤PageSize≤100 for the four Community list requests in `Features/Community/Models/CommunityModels.cs`; overflow-safe `Skip` in `CommunityService.cs`.
+- [x] T055 [P] [US4] Partition the `telemetry` rate-limit policy by `ClientIdentityResolver.ResolveAuthPartition` in `Program.cs`; add a global default limiter for un-policied endpoints (incl. registration).
+- [x] T056 [US4] Change `Features/Common/GlobalExceptionHandler.cs` to return generic message + correlationId for deployed non-local; full detail only local Development; production preserved.
+- [x] T057 [US4] Implement verified email change in `Features/Property/PropertyService.cs`/`OwnerPatchEndpoint.cs` (reuse `EmailVerification` purpose=email_change); apply on confirm; sync identity store.
+- [x] T058 [P] [US4] Add MaximumLength + E.164 phone validation to the owner-patch DTO validator; keep privileged fields non-editable.
+- [x] T059 [P] [US4] Add security-headers middleware to the `Program.cs` pipeline (nosniff, frame options, HSTS where applicable).
+- [x] T060 [US4] Refresh Repowise markers for changed platform files.
+- [x] T095 [P] [US4] Accept `limit`/`offset` as the collection pagination contract (constitution §4/§5) with documented default+max (`1 ≤ limit ≤ 100`, `offset ≥ 0`); retain `Page`/`PageSize` as deprecated aliases mapped to limit/offset, clamped identically — `Features/Community/Models/CommunityModels.cs` + `contracts/owner-profile-and-platform.md`. Resolves the pagination constitution deviation (X2).
 
 **Checkpoint**: US4 independently testable and deliverable.
 

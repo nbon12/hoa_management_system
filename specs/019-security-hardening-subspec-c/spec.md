@@ -3,7 +3,7 @@
 **Feature Branch**: `019-security-hardening-subspec-c`
 **Split from**: [016 umbrella](../016-security-hardening/spec.md) — shared plan/tasks/research/data-model/contracts live there.
 **Created**: 2026-07-01
-**Status**: Draft
+**Status**: Implemented (PR #102)
 
 ## Overview
 

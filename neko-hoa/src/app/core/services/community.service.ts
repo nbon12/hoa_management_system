@@ -10,7 +10,8 @@ import {
 } from '../models';
 
 // ── Paginated API response wrapper ──────────────────────────────────────────
-interface ApiPage<T> { items: T[]; totalCount: number; page: number; pageSize: number; }
+// 019-C FR-C2: lists take limit/offset (max 100); page/pageSize are deprecated aliases.
+interface ApiPage<T> { items: T[]; totalCount: number; limit: number; offset: number; page: number; pageSize: number; }
 
 interface ApiAnnouncement {
   id: string; title: string; body: string; category: string;
@@ -53,7 +54,7 @@ export class CommunityService {
   // ── Announcements ─────────────────────────────────────────────────────────
 
   async getAnnouncements(category?: AnnouncementCategory): Promise<Announcement[]> {
-    let params = new HttpParams().set('pageSize', '50');
+    let params = new HttpParams().set('limit', '50');
     if (category) params = params.set('category', category);
     const res = await firstValueFrom(
       this.http.get<ApiPage<ApiAnnouncement>>(`${this.base}/community/announcements`, { params })
@@ -78,7 +79,7 @@ export class CommunityService {
   // ── Violations ────────────────────────────────────────────────────────────
 
   async getViolations(status?: 'open' | 'closed'): Promise<Violation[]> {
-    let params = new HttpParams().set('pageSize', '100');
+    let params = new HttpParams().set('limit', '100');
     if (status) params = params.set('status', status);
     const res = await firstValueFrom(
       this.http.get<ApiPage<ApiViolation>>(`${this.base}/community/violations`, { params })
@@ -95,7 +96,7 @@ export class CommunityService {
   // ── Calendar ──────────────────────────────────────────────────────────────
 
   async getCalendarEvents(category?: EventCategory): Promise<CalendarEvent[]> {
-    let params = new HttpParams().set('pageSize', '100');
+    let params = new HttpParams().set('limit', '100');
     if (category) params = params.set('category', category);
     const res = await firstValueFrom(
       this.http.get<ApiPage<ApiEvent>>(`${this.base}/community/events`, { params })
@@ -113,7 +114,7 @@ export class CommunityService {
   // ── Documents ─────────────────────────────────────────────────────────────
 
   async getDocuments(category?: string): Promise<HOADocument[]> {
-    let params = new HttpParams().set('pageSize', '200');
+    let params = new HttpParams().set('limit', '100');
     if (category && category !== 'All') {
       if (category === 'Pinned') params = params.set('pinned', 'true');
       else params = params.set('category', category);
