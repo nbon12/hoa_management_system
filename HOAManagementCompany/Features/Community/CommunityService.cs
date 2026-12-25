@@ -28,6 +28,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(a => a.PublishedAt)
+            .ThenBy(a => a.Id) // unique tie-breaker: stable windows under limit/offset
             .Skip(window.Offset)
             .Take(window.Limit)
             .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl))
@@ -57,6 +58,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(v => v.IssuedDate)
+            .ThenBy(v => v.Id)
             .Skip(window.Offset)
             .Take(window.Limit)
             .Select(v => new ViolationDto(v.Id, v.Title, v.Description, v.Category.ToString(), v.Status.ToString(), v.IssuedDate, v.ResolvedDate, v.DueDate, v.FineAmount, v.ImageUrl))
@@ -88,6 +90,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderBy(e => e.EventDate)
+            .ThenBy(e => e.Id)
             .Skip(window.Offset)
             .Take(window.Limit)
             .Select(e => new EventDto(e.Id, e.Title, e.Description, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, e.RsvpCount))
@@ -139,6 +142,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         var items = await query
             .OrderByDescending(d => d.Pinned)
             .ThenByDescending(d => d.EffectiveDate)
+            .ThenBy(d => d.Id)
             .Skip(window.Offset)
             .Take(window.Limit)
             .Select(d => new DocumentDto(d.Id, d.Name, d.Category.ToString(), d.EffectiveDate, d.FileSizeLabel, d.Pinned))

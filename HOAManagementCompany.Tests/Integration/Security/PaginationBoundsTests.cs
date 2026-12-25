@@ -80,6 +80,29 @@ public class PaginationBoundsTests(TestDatabaseFixture fixture) : IntegrationTes
         Assert.Equal(ids[1], second.GetProperty("items")[0].GetProperty("id").GetString());
     }
 
+    [Theory]
+    [InlineData("/api/v1/community/announcements")]
+    [InlineData("/api/v1/community/violations")]
+    [InlineData("/api/v1/community/events")]
+    [InlineData("/api/v1/community/documents")]
+    public async Task PagingOneAtATime_VisitsEveryItemExactlyOnce(string list)
+    {
+        // Review on #102: tied sort keys need a unique tie-breaker, or offset windows can repeat
+        // or skip rows. Walking a list one item at a time must reproduce the single-call list.
+        await SignInAsync();
+        var all = await GetOkAsync($"{list}?limit=100");
+        var expected = all.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()).ToList();
+
+        var walked = new List<string?>();
+        for (var offset = 0; offset < expected.Count; offset++)
+        {
+            var page = await GetOkAsync($"{list}?limit=1&offset={offset}");
+            walked.AddRange(page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()));
+        }
+
+        Assert.Equal(expected, walked);
+    }
+
     [Fact]
     public async Task DefaultWindow_IsFiftyFromZero()
     {

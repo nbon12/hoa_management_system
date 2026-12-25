@@ -89,7 +89,7 @@ public class PropertyService(
     /// 019-C FR-C6: applies a pending owner email change once the code sent to the new address is
     /// confirmed by the same user who asked for it. The owner record takes the verified address, and
     /// so does the signed-in account's login identity when that login was the owner's old address —
-    /// profile and sign-in never diverge. Refuses when another account already signs in with it.
+    /// profile and sign-in never diverge. Refuses a login move onto an address another account signs in with.
     /// </summary>
     public async Task<OwnerDto> ConfirmOwnerEmailAsync(Guid propertyId, string userId, OwnerEmailConfirmRequest req, CancellationToken ct = default)
     {
@@ -105,9 +105,6 @@ public class PropertyService(
 
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new DomainException("NOT_FOUND", "Account not found.", 404);
-        var holder = await userManager.FindByEmailAsync(newEmail);
-        if (holder is not null && holder.Id != user.Id)
-            throw new DomainException("EMAIL_IN_USE", "Another account already signs in with that email address.", 409);
 
         // One SaveChanges commits the owner, the spent code and (when synced) the login identity
         // together: Identity's user store shares this scoped DbContext, so UpdateAsync saves all
@@ -120,6 +117,14 @@ public class PropertyService(
 
         if (string.Equals(user.Email, oldOwnerEmail, StringComparison.OrdinalIgnoreCase))
         {
+            // Only a login that moves can collide with another account's sign-in (review on #102):
+            // a contact address that matches someone else's login is fine when this login stays put.
+            var holder = await userManager.FindByEmailAsync(newEmail);
+            if (holder is not null && holder.Id != user.Id)
+            {
+                db.ChangeTracker.Clear();
+                throw new DomainException("EMAIL_IN_USE", "Another account already signs in with that email address.", 409);
+            }
             // Keep the login identity in step with the verified address (UserName mirrors Email).
             user.Email = newEmail;
             user.NormalizedEmail = userManager.NormalizeEmail(newEmail);

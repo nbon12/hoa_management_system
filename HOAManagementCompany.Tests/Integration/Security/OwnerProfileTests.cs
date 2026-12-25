@@ -282,3 +282,36 @@ public class OwnerPatchRateLimitTests(TestDatabaseFixture fixture) : OwnerProfil
         Assert.Equal(Limit, Mailbox.CodesByEmail.Keys.Count(k => k.StartsWith("bomb", StringComparison.Ordinal)));
     }
 }
+
+// Review on #102: when the caller's sign-in isn't the owner's contact address, confirming a contact
+// address that another account signs in with (a spouse's, say) is allowed — no login moves, so there is
+// nothing to collide with. Its own class: it rewrites the seeded owner's email.
+public class OwnerContactEmailTests(TestDatabaseFixture fixture) : OwnerProfileTestBase(fixture)
+{
+    [Fact]
+    public async Task ContactEmailMatchingAnotherLogin_IsApplied_WhenTheCallersLoginStaysPut()
+    {
+        await SignInAsync(ResidentEmail);
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HOAManagementCompany.Infrastructure.Persistence.ApplicationDbContext>();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var me = await users.FindByEmailAsync(ResidentEmail);
+            var propertyId = db.UserProperties.First(up => up.UserId == me!.Id).PropertyId;
+            db.Owners.First(o => o.PropertyId == propertyId).Email = "household-019c@nekohoa.dev";
+            await db.SaveChangesAsync();
+        }
+
+        const string spouseLogin = "resident2@nekohoa.dev";
+        await PatchAsync(new { email = spouseLogin });
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm",
+            new { email = spouseLogin, code = Mailbox.CodesByEmail[spouseLogin] });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(spouseLogin, (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("email").GetString());
+        // Both sign-ins are untouched.
+        Client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(ResidentEmail));
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(spouseLogin));
+    }
+}
