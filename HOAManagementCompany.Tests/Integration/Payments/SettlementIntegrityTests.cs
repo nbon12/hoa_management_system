@@ -276,6 +276,37 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
     }
 
     [Fact]
+    public async Task US1_2_InterruptedAfterCredit_WithMismatchedAmount_IsFinishedNotHeld()
+    {
+        // A credited-but-Pending row is already settled; the amount check must not hold it.
+        var txn = await SeedPendingAchAsync();
+        using (var scope = Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<LedgerService>().AddPaymentAsync(
+                txn.PropertyId, txn.Id, txn.GrossAmount, "Online Payment – ACH – interrupted");
+
+        await ProcessWebhookAsync(SucceededEvent(txn, 24999));
+
+        Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
+        Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
+        Assert.False(await WithDbAsync(db => db.SettlementReviewQueue.AnyAsync(i => i.TransactionId == txn.Id)));
+    }
+
+    [Fact]
+    public async Task US1_2_ConcurrentReplaysOfAHalfSettledRow_FinishItOnce()
+    {
+        var txn = await SeedPendingAchAsync();
+        using (var scope = Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<LedgerService>().AddPaymentAsync(
+                txn.PropertyId, txn.Id, txn.GrossAmount, "Online Payment – ACH – interrupted");
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => ProcessWebhookAsync(SucceededEvent(txn, 25000)))));
+
+        Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
+        Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
+        Assert.Equal(1, await WithDbAsync(db => db.Receipts.CountAsync(r => r.TransactionId == txn.Id)));
+    }
+
+    [Fact]
     public async Task US1_3_ConcurrentWebhookAndReconciliation_ResultInOneCredit()
     {
         var txn = await SeedPendingAchAsync();
@@ -647,9 +678,75 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         })));
 
         Assert.Equal(0, await LedgerRowsAsync(txn.Id));
-        Assert.Equal(TransactionStatus.Disputed, await StatusAsync(txn.Id));
+        Assert.Equal(TransactionStatus.PartiallyRefunded, await StatusAsync(txn.Id));   // dispute leaves it held
         Assert.Equal(240m, await WithDbAsync(db => db.PaymentTransactions
             .Where(t => t.Id == txn.Id).Select(t => t.CumulativeRefundedAmount).FirstAsync()));
+    }
+
+    private Event DisputeEvent(string type, string chargeId, string status) => EventUtility.ParseEvent(JsonSerializer.Serialize(new
+    {
+        id = $"evt_{Guid.NewGuid():N}", @object = "event", type,
+        api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+        data = new { @object = new { id = $"dp_{Guid.NewGuid():N}", @object = "dispute", charge = chargeId, status } },
+    }));
+
+    [Fact]
+    public async Task DisputeWonOnAHeldPayment_KeepsItHeld_ThenDismissCreditsItOnce()
+    {
+        var item = await SeedReviewItemAsync();
+        var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
+
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.created", txn.StripeChargeId!, "needs_response"));
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.closed", txn.StripeChargeId!, "won"));
+        Assert.Equal(TransactionStatus.Pending, await StatusAsync(txn.Id));
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+
+        var res = await CreateClient().SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/dismiss", new { resolutionNote = "benign" }));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
+        Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
+    }
+
+    [Fact]
+    public async Task DisputeLostOnAHeldPayment_ClosesItWithNoLedgerEntryOrFee()
+    {
+        var item = await SeedReviewItemAsync();
+        var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
+
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.created", txn.StripeChargeId!, "needs_response"));
+        await ProcessWebhookAsync(DisputeEvent("charge.dispute.closed", txn.StripeChargeId!, "lost"));
+
+        Assert.Equal(TransactionStatus.DisputeLost, await StatusAsync(txn.Id));
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+    }
+
+    [Fact]
+    public async Task Dismiss_WhenThePaymentIsNoLongerPending_Is409_AndRecordsNothing_ButResolveCloses()
+    {
+        var item = await SeedReviewItemAsync();
+        var txn = await WithDbAsync(db => db.PaymentTransactions.AsNoTracking().FirstAsync(t => t.Id == item.TransactionId));
+        await ProcessWebhookAsync(EventUtility.ParseEvent(JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type = "charge.refunded",
+            api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+            data = new { @object = new { id = txn.StripeChargeId, @object = "charge", amount_refunded = 10000L } },
+        })));
+        var client = CreateClient();
+
+        var dismiss = await client.SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/dismiss", new { resolutionNote = "credit it" }));
+        Assert.Equal(HttpStatusCode.Conflict, dismiss.StatusCode);
+        Assert.Equal("PAYMENT_NOT_PENDING",
+            JsonDocument.Parse(await dismiss.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString());
+        Assert.Equal(SettlementReviewStatus.Open, await WithDbAsync(db =>
+            db.SettlementReviewQueue.Where(i => i.Id == item.Id).Select(i => i.Status).FirstAsync()));
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+
+        var resolve = await client.SendAsync(OperatorRequest(HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/resolve", new { resolutionNote = "refunded" }));
+        Assert.Equal(HttpStatusCode.OK, resolve.StatusCode);
+        Assert.Equal(TransactionStatus.PartiallyRefunded, await StatusAsync(txn.Id));
     }
 
     [Fact]

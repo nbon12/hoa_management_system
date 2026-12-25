@@ -103,7 +103,7 @@ public sealed class ListSettlementReviewEndpoint(ApplicationDbContext db, IOptio
 
 /// <summary>Shared close logic for resolve and dismiss: open → terminal, once.</summary>
 public abstract class CloseSettlementReviewEndpoint(
-    ApplicationDbContext db, IOptions<JobsOptions> options, WebhookProcessor processor)
+    IOptions<JobsOptions> options, WebhookProcessor processor)
     : Endpoint<ResolveSettlementReviewRequest, SettlementReviewItemResponse>
 {
     protected abstract SettlementReviewStatus TargetStatus { get; }
@@ -117,38 +117,8 @@ public abstract class CloseSettlementReviewEndpoint(
             throw new DomainException("VALIDATION_FAILED",
                 "resolutionNote is required (at most 2000 characters).", StatusCodes.Status422UnprocessableEntity);
 
-        // One conditional UPDATE, so two concurrent closes can't both win: only the request that
-        // finds the item still Open changes it; the other gets 409.
-        var now = DateTimeOffset.UtcNow;
-        var note = req.ResolutionNote.Trim();
-        var closed = await db.SettlementReviewQueue
-            .Where(i => i.Id == req.Id && i.Status == SettlementReviewStatus.Open)
-            .ExecuteUpdateAsync(u => u
-                .SetProperty(i => i.Status, TargetStatus)
-                .SetProperty(i => i.ResolvedAt, now)
-                .SetProperty(i => i.ResolvedByUserId, req.ResolvedByUserId)
-                .SetProperty(i => i.ResolutionNote, note), ct);
-
-        var item = await db.SettlementReviewQueue.AsNoTracking().FirstOrDefaultAsync(i => i.Id == req.Id, ct)
-            ?? throw new DomainException("NOT_FOUND", "Settlement review item not found.", StatusCodes.Status404NotFound);
-        if (closed == 0)
-            throw new DomainException("ALREADY_CLOSED", "Settlement review item is already closed.", StatusCodes.Status409Conflict);
-
-        // The held payment reaches an end state: dismissed settles it, resolved closes it.
-        try
-        {
-            await processor.ApplyReviewDecisionAsync(item.TransactionId, TargetStatus, ct);
-        }
-        catch
-        {
-            // Reopen the item so the operator can retry; the payment is still Pending.
-            await db.SettlementReviewQueue
-                .Where(i => i.Id == req.Id && i.Status == TargetStatus)
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(i => i.Status, SettlementReviewStatus.Open)
-                    .SetProperty(i => i.ResolvedAt, (DateTimeOffset?)null), CancellationToken.None);
-            throw;
-        }
+        // The close and the decision commit together under a row lock (see CloseReviewAsync).
+        var item = await processor.CloseReviewAsync(req.Id, TargetStatus, req.ResolvedByUserId, req.ResolutionNote.Trim(), ct);
 
         Logger.LogInformation(
             "audit payments.settlement-review {Status} item {ItemId} transaction {TransactionId} property {PropertyId}",
@@ -159,8 +129,8 @@ public abstract class CloseSettlementReviewEndpoint(
 
 /// <summary>POST /payments/settlement-review/{id}/resolve — the discrepancy was handled.</summary>
 public sealed class ResolveSettlementReviewEndpoint(
-    ApplicationDbContext db, IOptions<JobsOptions> options, WebhookProcessor processor)
-    : CloseSettlementReviewEndpoint(db, options, processor)
+    IOptions<JobsOptions> options, WebhookProcessor processor)
+    : CloseSettlementReviewEndpoint(options, processor)
 {
     protected override SettlementReviewStatus TargetStatus => SettlementReviewStatus.Resolved;
 
@@ -174,8 +144,8 @@ public sealed class ResolveSettlementReviewEndpoint(
 
 /// <summary>POST /payments/settlement-review/{id}/dismiss — the mismatch was judged benign.</summary>
 public sealed class DismissSettlementReviewEndpoint(
-    ApplicationDbContext db, IOptions<JobsOptions> options, WebhookProcessor processor)
-    : CloseSettlementReviewEndpoint(db, options, processor)
+    IOptions<JobsOptions> options, WebhookProcessor processor)
+    : CloseSettlementReviewEndpoint(options, processor)
 {
     protected override SettlementReviewStatus TargetStatus => SettlementReviewStatus.Dismissed;
 

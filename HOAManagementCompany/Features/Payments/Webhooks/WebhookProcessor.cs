@@ -1,5 +1,6 @@
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
@@ -111,6 +112,14 @@ public sealed class WebhookProcessor(
             return SettlementOutcome.AlreadySettled;
         }
 
+        // A credit already on the ledger (a pre-018 half-settled row) settles the question before
+        // the amount check: finish it without a second credit instead of holding it for review.
+        if (await db.LedgerEntries.AnyAsync(e => e.TransactionId == txn.Id && e.EntryType == LedgerEntryType.Payment, ct))
+        {
+            await CollapseSettlementReplayAsync(txn, SettlementReferences.From(txn), ct);
+            return SettlementOutcome.AlreadySettled;
+        }
+
         if (!SettlementAmounts.Matches(txn.Total, amountReceivedMinor))
         {
             await HoldForReviewAsync(txn, amountReceivedMinor, ct);
@@ -121,28 +130,82 @@ public sealed class WebhookProcessor(
     }
 
     /// <summary>
-    /// Applies an operator's review decision to a held settlement (FR-B5), so a held payment
-    /// always reaches an end state. <see cref="SettlementReviewStatus.Dismissed"/> means the
-    /// mismatch was benign: the payment settles normally at the server amounts, exactly once.
-    /// <see cref="SettlementReviewStatus.Resolved"/> means the discrepancy was handled outside the
-    /// ledger (e.g. refunded at the provider): the payment is closed as Failed with no credit.
-    /// A transaction no longer Pending is left alone.
+    /// Closes a review item and applies the operator's decision to its held payment in one
+    /// database transaction, so the item and the payment can't disagree after a crash (FR-B5).
+    /// The item row is locked; it must still be Open (else 409 ALREADY_CLOSED).
+    /// <see cref="SettlementReviewStatus.Dismissed"/>: the mismatch was benign, so the payment settles
+    /// normally at the server amounts (one credit, a receipt). It must still be Pending, else 409
+    /// PAYMENT_NOT_PENDING naming its status, and nothing is recorded.
+    /// <see cref="SettlementReviewStatus.Resolved"/>: handled outside the ledger. A Pending payment
+    /// closes as Failed with no credit; one that already moved on (refunded, failed) keeps its status.
     /// </summary>
-    public async Task<SettlementOutcome> ApplyReviewDecisionAsync(
-        Guid transactionId, SettlementReviewStatus decision, CancellationToken ct = default)
+    public async Task<SettlementReviewItem> CloseReviewAsync(
+        Guid itemId, SettlementReviewStatus decision, Guid? resolvedByUserId, string note, CancellationToken ct = default)
     {
-        var txn = await db.PaymentTransactions.FirstAsync(t => t.Id == transactionId, ct);
-        if (txn.Status != TransactionStatus.Pending) return SettlementOutcome.AlreadySettled;
+        SettlementReviewItem? item = null;
+        PaymentTransaction? txn = null;
+        var strategy = db.Database.CreateExecutionStrategy();
+        try
+        {
+            await strategy.ExecuteAsync(async () =>
+            {
+                if (txn is not null) DiscardPendingSettlementWrites(txn);
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                item = await db.SettlementReviewQueue
+                    .FromSqlInterpolated($"SELECT * FROM \"SettlementReviewQueue\" WHERE \"Id\" = {itemId} FOR UPDATE")
+                    .FirstOrDefaultAsync(ct)
+                    ?? throw new DomainException("NOT_FOUND", "Settlement review item not found.", StatusCodes.Status404NotFound);
+                if (item.Status != SettlementReviewStatus.Open)
+                    throw new DomainException("ALREADY_CLOSED", "Settlement review item is already closed.", StatusCodes.Status409Conflict);
 
-        if (decision == SettlementReviewStatus.Dismissed)
-            return await CreditSettlementAsync(txn, ct);
+                txn = await db.PaymentTransactions.FirstAsync(t => t.Id == item.TransactionId, ct);
+                if (decision == SettlementReviewStatus.Dismissed)
+                {
+                    if (txn.Status != TransactionStatus.Pending)
+                        throw new DomainException("PAYMENT_NOT_PENDING",
+                            $"The payment is {txn.Status}, so dismissing can't settle it. Resolve the item instead.",
+                            StatusCodes.Status409Conflict);
+                    await WriteSettlementCreditAsync(txn, ct);
+                }
+                else if (txn.Status == TransactionStatus.Pending)
+                {
+                    txn.Status = TransactionStatus.Failed;
+                    txn.FailureCode = "settlement_review_resolved";
+                    txn.UpdatedAt = DateTimeOffset.UtcNow;
+                }
 
-        txn.Status = TransactionStatus.Failed;
-        txn.FailureCode = "settlement_review_resolved";
+                item.Status = decision;
+                item.ResolvedAt = DateTimeOffset.UtcNow;
+                item.ResolvedByUserId = resolvedByUserId;
+                item.ResolutionNote = note;
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            });
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();   // nothing from the rolled-back unit may ride on a later save
+            throw;
+        }
+        metrics.RecordPaymentProcessed(decision == SettlementReviewStatus.Dismissed ? "succeeded" : "review_resolved");
+        return item!;
+    }
+
+    /// <summary>
+    /// Status flip, ledger credit and receipt, inside the caller's transaction. The whole row is
+    /// written on every attempt: a failed attempt's SaveChanges already accepted Status = Succeeded
+    /// as the tracked original, so a retry would otherwise skip the status column.
+    /// </summary>
+    private async Task WriteSettlementCreditAsync(PaymentTransaction txn, CancellationToken ct)
+    {
+        txn.Status = TransactionStatus.Succeeded;
         txn.UpdatedAt = DateTimeOffset.UtcNow;
+        db.Entry(txn).State = EntityState.Modified;
+        await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+            $"Online Payment – ACH – {txn.StripeChargeId}", ct: ct);
+        await EnsureReceiptAsync(txn, ct);
         await db.SaveChangesAsync(ct);
-        metrics.RecordPaymentProcessed("failed");
-        return SettlementOutcome.AlreadySettled;
     }
 
     /// <summary>The atomic credit itself: status flip, ledger credit and receipt in one unit.</summary>
@@ -160,16 +223,7 @@ public sealed class WebhookProcessor(
             {
                 DiscardPendingSettlementWrites(txn);
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
-                txn.Status = TransactionStatus.Succeeded;
-                txn.UpdatedAt = DateTimeOffset.UtcNow;
-                // Write the whole row on every attempt. A failed attempt's SaveChanges already
-                // accepted Status = Succeeded as the tracked original, so a retry would otherwise
-                // skip the status column and commit the credit beside a Pending row.
-                db.Entry(txn).State = EntityState.Modified;
-                await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                    $"Online Payment – ACH – {txn.StripeChargeId}", ct: ct);
-                await EnsureReceiptAsync(txn, ct);
-                await db.SaveChangesAsync(ct);
+                await WriteSettlementCreditAsync(txn, ct);
                 await tx.CommitAsync(ct);
             });
             metrics.RecordPaymentProcessed("succeeded");
@@ -209,13 +263,31 @@ public sealed class WebhookProcessor(
         // The reload dropped the charge and payout references fetched for this event; keep any the
         // stored row lacks, so reconciliation data isn't lost on the collapse path.
         references.FillMissing(txn);
-        if (txn.Status == TransactionStatus.Pending)
-        {
-            txn.Status = TransactionStatus.Succeeded;
-            await EnsureReceiptAsync(txn, ct);
-        }
         txn.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        if (txn.Status != TransactionStatus.Pending) return;
+
+        // A credited row still Pending (pre-018 half state). Several settlers can get here at once,
+        // so the flip is conditional: only the one whose UPDATE moves it off Pending adds the
+        // receipt, in the same transaction; the rest see 0 rows and stop.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            DiscardPendingSettlementWrites(txn);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var flipped = await db.PaymentTransactions
+                .Where(t => t.Id == txn.Id && t.Status == TransactionStatus.Pending)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(t => t.Status, TransactionStatus.Succeeded)
+                    .SetProperty(t => t.UpdatedAt, DateTimeOffset.UtcNow), ct);
+            if (flipped == 1)
+            {
+                await EnsureReceiptAsync(txn, ct);
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+        });
+        await db.Entry(txn).ReloadAsync(ct);
     }
 
     /// <summary>The settlement references a settler gathers before its database transaction.</summary>
@@ -366,11 +438,18 @@ public sealed class WebhookProcessor(
         var txn = await FindByChargeAsync(dispute.ChargeId, ct);
         if (txn is null) { LogUnknown("charge.dispute.created", dispute.ChargeId); return; }
         if (txn.Status == TransactionStatus.Disputed) return;
+        if (!await HasSettlementCreditAsync(txn, ct))
+        {
+            // Held for review and never credited (FR-B5): nothing to claw back, and it stays Pending
+            // so the operator's review decision still applies. Only a lost dispute closes it.
+            logger.LogWarning("Dispute {DisputeId} opened on held, never-credited transaction {TransactionId}",
+                dispute.Id, txn.Id);
+            return;
+        }
 
         txn.Status = TransactionStatus.Disputed;
-        if (await HasSettlementCreditAsync(txn, ct))   // nothing to claw back from a never-credited payment
-            await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                LedgerEntryType.Chargeback, $"Dispute opened – {dispute.Id}", ct: ct);
+        await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+            LedgerEntryType.Chargeback, $"Dispute opened – {dispute.Id}", ct: ct);
         metrics.RecordPaymentProcessed("disputed");
         txn.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -381,16 +460,28 @@ public sealed class WebhookProcessor(
         var txn = await FindByChargeAsync(dispute.ChargeId, ct);
         if (txn is null) { LogUnknown("charge.dispute.closed", dispute.ChargeId); return; }
 
+        if (!await HasSettlementCreditAsync(txn, ct))
+        {
+            // Held, never credited (FR-B5): no chargeback was taken, so nothing is restored and no
+            // NSF fee applies. A won dispute leaves it held for the operator; a lost one closes it.
+            if (dispute.Status == "lost")
+            {
+                txn.Status = TransactionStatus.DisputeLost;
+                txn.UpdatedAt = DateTimeOffset.UtcNow;
+                await db.SaveChangesAsync(ct);
+                metrics.RecordPaymentProcessed("dispute_lost");
+            }
+            return;
+        }
+
         if (dispute.Status == "won")
         {
             // Funds restored — undo the chargeback reversal and return to Succeeded.
             txn.Status = TransactionStatus.Succeeded;
             // A Credit, not a Payment: the one Payment entry per transaction is the settlement
             // credit, which the settlement-credit unique index guards (018 FR-B2).
-            // Restore only what a chargeback took: a never-credited payment had no chargeback.
-            if (await HasSettlementCreditAsync(txn, ct))
-                await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                    $"Dispute won – funds restored – {dispute.Id}", entryType: LedgerEntryType.Credit, ct: ct);
+            await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                $"Dispute won – funds restored – {dispute.Id}", entryType: LedgerEntryType.Credit, ct: ct);
             metrics.RecordPaymentProcessed("dispute_won");
         }
         else if (dispute.Status == "lost")
