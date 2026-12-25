@@ -16,6 +16,7 @@ locals {
     "Storage__AccessKey"                   = "storage-access-key"
     "Storage__SecretKey"                   = "storage-secret-key"
     "Jobs__SchedulerSharedSecret"          = "scheduler-secret"
+    "Anthropic__ApiKey"                    = "anthropic-api-key"
   }
 }
 
@@ -37,6 +38,17 @@ resource "google_cloud_run_v2_service" "api" {
 
       ports {
         container_port = 8080
+      }
+
+      # 033: a conversion step holds a scan of up to 20 MB several times over (file, split pages, base64,
+      # request), and three may run at once. The default 512 MiB runs out on the first large scan.
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "2Gi"
+        }
+        # Must be explicit once `resources` is set, or the CPU is billed around the clock.
+        cpu_idle = true
       }
 
       # Literal runtime environment selector (matrix row 4). Dev → "Dev".
@@ -68,6 +80,15 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "ArchitecturalReview__AppBaseUrl"
         value = "https://${var.frontend_domain}"
+      }
+      # 034: this API's own public origin. AI connections are bound to "<origin>/mcp".
+      env {
+        name  = "AiConnections__Enabled"
+        value = tostring(var.enable_api_domain)
+      }
+      env {
+        name  = "AiConnections__PublicBaseUrl"
+        value = "https://${var.api_domain}"
       }
 
       # The nine secret-backed env vars, each pointing at its Secret Manager secret's latest version.
@@ -137,6 +158,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_secret_manager_secret_version.db_connection,
     google_secret_manager_secret_version.operator,
+    google_secret_manager_secret_version.optional,
     google_secret_manager_secret_iam_member.runtime_accessor,
   ]
 }

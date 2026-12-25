@@ -1,6 +1,7 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { DocumentsComponent } from './documents.component';
 import { CommunityService } from '../../../core/services/community.service';
+import { DocumentHit, LibraryService } from '../../../core/services/library.service';
 import { HOADocument } from '../../../core/models';
 
 const MOCK_DOCS: HOADocument[] = [
@@ -24,11 +25,16 @@ describe('DocumentsComponent', () => {
   let fixture: ComponentFixture<DocumentsComponent>;
   let comp: DocumentsComponent;
   let el: HTMLElement;
+  let library: jasmine.SpyObj<LibraryService>;
 
   beforeEach(async () => {
+    library = jasmine.createSpyObj<LibraryService>('LibraryService', ['search', 'link']);
     await TestBed.configureTestingModule({
       imports:   [DocumentsComponent],
-      providers: [{ provide: CommunityService, useValue: makeMockCommunityService() }],
+      providers: [
+        { provide: CommunityService, useValue: makeMockCommunityService() },
+        { provide: LibraryService, useValue: library },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(DocumentsComponent);
@@ -112,5 +118,29 @@ describe('DocumentsComponent', () => {
     expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank');
     expect(svc.getDocumentDownloadUrl).toHaveBeenCalledWith('d1');
     expect(mockTab.location.href).toBe('http://minio.test/hoa-documents/test.pdf');
+  });
+
+  // 033 design §4: a search result opens the PDF at the cited page, and the list steps aside.
+  it('searches inside documents and opens the PDF at the page found', async () => {
+    const hit: DocumentHit = {
+      documentId: 'd2', number: 12, pageNumber: 3, communityId: 'c1', communityName: 'Maple Court', title: 'Community Rules',
+      reviewStatus: 'Reviewed', snippet: [{ text: 'A ', match: false }, { text: 'fence', match: true }],
+    };
+    library.search.and.resolveTo({ items: [hit], total: 1, limit: 8, offset: 0 });
+    library.link.and.resolveTo('http://minio.test/rules.pdf#page=3');
+    const tab = { location: { href: '' }, close: jasmine.createSpy('close') };
+    (window.open as jasmine.Spy).and.returnValue(tab as any);
+
+    el.querySelector<HTMLInputElement>('#ds-q')!.value = 'fence';
+    el.querySelector<HTMLFormElement>('form[role=search]')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(library.search).toHaveBeenCalledWith('fence', jasmine.objectContaining({ community: undefined, offset: 0 }));
+    expect(el.querySelector('.data-table')).toBeNull();
+    el.querySelector<HTMLButtonElement>('.ds__hit')!.click();
+    await fixture.whenStable();
+    expect(library.link).toHaveBeenCalledWith('D12', 3);
+    expect(tab.location.href).toBe('http://minio.test/rules.pdf#page=3');
   });
 });

@@ -117,7 +117,8 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 
     public async Task<DocumentListResponse> GetDocumentsAsync(Guid communityId, DocumentListRequest req, CancellationToken ct = default)
     {
-        var query = db.HoaDocuments.Where(d => d.CommunityId == communityId).AsQueryable();
+        // 033 FR-010: residents only ever see documents opened to owners.
+        var query = db.HoaDocuments.Where(d => d.CommunityId == communityId && d.Visibility == DocumentVisibility.Owner);
 
         if (!string.IsNullOrWhiteSpace(req.Category) && Enum.TryParse<DocumentCategory>(req.Category, true, out var cat))
             query = query.Where(d => d.Category == cat);
@@ -177,7 +178,8 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 
     public async Task<DocumentDownloadResponse> GetDocumentDownloadUrlAsync(Guid communityId, Guid id, CancellationToken ct = default)
     {
-        var doc = await db.HoaDocuments.FirstOrDefaultAsync(d => d.CommunityId == communityId && d.Id == id, ct)
+        var doc = await db.HoaDocuments.FirstOrDefaultAsync(
+                d => d.CommunityId == communityId && d.Id == id && d.Visibility == DocumentVisibility.Owner, ct)
             ?? throw new DomainException("NOT_FOUND", "Document not found.", 404);
 
         var url = await storage.GetPreSignedUrlAsync(doc.StorageKey, ct);

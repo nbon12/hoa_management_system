@@ -2,7 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Tests.Fixtures;
+using HOAManagementCompany.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Community;
@@ -10,6 +15,12 @@ namespace HOAManagementCompany.Tests.Integration.Community;
 public class DocumentTests(TestDatabaseFixture fixture) : IntegrationTestBase(fixture)
 {
     private static readonly Guid CcrDocumentId = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000003");
+
+    private async Task<T> WithDbAsync<T>(Func<ApplicationDbContext, Task<T>> f)
+    {
+        using var scope = Services.CreateScope();
+        return await f(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
 
     private async Task SetAuthHeaderAsync()
     {
@@ -23,8 +34,44 @@ public class DocumentTests(TestDatabaseFixture fixture) : IntegrationTestBase(fi
     public async Task GetDocuments_Returns200WithPinnedFirst()
     {
         await SetAuthHeaderAsync();
-        var response = await Client.GetAsync("/api/v1/community/documents");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // Given: the seeded Owner documents (pinned 2026 Budget and 2005 CC&R, unpinned 2024 Rules)
+        // plus a second unpinned Owner document with an older effective date.
+        var olderUnpinned = new HoaDocument
+        {
+            Id = Guid.NewGuid(), CommunityId = TestDataSeeder.SakuraCommunityId, Name = "Pool Rules (order test)",
+            Category = DocumentCategory.Rules, EffectiveDate = new DateOnly(2019, 3, 1), FileSizeLabel = "0.1 MB",
+            Pinned = false, StorageKey = "documents/rules/pool-order-test.pdf", Visibility = DocumentVisibility.Owner,
+        };
+        await WithDbAsync(async db => { db.HoaDocuments.Add(olderUnpinned); return await db.SaveChangesAsync(); });
+        try
+        {
+            var response = await Client.GetAsync("/api/v1/community/documents");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var items = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray()
+                .Select(d => (Pinned: d.GetProperty("pinned").GetBoolean(),
+                              Date: DateOnly.Parse(d.GetProperty("effectiveDate").GetString()!),
+                              Id: d.GetProperty("id").GetGuid()))
+                .ToList();
+
+            // Then: pinned first, and by effective date descending within each group.
+            var expected = items.OrderByDescending(i => i.Pinned).ThenByDescending(i => i.Date).ToList();
+            Assert.Equal(expected, items);
+            Assert.Contains(items, i => i.Pinned);
+            Assert.True(items.Count(i => !i.Pinned) >= 2);
+
+            var ids = items.Select(i => i.Id).ToList();
+            Assert.True(ids.IndexOf(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001"))
+                        < ids.IndexOf(CcrDocumentId));                                     // pinned 2026 before pinned 2005
+            Assert.True(ids.IndexOf(CcrDocumentId)
+                        < ids.IndexOf(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002"))); // pinned 2005 before unpinned 2024
+            Assert.True(ids.IndexOf(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002"))
+                        < ids.IndexOf(olderUnpinned.Id));                                  // unpinned 2024 before unpinned 2019
+        }
+        finally
+        {
+            await WithDbAsync(db => db.HoaDocuments.Where(d => d.Id == olderUnpinned.Id).ExecuteDeleteAsync());
+        }
     }
 
     // 003 FR-036: optional pinned filter.

@@ -49,6 +49,9 @@ public class Community
     // traverses this relation (spec Clarifications, 2026-08-23).
     public Guid? ParentCommunityId { get; set; }
 
+    // 035: whether owners may use the document chat. Board members and managers decide.
+    public bool OwnerChatEnabled { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public string? CreatedByUserId { get; set; }
 

@@ -70,6 +70,23 @@ describe('BoardNavigationService.buildNav (pure derivation)', () => {
     expect(item(nav, 'Community settings')!.locked).toBeTrue();
   });
 
+  it('033: Documents is live for board members and managers, locked for accountants', () => {
+    const documents = (role: string) => item(BoardNavigationService.buildNav({ roles: [role], communityCount: 1 }), 'Documents')!;
+    for (const role of ['BoardMember', 'CommunityManager']) {
+      expect(documents(role).route).toBe('/app/board/documents');
+      expect(documents(role).disabled).toBeFalse();
+    }
+    expect(documents('Accountant').locked).toBeTrue();
+  });
+
+  it('035: every role can open Ask your documents', () => {
+    for (const role of ['BoardMember', 'CommunityManager', 'Accountant']) {
+      const ask = item(BoardNavigationService.buildNav({ roles: [role], communityCount: 1 }), 'Ask your documents')!;
+      expect(ask.route).toBe('/app/board/ask');
+      expect(ask.locked || ask.disabled).toBeFalsy();
+    }
+  });
+
   it('027: Architectural Applications is live for board members and managers, locked for accountants', () => {
     for (const role of ['BoardMember', 'CommunityManager']) {
       const arc = item(BoardNavigationService.buildNav({ roles: [role], communityCount: 1 }), 'Architectural Applications')!;

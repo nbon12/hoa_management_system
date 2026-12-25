@@ -17,7 +17,11 @@ locals {
     "scheduler-secret",
   ]
 
-  all_secret_names = concat(["db-connection"], local.operator_secret_names)
+  # 033: secrets the app runs without. Until one is supplied it holds the literal "unset", which the
+  # API reads as "not configured", so an environment never waits for an operator.
+  optional_secret_names = ["anthropic-api-key"]
+
+  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names)
 }
 
 resource "google_secret_manager_secret" "this" {
@@ -45,6 +49,19 @@ resource "google_secret_manager_secret_version" "operator" {
 
   secret      = google_secret_manager_secret.this[each.key].id
   secret_data = var.operator_secrets[each.key]
+
+  lifecycle {
+    ignore_changes = [secret_data]
+  }
+}
+
+# Optional secrets: the tfvars value if there is one, else "unset". Body ignored thereafter, so an
+# operator sets or rotates one with `gcloud secrets versions add` (specs/033-document-knowledge/quickstart.md).
+resource "google_secret_manager_secret_version" "optional" {
+  for_each = toset(local.optional_secret_names)
+
+  secret      = google_secret_manager_secret.this[each.key].id
+  secret_data = lookup(var.operator_secrets, each.key, "unset")
 
   lifecycle {
     ignore_changes = [secret_data]

@@ -185,7 +185,7 @@ describe('ShellComponent — company area (030 T069)', () => {
   it('shows the company nav, the company strip and no board banner under /app/company/** (8.01.f)', async () => {
     signIn(ROBIN);
     await at('/app/company/portfolio');
-    expect(navLabels('Company area navigation')).toEqual(['Portfolio', 'Add community', 'Company defaults', 'Company administrators']);
+    expect(navLabels('Company area navigation')).toEqual(['Portfolio', 'Add community', 'Company defaults', 'Company administrators', 'Connect your AI']);
     expect(nav('Board navigation')).toBeNull();
     expect(el.querySelector('.board-banner')).toBeNull();
     expect(el.querySelector('.shell__strip')!.textContent).toContain('Company area');
@@ -209,7 +209,7 @@ describe('ShellComponent — company area (030 T069)', () => {
     signIn(CASEY);
     await at('/app/company/portfolio');
     expect(el.querySelector('.board-banner')).toBeNull();
-    expect(navLabels('Company area navigation').length).toBe(4);
+    expect(navLabels('Company area navigation').length).toBe(5);
     // Casey keeps the spec 025 control, offered as "Enter board mode" outside board mode.
     expect(el.textContent).toContain('Enter board mode');
     expect(el.querySelector('.mode-seg')).toBeNull();
@@ -246,7 +246,7 @@ describe('ShellComponent — company area (030 T069)', () => {
     expect(companyButton()!.hasAttribute('aria-describedby')).toBeFalse();
   });
 
-  it('the Company menu opens with its four items, moves with the arrow keys and closes with Esc (brief 01 §6–7)', async () => {
+  it('the Company menu opens with its five items, moves with the arrow keys and closes with Esc (brief 01 §6–7)', async () => {
     signIn(CASEY);
     await at('/app/board/home');
     const button = companyButton()!;
@@ -260,18 +260,18 @@ describe('ShellComponent — company area (030 T069)', () => {
     const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
     expect(document.getElementById(menu.getAttribute('aria-labelledby')!)!.textContent).toBe('Company area');
     const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items.map(i => i.textContent!.trim())).toEqual(['Portfolio', 'Add community', 'Company defaults', 'Company administrators']);
+    expect(items.map(i => i.textContent!.trim())).toEqual(['Portfolio', 'Add community', 'Company defaults', 'Company administrators', 'Connect your AI']);
     expect(document.activeElement).toBe(items[0]);
 
     const key = (k: string) => menu.parentElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
     key('ArrowDown');
     expect(document.activeElement).toBe(items[1]);
     key('ArrowUp'); key('ArrowUp');
-    expect(document.activeElement).toBe(items[3]);
+    expect(document.activeElement).toBe(items[4]);
     key('Home');
     expect(document.activeElement).toBe(items[0]);
     key('End');
-    expect(document.activeElement).toBe(items[3]);
+    expect(document.activeElement).toBe(items[4]);
     key('Escape');
     fixture.detectChanges();
     expect(el.querySelector('[role="menu"]')).toBeNull();
@@ -288,7 +288,7 @@ describe('ShellComponent — company area (030 T069)', () => {
     fixture.detectChanges();
     expect(TestBed.inject(Router).url).toBe('/app/company/defaults');
     expect(el.querySelector('[role="menu"]')).toBeNull();
-    expect(navLabels('Company area navigation').length).toBe(4);
+    expect(navLabels('Company area navigation').length).toBe(5);
   });
 
   it('closes the menu on a click outside it, and on Tab', async () => {

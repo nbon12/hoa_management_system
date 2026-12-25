@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-21 · CI/CD and container least privilege, part 1 (021-E) · [#388](https://github.com/nbon12/hoa_management_system/pull/388)
+## 2026-12-25 · CI/CD and container least privilege, part 1 (021-E) · [#388](https://github.com/nbon12/hoa_management_system/pull/388)
 
 Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98). Supersedes the spec-only draft [#104](https://github.com/nbon12/hoa_management_system/pull/104).
 
@@ -27,6 +27,121 @@ Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue
 **Open follow-ups (issue #98)**
 
 - T009/T010: drop `roles/owner`, split read-only plan SA and main-only apply SA (ref-scoped WIF). T011 remainder: read-only Neon/Cloudflare tokens for the plan. T019: distinct per-PR Neon roles. T016: `main` branch protection (admin setting).
+
+---
+
+## 2026-12-23 · Who's responsible: a checked list of who maintains, pays and insures · [#393](https://github.com/nbon12/hoa_management_system/pull/393)
+
+Spec: [036-responsibility-matrix](../specs/036-responsibility-matrix/spec.md). Last of four, after 035.
+
+**What changed**
+
+- **"Who's responsible"** is a new page under Documents. The AI or a manager proposes rows, each with the pages that say so. A board member accepts, changes or rejects each one.
+- **A fourth AI tool, `who_is_responsible`**, on `/mcp` and in the portal chat. It returns accepted rows only, and the AI is told to call it first for such questions.
+- **New tables** `ResponsibilityItems` and `ResponsibilitySources`. New column `HoaDocuments.ResponsibilitiesDraftedAt`.
+
+**Contracts to know**
+
+- New capability `ConfirmResponsibilities`: board members only. Managers and Company Administrators prepare rows with `ManageDocuments`.
+- `DocumentScope.Filter` has an overload for rows. A source is shown only to people who can open its document.
+- A party of `Community` with no `CommunityId` means that the documents don't say which association. Never fill it in.
+- Rows are for owners or the board, never managers only: a board member has to be able to check them. `AdvisoryLock` key space 36001 serializes changes to one community's list.
+- Drafting never changes a listed row. The answer's `differing` names the rows that the document contradicts or adds to, and the page shows them.
+- `ApplicationDbContext.RegexpReplace` is Postgres's `regexp_replace`, for queries. Strip punctuation with it before `ToTsVector`: Postgres takes "Roofs/siding" for a file name.
+- Word groups now match a plural to its singular, in search too: "shingles" finds what "shingle" does.
+- Playwright tests that open a PDF use `expectPdfOpensAt` in `neko-hoa/e2e/helpers/pdf.ts`. CI's browser can't show PDFs, so a tab that opens one stays at `about:blank`.
+
+**Open follow-ups**
+
+- Drafting hasn't run against the real Claude API yet, because no environment has a key.
+
+---
+
+## 2026-12-23 · Ask your documents: a chat in the portal · [#392](https://github.com/nbon12/hoa_management_system/pull/392)
+
+Spec: [035-document-chat](../specs/035-document-chat/spec.md). Third of four, after 034.
+
+**What changed**
+
+- **"Ask your documents"** is a new page in the resident and board menus, and in the company area from a community's Documents page. The answer streams in, and its citations open the PDF at the page.
+- **The portal pays for these answers**, so questions are counted: 30 per person per day and 500 per community per month by default (`DocumentChat` options). Only counts and tokens are stored (`DocumentChatUsages`), never a question or an answer.
+- **Owners can't ask until their board allows it** with "Owners can ask too" on that page (`Communities.OwnerChatEnabled`).
+- The chat is off until the environment has a Claude API key.
+
+**Contracts to know**
+
+- `KnowledgeToolbox` defines the AI's tools once, for `/mcp` and the chat. Add or change a tool there.
+- `POST /communities/{id}/document-chat` answers with server-sent events (`lookup`, `text`, `done`, `problem`), or a JSON refusal. Text before a `lookup` is a remark, not the answer.
+- New capability `AskDocuments`: board, manager, accountant and Company Administrator.
+
+**Shared UI**
+
+- `openInTab` (`neko-hoa/src/app/shared/open-in-tab.ts`) opens a signed link in a new tab safely. Use it instead of copying the pattern.
+
+**Open follow-ups**
+
+- The question set hasn't been answered by a real AI yet. The quickstart has the command.
+
+---
+
+## 2026-12-23 · Connect your own AI: an MCP server over the association's documents · [#391](https://github.com/nbon12/hoa_management_system/pull/391)
+
+Spec: [034-mcp-connector](../specs/034-mcp-connector/spec.md). Second of four, after 033.
+
+**What changed**
+
+- **`/mcp`** is a remote MCP server (Streamable HTTP, stateless) with three read-only tools: `catalog`, `search` and `read_document`. Each calls `DocumentKnowledgeService` as the connected person, so an AI reads exactly what that person can.
+- **The API is an OAuth 2.1 authorization server** for those AI apps: metadata under `/.well-known/`, `/oauth/register`, `/oauth/token`, and a consent page in the portal at `/connect`. Codes and refresh tokens are single-use and stored as hashes.
+- **"Connect your AI"** is a new page in the resident, board and company menus: steps per assistant, and the list of connected apps with Disconnect.
+- **New tables** `AiConnections` and `AiConnectionSecrets`. **New package** `ModelContextProtocol.AspNetCore`.
+
+**Contracts to know**
+
+- AI tokens have the audience `<API origin>/mcp` and are refused by the portal's API; portal tokens are refused by `/mcp`. Keep it that way when touching the JWT setup.
+- `KnowledgeText` holds the tool output format and the answering rules. The portal chat (035) uses the same text.
+- `KnowledgeDocument.ConvertedPages` says how much text a document has. Use it rather than `ConversionStatus`, which only says how a conversion is going.
+- The sign-in page accepts a `returnUrl`, but only for `/connect?…`. Don't widen it: it guards against open redirects.
+
+**Shared UI**
+
+- The sign-in page now fits phones: the welcome panel shrinks to the logo.
+
+**Open follow-ups**
+
+- `RateLimiting:TrustedEdge` isn't set in any environment, so callers without a known address share one limit. A flood of anonymous requests can hold up new app registrations, not connected apps.
+- `AiConnections:Enabled` is off unless the environment has its own API domain. It is on in Dev.
+
+---
+
+## 2026-12-22 · Document knowledge base: add, convert, search and review association documents · [#390](https://github.com/nbon12/hoa_management_system/pull/390)
+
+Spec: [033-document-knowledge](../specs/033-document-knowledge/spec.md). First of four: 034 (MCP server), 035 (portal chat) and 036 (responsibility matrix) build on it.
+
+**What changed**
+
+- **Documents have a visibility** (Owner, Board, Manager), a review status, and a short number used in citations, `[D12 p.3]`. Existing documents became Owner; new uploads default to Board, in the database too.
+- **`DocumentKnowledgeService`** has catalog, search and read, and applies the caller's scope inside each query. Use it for any new reader; don't query `DocumentPages` directly.
+- **Boards and managers** get a Documents page (upload, conversion progress, word groups, review beside the PDF). Company Administrators reach it from the portfolio. Residents can search inside Owner documents.
+- **Conversion** runs in short steps driven by the open page and an hourly Cloud Scheduler job. Without an AI key, PDFs with a text layer still convert; scans fail with a reason. A failed step waits 2, 10, then 50 minutes before the next try.
+- **New capabilities** `ViewDocuments` and `ManageDocuments`: board members, community managers, Company Administrators.
+- **New packages**: `Anthropic` and a PDF reader on the backend, `pdfjs-dist` (self-hosted worker) on the frontend.
+
+- **YamlDotNet is pinned** to 18.1.2 (it comes with `FastEndpoints.Swagger`): the older version fails the image scan with CVE-2026-142212.
+- **Content-Security-Policy**: files under `/assets/pdfjs/` have their own policy, which allows WebAssembly for JPEG 2000 scans. The app's policy is unchanged.
+
+**Assumptions that no longer hold**
+
+- "Scope never crosses the parent link" (025) has one exception: rights in a sub-association also read the parent's Owner documents. It lives only in `DocumentScopeResolver`.
+- `DocumentStorageInitializer` used to overwrite every document's file with a sample PDF at each dev-like startup. It now adds only missing files, so uploaded PDFs survive a restart.
+
+**Shared UI**
+
+- New: `app-markdown` (safe rendering, citation links), `app-pdf-page`, `app-document-search`.
+- Fixed: `app-dialog` opened in the top-left corner on every page that uses it; on phones every board page scrolled sideways.
+
+**Open follow-ups**
+
+- AI conversion is off until the owner adds a key: see the spec's [quickstart](../specs/033-document-knowledge/quickstart.md).
 
 ---
 

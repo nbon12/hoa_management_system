@@ -127,9 +127,9 @@ A resident browses community content: they read announcements filtered by catego
 12. **Given** an authenticated resident, **When** `GET /community/events` is called, **Then** events sorted by date ascending are returned.
 13. **Given** `startDate` and `endDate` query parameters, **When** `GET /community/events` is called, **Then** only events within that range are returned.
 14. **Given** a valid event id for an RSVP-enabled event, **When** `POST /community/events/{id}/rsvp` is called with `{ "attending": true }`, **Then** HTTP 204 is returned.
-15. **Given** an authenticated resident, **When** `GET /community/documents` is called, **Then** documents are returned pinned-first then by effective date descending.
+15. **Given** an authenticated resident, **When** `GET /community/documents` is called, **Then** documents are returned pinned-first then by effective date descending. *(Amended 2026-12-23, 033 FR-010: only documents with Owner visibility are returned.)*
 16. **Given** a valid document id, **When** `GET /community/documents/{id}/download` is called, **Then** a pre-signed URL valid for 5 minutes and an `expiresAt` timestamp are returned.
-17. **Given** an invalid document id, **When** `GET /community/documents/{id}/download` is called, **Then** HTTP 404 is returned.
+17. **Given** an invalid document id, **When** `GET /community/documents/{id}/download` is called, **Then** HTTP 404 is returned. *(Amended 2026-12-23, 033 US3-S7: a document that isn't open to owners is answered the same way.)*
 
 ---
 
@@ -187,7 +187,7 @@ A developer clones the repository, starts the local environment, and runs a sing
 - **FR-007**: The system MUST reject all protected requests that lack a valid, non-expired JWT with HTTP 401.
 
 **Dashboard**
-- **FR-008**: The system MUST return a single aggregated dashboard payload containing: current balance, balance due date, open violation count, next calendar event, document count, new documents this month, pinned announcement (nullable), this-week events array, recent ledger activity (up to 5 entries), and community expense breakdown.
+- **FR-008**: The system MUST return a single aggregated dashboard payload containing: current balance, balance due date, open violation count, next calendar event, document count, new documents this month, pinned announcement (nullable), this-week events array, recent ledger activity (up to 5 entries), and community expense breakdown. *(Amended 2026-12-23 by PR #390: both document counts include Owner documents only.)*
 
 **Payments — Ledger**
 - **FR-009**: The system MUST return paginated ledger entries (charges and payments) sorted by date descending.
@@ -235,8 +235,8 @@ A developer clones the repository, starts the local environment, and runs a sing
 - **FR-035**: The system MUST record an RSVP (attending true/false) for an event via `POST /community/events/{id}/rsvp`, returning HTTP 204 on success and HTTP 404 for unknown event ids.
 
 **Community — Documents**
-- **FR-036**: The system MUST return HOA documents pinned-first then by effective date descending, with optional filters for `category`, `pinned`, and full-text `search` across document name, and pagination support.
-- **FR-037**: The system MUST return a pre-signed download URL (valid for 5 minutes) and `expiresAt` timestamp for a document by id, returning HTTP 404 for unknown ids.
+- **FR-036**: The system MUST return HOA documents pinned-first then by effective date descending, with optional filters for `category`, `pinned`, and full-text `search` across document name, and pagination support. *(Amended 2026-12-23, 033 FR-010: Owner documents only. Text inside documents is searched through `POST /documents/search`, spec 033.)*
+- **FR-037**: The system MUST return a pre-signed download URL (valid for 5 minutes) and `expiresAt` timestamp for a document by id, returning HTTP 404 for unknown ids and, since 033 (FR-010), for documents that aren't open to owners.
 
 **Test Data Seeder**
 - **FR-038**: The system MUST provide a seed command that can be run in the local development environment to populate the database with representative test data covering every domain (auth, payments, property, community).
@@ -277,13 +277,13 @@ A developer clones the repository, starts the local environment, and runs a sing
 - **Poll**: A time-limited community question with options, per-option vote percentages, total vote count, and a closing label. Tracks which residents have voted.
 - **Violation**: A compliance issue logged against a property, categorized (Maintenance, Landscape, Architectural, Parking, Noise, Other) with a status (open, closed).
 - **CalendarEvent**: A community event with title, date, location, category, and RSVP-enabled flag. Tracks resident RSVPs.
-- **HoaDocument** (formerly `HOADocument`): A community document record with name, category, effective date, file size label, pinned flag, and a reference to file storage. Download URLs are short-lived. The C# entity class is named `HoaDocument` per PascalCase convention.
+- **HoaDocument** (formerly `HOADocument`): A community document record with name, category, effective date, file size label, pinned flag, and a reference to file storage. Spec 033 adds visibility, review, conversion and citation fields. Download URLs are short-lived. The C# entity class is named `HoaDocument` per PascalCase convention.
 - **CommunityExpense**: A budget breakdown item with a label, display color, and dollar amount, used for the dashboard chart.
 
 ### Constitution Requirements *(mandatory when applicable)*
 
-- **Tenant boundary**: All resident-facing data (property, ledger, violations, recurring payment, draft history, owner info, directory fields) is scoped to the authenticated resident's linked account and community. A resident may never read or write data belonging to a different account or community. The `communityId` field on the Property entity serves as the HOA tenant boundary for community-scoped content (announcements, events, documents, polls).
-- **Authorization**: All endpoints except `POST /auth/login`, `POST /auth/register` and `POST /auth/refresh` (which authenticates with the refresh-token cookie; see contracts/README.md) require a valid Bearer JWT. *(Amended 2026-10-31: later specs add endpoints that authenticate another way: email verification (017), the Stripe webhook by signature and the scheduler jobs by a shared secret (006, 027), invitation links (030), the browser telemetry proxy (005), and the e2e test-support endpoints, which are gated by a flag and a shared secret and blocked in Staging and Production (017 FR-A6, 020 FR-D11).)* Authorization is enforced server-side on every request. Frontend session checks are for UX only and not a security boundary.
+- **Tenant boundary**: All resident-facing data (property, ledger, violations, recurring payment, draft history, owner info, directory fields) is scoped to the authenticated resident's linked account and community. A resident may never read or write data belonging to a different account or community. *(Amended 2026-12-23: document search, connected AI apps and the document chat read across all of a person's communities, plus an Active parent's Owner documents and accepted rows open to owners; see 025 FR-012.)* The `communityId` field on the Property entity serves as the HOA tenant boundary for community-scoped content (announcements, events, documents, polls).
+- **Authorization**: All endpoints except `POST /auth/login`, `POST /auth/register` and `POST /auth/refresh` (which authenticates with the refresh-token cookie; see contracts/README.md) require a valid Bearer JWT. *(Amended 2026-10-31: later specs add endpoints that authenticate another way: email verification (017), the Stripe webhook by signature and the scheduler jobs by a shared secret (006, 027, 033), the OAuth discovery, registration and token endpoints (034), invitation links (030), the browser telemetry proxy (005), and the e2e test-support endpoints, which are gated by a flag and a shared secret and blocked in Staging and Production (017 FR-A6, 020 FR-D11).)* Authorization is enforced server-side on every request. Frontend session checks are for UX only and not a security boundary.
 - **Ownership and moderation**: Announcement content is authored by the HOA board or management; residents cannot create or edit announcements. Residents own their poll votes (one vote per poll per resident). RSVP records are owned by the resident. Owner contact updates are audited (address history is append-only).
 - **API contract**: All responses follow the schema defined in `openapi.yaml`. Error responses use `{ code, message }`. Validation errors use `{ code, message, errors: [{ field, message }] }`. Pagination uses `page`/`pageSize` (not `limit`/`offset`) for the endpoints from `openapi.yaml`. The payment-history lists added for 006 (`GET /payments/drafts`, `GET /payments/transactions`) use `limit`/`offset` (FR-016a, FR-021). All date fields use ISO 8601 date (`YYYY-MM-DD`) or date-time (`YYYY-MM-DDTHH:mm:ssZ`) formats. IDs are strings (format varies per entity per spec). No breaking changes to response shapes without a version increment.
 - **API implementation and docs**: Endpoints are implemented as described in `openapi.yaml` with base path `/api/v1`. *(Amended 2026-10-31: `neko-hoa/api/openapi.yaml` was last updated in PR #10. For the payment, registration and refresh shapes changed by 006, 017 and 020, follow those specs' contracts.)* Swagger/OpenAPI UI is available only in the development environment and is disabled in staging and production. All endpoint operations must be documented with operationId matching the spec.

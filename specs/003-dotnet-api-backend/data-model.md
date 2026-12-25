@@ -359,7 +359,7 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | Id | `uuid` | PK |  |
 | CommunityId | `uuid` | FK → Communities.Id, NOT NULL | HOA tenant boundary (025 FR-006) |
 | Name | `varchar(300)` | NOT NULL |  |
-| Category | `varchar(20)` | NOT NULL | `Forms` \| `Rules` \| `Governing` \| `Budgets` \| `Minutes` |
+| Category | `varchar(20)` | NOT NULL | `Forms` \| `Rules` \| `Governing` \| `Budgets` \| `Minutes` \| `Financials` \| `Insurance` \| `Contracts` (033) |
 | EffectiveDate | `date` | NOT NULL |  |
 | FileSizeLabel | `varchar(20)` | NOT NULL | Pre-formatted string, e.g., `"2.4 MB"` |
 | Pinned | `bool` | NOT NULL, DEFAULT FALSE |  |
@@ -367,7 +367,8 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | CreatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
 
 **Index**: `CommunityId`, `Pinned DESC`, `EffectiveDate DESC`  
-**Note**: `StorageKey` is internal. Download URLs are pre-signed on demand and never stored.
+**Note**: `StorageKey` is internal. Download URLs are pre-signed on demand and never stored.  
+**Extended by 033 and 036** (2026-12-23, PRs #390 and #393): `ReferenceNumber`, `Visibility`, review, authority, summary, conversion, suggestion and drafting columns. See `HOAManagementCompany/Domain/Entities/HoaDocument.cs` and [spec 033](../033-document-knowledge/spec.md). Residents see rows with `Visibility = Owner` only.
 
 ---
 
