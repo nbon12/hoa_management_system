@@ -57,7 +57,7 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
             type = "payment_intent.succeeded",
             api_version = global::Stripe.StripeConfiguration.ApiVersion,
             request = (string?)null,   // EventConverter dereferences `request`; ParseEvent checks api_version.
-            data = new { @object = new { id = intentId, @object = "payment_intent", latest_charge = chargeId } },
+            data = new { @object = new { id = intentId, @object = "payment_intent", latest_charge = chargeId, amount_received = 25000L } },
         });
 
     [Fact]

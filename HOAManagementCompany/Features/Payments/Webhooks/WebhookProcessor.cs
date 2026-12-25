@@ -3,10 +3,12 @@ using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
+using HOAManagementCompany.Features.Payments.Settlement;
 using HOAManagementCompany.Infrastructure.Observability;
 using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Stripe;
 using PaymentMethod = HOAManagementCompany.Domain.Enums.PaymentMethod;
 
@@ -63,31 +65,147 @@ public sealed class WebhookProcessor(
     {
         var txn = await FindByIntentAsync(pi.Id, ct);
         if (txn is null) { LogUnknown("payment_intent.succeeded", pi.Id); return; }
-        await SettleSucceededAsync(txn, pi.LatestChargeId, ct);
+        await SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
     }
+
+    // <!-- REPOWISE:START domain=payments-settlement -->
+    // Deferred (ACH) settlement, 018 Sub-spec B: the status flip, ledger credit and receipt commit in
+    // one transaction (FR-B1); the partial unique index IX_LedgerEntries_TransactionId_EntryType is the
+    // exactly-once guarantee across instances — a second settler's credit INSERT is caught and
+    // collapsed to a no-op replay (FR-B2/B3); and a provider amount that differs from the server
+    // total in integer minor units writes no credit and is queued in SettlementReviewQueue (FR-B5).
+    // <!-- REPOWISE:END -->
 
     /// <summary>
     /// Marks a transaction settled: attaches settlement references and, for a still-Pending ACH
-    /// charge, writes the deferred ledger entry + receipt. Idempotent (the Pending guard prevents a
-    /// second ledger row). Reused by the reconciliation sweep when a webhook is missed (FR-033).
+    /// charge, writes the deferred ledger credit + receipt. The status transition, credit and receipt
+    /// commit together (018 FR-B1). Exactly one credit results under redelivery, a crash replay or a
+    /// concurrent reconciliation sweep, because the settlement-credit unique index rejects a second
+    /// one and that rejection collapses to a replay (FR-B2/B3). A credit is written only when
+    /// <paramref name="amountReceivedMinor"/> equals the server total exactly in minor units;
+    /// otherwise the settlement is held for review (FR-B5). Shared by the webhook and the
+    /// reconciliation sweep (FR-033).
     /// </summary>
-    public async Task SettleSucceededAsync(PaymentTransaction txn, string? chargeId, CancellationToken ct = default)
+    public async Task SettleSucceededAsync(
+        PaymentTransaction txn, string? chargeId, long amountReceivedMinor, CancellationToken ct = default)
     {
         if (!string.IsNullOrEmpty(chargeId)) txn.StripeChargeId = chargeId;
-        await AttachSettlementAsync(txn, ct);
+        await AttachSettlementAsync(txn, ct);   // Provider call stays outside the database transaction.
 
         // Card already settled at confirm; only ACH defers the ledger entry until settlement (FR-007 ACH).
-        if (txn.Status == TransactionStatus.Pending)
+        if (txn.Status != TransactionStatus.Pending)
         {
-            txn.Status = TransactionStatus.Succeeded;
-            await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                $"Online Payment – ACH – {txn.StripeChargeId}", ct: ct);
-            await EnsureReceiptAsync(txn, ct);
+            txn.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        if (!SettlementAmounts.Matches(txn.Total, amountReceivedMinor))
+        {
+            await HoldForReviewAsync(txn, amountReceivedMinor, ct);
+            return;
+        }
+
+        try
+        {
+            // The retrying strategy re-runs the whole unit on a transient disconnect; each attempt
+            // first drops the previous attempt's unsaved credit/receipt so a retry can't double them.
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                DiscardPendingSettlementWrites(txn);
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                txn.Status = TransactionStatus.Succeeded;
+                txn.UpdatedAt = DateTimeOffset.UtcNow;
+                await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                    $"Online Payment – ACH – {txn.StripeChargeId}", ct: ct);
+                await EnsureReceiptAsync(txn, ct);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            });
             metrics.RecordPaymentProcessed("succeeded");
         }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex, PaymentIndexNames.SettlementCredit))
+        {
+            await CollapseSettlementReplayAsync(txn, ct);
+        }
+    }
+
+    /// <summary>
+    /// Another settler already wrote this transaction's credit (redelivery, reconcile race, or a
+    /// pre-018 half-settled row). Drop this attempt's writes and keep the existing credit. If the
+    /// stored row is still Pending — a credit committed without its status flip before 018 — finish
+    /// the status and receipt without crediting again.
+    /// </summary>
+    private async Task CollapseSettlementReplayAsync(PaymentTransaction txn, CancellationToken ct)
+    {
+        DiscardPendingSettlementWrites(txn);
+        await db.Entry(txn).ReloadAsync(ct);
+        logger.LogInformation(
+            "Settlement credit for transaction {TransactionId} already exists; replay collapsed with no new credit",
+            txn.Id);
+        if (txn.Status != TransactionStatus.Pending) return;
+
+        txn.Status = TransactionStatus.Succeeded;
         txn.UpdatedAt = DateTimeOffset.UtcNow;
+        await EnsureReceiptAsync(txn, ct);
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// Blocks the credit for a settlement whose provider amount differs from the server total and
+    /// records it once in the review queue (FR-B5). The transaction stays Pending; no ledger row.
+    /// </summary>
+    private async Task HoldForReviewAsync(PaymentTransaction txn, long amountReceivedMinor, CancellationToken ct)
+    {
+        txn.UpdatedAt = DateTimeOffset.UtcNow;
+        var alreadyQueued = await db.SettlementReviewQueue.AnyAsync(r => r.TransactionId == txn.Id, ct);
+        SettlementReviewItem? item = null;
+        if (!alreadyQueued)
+        {
+            item = new SettlementReviewItem
+            {
+                Id = Guid.NewGuid(),
+                PropertyId = txn.PropertyId,
+                TransactionId = txn.Id,
+                ExpectedAmount = txn.Total,
+                ProviderAmount = SettlementAmounts.FromMinorUnits(amountReceivedMinor),
+                Currency = txn.Currency,
+            };
+            db.SettlementReviewQueue.Add(item);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (item is not null && IsUniqueViolation(ex, null))
+        {
+            // A concurrent settler queued it first; one review record is enough.
+            db.Entry(item).State = EntityState.Detached;
+            await db.SaveChangesAsync(ct);
+        }
+
+        logger.LogWarning(
+            "Settlement amount mismatch for transaction {TransactionId} property {PropertyId}: expected {Expected} minor units, provider reported {Provider}; credit blocked for review",
+            txn.Id, txn.PropertyId, SettlementAmounts.ToMinorUnits(txn.Total), amountReceivedMinor);
+        if (!alreadyQueued) metrics.RecordPaymentProcessed("held_for_review");
+    }
+
+    /// <summary>Detaches unsaved ledger/receipt rows for this transaction left by a failed attempt.</summary>
+    private void DiscardPendingSettlementWrites(PaymentTransaction txn)
+    {
+        foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+        {
+            if ((entry.Entity is LedgerEntry le && le.TransactionId == txn.Id)
+                || (entry.Entity is Receipt r && r.TransactionId == txn.Id))
+                entry.State = EntityState.Detached;
+        }
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException ex, string? constraint) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg
+        && (constraint is null || pg.ConstraintName == constraint);
 
     private async Task HandleFailedAsync(PaymentIntent pi, CancellationToken ct)
     {
@@ -171,8 +289,10 @@ public sealed class WebhookProcessor(
         {
             // Funds restored — undo the chargeback reversal and return to Succeeded.
             txn.Status = TransactionStatus.Succeeded;
+            // A Credit, not a Payment: the one Payment entry per transaction is the settlement
+            // credit, which the settlement-credit unique index guards (018 FR-B2).
             await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                $"Dispute won – funds restored – {dispute.Id}", ct: ct);
+                $"Dispute won – funds restored – {dispute.Id}", entryType: LedgerEntryType.Credit, ct: ct);
             metrics.RecordPaymentProcessed("dispute_won");
         }
         else if (dispute.Status == "lost")

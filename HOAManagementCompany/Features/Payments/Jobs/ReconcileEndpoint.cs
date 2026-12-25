@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using FastEndpoints;
 using HOAManagementCompany.Features.Payments.Alerts;
 using Microsoft.Extensions.Options;
@@ -25,11 +23,7 @@ public class ReconcileEndpoint(
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var expected = options.Value.SchedulerSharedSecret;
-        var provided = HttpContext.Request.Headers["X-Scheduler-Secret"].FirstOrDefault();
-        if (string.IsNullOrEmpty(expected) || !CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(expected),
-                Encoding.UTF8.GetBytes(provided ?? string.Empty)))
+        if (!OperatorSecret.IsValid(HttpContext, options.Value.SchedulerSharedSecret))
         {
             await SendUnauthorizedAsync(ct);
             return;

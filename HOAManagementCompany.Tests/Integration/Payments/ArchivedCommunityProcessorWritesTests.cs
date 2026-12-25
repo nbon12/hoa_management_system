@@ -28,7 +28,7 @@ public class ArchivedCommunityProcessorWritesTests(TestDatabaseFixture fixture) 
         var txn = await SeedTransactionAsync(home, TransactionStatus.Pending, PaymentMethod.Card);
 
         var res = await PostWebhookAsync("payment_intent.succeeded",
-            new { id = txn.StripePaymentIntentId, @object = "payment_intent", latest_charge = txn.StripeChargeId });
+            new { id = txn.StripePaymentIntentId, @object = "payment_intent", latest_charge = txn.StripeChargeId, amount_received = 25000L });
 
         await AssertAcceptedAsync(res);
         Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));

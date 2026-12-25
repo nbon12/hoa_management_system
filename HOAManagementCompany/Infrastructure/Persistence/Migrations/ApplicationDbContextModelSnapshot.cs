@@ -18,7 +18,7 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.20")
+                .HasAnnotation("ProductVersion", "9.0.23")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1445,6 +1445,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.HasIndex("PropertyId", "Sequence")
                         .IsUnique();
 
+                    b.HasIndex("TransactionId", "EntryType")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LedgerEntries_TransactionId_EntryType")
+                        .HasFilter("\"TransactionId\" IS NOT NULL AND \"EntryType\" = 'Payment'");
+
                     b.ToTable("LedgerEntries", (string)null);
                 });
 
@@ -1732,10 +1737,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedAt");
 
-                    b.HasIndex("IdempotencyKey")
-                        .IsUnique()
-                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
-
                     b.HasIndex("OwnerId");
 
                     b.HasIndex("PropertyId");
@@ -1747,6 +1748,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.HasIndex("StripePaymentIntentId")
                         .IsUnique()
                         .HasFilter("\"StripePaymentIntentId\" IS NOT NULL");
+
+                    b.HasIndex("PropertyId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PaymentTransactions_PropertyId_IdempotencyKey")
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
                     b.ToTable("PaymentTransactions", (string)null);
                 });
@@ -2115,6 +2121,59 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("RefreshTokens");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.SettlementReviewItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal>("ExpectedAmount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ProviderAmount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("TransactionId")
+                        .IsUnique();
+
+                    b.ToTable("SettlementReviewQueue", (string)null);
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.UserProperty", b =>
@@ -3011,6 +3070,25 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.SettlementReviewItem", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.PaymentTransaction", "Transaction")
+                        .WithMany()
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Property");
+
+                    b.Navigation("Transaction");
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.UserProperty", b =>

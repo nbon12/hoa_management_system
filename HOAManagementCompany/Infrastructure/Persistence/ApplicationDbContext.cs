@@ -58,6 +58,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<PaymentAuthorization> PaymentAuthorizations => Set<PaymentAuthorization>();
     public DbSet<AlertConsent> AlertConsents => Set<AlertConsent>();
+    public DbSet<SettlementReviewItem> SettlementReviewQueue => Set<SettlementReviewItem>();
     public DbSet<WebhookEventInbox> WebhookEventInbox => Set<WebhookEventInbox>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<HoaPaymentConfig> HoaPaymentConfigs => Set<HoaPaymentConfig>();
@@ -151,6 +152,18 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => x.PropertyId);
             // Deterministic per-property balance recompute order (FR-007d, SC-009).
             e.HasIndex(x => new { x.PropertyId, x.Sequence }).IsUnique();
+            // Kept explicit: the partial settlement-credit index below does not serve the FK lookup.
+            e.HasIndex(x => x.TransactionId);
+            // <!-- REPOWISE:START section=payments-integrity-indexes -->
+            // Exactly-once settlement credit backstop (018 FR-B2/B3): at most one Payment entry per
+            // transaction. Partial so compensating entries (repeat partial refunds, reversals, fees)
+            // and transaction-less manual entries stay unconstrained. Authoritative across instances:
+            // a second settler's INSERT fails and is collapsed to a no-op replay (WebhookProcessor).
+            e.HasIndex(x => new { x.TransactionId, x.EntryType })
+                .IsUnique()
+                .HasDatabaseName(PaymentIndexNames.SettlementCredit)
+                .HasFilter("\"TransactionId\" IS NOT NULL AND \"EntryType\" = 'Payment'");
+            // <!-- REPOWISE:END -->
             e.Property(x => x.ChargeAmount).HasColumnType("decimal(10,2)");
             e.Property(x => x.PaymentAmount).HasColumnType("decimal(10,2)");
             e.Property(x => x.RunningBalance).HasColumnType("decimal(10,2)");
@@ -294,7 +307,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             // One transaction per intent; collapse double-submits (FR-007a). Filtered (where not null).
             e.HasIndex(x => x.StripePaymentIntentId).IsUnique()
                 .HasFilter("\"StripePaymentIntentId\" IS NOT NULL");
-            e.HasIndex(x => x.IdempotencyKey).IsUnique()
+            // Per-tenant idempotency (018 FR-B4): a key is unique within a property, matching the
+            // per-property replay lookup, so one property's key can never collide with another's.
+            e.HasIndex(x => new { x.PropertyId, x.IdempotencyKey }).IsUnique()
+                .HasDatabaseName(PaymentIndexNames.PropertyIdempotencyKey)
                 .HasFilter("\"IdempotencyKey\" IS NOT NULL");
             e.Property(x => x.StripePaymentIntentId).HasMaxLength(255);
             e.Property(x => x.StripeChargeId).HasMaxLength(255);
@@ -340,6 +356,25 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasOne(x => x.Owner).WithMany(o => o.AlertConsents)
                 .HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable("AlertConsents");
+        });
+
+        builder.Entity<SettlementReviewItem>(e =>
+        {
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.PropertyId);
+            // One review record per blocked settlement: a redelivery or reconcile sweep of the same
+            // mismatched payment never queues it twice (018 FR-B5).
+            e.HasIndex(x => x.TransactionId).IsUnique();
+            e.Property(x => x.ExpectedAmount).HasColumnType("decimal(10,2)");
+            e.Property(x => x.ProviderAmount).HasColumnType("decimal(10,2)");
+            e.Property(x => x.Currency).HasMaxLength(3);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.ResolutionNote).HasMaxLength(2000);
+            e.HasOne(x => x.Property).WithMany().HasForeignKey(x => x.PropertyId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Transaction).WithMany().HasForeignKey(x => x.TransactionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.ToTable("SettlementReviewQueue");
         });
 
         builder.Entity<WebhookEventInbox>(e =>

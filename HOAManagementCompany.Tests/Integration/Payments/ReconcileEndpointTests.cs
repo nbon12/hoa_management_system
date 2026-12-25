@@ -100,6 +100,7 @@ public class ReconcileEndpointTests(TestDatabaseFixture fixture) : PaymentTestBa
                             id = retry.StripePaymentIntentId,
                             @object = "payment_intent",
                             latest_charge = retry.StripeChargeId,
+                            amount_received = 10000L,
                         },
                     },
                 }),

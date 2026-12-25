@@ -46,7 +46,7 @@ public sealed class ReconciliationService(
             var pi = await gateway.GetPaymentIntentAsync(txn.StripePaymentIntentId!, ct);
             if (pi.Status == "succeeded")
             {
-                await processor.SettleSucceededAsync(txn, pi.LatestChargeId, ct);
+                await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
                 resolved++;
             }
             else if (pi.Status is "canceled" or "requires_payment_method")

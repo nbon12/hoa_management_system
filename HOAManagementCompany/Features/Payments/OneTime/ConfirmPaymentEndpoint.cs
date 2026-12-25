@@ -8,6 +8,7 @@ using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Microsoft.Extensions.Logging;
 using PaymentMethod = HOAManagementCompany.Domain.Enums.PaymentMethod;
 using HOAManagementCompany.Features.Residents;
@@ -90,26 +91,43 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         // Wrap the write in the retrying execution strategy: EnableRetryOnFailure forbids a bare
         // user-initiated transaction, and a transient Neon disconnect must retry the whole unit.
         var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        try
         {
-            receipt = null;   // reset on retry so a partial first attempt isn't double-counted
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            db.PaymentTransactions.Add(txn);
-            await db.SaveChangesAsync(ct);
-
-            // A card charge is settled at confirm → write the ledger payment + receipt now. ACH is still
-            // processing (Pending): its ledger entry waits for the settlement webhook to avoid double-posting.
-            if (txn.Status == TransactionStatus.Succeeded && method == PaymentMethod.Card)
+            await strategy.ExecuteAsync(async () =>
             {
-                await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
-                    $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
-                receipt = ReceiptFactory.Create(txn, pi.CardBrand, pi.Last4);
-                db.Receipts.Add(receipt);
+                receipt = null;   // reset on retry so a partial first attempt isn't double-counted
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                db.PaymentTransactions.Add(txn);
                 await db.SaveChangesAsync(ct);
-            }
 
-            await tx.CommitAsync(ct);
-        });
+                // A card charge is settled at confirm → write the ledger payment + receipt now. ACH is still
+                // processing (Pending): its ledger entry waits for the settlement webhook to avoid double-posting.
+                if (txn.Status == TransactionStatus.Succeeded && method == PaymentMethod.Card)
+                {
+                    await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
+                        $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
+                    receipt = ReceiptFactory.Create(txn, pi.CardBrand, pi.Last4);
+                    db.Receipts.Add(receipt);
+                    await db.SaveChangesAsync(ct);
+                }
+
+                await tx.CommitAsync(ct);
+            });
+        }
+        catch (DbUpdateException ex) when (IsReplayCollision(ex))
+        {
+            // A concurrent confirm with the same key (or the same intent) for this property committed
+            // first: collapse to its result instead of surfacing a 500 (018 FR-B4).
+            foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+                entry.State = EntityState.Detached;
+            db.Entry(txn).State = EntityState.Detached;
+            var original = await db.PaymentTransactions.AsNoTracking().Include(t => t.Receipt)
+                .FirstAsync(t => t.PropertyId == propertyId
+                    && (t.StripePaymentIntentId == txn.StripePaymentIntentId
+                        || (txn.IdempotencyKey != null && t.IdempotencyKey == txn.IdempotencyKey)), ct);
+            await SendOkAsync(Map(original), ct);
+            return;
+        }
         txn.Receipt = receipt;
         // Audit trail (FR-029): record the financial-record write with non-PII identifiers only —
         // no card/bank data, names, or amounts-as-PII. Serilog ships this to the structured sink.
@@ -118,6 +136,13 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             txn.Id, txn.Status, method, propertyId);
         await SendOkAsync(Map(txn), ct);
     }
+
+    private static bool IsReplayCollision(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg
+        && pg.ConstraintName is PaymentIndexNames.PropertyIdempotencyKey or StripePaymentIntentIndex;
+
+    // The intent-level unique index (one transaction per PaymentIntent, FR-007a).
+    private const string StripePaymentIntentIndex = "IX_PaymentTransactions_StripePaymentIntentId";
 
     private static ConfirmPaymentResponse Map(PaymentTransaction txn) => new(
         txn.Id,
