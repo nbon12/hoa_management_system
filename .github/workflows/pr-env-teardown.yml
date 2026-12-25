@@ -24,21 +24,8 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # No GitHub Environment gate (solo use — no per-run approval). Repo-level secrets; fork-safe via guard.
-    env:
-      TF_VAR_pr_number: ${{ github.event.number }}
-      TF_VAR_head_sha: ${{ github.event.pull_request.head.sha }}
-      TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
-      TF_VAR_gcp_region: ${{ vars.GCP_REGION }}
-      TF_VAR_neon_project_id: ${{ vars.NEON_PROJECT_ID }}
-      TF_VAR_neon_base_branch_id: ${{ secrets.NEON_PR_BASE_BRANCH_ID }}
-      TF_VAR_neon_role_password: ${{ secrets.NEON_PR_ROLE_PASSWORD }}
-      TF_VAR_runtime_service_account: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
-      TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
-      TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
-      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/pr-env-tofu-init
         with:
@@ -80,6 +67,19 @@ jobs:
         id: destroy
         if: always()
         working-directory: infra/environments/pr
+        env:
+          TF_VAR_pr_number: ${{ github.event.number }}
+          TF_VAR_head_sha: ${{ github.event.pull_request.head.sha }}
+          TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_gcp_region: ${{ vars.GCP_REGION }}
+          TF_VAR_neon_project_id: ${{ vars.NEON_PROJECT_ID }}
+          TF_VAR_neon_base_branch_id: ${{ secrets.NEON_PR_BASE_BRANCH_ID }}
+          TF_VAR_neon_role_password: ${{ secrets.NEON_PR_ROLE_PASSWORD }}
+          TF_VAR_runtime_service_account: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+          TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: tofu destroy -input=false -auto-approve -lock-timeout=5m
 
       # 4. Remove the per-PR state objects so the prefix list (used by the sweep) reflects reality. Only
