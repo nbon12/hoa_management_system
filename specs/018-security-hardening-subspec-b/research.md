@@ -75,4 +75,4 @@ Refines the umbrella research/data-model (`specs/016-security-hardening/`) with 
 - **D-B4 held settlements.** A mismatched settlement stays `Pending`, with one `SettlementReviewQueue` row per transaction (unique `TransactionId`). Later webhooks and reconcile sweeps log the mismatch again but don't queue it a second time.
 - **D-B6 stands.** The plan asked for confirmation. Constitution §14 has no confirmation gate, so the shared-secret gate was built as planned. The new `Features/Payments/Jobs/OperatorSecret.cs` holds it, and `ReconcileEndpoint` now uses it too.
 - **D-B7 (FR-B6) is already met on `main`.** Payment endpoints read the home through 030's `ResidentAccess.RequireAsync`, which refuses a missing or stale claim. No payment endpoint uses a null-forgiving claim read. No change was needed.
-- **Single migration.** The data-model planned three migrations. They ship as one, `20261221102735_AddPaymentsIntegrity`, which runs the same steps in the same order.
+- **Single migration.** The data-model planned three migrations. They ship as one, `20261225102914_AddPaymentsIntegrity`, which runs the same steps in the same order.

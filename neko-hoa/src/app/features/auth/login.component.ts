@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RETURN_AFTER_SIGN_IN } from '../../core/guards/auth.guard';
 import { AuthService } from '../../core/services/auth.service';
 import { BoardNavigationService } from '../../core/services/board-navigation.service';
 import { landingTargetFor } from '../../core/services/landing';
@@ -11,10 +12,10 @@ import { landingTargetFor } from '../../core/services/landing';
   imports: [FormsModule, RouterLink],
   template: `
     <div class="auth-page" style="background:linear-gradient(135deg,var(--pink) 0%,var(--lav) 100%);min-height:100vh;display:flex;flex-direction:column;">
-      <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;max-width:900px;width:100%;margin:auto;background:var(--paper);border-radius:20px;box-shadow:0 4px 32px rgba(58,47,63,.1);overflow:hidden;">
+      <div class="login" style="flex:1;max-width:900px;width:100%;margin:auto;background:var(--paper);border-radius:20px;box-shadow:0 4px 32px rgba(58,47,63,.1);overflow:hidden;">
 
         <!-- Left panel -->
-        <div style="background:var(--lav);padding:48px 40px;display:flex;flex-direction:column;">
+        <div class="login__welcome">
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="logo-mark"></span>
             <span class="hand" style="font-size:24px;font-weight:700;">NekoHOA</span>
@@ -34,8 +35,10 @@ import { landingTargetFor } from '../../core/services/landing';
         </div>
 
         <!-- Right panel -->
-        <div style="padding:48px 40px;display:flex;flex-direction:column;justify-content:center;">
+        <div class="login__form">
           <div class="field-label" style="font-size:13px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.1em;">Sign in</div>
+
+          @if (returnUrl) { <p style="margin-top:10px;">Sign in to choose whether your AI app may read your documents.</p> }
 
           @if (error()) {
             <div class="alert alert--error" style="margin-top:14px;">
@@ -79,12 +82,27 @@ import { landingTargetFor } from '../../core/services/landing';
         </div>
       </div>
     </div>
-  `
+  `,
+  styles: [`
+    .login { display: grid; grid-template-columns: 1fr 1fr; }
+    .login__welcome { background: var(--lav); padding: 48px 40px; display: flex; flex-direction: column; }
+    .login__form { padding: 48px 40px; display: flex; flex-direction: column; justify-content: center; }
+    /* On a phone the form needs the whole width. */
+    @media (max-width: 640px) {
+      .login { grid-template-columns: 1fr; }
+      .login { grid-template-rows: auto 1fr; }
+      .login__welcome { padding: 20px 24px; }
+      .login__welcome > :not(:first-child) { display: none; }
+      .login__form { padding: 32px 24px; justify-content: flex-start; }
+    }
+  `],
 })
 export class LoginComponent {
   private auth   = inject(AuthService);
   private nav    = inject(BoardNavigationService);
   private router = inject(Router);
+  /** Only a known internal page, so a crafted link can't send people elsewhere after they sign in. */
+  readonly returnUrl = [inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl') ?? ''].find(url => RETURN_AFTER_SIGN_IN.test(url));
 
   email    = '';
   password = '';
@@ -105,7 +123,8 @@ export class LoginComponent {
       // dashboard. Shared with the `/app` landing guard so the rule cannot drift.
       const target = landingTargetFor(this.auth.user());
       this.nav.setActiveCommunity(target.activeCommunityId);
-      this.router.navigate(target.commands);
+      if (this.returnUrl) await this.router.navigateByUrl(this.returnUrl);
+      else this.router.navigate(target.commands);
     } catch {
       this.error.set('Invalid email or password.');
     } finally {

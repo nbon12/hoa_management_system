@@ -1,0 +1,22 @@
+Title: 2026 Landscape Maintenance Contract
+Category: Contracts
+Authority: Contract
+Visibility: Board
+Effective: 2026-01-01
+Summary: The contract with Juniper Lane Landscaping for Sakura Heights lawns and beds. It covers mowing, pruning, mulch, leaf removal and snow on the front walks, with the monthly price, the insurance required and how to end it.
+<!-- page 1 -->
+# Landscape Maintenance Contract
+
+Between Sakura Heights Homeowners Association and Juniper Lane Landscaping, for January 1 through December 31, 2026.
+
+**1. Mowing.** Lawns are mowed every week from April through October and every two weeks in March and November.
+
+**2. Beds.** Shrubs are pruned twice a year. Three inches of mulch are added in April.
+
+**3. Snow.** Front walks and the clubhouse walk are cleared after two inches of snow.
+<!-- page 2 -->
+**4. Price.** $4,800 each month. Storm cleanup is $65 for each worker hour.
+
+**5. Not included.** Patio beds, tree removal and irrigation repairs.
+
+**6. Ending early.** The Association may end this contract with thirty days' written notice.

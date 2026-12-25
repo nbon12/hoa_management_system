@@ -2,16 +2,19 @@ import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { CommunityService } from '../../../core/services/community.service';
+import { DocumentHit, LibraryService } from '../../../core/services/library.service';
+import { openInTab } from '../../../shared/open-in-tab';
+import { DocumentSearchComponent } from '../../../shared/document-search.component';
 import { HOADocument, DocumentCategory } from '../../../core/models';
 
 const ALL_CATEGORIES: (DocumentCategory | 'All' | 'Pinned')[] = [
-  'All', 'Pinned', 'Forms', 'Insurance', 'Budgets', 'Rules', 'Minutes', 'Governing', 'Financials'
+  'All', 'Pinned', 'Forms', 'Insurance', 'Budgets', 'Rules', 'Minutes', 'Governing', 'Financials', 'Contracts'
 ];
 
 @Component({
   selector: 'app-documents',
   standalone: true,
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, DocumentSearchComponent],
   template: `
     @if (error()) {
       <div class="alert alert--error"><span>⚠</span> {{ error() }}</div>
@@ -20,12 +23,15 @@ const ALL_CATEGORIES: (DocumentCategory | 'All' | 'Pinned')[] = [
     <div class="page-header">
       <h1 class="page-title">Documents <span class="hand">library</span></h1>
       <div class="page-header__actions">
-        <input class="field field--dashed" style="width:200px;" placeholder="🔍 Search documents…"
+        <input class="field field--dashed" style="width:200px;" placeholder="🔍 Filter by name…" aria-label="Filter documents by name"
                [(ngModel)]="searchTerm" (ngModelChange)="onSearch()">
-        <button class="btn btn--ghost">+ Filter</button>
       </div>
     </div>
 
+    <!-- 033 US1: search the text of every document this person may read. -->
+    <app-document-search (open)="openHit($event)" (activeChange)="searching.set($event)" />
+
+    @if (!searching()) {
     <!-- Category chips -->
     <div class="tab-bar" style="flex-wrap:wrap;gap:6px;">
       @for (cat of categories; track cat) {
@@ -113,10 +119,13 @@ const ALL_CATEGORIES: (DocumentCategory | 'All' | 'Pinned')[] = [
         }
       </div>
     }
+    }
   `
 })
 export class DocumentsComponent implements OnInit {
   private svc = inject(CommunityService);
+  private library = inject(LibraryService);
+  searching = signal(false);
 
   categories = ALL_CATEGORIES;
   activeCategory = signal<string>('All');
@@ -151,21 +160,21 @@ export class DocumentsComponent implements OnInit {
     if (this._searchTerm()) this.activeCategory.set('All');
   }
 
-  async openDocument(doc: HOADocument) {
+  openDocument(doc: HOADocument) {
+    return this.openUrl(doc.id, async () => (await this.svc.getDocumentDownloadUrl(doc.id)).url);
+  }
+
+  /** 033: a search result opens the PDF at the page it was found on. */
+  openHit(hit: DocumentHit) {
+    return this.openUrl(hit.documentId, () => this.library.link(`D${hit.number}`, hit.pageNumber));
+  }
+
+  private async openUrl(id: string, getUrl: () => Promise<string>) {
     this.error.set('');
-    this.downloadingId.set(doc.id);
-    const tab = window.open('about:blank', '_blank');
+    this.downloadingId.set(id);
     try {
-      const { url } = await this.svc.getDocumentDownloadUrl(doc.id);
-      if (tab) {
-        // 020-D FR-D6: sever the opener BEFORE navigating — after is a reverse-tabnabbing window.
-        tab.opener = null;
-        tab.location.href = url;
-      } else {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
+      await openInTab(getUrl);
     } catch (e: any) {
-      tab?.close();
       this.error.set(e?.error?.message ?? 'Download failed. Please try again.');
     } finally {
       this.downloadingId.set(null);

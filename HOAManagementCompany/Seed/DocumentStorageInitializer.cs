@@ -8,8 +8,9 @@ using Microsoft.Extensions.Options;
 namespace HOAManagementCompany.Seed;
 
 /// <summary>
-/// Ensures the MinIO bucket exists and every seeded document key contains a valid PDF.
-/// Runs on Development startup only.
+/// Ensures the MinIO bucket exists and every document row has a file, uploading a sample PDF where one
+/// is missing. An existing file is never replaced: since 033 it may be one a person uploaded.
+/// Runs on dev-like startups only.
 /// </summary>
 public class DocumentStorageInitializer(
     ApplicationDbContext db,
@@ -48,6 +49,8 @@ public class DocumentStorageInitializer(
         {
             try
             {
+                if (await storage.ExistsAsync(doc.StorageKey, ct))
+                    continue;
                 var pdfBytes = await TestDataFiles.ReadSamplePdfAsync(ct);
                 await storage.UploadAsync(doc.StorageKey, pdfBytes, ct: ct);
                 succeeded++;
@@ -65,12 +68,12 @@ public class DocumentStorageInitializer(
             // bucket). Log at Error so a systemic storage misconfiguration can't masquerade as a
             // healthy startup, as it previously did when this counted DB rows instead of successes.
             logger.LogError(
-                "Object-storage refresh incomplete: {Succeeded}/{Total} PDFs uploaded, {Failed} failed.",
-                succeeded, docs.Count, failed);
+                "Object-storage refresh incomplete: {Succeeded} missing PDFs uploaded, {Failed} of {Total} documents failed.",
+                succeeded, failed, docs.Count);
         }
         else
         {
-            logger.LogInformation("Refreshed {Count} document PDFs in object storage.", succeeded);
+            logger.LogInformation("Added {Count} missing document PDFs to object storage.", succeeded);
         }
     }
 }

@@ -27,6 +27,7 @@ cloud resources** and the **module's input/output interface**. All resources are
 | `google_cloud_run_v2_service_iam_member.public` | `roles/run.invoker` → `allUsers` | unauthenticated |
 | `google_cloud_run_domain_mapping.api` | host `api-dev.nekohoa.com` (only when `enable_api_domain`) | FR-018 |
 | `google_cloud_scheduler_job.arc_sweep` | `nekohoa-arc-sweep-${env_name}`, hourly (`7 * * * *`) POST `<service uri>/api/v1/architectural/jobs/sweep` with `X-Scheduler-Secret` | 027 |
+| `google_cloud_scheduler_job.document_conversion` | `nekohoa-document-conversion-${env_name}`, hourly (`37 * * * *`) POST `<service uri>/api/v1/documents/jobs/convert` with `X-Scheduler-Secret` | 033 |
 | `google_service_account.runtime` | `…-run-dev@` | FR-009 |
 | `google_service_account.deployer` | `…-deploy-dev@` | FR-010 |
 | `google_secret_manager_secret_iam_member.runtime[*]` | `roles/secretmanager.secretAccessor` per secret → runtime SA | FR-009 |
@@ -37,9 +38,10 @@ cloud resources** and the **module's input/output interface**. All resources are
 | `google_iam_workload_identity_pool.github` | pool id `github-pool-${env_name}` (Dev: `github-pool-dev`); provider id `github-provider` | FR-011 |
 | `google_iam_workload_identity_pool_provider.github` | OIDC issuer, attr map, condition `repository=="nbon12/hoa_management_system"` | FR-011/012 |
 | `google_service_account_iam_member.wif_deployer` | `roles/iam.workloadIdentityUser` → `principalSet:.../attribute.repository/<repo>` | FR-012 |
-| `google_secret_manager_secret.*` (×9) | IDs `${secret_prefix}-…` (Dev → the exact `dev-*` IDs) | FR-013 |
+| `google_secret_manager_secret.*` (×10) | IDs `${secret_prefix}-…` (Dev → the exact `dev-*` IDs) | FR-013 |
 | `google_secret_manager_secret_version.db_connection` | payload = Neon keyword string | FR-014 |
 | `google_secret_manager_secret_version.<8 operator secrets>` | payload from tfvars; `ignore_changes=[secret_data]` | FR-015 |
+| `google_secret_manager_secret_version.optional` | `anthropic-api-key`: payload from tfvars, else `unset`; `ignore_changes=[secret_data]` | 033 |
 | `google_artifact_registry_repository.images` | `images-${env_name}` (DOCKER), region var; deletes `pr-*` tags after 14 days | FR-007 (PR #242) |
 | `google_artifact_registry_repository_iam_member.deployer_writer` | `roles/artifactregistry.writer` → deployer SA | FR-010 |
 

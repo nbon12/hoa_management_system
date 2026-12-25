@@ -28,11 +28,12 @@ public class DashboardService(ApplicationDbContext db)
         var openViolations = await db.Violations
             .CountAsync(v => v.PropertyId == propertyId && v.Status == ViolationStatus.Open, ct);
 
-        var documentCount = await db.HoaDocuments.CountAsync(d => d.CommunityId == communityId, ct);
+        var documentCount = await db.HoaDocuments.CountAsync(
+            d => d.CommunityId == communityId && d.Visibility == DocumentVisibility.Owner, ct);
         var utcNow = DateTime.UtcNow;
         var monthStart = new DateTimeOffset(utcNow.Year, utcNow.Month, 1, 0, 0, 0, TimeSpan.Zero);
         var newDocuments = await db.HoaDocuments
-            .CountAsync(d => d.CommunityId == communityId && d.CreatedAt >= monthStart, ct);
+            .CountAsync(d => d.CommunityId == communityId && d.Visibility == DocumentVisibility.Owner && d.CreatedAt >= monthStart, ct);
 
         var pinnedAnnouncement = await db.Announcements
             .Where(a => a.CommunityId == communityId && a.Pinned)

@@ -34,6 +34,11 @@ expect(content.includes('X-Content-Type-Options: nosniff'), 'missing nosniff');
 expect(content.includes('Referrer-Policy:'), 'missing Referrer-Policy');
 expect(content.includes('Permissions-Policy:'), 'missing Permissions-Policy');
 
+// 033: WebAssembly is allowed for the pdf.js worker only, and its rule replaces the app's policy instead of adding to it.
+const [site, worker = ''] = content.split('/assets/pdfjs/*');
+expect(!site.includes("'wasm-unsafe-eval'"), 'the app policy must not allow WebAssembly');
+expect(/^\s*! Content-Security-Policy\n\s*Content-Security-Policy: .*'wasm-unsafe-eval'/.test(worker), 'the pdf.js worker policy must allow WebAssembly');
+
 if (failures.length) {
   console.error('stamp-headers.test: FAIL\n - ' + failures.join('\n - '));
   process.exit(1);

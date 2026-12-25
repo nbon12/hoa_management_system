@@ -62,7 +62,8 @@ public class StorageSeeder(ApplicationDbContext db, SeedResult result, ILogger l
                 EffectiveDate = effectiveDate,
                 FileSizeLabel = sizeLabel,
                 Pinned        = pinned,
-                StorageKey    = key
+                StorageKey    = key,
+                Visibility    = DocumentVisibility.Owner,
             });
         }
 

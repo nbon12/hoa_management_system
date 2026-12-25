@@ -44,6 +44,21 @@ public class S3DocumentStorage(IAmazonS3 s3Client, IOptions<StorageOptions> opts
         }
     }
 
+    public async Task<byte[]?> DownloadAsync(string storageKey, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await s3Client.GetObjectAsync(_opts.BucketName, storageKey, ct);
+            using var buffer = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(buffer, ct);
+            return buffer.ToArray();
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public async Task UploadAsync(string storageKey, byte[] content, string contentType = "application/pdf", CancellationToken ct = default)
     {
         await using var stream = new MemoryStream(content);
