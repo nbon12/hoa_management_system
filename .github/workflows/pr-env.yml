@@ -55,32 +55,22 @@ jobs:
       SHA: ${{ github.event.pull_request.head.sha }}
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/images-dev/nekohoa-api:pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}
       WEB_URL: https://pr-${{ github.event.number }}.nekohoa-dev.pages.dev
-      # Module inputs as TF_VAR_* (mirrors infra-plan.yml). GCP auth is WIF (ADC).
-      TF_VAR_pr_number: ${{ github.event.number }}
-      TF_VAR_head_sha: ${{ github.event.pull_request.head.sha }}
-      TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
-      TF_VAR_gcp_region: ${{ vars.GCP_REGION }}
-      TF_VAR_neon_project_id: ${{ vars.NEON_PROJECT_ID }}
-      TF_VAR_neon_base_branch_id: ${{ secrets.NEON_PR_BASE_BRANCH_ID }}
-      TF_VAR_neon_role_password: ${{ secrets.NEON_PR_ROLE_PASSWORD }}
-      TF_VAR_runtime_service_account: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
-      TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
-      TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
-      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # 021-E FR-E4: the TF_VAR_* module inputs (Neon/Cloudflare credentials, the per-PR DB password)
+      # are NOT job-level env. They are set only on the tofu steps below, so the PR-authored `npm ci`,
+      # build and e2e steps never see them.
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # 1. Build + push the PR image (tag pr-<n>-<sha>) to Artifact Registry, which Cloud Run pulls from
       #    (Docker Hub via mirror.gcr.io 429s on uncached tags). No credentials file in the build context.
       - id: gcp
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
           token_format: access_token
           create_credentials_file: false
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
         with:
           registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
           username: oauth2accesstoken
@@ -96,7 +86,7 @@ jobs:
           pr_number: ${{ env.PRN }}
           wif_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       # 2b. Self-heal what a killed run left behind (#236). Its stale state lock was already cleared in
       #     pr-env-tofu-init, before `tofu init`. Here: any per-PR resource the state never recorded (a
@@ -121,6 +111,19 @@ jobs:
       # 3. Provision: Neon branch fork + R2 bucket + secrets + Cloud Run (placeholder image).
       - name: tofu apply
         working-directory: infra/environments/pr
+        env:
+          TF_VAR_pr_number: ${{ github.event.number }}
+          TF_VAR_head_sha: ${{ github.event.pull_request.head.sha }}
+          TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_gcp_region: ${{ vars.GCP_REGION }}
+          TF_VAR_neon_project_id: ${{ vars.NEON_PROJECT_ID }}
+          TF_VAR_neon_base_branch_id: ${{ secrets.NEON_PR_BASE_BRANCH_ID }}
+          TF_VAR_neon_role_password: ${{ secrets.NEON_PR_ROLE_PASSWORD }}
+          TF_VAR_runtime_service_account: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+          TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: tofu apply -input=false -auto-approve -lock-timeout=5m
 
       - name: Capture environment outputs
@@ -182,11 +185,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
-      - name: Build + deploy frontend (Pages branch pr-${{ env.PRN }})
+      # FR-E4: build (PR-authored `npm ci` + build scripts) runs with NO Cloudflare credentials; only the
+      # deploy step below gets the token.
+      - name: Build frontend (Pages branch pr-${{ env.PRN }})
         working-directory: neko-hoa
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           API_URL: ${{ steps.tf.outputs.api_url }}
         run: |
           sed -i "s#https://pr-env-api-origin.invalid#${API_URL}#" src/environments/environment.pr-preview.ts
@@ -195,7 +198,16 @@ jobs:
           # 020-D FR-D2: stamp the enforcing CSP with this PR's API origin (same posture as Dev).
           node scripts/stamp-headers.mjs "${API_URL}"
           node scripts/stamp-headers.test.mjs dist/neko-hoa/browser/_headers
-          npx wrangler pages deploy dist/neko-hoa/browser --project-name=nekohoa-dev --branch="pr-${PRN}"
+      # Deploy with the SHA-pinned wrangler-action from the repo root (no package.json there), so the
+      # wrangler that holds the token is never one resolved from the PR's neko-hoa/node_modules.
+      # Same pattern as test.yml's Dev preview deploy. Residual risk (021-E follow-up): an earlier
+      # untrusted step in this job can still write $GITHUB_ENV/$GITHUB_PATH; only a job split fixes that.
+      - name: Deploy frontend (Pages branch pr-${{ env.PRN }})
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy neko-hoa/dist/neko-hoa/browser --project-name=nekohoa-dev --branch=pr-${{ github.event.number }}
 
       # 8. US1 real-resource proof: confirm the PR's checks ran against the REAL per-PR Neon branch + R2
       #    bucket (not substitutes). Lightweight reachability assertion (SC-001 evidence at the infra
@@ -257,7 +269,7 @@ jobs:
       # 10. Report the env URLs + status back to the PR (sticky comment).
       - name: Comment env URLs on the PR
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const ok = '${{ job.status }}' === 'success';
@@ -294,6 +306,18 @@ jobs:
         env:
           STRIPE_SECRET_KEY_TEST: ${{ secrets.STRIPE_SECRET_KEY_TEST }}
           PR_NUMBER: ${{ github.event.number }}
+          TF_VAR_pr_number: ${{ github.event.number }}
+          TF_VAR_head_sha: ${{ github.event.pull_request.head.sha }}
+          TF_VAR_gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          TF_VAR_gcp_region: ${{ vars.GCP_REGION }}
+          TF_VAR_neon_project_id: ${{ vars.NEON_PROJECT_ID }}
+          TF_VAR_neon_base_branch_id: ${{ secrets.NEON_PR_BASE_BRANCH_ID }}
+          TF_VAR_neon_role_password: ${{ secrets.NEON_PR_ROLE_PASSWORD }}
+          TF_VAR_runtime_service_account: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+          TF_VAR_stripe_publishable_key: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           ../../../scripts/stripe-webhook-deregister.sh || true
           tofu destroy -input=false -auto-approve -lock-timeout=5m || true
