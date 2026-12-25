@@ -1,5 +1,6 @@
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
+using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Features.Community.Models;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Infrastructure.Storage;
@@ -23,15 +24,16 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         if (req.Pinned.HasValue)
             query = query.Where(a => a.Pinned == req.Pinned.Value);
 
+        var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(a => a.PublishedAt)
-            .Skip((req.Page - 1) * req.PageSize)
-            .Take(req.PageSize)
+            .Skip(window.Offset)
+            .Take(window.Limit)
             .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl))
             .ToListAsync(ct);
 
-        return new AnnouncementListResponse(items, total, req.Page, req.PageSize);
+        return new AnnouncementListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
     }
 
     public async Task<AnnouncementDto> GetAnnouncementAsync(Guid communityId, Guid id, CancellationToken ct = default)
@@ -51,15 +53,16 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         if (!string.IsNullOrWhiteSpace(req.Category) && Enum.TryParse<ViolationCategory>(req.Category, true, out var cat))
             query = query.Where(v => v.Category == cat);
 
+        var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(v => v.IssuedDate)
-            .Skip((req.Page - 1) * req.PageSize)
-            .Take(req.PageSize)
+            .Skip(window.Offset)
+            .Take(window.Limit)
             .Select(v => new ViolationDto(v.Id, v.Title, v.Description, v.Category.ToString(), v.Status.ToString(), v.IssuedDate, v.ResolvedDate, v.DueDate, v.FineAmount, v.ImageUrl))
             .ToListAsync(ct);
 
-        return new ViolationListResponse(items, total, req.Page, req.PageSize);
+        return new ViolationListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
     }
 
     public async Task<EventListResponse> GetEventsAsync(Guid communityId, EventListRequest req, CancellationToken ct = default)
@@ -81,15 +84,16 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         if (categories.Count > 0)
             query = query.Where(e => categories.Contains(e.Category));
 
+        var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderBy(e => e.EventDate)
-            .Skip((req.Page - 1) * req.PageSize)
-            .Take(req.PageSize)
+            .Skip(window.Offset)
+            .Take(window.Limit)
             .Select(e => new EventDto(e.Id, e.Title, e.Description, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, e.RsvpCount))
             .ToListAsync(ct);
 
-        return new EventListResponse(items, total, req.Page, req.PageSize);
+        return new EventListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
     }
 
     public async Task RsvpEventAsync(Guid communityId, Guid eventId, string userId, bool attending, CancellationToken ct = default)
@@ -129,16 +133,17 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         if (req.Pinned.HasValue)
             query = query.Where(d => d.Pinned == req.Pinned.Value);
 
+        var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(d => d.Pinned)
             .ThenByDescending(d => d.EffectiveDate)
-            .Skip((req.Page - 1) * req.PageSize)
-            .Take(req.PageSize)
+            .Skip(window.Offset)
+            .Take(window.Limit)
             .Select(d => new DocumentDto(d.Id, d.Name, d.Category.ToString(), d.EffectiveDate, d.FileSizeLabel, d.Pinned))
             .ToListAsync(ct);
 
-        return new DocumentListResponse(items, total, req.Page, req.PageSize);
+        return new DocumentListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
     }
 
     public async Task<CommunityDirectoryResponse> GetCommunityDirectoryAsync(Guid communityId, Guid currentPropertyId, CancellationToken ct = default)

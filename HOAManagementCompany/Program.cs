@@ -25,6 +25,7 @@ using HOAManagementCompany.Infrastructure.Configuration;
 using HOAManagementCompany.Infrastructure.Observability;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Infrastructure.RateLimiting;
+using HOAManagementCompany.Infrastructure.Security;
 using HOAManagementCompany.Infrastructure.Storage;
 using Sentry.OpenTelemetry;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -325,18 +326,46 @@ builder.Services.AddRateLimiter(o =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
-    // Browser telemetry proxy limiter — keyed by client IP so a single noisy client
-    // cannot exhaust the window for everyone (FR-031). Permit count is env-tunable.
+    // Browser telemetry proxy limiter (019-C FR-C3). Partitioned by the trusted-edge client IP,
+    // exactly like `auth`: the connection address behind the edge is the edge's, so keying on it put
+    // every real user in one bucket while an attacker spread across edge addresses got many. The
+    // shared "unknown" bucket takes the stricter of the two quotas. Permit count is env-tunable.
     var telemetryPermits = builder.Configuration.GetValue<int?>("Observability:TelemetryProxyRateLimitPerMinute") ?? 120;
     o.AddPolicy("telemetry", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
+            ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge),
+            partitionKey => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = telemetryPermits,
+                PermitLimit = partitionKey == ClientIdentityResolver.UnknownPartition
+                    ? Math.Min(telemetryPermits, rateLimitingOptions.UnknownPermitsPerMinute)
+                    : telemetryPermits,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    // Global default (019-C FR-C4): every endpoint WITHOUT a named policy — anonymous registration,
+    // reads, the rest — is limited per client: the signed-in user when there is one, else the
+    // trusted-edge client IP, else the shared "unknown" bucket. Endpoints with their own policy (or
+    // that opt out) and the /health probe are left to that policy alone. Generous by design: it is a
+    // backstop against floods, not a product quota.
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        var endpoint = httpContext.GetEndpoint();
+        if (httpContext.Request.Path.StartsWithSegments("/health")
+            || endpoint?.Metadata.GetMetadata<EnableRateLimitingAttribute>() is not null
+            || endpoint?.Metadata.GetMetadata<DisableRateLimitingAttribute>() is not null)
+            return RateLimitPartition.GetNoLimiter("policied");
+
+        var user = ClientIdentityResolver.ResolvePaymentsPartition(httpContext);
+        var key = user != ClientIdentityResolver.UnknownPartition
+            ? "user:" + user
+            : "client:" + ClientIdentityResolver.ResolveAuthPartition(httpContext, rateLimitingOptions.TrustedEdge);
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = rateLimitingOptions.GlobalPermitsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -527,6 +556,8 @@ if (setupExitCode is not null)
     return setupExitCode.Value;
 
 // ── Middleware Pipeline ────────────────────────────────────────────────────
+// 019-C FR-C7: security-header baseline first, so error, CORS-preflight and 429 responses carry it.
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseCors();
 app.UseAuthentication();

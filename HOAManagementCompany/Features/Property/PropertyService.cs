@@ -1,7 +1,9 @@
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Features.Auth;
+using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Features.Property.Models;
 using HOAManagementCompany.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace HOAManagementCompany.Features.Property;
@@ -10,7 +12,11 @@ namespace HOAManagementCompany.Features.Property;
 // Property, owner, directory fields, address history; scoped by JWT propertyId.
 // <!-- REPOWISE:END -->
 
-public class PropertyService(ApplicationDbContext db)
+public class PropertyService(
+    ApplicationDbContext db,
+    EmailVerificationService emailVerification,
+    UserManager<ApplicationUser> userManager,
+    ILogger<PropertyService> logger)
 {
     public async Task<PropertyDto> GetPropertyAsync(Guid propertyId, CancellationToken ct = default)
     {
@@ -19,16 +25,20 @@ public class PropertyService(ApplicationDbContext db)
         return MapProperty(p);
     }
 
-    public async Task<OwnerDto> GetOwnerAsync(Guid propertyId, CancellationToken ct = default)
+    public async Task<OwnerDto> GetOwnerAsync(Guid propertyId, string? userId = null, CancellationToken ct = default)
     {
         var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == propertyId, ct)
             ?? throw new DomainException("NOT_FOUND", "Owner not found.", 404);
         var property = await db.Properties.Include(x => x.Community).FirstOrDefaultAsync(x => x.Id == propertyId, ct)
             ?? throw new DomainException("NOT_FOUND", "Property not found.", 404);
-        return MapOwner(owner, property);
+        return MapOwner(owner, property, await PendingEmailAsync(userId, ct));
     }
 
-    public async Task<OwnerDto> PatchOwnerAsync(Guid propertyId, OwnerPatchRequest req, CancellationToken ct = default)
+    private async Task<string?> PendingEmailAsync(string? userId, CancellationToken ct) =>
+        userId is null ? null
+            : (await emailVerification.PendingForUserAsync(userId, EmailVerificationService.PurposeEmailChange, ct))?.Email;
+
+    public async Task<OwnerDto> PatchOwnerAsync(Guid propertyId, string userId, OwnerPatchRequest req, CancellationToken ct = default)
     {
         var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == propertyId, ct)
             ?? throw new DomainException("NOT_FOUND", "Owner not found.", 404);
@@ -40,8 +50,14 @@ public class PropertyService(ApplicationDbContext db)
         if (req.FirstName is not null) owner.FirstName = req.FirstName;
         if (req.LastName is not null) owner.LastName = req.LastName;
         if (req.OwnerName2 is not null) owner.OwnerName2 = req.OwnerName2;
-        if (req.Email is not null) owner.Email = req.Email;
-        if (req.Phone is not null) owner.Phone = req.Phone;
+        // 019-C FR-C6: a new email never takes effect here. A code goes to the new address, and the
+        // change is applied only by ConfirmOwnerEmailAsync once the owner proves they control it.
+        var requestedEmail = req.Email is null ? null : EmailVerificationService.Normalize(req.Email);
+        var emailChangeRequested = requestedEmail is not null
+            && !string.Equals(requestedEmail, owner.Email.Trim(), StringComparison.OrdinalIgnoreCase);
+        // Stored as E.164; an empty string clears the number. The validator has already rejected
+        // anything that cannot be normalized.
+        if (req.Phone is not null) owner.Phone = req.Phone.Trim().Length == 0 ? null : PhoneNumbers.ToE164(req.Phone);
         if (req.MailingToProperty.HasValue) owner.MailingToProperty = req.MailingToProperty.Value;
         if (req.MailingAddress is not null) owner.MailingAddress = req.MailingAddress;
         if (req.PaperlessStatements.HasValue) owner.PaperlessStatements = req.PaperlessStatements.Value;
@@ -58,7 +74,74 @@ public class PropertyService(ApplicationDbContext db)
             });
 
         await db.SaveChangesAsync(ct);
-        return MapOwner(owner, property);
+
+        if (emailChangeRequested)
+        {
+            await emailVerification.RequestAsync(requestedEmail!, EmailVerificationService.PurposeEmailChange, userId, ct);
+            logger.LogInformation("Owner email change requested for property {PropertyId}; awaiting verification", propertyId);
+        }
+
+        return MapOwner(owner, property, await PendingEmailAsync(userId, ct));
+    }
+
+    /// <summary>
+    /// 019-C FR-C6: applies a pending owner email change once the code sent to the new address is
+    /// confirmed by the same user who asked for it. The owner record takes the verified address, and
+    /// so does the signed-in account's login identity when that login was the owner's old address —
+    /// profile and sign-in never diverge. Refuses when another account already signs in with it.
+    /// </summary>
+    public async Task<OwnerDto> ConfirmOwnerEmailAsync(Guid propertyId, string userId, OwnerEmailConfirmRequest req, CancellationToken ct = default)
+    {
+        var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == propertyId, ct)
+            ?? throw new DomainException("NOT_FOUND", "Owner not found.", 404);
+        var property = await db.Properties.Include(x => x.Community).FirstOrDefaultAsync(x => x.Id == propertyId, ct)
+            ?? throw new DomainException("NOT_FOUND", "Property not found.", 404);
+
+        var verification = await emailVerification.ConfirmForUserAsync(
+                req.Email, req.Code, EmailVerificationService.PurposeEmailChange, userId, ct)
+            ?? throw new DomainException("INVALID_OR_EXPIRED", "The code is invalid or has expired.", 400);
+        var newEmail = verification.Email;
+
+        var user = await userManager.FindByIdAsync(userId)
+            ?? throw new DomainException("NOT_FOUND", "Account not found.", 404);
+        var holder = await userManager.FindByEmailAsync(newEmail);
+        if (holder is not null && holder.Id != user.Id)
+            throw new DomainException("EMAIL_IN_USE", "Another account already signs in with that email address.", 409);
+
+        // One SaveChanges commits the owner, the spent code and (when synced) the login identity
+        // together: Identity's user store shares this scoped DbContext, so UpdateAsync saves all
+        // pending changes in one implicit transaction (a bare transaction is not allowed under the
+        // retrying execution strategy).
+        var oldOwnerEmail = owner.Email;
+        owner.Email = newEmail;
+        owner.UpdatedAt = DateTimeOffset.UtcNow;
+        verification.ConsumedAt = DateTimeOffset.UtcNow;
+
+        if (string.Equals(user.Email, oldOwnerEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            // Keep the login identity in step with the verified address (UserName mirrors Email).
+            user.Email = newEmail;
+            user.NormalizedEmail = userManager.NormalizeEmail(newEmail);
+            user.EmailConfirmed = true;
+            if (string.Equals(user.UserName, oldOwnerEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                user.UserName = newEmail;
+                user.NormalizedUserName = userManager.NormalizeName(newEmail);
+            }
+            var result = await userManager.UpdateAsync(user);
+            if (!result.Succeeded)
+            {
+                db.ChangeTracker.Clear();
+                throw new DomainException("EMAIL_IN_USE", "Another account already signs in with that email address.", 409);
+            }
+        }
+        else
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        logger.LogInformation("Owner email change verified and applied for property {PropertyId}", propertyId);
+        return MapOwner(owner, property, null);
     }
 
     public async Task<IEnumerable<AddressHistoryDto>> GetAddressHistoryAsync(Guid propertyId, CancellationToken ct = default)
@@ -90,9 +173,9 @@ public class PropertyService(ApplicationDbContext db)
 
     private static PropertyDto MapProperty(Domain.Entities.Property p) => new(p.Id, p.AccountNumber, p.CommunityId.ToString(), p.Community.CommunityName, p.Address, p.City, p.State, p.Zip, p.Lot, p.Phase, p.Section, p.Block, p.FiscalYear, p.YearBuilt, p.Status, p.MonthlyAssessment, p.AnnualAssessment, p.AssessmentDueDay, p.LateFeeAmount, p.LateFeeGraceDays, p.FinanceChargeRate);
 
-    private static OwnerDto MapOwner(Owner o, Domain.Entities.Property p) => new(
+    private static OwnerDto MapOwner(Owner o, Domain.Entities.Property p, string? pendingEmail) => new(
         o.Id, o.FirstName, o.LastName, o.OwnerName2, o.Email, o.Phone,
         o.MailingToProperty, o.MailingAddress, o.PaperlessStatements, o.SmsReminders, o.VotingRights,
         p.AccountNumber, p.Community.CommunityName, $"{p.Address}, {p.City}, {p.State} {p.Zip}",
-        p.CreatedAt.ToString("yyyy-MM-dd"));
+        p.CreatedAt.ToString("yyyy-MM-dd"), pendingEmail);
 }

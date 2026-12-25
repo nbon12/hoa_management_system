@@ -31,6 +31,13 @@ public sealed class RateLimitingOptions
     /// <summary>Permit count per minute for the shared <c>"unknown"</c> partition (un-attributable requests).</summary>
     public int UnknownPermitsPerMinute { get; set; } = 30;
 
+    /// <summary>
+    /// Per-client permits per minute for the global default limiter (019-C FR-C4), which covers every
+    /// endpoint without a named policy. Keyed by signed-in user, else trusted-edge client IP, else
+    /// the shared "unknown" bucket.
+    /// </summary>
+    public int GlobalPermitsPerMinute { get; set; } = 600;
+
     /// <summary>Trusted-edge verification used to safely resolve the real client IP.</summary>
     public TrustedEdgeOptions TrustedEdge { get; set; } = new();
 }

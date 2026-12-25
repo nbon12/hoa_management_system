@@ -22,6 +22,8 @@ public sealed class RateLimitingOptionsValidator : AbstractValidator<RateLimitin
             .WithMessage("RateLimiting:ResidentWritesPermitsPerMinute must be at least 1.");
         RuleFor(x => x.UnknownPermitsPerMinute).GreaterThanOrEqualTo(1)
             .WithMessage("RateLimiting:UnknownPermitsPerMinute must be at least 1.");
+        RuleFor(x => x.GlobalPermitsPerMinute).GreaterThanOrEqualTo(1)
+            .WithMessage("RateLimiting:GlobalPermitsPerMinute must be at least 1.");
 
         // Both-or-neither: a half-configured trusted edge can never trust a request, which would
         // silently route every client to the shared "unknown" bucket (a global-throttle regression).

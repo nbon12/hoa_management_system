@@ -1,12 +1,13 @@
 // <!-- REPOWISE:START domain=error-handling -->
 // Global exception handler: logs the unhandled exception server-side and returns a consistent,
-// client-safe error envelope ({ code, message, detail }). Whether `detail` carries the full
-// exception text is config-gated via DevToolsOptions.ExposeExceptionDetail (014 US3) instead of the
-// old host-name check (env.IsDevelopment()), which silently returned no detail in the deployed `Dev`
-// environment. The flag defaults to dev-like and is forced off in Production, so production responses
-// never leak stack traces or internal paths (FR-009/SC-007).
+// client-safe error envelope ({ code, message, correlationId, detail }). 019-C FR-C5: callers outside
+// local Development — the internet-reachable deployed `Dev` host included — get only a generic message
+// and a correlation ID; `detail` (the full exception) is filled only when
+// DevToolsOptions.ExposeExceptionDetail is on, which is possible in local Development alone. The same
+// correlation ID is logged with the exception, so support can find the full detail server-side.
 // <!-- REPOWISE:END -->
 
+using System.Diagnostics;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Diagnostics;
@@ -43,7 +44,10 @@ public class GlobalExceptionHandler(
             return true;
         }
 
-        logger.LogError(exception, "Unhandled exception: {Message}", exception.Message);
+        // The trace ID when tracing is on (matches the request log and the exported span), else the
+        // per-request identifier. Logged with the exception so it is the key into server-side detail.
+        var correlationId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier;
+        logger.LogError(exception, "Unhandled exception {CorrelationId}: {Message}", correlationId, exception.Message);
 
         var problem = new ProblemDetails
         {
@@ -56,7 +60,7 @@ public class GlobalExceptionHandler(
         context.Response.ContentType = "application/json";
 
         await context.Response.WriteAsJsonAsync(
-            new { code = "INTERNAL_ERROR", message = problem.Title, detail = problem.Detail },
+            new { code = "INTERNAL_ERROR", message = problem.Title, correlationId, detail = problem.Detail },
             ct);
 
         return true;

@@ -35,9 +35,9 @@ public class DebugGatingTests
     // ── DevTools:ExposeExceptionDetail (exception handler detail) ──────────────────────────
 
     [Theory]
-    [InlineData("Dev", true)]          // DG-1: deployed Dev → on by default
+    [InlineData("Dev", false)]         // DG-1 (019-C FR-C5): deployed Dev → generic error, no detail
     [InlineData("Development", true)]  // DG-2: local Development → on by default
-    [InlineData("Staging", false)]     // non dev-like → off
+    [InlineData("Staging", false)]     // non-local → off
     [InlineData("Production", false)]  // DG-3: production → off by default
     public void ExposeExceptionDetail_DefaultsByEnvironment(string environment, bool expected)
     {
@@ -52,6 +52,18 @@ public class DebugGatingTests
     {
         var options = new DevToolsOptions { ExposeExceptionDetail = true };
         options.ApplyEnvironmentDefaults(new FakeHostEnvironment { EnvironmentName = "Production" });
+
+        Assert.False(options.ExposeExceptionDetail);
+    }
+
+    [Theory]
+    [InlineData("Dev")]      // 019-C FR-C5: the internet-reachable Dev host never returns detail
+    [InlineData("Staging")]
+    [InlineData("Test")]
+    public void ExposeExceptionDetail_NonLocalForcesOff_EvenWhenConfiguredTrue(string environment)
+    {
+        var options = new DevToolsOptions { ExposeExceptionDetail = true };
+        options.ApplyEnvironmentDefaults(new FakeHostEnvironment { EnvironmentName = environment });
 
         Assert.False(options.ExposeExceptionDetail);
     }
