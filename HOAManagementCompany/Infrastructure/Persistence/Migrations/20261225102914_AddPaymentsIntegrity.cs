@@ -10,7 +10,8 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
     /// <list type="bullet">
     /// <item>New <c>SettlementReviewQueue</c> table (FR-B5). Additive.</item>
     /// <item><c>IX_LedgerEntries_TransactionId_EntryType</c>: at most one <c>Payment</c> entry per
-    /// transaction (FR-B2). Plain <c>CREATE UNIQUE INDEX</c> with no pre-flight pass: a historical
+    /// transaction (FR-B2). Historical won-dispute re-credits are first reclassified from
+    /// <c>Payment</c> to <c>Credit</c> (Down does not revert them). Plain <c>CREATE UNIQUE INDEX</c> with no pre-flight pass: a historical
     /// duplicate settlement credit fails this migration and halts startup on purpose. Resolve it
     /// with <c>specs/018-security-hardening-subspec-b/runbooks/ledger-dup-index-failure.md</c>.</item>
     /// <item>The global <c>IX_PaymentTransactions_IdempotencyKey</c> is replaced by the per-property
@@ -67,6 +68,18 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                 columns: new[] { "PropertyId", "IdempotencyKey" },
                 unique: true,
                 filter: "\"IdempotencyKey\" IS NOT NULL");
+
+            // Before 018 a won dispute re-credited with a second Payment row ("Dispute won – funds
+            // restored – …"). Those rows are legitimate, not duplicate credits, and 018 writes them
+            // as Credit. Reclassify the historical ones so the index below can build; the amount and
+            // balance are unchanged, only the entry type moves.
+            migrationBuilder.Sql("""
+                UPDATE "LedgerEntries"
+                SET "EntryType" = 'Credit'
+                WHERE "EntryType" = 'Payment'
+                  AND "TransactionId" IS NOT NULL
+                  AND "Description" LIKE 'Dispute won%';
+                """);
 
             migrationBuilder.CreateIndex(
                 name: "IX_LedgerEntries_TransactionId_EntryType",

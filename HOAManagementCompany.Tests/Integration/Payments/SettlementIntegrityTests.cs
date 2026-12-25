@@ -169,6 +169,59 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
     }
 
+    [Fact]
+    public async Task US1_1_FailureInsideSettlement_ViaWebhookEndpoint_LeavesNoHalfSettlement()
+    {
+        // The endpoint saves the inbox error with the same DbContext after a failed settlement; the
+        // rolled-back credit and status must not ride along on that save.
+        var txn = await SeedPendingAchAsync();
+        var trigger = $"fail_receipt_{txn.Id:N}";
+        await WithDbAsync(async db =>
+        {
+            await db.Database.ExecuteSqlRawAsync($"""
+                CREATE FUNCTION {trigger}() RETURNS trigger AS $$
+                BEGIN
+                  IF NEW."TransactionId" = '{txn.Id}' THEN RAISE EXCEPTION 'simulated crash'; END IF;
+                  RETURN NEW;
+                END $$ LANGUAGE plpgsql;
+                CREATE TRIGGER {trigger} BEFORE INSERT ON "Receipts" FOR EACH ROW EXECUTE FUNCTION {trigger}();
+                """);
+            return 0;
+        });
+        var eventId = $"evt_{Guid.NewGuid():N}";
+        try
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/webhooks/stripe")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new
+                {
+                    id = eventId, @object = "event", type = "payment_intent.succeeded",
+                    api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+                    data = new { @object = new { id = txn.StripePaymentIntentId, @object = "payment_intent", latest_charge = txn.StripeChargeId, amount_received = 25000L } },
+                }), System.Text.Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("Stripe-Signature", "t=1,v1=ok");
+            var res = await CreateClient().SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);   // acked; reconcile retries it
+            Assert.Equal(TransactionStatus.Pending, await StatusAsync(txn.Id));
+            Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+            Assert.False(await HasReceiptAsync(txn.Id));
+            var inbox = await WithDbAsync(db => db.WebhookEventInbox.AsNoTracking().FirstAsync(w => w.StripeEventId == eventId));
+            Assert.Equal(WebhookProcessingStatus.Received, inbox.Status);
+            Assert.NotNull(inbox.LastError);
+        }
+        finally
+        {
+            await WithDbAsync(async db =>
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    $"DROP TRIGGER IF EXISTS {trigger} ON \"Receipts\"; DROP FUNCTION IF EXISTS {trigger}();");
+                return 0;
+            });
+        }
+    }
+
     [Theory]
     [InlineData("redelivery")]
     [InlineData("reconciliation")]
@@ -193,6 +246,33 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
         Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
         Assert.True(await HasReceiptAsync(txn.Id));
+        // The collapse keeps the settlement references fetched for this event.
+        Assert.NotNull(await WithDbAsync(db => db.PaymentTransactions
+            .Where(t => t.Id == txn.Id).Select(t => t.StripeBalanceTransactionId).FirstAsync()));
+    }
+
+    [Fact]
+    public async Task FR_B2_DisputeWon_ReCreditsAsCredit_NotASecondPayment()
+    {
+        var txn = await SeedPendingAchAsync();
+        await ProcessWebhookAsync(SucceededEvent(txn, 25000));
+        await ProcessWebhookAsync(EventUtility.ParseEvent(JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type = "charge.dispute.created",
+            api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+            data = new { @object = new { id = $"dp_{Guid.NewGuid():N}", @object = "dispute", charge = txn.StripeChargeId, status = "needs_response" } },
+        })));
+        await ProcessWebhookAsync(EventUtility.ParseEvent(JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type = "charge.dispute.closed",
+            api_version = StripeConfiguration.ApiVersion, request = (string?)null,
+            data = new { @object = new { id = $"dp_{Guid.NewGuid():N}", @object = "dispute", charge = txn.StripeChargeId, status = "won" } },
+        })));
+
+        Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
+        Assert.Equal(1, await PaymentCreditsAsync(txn.Id));
+        Assert.Equal(1, await WithDbAsync(db =>
+            db.LedgerEntries.CountAsync(e => e.TransactionId == txn.Id && e.EntryType == LedgerEntryType.Credit)));
     }
 
     [Fact]
@@ -359,6 +439,21 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
 
         Assert.Equal(0, await LedgerRowsAsync(txn.Id));
         Assert.True(await WithDbAsync(db => db.SettlementReviewQueue.AnyAsync(i => i.TransactionId == txn.Id)));
+
+        // Held for an operator now: later sweeps leave it alone and don't count it as resolved,
+        // even if Stripe would now report a matching amount.
+        StripeReportsSucceeded(txn, 17500);
+        using (var scope = Services.CreateScope())
+        {
+            var processor = scope.ServiceProvider.GetRequiredService<WebhookProcessor>();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var tracked = await db.PaymentTransactions.FirstAsync(t => t.Id == txn.Id);
+            Assert.Equal(SettlementOutcome.HeldForReview,
+                await processor.SettleSucceededAsync(tracked, txn.StripeChargeId, 17400));
+        }
+        await ReconcileAsync();
+        Assert.Equal(0, await LedgerRowsAsync(txn.Id));
+        Assert.Equal(TransactionStatus.Pending, await StatusAsync(txn.Id));
     }
 
     [Theory]
@@ -469,6 +564,26 @@ public class SettlementIntegrityTests(TestDatabaseFixture fixture) : PaymentTest
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Equal("ALREADY_CLOSED",
             JsonDocument.Parse(await again.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Close_ConcurrentResolveAndDismiss_ExactlyOneWins()
+    {
+        var item = await SeedReviewItemAsync();
+        var client = CreateClient();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => client.SendAsync(OperatorRequest(
+            HttpMethod.Post,
+            $"/api/v1/payments/settlement-review/{item.Id}/{(i % 2 == 0 ? "resolve" : "dismiss")}",
+            new { resolutionNote = $"attempt {i}" }))));
+
+        Assert.Equal(1, results.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(5, results.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        var winner = results.Single(r => r.StatusCode == HttpStatusCode.OK);
+        var body = JsonDocument.Parse(await winner.Content.ReadAsStringAsync()).RootElement;
+        var stored = await WithDbAsync(db => db.SettlementReviewQueue.AsNoTracking().FirstAsync(i => i.Id == item.Id));
+        Assert.Equal(body.GetProperty("resolutionNote").GetString(), stored.ResolutionNote);
+        Assert.Equal(body.GetProperty("status").GetString(), stored.Status.ToString().ToLowerInvariant());
     }
 
     [Fact]

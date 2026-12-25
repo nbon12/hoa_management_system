@@ -1,10 +1,11 @@
 # Runbook: LedgerEntries unique-index migration failure (FR-B0 / FR-B2)
 
-**When**: A deploy halts at Cloud Run startup because the `AddLedgerSettlementUniqueIndex` migration failed with a unique-constraint violation on `IX_LedgerEntries_TransactionId_EntryType`. This means a **historical duplicate settlement credit** already exists (two `Payment` entries for the same `TransactionId`). Sub-Spec B is forward-only (FR-B0) and does **not** auto-repair; the failing index is the surfacing mechanism.
+**When**: A deploy halts at Cloud Run startup because the `AddPaymentsIntegrity` migration failed with a unique-constraint violation on `IX_LedgerEntries_TransactionId_EntryType`. This means a **historical duplicate settlement credit** already exists (two `Payment` entries for the same `TransactionId`). Sub-Spec B is forward-only (FR-B0) and does **not** auto-repair; the failing index is the surfacing mechanism.
 
 ## Impact
 - The new revision will not start; Cloud Run keeps the prior healthy revision serving 100% traffic. No user-facing outage.
-- No data is changed by the failed migration (it is a single `CREATE UNIQUE INDEX`).
+- No data is changed by the failed migration: the migration runs in one transaction, so its won-dispute reclassification rolls back with the failed index.
+- Won disputes are not the cause. Before 018 a won dispute re-credited with a second `Payment` row described "Dispute won – funds restored – …". The migration reclassifies those rows to `Credit` before it builds the index. Anything left over is a real duplicate.
 
 ## Diagnose
 
@@ -31,9 +32,9 @@ ORDER BY le."Sequence";
 ## Resolve (per case — no bulk automation)
 
 1. Confirm which credit is the legitimate one (earliest `Sequence` / matching receipt / matching payout).
-2. The ledger is append-only: **do not hard-delete**. Post a **compensating Reversal entry** (EntryType=`Reversal`, negative of the erroneous credit) via the normal ledger service so balances net correct and the audit trail is preserved. The Reversal has a different `EntryType`, so it does not conflict with the new unique index.
-3. Re-run `EXPLAIN`/the diagnose query to confirm the offending `(TransactionId, 'Payment')` group is now a single row (the duplicate credit still exists historically but is netted by the reversal — the unique index is on live rows, so if a true duplicate row remains, escalate to a data-fix change request rather than deleting under time pressure).
-4. If a genuine duplicate **row** must be removed (not just netted) to satisfy the index, do it as a reviewed, backed-up, separately-approved data migration — never ad hoc during a deploy.
+2. Net the erroneous credit: post a compensating `Reversal` entry for its amount through the normal ledger service, so the balance is correct and the audit trail is kept. The `Reversal` has its own entry type, so it doesn't touch the index.
+3. The index still can't build while both rows are `Payment`. Reclassify the erroneous row (not the legitimate one) to `Adjustment`, keeping its amount, in the same reviewed data change: `UPDATE "LedgerEntries" SET "EntryType" = 'Adjustment' WHERE "Id" = '<erroneous-entry-id>';`. Don't hard-delete ledger rows.
+4. Re-run the diagnose query and confirm no `(TransactionId, 'Payment')` group has more than one row.
 5. Redeploy. The migration now applies cleanly.
 
 ## Prevent

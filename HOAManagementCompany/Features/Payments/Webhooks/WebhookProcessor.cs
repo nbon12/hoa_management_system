@@ -25,6 +25,17 @@ namespace HOAManagementCompany.Features.Payments.Webhooks;
 /// <see cref="PaymentTransaction"/> by Stripe reference, never mutates ledger rows (only appends
 /// compensating entries), and is safe to re-run (FR-014, FR-017).
 /// </summary>
+/// <summary>What <see cref="WebhookProcessor.SettleSucceededAsync"/> did with a succeeded payment.</summary>
+public enum SettlementOutcome
+{
+    /// <summary>This call wrote the credit and moved the transaction to Succeeded.</summary>
+    Settled,
+    /// <summary>Already settled (card path, an earlier settler, or a collapsed replay); no new credit.</summary>
+    AlreadySettled,
+    /// <summary>Amount mismatch: no credit, transaction left Pending, review record exists.</summary>
+    HeldForReview,
+}
+
 public sealed class WebhookProcessor(
     ApplicationDbContext db,
     LedgerService ledger,
@@ -86,7 +97,7 @@ public sealed class WebhookProcessor(
     /// otherwise the settlement is held for review (FR-B5). Shared by the webhook and the
     /// reconciliation sweep (FR-033).
     /// </summary>
-    public async Task SettleSucceededAsync(
+    public async Task<SettlementOutcome> SettleSucceededAsync(
         PaymentTransaction txn, string? chargeId, long amountReceivedMinor, CancellationToken ct = default)
     {
         if (!string.IsNullOrEmpty(chargeId)) txn.StripeChargeId = chargeId;
@@ -97,14 +108,17 @@ public sealed class WebhookProcessor(
         {
             txn.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
-            return;
+            return SettlementOutcome.AlreadySettled;
         }
 
         if (!SettlementAmounts.Matches(txn.Total, amountReceivedMinor))
         {
             await HoldForReviewAsync(txn, amountReceivedMinor, ct);
-            return;
+            return SettlementOutcome.HeldForReview;
         }
+
+        // Settlement references gathered above; kept so a collapsed replay can still store them.
+        var references = SettlementReferences.From(txn);
 
         try
         {
@@ -117,6 +131,10 @@ public sealed class WebhookProcessor(
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
                 txn.Status = TransactionStatus.Succeeded;
                 txn.UpdatedAt = DateTimeOffset.UtcNow;
+                // Write the whole row on every attempt. A failed attempt's SaveChanges already
+                // accepted Status = Succeeded as the tracked original, so a retry would otherwise
+                // skip the status column and commit the credit beside a Pending row.
+                db.Entry(txn).State = EntityState.Modified;
                 await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
                     $"Online Payment – ACH – {txn.StripeChargeId}", ct: ct);
                 await EnsureReceiptAsync(txn, ct);
@@ -124,10 +142,21 @@ public sealed class WebhookProcessor(
                 await tx.CommitAsync(ct);
             });
             metrics.RecordPaymentProcessed("succeeded");
+            return SettlementOutcome.Settled;
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex, PaymentIndexNames.SettlementCredit))
         {
-            await CollapseSettlementReplayAsync(txn, ct);
+            await CollapseSettlementReplayAsync(txn, references, ct);
+            return SettlementOutcome.AlreadySettled;
+        }
+        catch
+        {
+            // The database rolled the unit back; drop it from the change tracker too, so the
+            // caller's next SaveChanges (e.g. the webhook inbox recording the error) can't write a
+            // half-settlement after the fact (FR-B1).
+            DiscardPendingSettlementWrites(txn);
+            await db.Entry(txn).ReloadAsync(CancellationToken.None);
+            throw;
         }
     }
 
@@ -137,19 +166,41 @@ public sealed class WebhookProcessor(
     /// stored row is still Pending — a credit committed without its status flip before 018 — finish
     /// the status and receipt without crediting again.
     /// </summary>
-    private async Task CollapseSettlementReplayAsync(PaymentTransaction txn, CancellationToken ct)
+    private async Task CollapseSettlementReplayAsync(
+        PaymentTransaction txn, SettlementReferences references, CancellationToken ct)
     {
         DiscardPendingSettlementWrites(txn);
         await db.Entry(txn).ReloadAsync(ct);
         logger.LogInformation(
             "Settlement credit for transaction {TransactionId} already exists; replay collapsed with no new credit",
             txn.Id);
-        if (txn.Status != TransactionStatus.Pending) return;
 
-        txn.Status = TransactionStatus.Succeeded;
+        // The reload dropped the charge and payout references fetched for this event; keep any the
+        // stored row lacks, so reconciliation data isn't lost on the collapse path.
+        references.FillMissing(txn);
+        if (txn.Status == TransactionStatus.Pending)
+        {
+            txn.Status = TransactionStatus.Succeeded;
+            await EnsureReceiptAsync(txn, ct);
+        }
         txn.UpdatedAt = DateTimeOffset.UtcNow;
-        await EnsureReceiptAsync(txn, ct);
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The settlement references a settler gathers before its database transaction.</summary>
+    private sealed record SettlementReferences(
+        string? ChargeId, string? BalanceTransactionId, decimal? ProcessorFeeAmount, string? PayoutId)
+    {
+        public static SettlementReferences From(PaymentTransaction t) =>
+            new(t.StripeChargeId, t.StripeBalanceTransactionId, t.ProcessorFeeAmount, t.StripePayoutId);
+
+        public void FillMissing(PaymentTransaction t)
+        {
+            t.StripeChargeId ??= ChargeId;
+            t.StripeBalanceTransactionId ??= BalanceTransactionId;
+            t.ProcessorFeeAmount ??= ProcessorFeeAmount;
+            t.StripePayoutId ??= PayoutId;
+        }
     }
 
     /// <summary>
@@ -192,10 +243,13 @@ public sealed class WebhookProcessor(
         if (!alreadyQueued) metrics.RecordPaymentProcessed("held_for_review");
     }
 
-    /// <summary>Detaches unsaved ledger/receipt rows for this transaction left by a failed attempt.</summary>
+    /// <summary>
+    /// Detaches every tracked ledger/receipt row for this transaction, whatever its state: a failed
+    /// attempt's SaveChanges can leave them Unchanged although its transaction rolled back.
+    /// </summary>
     private void DiscardPendingSettlementWrites(PaymentTransaction txn)
     {
-        foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
         {
             if ((entry.Entity is LedgerEntry le && le.TransactionId == txn.Id)
                 || (entry.Entity is Receipt r && r.TransactionId == txn.Id))

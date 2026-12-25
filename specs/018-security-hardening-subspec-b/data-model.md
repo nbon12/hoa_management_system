@@ -46,9 +46,11 @@ Entity `SettlementReviewItem` (table `SettlementReviewQueue`). Holds settlements
 
 ## Migration ordering (applied idempotently at startup)
 
-1. `CreateSettlementReviewQueue` — additive new table (safe).
-2. `AddLedgerSettlementUniqueIndex` — additive index; may fail loud on historical dup (runbook).
-3. `RepartitionIdempotencyKeyIndex` — drop-and-recreate unique index; pre-check + rollback note (§3 destructive).
+*(As built, 2026-12-25: one migration, `AddPaymentsIntegrity`, runs these steps in this order.)*
+
+1. `CreateSettlementReviewQueue`: additive new table (safe).
+2. Reclassify historical won-dispute re-credits (`Description LIKE 'Dispute won%'`) from `Payment` to `Credit`, then add the ledger index. It may still fail loud on a real historical duplicate (runbook).
+3. Drop and recreate the idempotency unique index as per-property. This can't fail on existing rows (research, Implementation decisions); the rollback note is in the migration.
 
 ## Tenancy (constitution §3)
 

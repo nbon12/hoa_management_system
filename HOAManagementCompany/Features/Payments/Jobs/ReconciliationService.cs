@@ -37,7 +37,9 @@ public sealed class ReconciliationService(
             .Where(t => t.Status == TransactionStatus.Pending
                      && t.PaymentMethod == PaymentMethod.Ach
                      && t.CreatedAt <= cutoff
-                     && t.StripePaymentIntentId != null)
+                     && t.StripePaymentIntentId != null
+                     // A settlement held for review stays Pending on purpose; an operator owns it now.
+                     && !db.SettlementReviewQueue.Any(r => r.TransactionId == t.Id))
             .ToListAsync(ct);
 
         var resolved = 0;
@@ -46,8 +48,8 @@ public sealed class ReconciliationService(
             var pi = await gateway.GetPaymentIntentAsync(txn.StripePaymentIntentId!, ct);
             if (pi.Status == "succeeded")
             {
-                await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
-                resolved++;
+                var outcome = await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
+                if (outcome != SettlementOutcome.HeldForReview) resolved++;
             }
             else if (pi.Status is "canceled" or "requires_payment_method")
             {

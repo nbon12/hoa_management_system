@@ -9,6 +9,8 @@ const MOCK_LEDGER: LedgerEntry[] = [
   { id: '2', date: '2026-01-05', description: 'Online Payment – Thank You',         type: 'Payment',           charge: 0,   payment: 250, balance: 0,   docNumber: 'PMT202601' },
   { id: '3', date: '2026-02-01', description: 'Regular Assessment – February 2026', type: 'Regular Assessment', charge: 250, payment: 0,   balance: 250, docNumber: 'RA202602' },
   { id: '4', date: '2026-03-01', description: 'Late Fee',                            type: 'Late Fee',          charge: 50,  payment: 0,   balance: 300, docNumber: 'LF202603' },
+  // 018: a won dispute's restored funds arrive as a Credit entry carrying a payment amount.
+  { id: '5', date: '2026-03-10', description: 'Dispute won – funds restored – dp_1',  type: 'Credit' as any,     charge: 0,   payment: 175, balance: 125, docNumber: '' },
 ];
 
 // Masked methods only — TransactionDto never carries raw card/bank data (SC-001).
@@ -59,6 +61,14 @@ describe('StatementComponent', () => {
 
   it('shows all mock ledger entries by default', () => {
     expect(comp.filteredEntries().length).toBe(MOCK_LEDGER.length);
+  });
+
+  it('labels a row by its amount, so a Credit with a payment amount reads as a payment', () => {
+    const rows = Array.from(el.querySelectorAll('tbody tr')) as HTMLElement[];
+    const pill = (text: string) => rows.find(r => r.textContent?.includes(text))?.querySelector('.pill')?.textContent?.trim();
+    expect(pill('Dispute won')).toBe('payment');
+    expect(pill('Online Payment')).toBe('payment');
+    expect(pill('Late Fee')).toBe('charge');
   });
 
   it('shows balance footer', () => {

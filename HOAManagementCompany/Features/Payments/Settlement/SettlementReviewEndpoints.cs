@@ -118,16 +118,22 @@ public abstract class CloseSettlementReviewEndpoint(ApplicationDbContext db, IOp
     {
         SettlementReviewGate.Require(HttpContext, options);
 
-        var item = await db.SettlementReviewQueue.FirstOrDefaultAsync(i => i.Id == req.Id, ct)
-            ?? throw new DomainException("NOT_FOUND", "Settlement review item not found.", StatusCodes.Status404NotFound);
-        if (item.Status != SettlementReviewStatus.Open)
-            throw new DomainException("ALREADY_CLOSED", "Settlement review item is already closed.", StatusCodes.Status409Conflict);
+        // One conditional UPDATE, so two concurrent closes can't both win: only the request that
+        // finds the item still Open changes it; the other gets 409.
+        var now = DateTimeOffset.UtcNow;
+        var note = req.ResolutionNote.Trim();
+        var closed = await db.SettlementReviewQueue
+            .Where(i => i.Id == req.Id && i.Status == SettlementReviewStatus.Open)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(i => i.Status, TargetStatus)
+                .SetProperty(i => i.ResolvedAt, now)
+                .SetProperty(i => i.ResolvedByUserId, req.ResolvedByUserId)
+                .SetProperty(i => i.ResolutionNote, note), ct);
 
-        item.Status = TargetStatus;
-        item.ResolvedAt = DateTimeOffset.UtcNow;
-        item.ResolvedByUserId = req.ResolvedByUserId;
-        item.ResolutionNote = req.ResolutionNote.Trim();
-        await db.SaveChangesAsync(ct);
+        var item = await db.SettlementReviewQueue.AsNoTracking().FirstOrDefaultAsync(i => i.Id == req.Id, ct)
+            ?? throw new DomainException("NOT_FOUND", "Settlement review item not found.", StatusCodes.Status404NotFound);
+        if (closed == 0)
+            throw new DomainException("ALREADY_CLOSED", "Settlement review item is already closed.", StatusCodes.Status409Conflict);
 
         Logger.LogInformation(
             "audit payments.settlement-review {Status} item {ItemId} transaction {TransactionId} property {PropertyId}",
