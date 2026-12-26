@@ -4,16 +4,16 @@ Verified by `HOAManagementCompany.Tests/Unit/Configuration/DebugGatingTests.cs` 
 
 ## Exception detail (`GlobalExceptionHandler`)
 
-Response shape is unchanged: `{ code, message, detail }`. Only `detail` population is gated.
+Response shape: `{ code, message, correlationId, detail }` (`correlationId` added by PR #102, 019 FR-C5). Only `detail` population is gated.
 
-> *DG-1 and DG-5 describe current behavior. They are superseded by specs/016-security-hardening Sub-spec C FR-C5: deployed `Dev` must not return exception detail (generic message + correlation ID). Not yet implemented.*
+> *Amended 2026-12-25 by PR #102 (specs/019-security-hardening-subspec-c FR-C5): deployed `Dev` no longer returns exception detail, only a generic message and a correlation ID. DG-1 used to be populated, and the invariant in DG-4 used to cover only Production.*
 
 | # | Environment | `DevTools:ExposeExceptionDetail` | Expected `detail` | Maps to |
 |---|-------------|----------------------------------|-------------------|---------|
-| DG-1 | `Dev` (deployed) | unset (default) | populated (`exception.ToString()`) | US3 #1; SC-006 |
-| DG-2 | `Development` (local) | unset (default) | populated | US3 #1 |
+| DG-1 | `Dev` (deployed) | unset (default) | `null` | 019 FR-C5 |
+| DG-2 | `Development` (local) | unset (default) | populated (`exception.ToString()`) | US3 #1 |
 | DG-3 | `Production` | unset | `null` | US3 #2; SC-007 |
-| DG-4 | `Production` | `true` (attempted override) | `null` (hard invariant wins) | US3 #2; FR-009/SC-007 |
+| DG-4 | `Production`, and any other environment except `Development` | `true` (attempted override) | `null` (hard invariant wins) | US3 #2; FR-009/SC-007; 019 FR-C5 |
 | DG-5 | `Dev` | `false` (explicit) | `null` | FR-008 (config wins, safe direction) |
 
 ## SQL-text capture (`ObservabilityOptions.CaptureSqlText`)

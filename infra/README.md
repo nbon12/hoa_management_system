@@ -133,7 +133,9 @@ destroys it when the PR closes, `pr-env-sweep.yml` reclaims orphaned or inactive
 
 ### Required GitHub configuration
 
-**Repository secrets** (consumed by both workflows): `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`,
+**Repository secrets** (consumed by both workflows, except `DEPLOY_ALERT_WEBHOOK_URL` and
+`TF_VAR_OPERATOR_SECRETS`, which only `infra-apply.yml` gets; `infra-plan.yml` plans with placeholders
+for those two, 021 FR-E3): `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`,
 `GCP_PROJECT_ID`, `NEON_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 `CLOUDFLARE_ZONE_ID`, `DEPLOY_ALERT_WEBHOOK_URL`, `TF_VAR_BILLING_ACCOUNT_ID` (the GCP billing account,
 `XXXXXX-XXXXXX-XXXXXX`, that the 013 PR-environment budget in `environments/dev/budget.tf` is created

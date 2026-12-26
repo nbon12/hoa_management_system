@@ -413,7 +413,8 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | `RecurringPaymentRequest.mandateAccepted` | Must be `true` |
 | `RecurringPaymentRequest.draftDay` | 1–28 |
 | `RecurringPaymentRequest.fixedAmount` | Required (non-null) when `amountType = fixed` |
-| Pagination `page` | Min 1 |
-| Pagination `pageSize` | Min 1, max 200, default 50 |
+| Ledger `page` | Min 1 |
+| Ledger `pageSize` | Min 1, max 200, default 50 |
+| Announcements, violations, events and documents `limit` / `offset` | `limit` 1–100, default 50; `offset` ≥ 0. Clamped, never rejected. `page`/`pageSize` are deprecated aliases (019 FR-C2, PR #102) |
 | `PATCH /property/directory-fields/{key}` | `key` must match a known `DirectoryField.FieldKey` for the property |
-| `PATCH /property/owner` email | Valid email format if supplied |
+| `PATCH /property/owner` email | Valid email format if supplied; applied only after `POST /property/owner/email/confirm` (019 FR-C6, PR #102) |

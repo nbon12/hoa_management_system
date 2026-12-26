@@ -227,7 +227,9 @@ masked content; confirm no alert is sent when the resident has not opted in.
 - **FR-006**: On a successful card one-time payment, the system MUST write a transaction
   audit record (Succeeded) and a ledger entry at submission. For ACH one-time payments,
   the transaction audit record is written as Pending at submission and the ledger entry
-  MUST be written only when the success webhook confirms settlement.
+  MUST be written only when the success webhook confirms settlement. *(Extended by 018 FR-B5,
+  PR #399: and only when the amount received equals the transaction total. Otherwise the payment
+  stays Pending and is held for review.)*
 - **FR-007**: On a failed one-time payment, the system MUST write a transaction audit
   record capturing the failure code and message, and return an error to the caller.
 - **FR-007a**: Payment-initiation endpoints MUST accept a client-generated idempotency key.

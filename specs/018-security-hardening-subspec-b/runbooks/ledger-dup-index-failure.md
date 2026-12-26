@@ -14,13 +14,14 @@ Run against the target database (Dev/prod):
 ```sql
 SELECT "TransactionId", "EntryType", COUNT(*) AS n, ARRAY_AGG("Id") AS entry_ids
 FROM "LedgerEntries"
-WHERE "TransactionId" IS NOT NULL
+WHERE "TransactionId" IS NOT NULL AND "EntryType" = 'Payment'
+  AND "Description" NOT LIKE 'Dispute won%'
 GROUP BY "TransactionId", "EntryType"
 HAVING COUNT(*) > 1
 ORDER BY n DESC;
 ```
 
-Each row is a duplicate group. For a duplicate `Payment` group, inspect the entries and the parent transaction:
+Each row is a duplicate settlement credit. (Other entry types, such as repeat partial refunds, may legitimately repeat, and the migration reclassifies the won-dispute rows itself, so the query leaves both out.) Inspect the entries and the parent transaction:
 
 ```sql
 SELECT le."Id", le."Sequence", le."PaymentAmount", le."RunningBalance", le."CreatedAt", le."Description"

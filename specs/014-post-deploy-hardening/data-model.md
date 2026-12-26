@@ -31,7 +31,7 @@ No persistent/relational data is introduced or changed (no entities, tables, or 
 | Field | Type | Default | Notes |
 |-------|------|---------|-------|
 | `E2ECleanupEnabled` | bool | (existing) | Already used by `E2ECleanupEndpoint`. |
-| `ExposeExceptionDetail` | bool | `IsDevLike(env)` | New. Populates `GlobalExceptionHandler` `detail`. **Forced `false` in Production** regardless of config (mirrors the Swagger invariant). |
+| `ExposeExceptionDetail` | bool? | `env.IsDevelopment()` | New. Populates `GlobalExceptionHandler` `detail`. **Forced `false` outside local `Development`** regardless of config. *(Amended 2026-12-25 by PR #102, 019 FR-C5: it used to default on in deployed `Dev` and was forced off only in Production.)* |
 
 **Validation** (FluentValidation, fail-fast at startup per Constitution §8 — *new config MUST ship with its validator*): `DevToolsOptions` is bound-and-validated at startup. The booleans have no range constraint, but the validator MUST exist and be registered so the class participates in the fail-fast startup-validation pipeline (mirrors `RateLimitingOptions` and the 008-config-validation pattern).
 

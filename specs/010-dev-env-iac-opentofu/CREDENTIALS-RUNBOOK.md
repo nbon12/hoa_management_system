@@ -208,8 +208,8 @@ Two consumers need GitHub config; they overlap, so set each secret once.
 | `CLOUDFLARE_API_TOKEN` | `tofu output -raw cloudflare_api_token` | 009 deploy + infra CI |
 | `CLOUDFLARE_ACCOUNT_ID` | `tofu output -raw cloudflare_account_id` | 009 deploy + infra CI |
 | `CLOUDFLARE_ZONE_ID` | the zone id | infra CI |
-| `DEPLOY_ALERT_WEBHOOK_URL` | `tofu output -raw deploy_alert_webhook_url` | 009 deploy + infra CI |
-| `TF_VAR_OPERATOR_SECRETS` | JSON of the 8 operator secrets (see below) | infra CI only |
+| `DEPLOY_ALERT_WEBHOOK_URL` | `tofu output -raw deploy_alert_webhook_url` | 009 deploy + `infra-apply` (`infra-plan` uses a placeholder, 021 FR-E3) |
+| `TF_VAR_OPERATOR_SECRETS` | JSON of the 8 operator secrets (see below) | `infra-apply` only (`infra-plan` uses placeholders, 021 FR-E3) |
 | `TF_VAR_BILLING_ACCOUNT_ID` | the GCP billing account id | infra CI only (013 PR-env budget; `billing_account_id` has no default) |
 
 `TF_VAR_OPERATOR_SECRETS` is the `operator_secrets` map as one **JSON object**:

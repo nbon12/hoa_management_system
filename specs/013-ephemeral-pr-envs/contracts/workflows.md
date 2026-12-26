@@ -10,7 +10,7 @@ Three new workflows, plus the manual `pr-env-repair.yml` added for issue #234. A
 | Paths | `HOAManagementCompany/**`, `neko-hoa/**`, `infra/modules/pr-environment/**`, `infra/environments/pr/**`, `.github/workflows/pr-env.yml`, `.github/actions/pr-env-tofu-init/**` |
 | Guard | `github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false` |
 | Concurrency | `group: pr-env-${{ github.event.number }}`, `cancel-in-progress: false` (was `true` until issue #234: a cancelled `tofu apply` strands its state lock and leaves untracked resources; GitHub still keeps only the newest pending run) |
-| Auth | WIF (`google-github-actions/auth@v3`, SHA-pinned in `.github/actions/pr-env-tofu-init`) as deployer SA; infra secrets are repo-level, with no GitHub Environment gate (amended by PR #70, "drop pr-preview GitHub Environment"; fork safety comes from `pull_request` + the head-repo guard + the external-contributor approval setting, see spec Assumptions › Fork policy) |
+| Auth | WIF (`google-github-actions/auth@v3`, SHA-pinned in `.github/actions/pr-env-tofu-init`) as deployer SA; infra secrets are repo-level, with no GitHub Environment gate (amended by PR #70, "drop pr-preview GitHub Environment"; fork safety comes from `pull_request` + the head-repo guard + the external-contributor approval setting, see spec Assumptions › Fork policy). The Neon, Cloudflare and database credentials are set only on the steps that use them, never on the job, so `npm ci`, the build and the e2e steps don't get them as env vars (021 FR-E4, PR #388). FR-E4 is only partly met: those steps still share the job with the GCP auth and can write `$GITHUB_ENV`/`$GITHUB_PATH`, until the build and e2e move to separate jobs (021 spec, issue #98) |
 
 **Steps of the single `pr-env` job (ordered gates; first failure stops and fails the PR check, FR-009):**
 1. `build-image` → `docker build` + push `<region>-docker.pkg.dev/<project>/images-dev/nekohoa-api:pr-<n>-<sha>` (Artifact Registry; amended 2026-10-28 by PR #242, was Docker Hub `sakurapatch/nekohoa-api`)
@@ -23,7 +23,7 @@ Three new workflows, plus the manual `pr-env-repair.yml` added for issue #234. A
 4. `stripe-webhook` → create test webhook → write `pr-<n>-stripe-webhook` secret (D9)
 5. `deploy` → `gcloud run deploy` the PR image, image only (tofu creates the service with a placeholder image)
 6. `health` → poll `<api_url>/health` (≤300s) for migrations+seed
-7. `frontend` → Angular build with PR API base URL → `wrangler pages deploy --branch=pr-<n>` (D5)
+7. `frontend` → Angular build with PR API base URL, with no Cloudflare credentials → separate deploy step: the SHA-pinned `cloudflare/wrangler-action` runs `pages deploy --branch=pr-<n>` (D5; split by PR #388)
 8. `reachability` → per-PR Neon host + `aws s3 ls` of the per-PR R2 bucket (US1 infra evidence)
 9. `e2e` → Cypress (`CYPRESS_BASE_URL`/`DEV_API_BASE_URL`) then Playwright (`PLAYWRIGHT_BASE_URL`/`PLAYWRIGHT_API_URL`)
 10. `report` → upsert a sticky PR comment with `{api, web}` URLs + status
