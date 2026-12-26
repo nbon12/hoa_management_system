@@ -3,10 +3,10 @@
 **Feature**: 006-stripe-payments | **Date**: 2026-06-06
 **Base path**: Paths below are shown relative to `/payments/`; the deployed prefix is
 `/api/v1` (FastEndpoints `RoutePrefix`), so the real path is e.g. `/api/v1/payments/intent`.
-**Auth**: All endpoints require a valid JWT (`Authorization: Bearer <token>`) and a `propertyId` claim — **except** the webhook endpoint (Stripe signature) and the `/payments/jobs/*` endpoints (`X-Scheduler-Secret` header). *Superseded in part by specs/030-company-administration (FR-024g, FR-012a):* the `propertyId` claim only selects the home. Every resident endpoint re-checks the caller's resident link and the community's status on each request: no link → `403 PROPERTY_ACCESS_DENIED`; Onboarding community → `409 COMMUNITY_NOT_ACTIVE`; Archived community → `409 COMMUNITY_ARCHIVED`, except reads of the ledger, statements, receipts and transactions.
+**Auth**: All endpoints require a valid JWT (`Authorization: Bearer <token>`) and a `propertyId` claim — **except** the webhook endpoint (Stripe signature) and the `/payments/jobs/*` and, since 018 (PR #399), `/payments/settlement-review*` endpoints (`X-Scheduler-Secret` header; the latter are in `specs/018-security-hardening-subspec-b/contracts/settlement-review.md`). *Superseded in part by specs/030-company-administration (FR-024g, FR-012a):* the `propertyId` claim only selects the home. Every resident endpoint re-checks the caller's resident link and the community's status on each request: no link → `403 PROPERTY_ACCESS_DENIED`; Onboarding community → `409 COMMUNITY_NOT_ACTIVE`; Archived community → `409 COMMUNITY_ARCHIVED`, except reads of the ledger, statements, receipts and transactions.
 **Error shape**: `{ "code": "string", "message": "string" }` (existing convention). Request-validation failures return `422` with `{ "code": "VALIDATION_ERROR", "message": "…", "errors": [{ "field", "message" }] }`. An unhandled Stripe API error returns `500` (global exception handler).
 **Timestamps**: UTC, ISO 8601
-**Idempotency**: `POST /payments/intent` and `/payments/one-time/confirm` accept an `Idempotency-Key` header (FR-007a); `POST /payments/recurring/setup-intent` does not. A repeated key returns the original result and is forwarded to Stripe; keys are persisted durably (survive restarts, FR-035).
+**Idempotency**: `POST /payments/intent` and `/payments/one-time/confirm` accept an `Idempotency-Key` header (FR-007a); `POST /payments/recurring/setup-intent` does not. A repeated key returns the original result; keys are persisted durably (survive restarts, FR-035). Keys are scoped to the property: two properties may use the same one, and `/payments/intent` forwards the key to Stripe as `{propertyId:N}:{key}` (018 FR-B4, PR #399).
 **Fee fields**: money responses split `baseAmount`/`gross` and `fee` as distinct fields (FR-004b); never a single combined total only.
 
 ---
@@ -315,7 +315,7 @@ Updates alert opt-in preferences.
 **Validation**:
 - `smsOptIn = true` with no phone in the request or on file → `422`
 - `alertPhone`, when given, must be E.164 → `422`
-- Email alerts go to the owner's email on file (`Owner.Email`, editable via `PATCH /property/owner`); there is no separate alert email.
+- Email alerts go to the owner's email on file (`Owner.Email`, editable via `PATCH /property/owner`, and applied once the owner confirms the code sent to the new address, 019 FR-C6); there is no separate alert email.
 - Each channel whose state changes appends an `AlertConsent` row (FR-031).
 
 **Response 200**: Same shape as `GET /payments/alert-preferences`
@@ -335,11 +335,11 @@ Stripe webhook endpoint. Unauthenticated by JWT — authenticated by Stripe sign
 2. Verify `Stripe-Signature` via `EventUtility.ConstructEvent` with timestamp tolerance (FR-030); return `400` on failure **without mutating data**.
 3. Durably capture into `WebhookEventInbox` by `StripeEventId` (unique); if it already exists and is `Processed`, return `200` immediately (duplicate); a `Received` row is processed again. Processing runs in the same request after the capture is saved, and `200` is returned whether processing succeeds or fails (a failure leaves the row `Received` for the reconcile retry) (FR-032).
 4. Route by `event.Type`:
-   - `payment_intent.succeeded` → transition `PaymentTransaction` to Succeeded; write `LedgerEntry` if was Pending (ACH settlement)
+   - `payment_intent.succeeded` → transition `PaymentTransaction` to Succeeded; write `LedgerEntry` if was Pending (ACH settlement). If the amount received differs from the total, write no credit and hold the payment for review (018 FR-B5, PR #399)
    - `payment_intent.payment_failed` → transition to Failed; store `FailureCode` + `FailureMessage`; trigger alert if recurring + opted in
    - `charge.refunded` → `PartiallyRefunded`/`Refunded` from the cumulative `amount_refunded`; compensating `Refund` ledger entry
    - `charge.dispute.created` → `Disputed`; compensating `Chargeback` entry
-   - `charge.dispute.closed` → won: `Succeeded` plus a restoring entry; lost: `DisputeLost` (plus the NSF fee when enabled)
+   - `charge.dispute.closed` → won: `Succeeded` plus a restoring entry; lost: `DisputeLost` (plus the NSF fee when enabled). A held payment that was never credited gets no ledger entry or fee (018 FR-B5; see webhook-events.md)
    - `payment_intent.payment_failed` on an already-`Succeeded` ACH transaction → `Returned` (see webhook-events.md)
    - *(all others)* → log at `Information`; do not mutate
 5. Mark the `WebhookEventInbox` row `Processed`; on processing failure, leave it for retry / dead-letter (FR-032).
@@ -438,7 +438,8 @@ restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{peri
 
 Reconciliation sweep (FR-033) + outbox flush (FR-034) + webhook-inbox retry (FR-032). Polls
 Stripe for charge/event status and resolves any transaction left non-terminal past its window
-(e.g. ACH `Pending`), catching missed webhooks.
+(e.g. ACH `Pending`), catching missed webhooks. A payment with a settlement review item is left
+alone (018 FR-B5, PR #399).
 
 **Auth**: same as `run-drafts`.
 

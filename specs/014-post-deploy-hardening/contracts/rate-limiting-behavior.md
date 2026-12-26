@@ -35,4 +35,4 @@ Behavioral contract for the `auth` and `payments` rate-limit policies. Verified 
 ## Non-goals / unchanged
 
 - Response body of 429 is the framework default (unchanged).
-- The `telemetry` policy is out of scope and unchanged by this feature. It keys on `RemoteIpAddress`, which is the edge proxy's address in deployed environments. *Superseded by specs/016-security-hardening Sub-spec C FR-C3, which requires it to partition by the trusted-edge client identity.*
+- The `telemetry` policy is out of scope and unchanged by this feature. *Superseded by specs/019-security-hardening-subspec-c FR-C3 and FR-C4 (PR #102): it now keys on the trusted-edge client IP, or on the connection address (the proxy's, in deployed environments) when a request isn't edge-verified. A global default limiter covers endpoints without a named policy.*

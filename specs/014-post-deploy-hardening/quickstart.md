@@ -61,7 +61,7 @@ npm run e2e:dev      # full Cypress suite
 dotnet test --filter FullyQualifiedName~DebugGatingTests
 ```
 
-**What they assert** (see `contracts/debug-gating-behavior.md`): exception `detail` and SQL-text capture are ON in `Development` and deployed `Dev` by default, OFF in `Production`, and a `Production` override cannot turn them on (hard invariant).
+**What they assert** (see `contracts/debug-gating-behavior.md`): SQL-text capture is ON in `Development` and deployed `Dev` by default and OFF in `Production`. Exception `detail` is ON by default only in local `Development`; no setting can turn it on in any other environment, deployed `Dev` included (019 FR-C5, PR #102).
 
 **Audit for residual host-name gates (SC-006):**
 

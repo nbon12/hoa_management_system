@@ -37,7 +37,7 @@ produces (FR-007e, FR-012).
 | `FailureMessage` | `string` | Yes | PII-scrubbed reason |
 | `ReturnCode` | `string` | Yes | ACH/NACHA return code (R01/R02…) (FR-014c) |
 | `IsRecurring` | `bool` | No | true if from a scheduled draft |
-| `IdempotencyKey` | `string` | Yes | Client-supplied initiation key (FR-007a); unique |
+| `IdempotencyKey` | `string` | Yes | Client-supplied initiation key (FR-007a); unique per property (018 FR-B4) |
 | `StripeBalanceTransactionId` | `string` | Yes | `txn_...` for reconciliation (FR-037) |
 | `ProcessorFeeAmount` | `decimal(10,2)` | Yes | Stripe's own fee (distinct from `FeeAmount`) (FR-037) |
 | `StripePayoutId` | `string` | Yes | `po_...` payout the funds settled into (FR-037) |
@@ -47,7 +47,7 @@ produces (FR-007e, FR-012).
 
 **Constraints / indexes**:
 - `StripePaymentIntentId` unique (filtered, where not null) — one transaction per intent.
-- `IdempotencyKey` unique (filtered, where not null) — collapse double-submits (FR-007a).
+- `(PropertyId, IdempotencyKey)` unique (filtered, where `IdempotencyKey` is not null) — collapse double-submits (FR-007a). *(Superseded by 018 FR-B4, PR #399: the key used to be unique across all properties.)*
 - Indexes: `PropertyId`, `OwnerId`, `StripeChargeId`, `Status`, `CreatedAt` (pagination).
 - Terminal-status guard used for webhook idempotency (FR-017).
 
@@ -287,6 +287,10 @@ Succeeded ─▶ Disputed ─┬─▶ Succeeded        │   (dispute won → f
                        └─▶ DisputeLost      ┘
 ```
 
+*(Amended 2026-12-25 by PR #399, 018 FR-B5.)* An ACH payment whose received amount differs from `Total`
+stays `Pending` and is held in `SettlementReviewQueue`. Dismissing the item settles it (`Succeeded`);
+resolving it closes it as `Failed`. See `specs/018-security-hardening-subspec-b/contracts/settlement-review.md`.
+
 ### CardFunding
 ```csharp
 public enum CardFunding { Credit, Debit, Prepaid, Unknown }
@@ -351,7 +355,8 @@ HoaPaymentConfig (1 per HOA)        WebhookEventInbox (standalone idempotency/de
 
 - Enums stored as `string` via `.HasConversion<string>()`.
 - Money columns `decimal(10,2)`; fee rates `decimal(10,4)`.
-- `PaymentTransaction`: filtered unique indexes on `StripePaymentIntentId` and `IdempotencyKey`.
+- `PaymentTransaction`: filtered unique indexes on `StripePaymentIntentId` and, since 018 (PR #399), `(PropertyId, IdempotencyKey)`.
+- `LedgerEntry`: partial unique index on `(TransactionId, EntryType)` for `Payment` rows, so a transaction gets at most one settlement credit (018 FR-B2, PR #399).
 - `WebhookEventInbox.StripeEventId` unique, `HasMaxLength(255)`.
 - `LedgerEntry.Sequence`: per-property monotonic, computed as `MAX+1` by `LedgerService` under a
   PostgreSQL transaction-scoped advisory lock (`pg_advisory_xact_lock`) keyed by the property; unique index `(PropertyId, Sequence)`.

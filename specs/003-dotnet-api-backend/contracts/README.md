@@ -8,7 +8,7 @@ The canonical API contract is defined in [`neko-hoa/api/openapi.yaml`](../../../
 **Base path**: `/api/v1`  
 **Auth scheme**: Bearer JWT (access token, 15-min expiry)
 
-All 28 endpoints defined in `openapi.yaml` were implemented in PR #10 without breaking changes to request/response shapes. Later specs changed some of them: #9 below (006), and registration and the auth response (017, 020).
+All 28 endpoints defined in `openapi.yaml` were implemented in PR #10 without breaking changes to request/response shapes. Later specs changed some of them: #9 below (006), registration and the auth response (017, 020), and #16, #20, #24, #25 and #27 (019).
 
 ## Additions and Deviations
 
@@ -31,7 +31,7 @@ See [`auth-contract-additions.md`](./auth-contract-additions.md) for full schema
 |--------|-------|--------|
 | `RegisterRequest` | `accountNumber` | ~~Added~~ — *superseded by 017 FR-A1/FR-A3 (PR #100)*: the request is now `verificationToken`, `password`, `firstName`, `lastName`, `claimCode` |
 | `AuthResponse` | `refreshToken` | ~~Added~~ — *removed by 020 FR-D1 (PR #103)*: the refresh token travels only in the HttpOnly `neko_refresh` cookie; the body is `{ token, expiresAt, user }` |
-| All paginated endpoints | Pagination params | **No change** — `page`/`pageSize` as defined; this deviates from the constitution's `limit`/`offset` standard (justified — contract is fixed) |
+| All paginated endpoints | Pagination params | **No change** — `page`/`pageSize` as defined; this deviates from the constitution's `limit`/`offset` standard (justified — contract is fixed). *Superseded for the announcements, violations, events and documents lists by 019 FR-C2 (PR #102)*: they take `limit`/`offset` and also return them; `page`/`pageSize` stay as deprecated aliases |
 
 ### 3. New Error Codes
 
@@ -60,7 +60,7 @@ See [`auth-contract-additions.md`](./auth-contract-additions.md) for full schema
 | 13 | GET | `/payments/drafts` | Bearer | Up to 12 months of draft history |
 | 14 | GET | `/property` | Bearer | Full property record |
 | 15 | GET | `/property/owner` | Bearer | Owner contact + preferences |
-| 16 | PATCH | `/property/owner` | Bearer | Partial update owner record |
+| 16 | PATCH | `/property/owner` | Bearer | Partial update owner record. A new email waits for `POST /property/owner/email/confirm` (added by 019 FR-C6, PR #102) |
 | 17 | GET | `/property/address-history` | Bearer | Mailing address change log |
 | 18 | GET | `/property/directory-fields` | Bearer | Directory visibility fields |
 | 19 | PATCH | `/property/directory-fields/{key}` | Bearer | Toggle field visibility |

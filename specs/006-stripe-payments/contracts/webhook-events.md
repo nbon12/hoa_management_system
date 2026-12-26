@@ -10,7 +10,7 @@ This document describes how each Stripe event type is handled by `POST /payments
 
 | Stripe Event Type | HOA Action | Alert Triggered? |
 |------------------|-----------|-----------------|
-| `payment_intent.succeeded` | → `Succeeded`; if was `Pending` (ACH), write deferred `LedgerEntry`; capture settlement refs (balance txn, processor fee, payout) (FR-037); issue receipt (FR-007f) | No |
+| `payment_intent.succeeded` | → `Succeeded`; if was `Pending` (ACH), write deferred `LedgerEntry`, or hold the payment for review if the amount received differs (018 FR-B5); capture settlement refs (balance txn, processor fee, payout) (FR-037); issue receipt (FR-007f) | No |
 | `payment_intent.payment_failed` | → `Failed`; store `FailureCode`/`FailureMessage` | Yes, if `IsRecurring` AND opted in |
 | `charge.refunded` | Set `CumulativeRefundedAmount` from `charge.amount_refunded`; write compensating `Refund` ledger entry for the principal part of the delta (FR-004d); status `PartiallyRefunded` (< total) or `Refunded` (== total) (FR-014a/b) | No |
 | `charge.dispute.created` | → `Disputed`; write compensating `Chargeback` reversal (FR-014a) | No |
@@ -56,6 +56,13 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 4. If `IsRecurring = false` AND previous status was `Pending` (ACH one-time): write `LedgerEntry` with `PaymentAmount = Transaction.Amount`, `RunningBalance = previous + Payment` (debits reduce balance).
 5. If `IsRecurring = true` AND previous status was `Pending` (ACH recurring): write `LedgerEntry` same way.
 6. Mark the `WebhookEventInbox` row `Processed`.
+
+*(Amended 2026-12-25 by PR #399, 018 FR-B1 to FR-B5.)* For a `Pending` ACH payment:
+- The status change, the ledger entry and the receipt commit in one transaction. A redelivery or a
+  concurrent reconcile sweep never writes a second `Payment` entry.
+- If `amount_received` differs from `Transaction.Total` in cents, nothing is credited. The payment stays
+  `Pending`, and one `SettlementReviewQueue` row is written for an operator.
+- A refund or dispute on a held payment that was never credited changes its status but writes no ledger entry.
 
 **OTel**: `payment.processed{status="succeeded"}` when a Pending ACH transaction settles (no metric is recorded for a card success, which settles at confirm), plus `webhook.processed{type, outcome}`. No custom span; the ASP.NET Core request span covers the webhook.
 
@@ -108,9 +115,10 @@ restoring the balance (funds held by Stripe) (FR-014a). Mark inbox `Processed`.
 ## Event Detail: charge.dispute.closed  *(resolution — FR-014d)*
 
 **Steps**: read `dispute.status`.
-- **won**: re-reverse — write a counter-entry restoring the charge; set `Status = Succeeded`.
+- **won**: re-reverse — write a `Credit` entry that undoes the chargeback (it was a second `Payment` entry before 018, PR #399); set `Status = Succeeded`. A held payment that was never credited gets no entry: it goes back to `Pending` while its review item is open, else to `Failed`.
 - **lost**: set `Status = DisputeLost` (the earlier reversal stands); if `NsfFeeEnabled`, assess
-  the returned-payment fee as a `ReturnedPaymentFee` charge (FR-014e).
+  the returned-payment fee as a `ReturnedPaymentFee` charge (FR-014e). A held payment that was never
+  credited gets no fee (018 FR-B5, PR #399).
 
 ---
 
@@ -154,7 +162,7 @@ NekoHOA: Your auto-pay of $[total] on [date] failed. Update your payment method 
 
 | Metric | Tags | When |
 |--------|------|------|
-| `payment.processed` | `status` (`succeeded`/`failed`/`returned`/`partially_refunded`/`refunded`/`disputed`/`dispute_won`/`dispute_lost`) | A webhook (or the reconcile sweep settling a Pending ACH) moves a transaction to that status |
+| `payment.processed` | `status` (`succeeded`/`failed`/`returned`/`partially_refunded`/`refunded`/`disputed`/`dispute_won`/`dispute_lost`/`held_for_review`/`review_resolved`) | A webhook (or the reconcile sweep settling a Pending ACH) moves a transaction to that status. The last two are 018's: a payment is held for review, or its review item is resolved. Dismissing one records `succeeded` |
 | `alert.sent` | `channel` (`sms`/`email`), `success` (`true`/`false`) | After each outbox send attempt |
 | `webhook.processed` | `type`, `outcome` (`processed`/`duplicate`/`failed`/`invalid_signature`) | Every webhook invocation |
 
