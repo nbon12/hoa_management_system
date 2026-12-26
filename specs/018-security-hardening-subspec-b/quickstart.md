@@ -61,7 +61,7 @@ dotnet test HOAManagementCompany.Tests/HOAManagementCompany.Tests.csproj --filte
   GROUP BY "IdempotencyKey"
   HAVING COUNT(DISTINCT "PropertyId") > 1;
   ```
-  Zero rows → the rollback can restore the global index. Any rows → delete or re-key one of each pair first (see the rollback note in the migration).
+  Zero rows → the rollback can restore the global index. Any rows → set `"IdempotencyKey"` to `NULL` on all but one of the rows that share a key, since the index skips nulls. Never delete a payment row: it is an audit record, and deleting it also removes its receipt and review item and unlinks its ledger entries.
 
 - **Settlement review resolution (FR-B5)**: `runbooks/settlement-review-resolution.md` — how an operator lists, investigates, and resolves/dismisses a mismatch, and how any corrective ledger action is taken deliberately (the resolve endpoint does not credit the ledger).
 
