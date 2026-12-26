@@ -1,7 +1,10 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Docker.DotNet.Models;
 using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
+using DotNet.Testcontainers.Images;
 
 namespace HOAManagementCompany.Tests.Integration.Observability;
 
@@ -80,19 +83,34 @@ public static class AspireDashboardContainer
 
     private static async Task<IContainer> StartAsync()
     {
-        var (image, env) = ComposeService();
-        // Testcontainers 3 can't parse "name:tag@digest"; the digest alone is the exact pin.
-        var at = image.IndexOf('@');
-        if (at > 0)
+        var (composeImage, env) = ComposeService();
+        var image = PinnedImage.Parse(composeImage);
+
+        // A dashboard that can't be pulled, or never opens its UI or OTLP port, fails the run
+        // instead of hanging it.
+        using var startup = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+
+        // Testcontainers 3.10 mis-parses "name:tag@digest" (and "name@digest") into a bogus
+        // repository/tag pair, and the daemon rejects its pull with "invalid reference format".
+        // Pull the exact digest ourselves, the way the docker CLI does (fromImage=name,
+        // tag=digest), then hand Testcontainers the canonical "name@digest" reference with
+        // pulling turned off, so its own pull path never runs.
+        using (var docker = TestcontainersSettings.OS.DockerEndpointAuthConfig
+                   .GetDockerClientConfiguration(Guid.NewGuid()).CreateClient())
         {
-            var name = image[..at];
-            var colon = name.LastIndexOf(':');
-            if (colon > name.LastIndexOf('/')) name = name[..colon];
-            image = name + image[at..];
+            await docker.Images.CreateImageAsync(
+                new ImagesCreateParameters { FromImage = image.Repository + "/" + image.Name, Tag = image.Digest },
+                authConfig: null,
+                progress: new Progress<JSONMessage>(),
+                startup.Token);
+            var pulled = await docker.Images.InspectImageAsync(image.FullName, startup.Token);
+            if (!pulled.RepoDigests.Any(d => d.EndsWith("@" + image.Digest, StringComparison.Ordinal)))
+                throw new InvalidOperationException($"pulled image does not match the compose digest {image.Digest}");
         }
 
         var container = new ContainerBuilder()
             .WithImage(image)
+            .WithImagePullPolicy(_ => false)
             .WithEnvironment(env)
             .WithPortBinding(UiPort, true)
             .WithPortBinding(OtlpHttpPort, true)
@@ -101,11 +119,62 @@ public static class AspireDashboardContainer
                 .UntilHttpRequestIsSucceeded(r => r.ForPort(UiPort).ForPath("/").ForStatusCodeMatching(_ => true))
                 .UntilHttpRequestIsSucceeded(r => r.ForPort(OtlpHttpPort).ForPath("/").ForStatusCodeMatching(_ => true)))
             .Build();
-        // A dashboard that never opens its UI or OTLP port fails the run instead of hanging it.
-        using var startup = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         await container.StartAsync(startup.Token);
         return container;
     }
+}
+
+/// <summary>
+/// The compose file's <c>registry/repo/name[:tag]@sha256:digest</c> pin as an explicit
+/// <see cref="IImage"/>, so Testcontainers never re-parses the string. <see cref="FullName"/> is
+/// the canonical digest reference the daemon accepts for inspect and container create.
+/// </summary>
+public sealed class PinnedImage : IImage
+{
+    private PinnedImage(string repository, string name, string tag, string digest)
+    {
+        Repository = repository;
+        Name = name;
+        Tag = tag;
+        Digest = digest;
+    }
+
+    public string Repository { get; }
+    public string Name { get; }
+    /// <summary>The human-readable tag from compose (e.g. <c>9.5</c>); informational only.</summary>
+    public string Tag { get; }
+    /// <summary>The exact pin, e.g. <c>sha256:f287…</c>.</summary>
+    public string Digest { get; }
+    public string FullName => $"{Repository}/{Name}@{Digest}";
+
+    public static PinnedImage Parse(string reference)
+    {
+        var at = reference.IndexOf('@');
+        if (at < 0) throw new InvalidOperationException($"compose image '{reference}' is not pinned by digest");
+        var digest = reference[(at + 1)..];
+        var path = reference[..at];
+        var tag = "";
+        var colon = path.LastIndexOf(':');
+        if (colon > path.LastIndexOf('/'))
+        {
+            tag = path[(colon + 1)..];
+            path = path[..colon];
+        }
+
+        var slash = path.LastIndexOf('/');
+        if (slash < 0) throw new InvalidOperationException($"compose image '{reference}' has no repository");
+        return new PinnedImage(path[..slash], path[(slash + 1)..], tag, digest);
+    }
+
+    public string GetHostname()
+    {
+        var first = Repository.Split('/')[0];
+        return first.Contains('.') || first.Contains(':') ? first : null!;
+    }
+
+    public bool MatchLatestOrNightly() => false;
+    public bool MatchVersion(Predicate<string> predicate) => predicate(Tag);
+    public bool MatchVersion(Predicate<System.Version> predicate) => System.Version.TryParse(Tag, out var v) && predicate(v);
 }
 
 /// <summary>
