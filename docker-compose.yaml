@@ -43,7 +43,7 @@ services:
   # .NET Aspire Dashboard — zero-config local telemetry viewer (FR-006/FR-014).
   # Local-dev only; not deployed. Anonymous mode, no login token.
   aspire-dashboard:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.0@sha256:d595645ca7f5c075174db998302d8fb09e040516b14dfcb06dd02996659e1c77
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5@sha256:f287c6954596315ada6fb45af6ed2e451c45658aeb68d98dc1cfed5b5b253895
     restart: unless-stopped
     environment:
       DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
