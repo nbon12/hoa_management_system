@@ -32,7 +32,7 @@ public sealed class DocumentKnowledgeOptions
     /// <summary>Most documents being converted at once in this deployment (default 3).</summary>
     public int MaxConcurrentConversions { get; set; } = 3;
 
-    /// <summary>Consecutive failed steps before a document is marked Failed (default 3).</summary>
+    /// <summary>Consecutive failed steps before a document is marked Failed (default 4).</summary>
     public int MaxStepAttempts { get; set; } = 4;
 
     /// <summary>How long one step may hold a document (default 280 s, just under the 300 s request timeout).</summary>
