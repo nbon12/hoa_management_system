@@ -17,7 +17,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
     /// <item>The global <c>IX_PaymentTransactions_IdempotencyKey</c> is replaced by the per-property
     /// <c>IX_PaymentTransactions_PropertyId_IdempotencyKey</c> (FR-B4). Up always succeeds: rows that
     /// were globally unique are unique per property. Rollback note: Down recreates the global index,
-    /// which fails if two properties have since used the same key; delete or re-key one of them first.</item>
+    /// which fails if two properties have since used the same key. Before rolling back, set the key to
+    /// NULL on all but one of the rows that share it (the index skips nulls). Never delete a payment row:
+    /// it is an audit record.</item>
     /// </list>
     /// </summary>
     public partial class AddPaymentsIntegrity : Migration
