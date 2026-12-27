@@ -68,6 +68,8 @@
     "typescript": "~5.9.3"
   },
   "overrides": {
+    "domutils": "^4.1.2",
+    "dom-serializer": "^3.2.0",
     "shell-quote": "^1.10.0",
     "sigstore": "^4.1.1",
     "@sigstore/core": "3.2.1",
