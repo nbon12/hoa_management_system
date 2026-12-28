@@ -46,12 +46,12 @@ As a board member or manager, I upload a PDF and it becomes searchable page by p
 
 1. **Given** I'm a board member, **When** I upload a PDF without choosing who can see it, **Then** it is stored with Board visibility and marked Draft.
 2. **Given** a file that isn't a PDF, is over the size limit, is password-protected or has more pages than the limit, **When** I upload it, **Then** it is refused with a message that says why, and nothing is stored.
-3. **Given** an uploaded document, **When** its conversion runs, **Then** each step converts the next group of pages and reports progress, and after the last step the document is Converted with exactly one page per PDF page and a drafted title, summary, category, authority and effective date.
+3. **Given** an uploaded document, **When** its conversion runs, **Then** each step converts the next group of pages and reports progress, and after the last step the document is Converted with exactly one page per PDF page, a drafted title, summary, authority and effective date where nobody has set them, and a suggested category.
 4. **Given** a conversion that stopped halfway, **When** it is continued, **Then** it resumes at the first missing page and no finished page is converted again.
 5. **Given** two requests to continue the same document at once, **When** both arrive, **Then** only one does the work.
 6. **Given** the AI service declines or fails on a document, **When** the retry limit is reached, **Then** the document shows Failed with a plain reason and can be started again.
 7. **Given** AI conversion is switched off or has no key, **When** I upload a PDF that has a text layer, **Then** its text is extracted without AI; and **When** the PDF is a scan, **Then** it shows Failed with the reason that scans need AI conversion.
-8. **Given** a drafted suggestion, **When** conversion finishes, **Then** the document's visibility is unchanged; the suggested visibility is only shown.
+8. **Given** a drafted suggestion, **When** conversion finishes, **Then** the document's visibility and category are unchanged; the suggestions are only shown.
 9. **Given** documents waiting with nobody on the page, **When** the hourly job runs, **Then** it continues them.
 10. **Given** a resident, an accountant or a board member of another community, **When** they call any document management endpoint, **Then** they get `403 FORBIDDEN`.
 

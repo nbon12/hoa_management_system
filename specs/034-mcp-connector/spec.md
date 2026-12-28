@@ -148,7 +148,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 | US2-S5 | `McpToolTests.BadInput_TellsTheAiWhatToSend` |
 | US2-S6 | `McpToolTests.EndedMembership_TakesBoardDocumentsAway_WithoutReconnecting` |
 | US2-S7 | `McpToolTests.Calls_AreLoggedAsReadsFromMcp_WithoutContentOrSecrets` |
-| US2-S8 | `McpToolTests.TooManyCalls_AreRefusedForThatPersonOnly` |
+| US2-S8 | `McpRateLimitTests.TooManyCalls_AreRefusedForThatPersonOnly` |
 | US3 Independent Test, US3-S2, SC-003 | `ManageConnectionsTests.Disconnecting_EndsOneApp_OnItsNextRequest`; `connect-ai-page.component.spec.ts` › "asks before disconnecting, then removes the app" |
 | US3-S1 | `ManageConnectionsTests.TheList_ShowsMyConnectedApps_AndTheAddress`; `connect-ai-page.component.spec.ts` › "lists the connected apps" |
 | US3-S3 | `ManageConnectionsTests.SomeoneElsesConnection_CantBeEnded` |
@@ -156,7 +156,7 @@ Decisions made without asking, per the constitution's Autonomous Delivery sectio
 | US3-S5 | `ManageConnectionsTests.PortalAndAiTokens_AreNotInterchangeable` |
 | US4 Independent Test, US4-S1 | `connect-ai-page.component.spec.ts` › "shows the steps and the address for the assistant that is chosen"; `e2e/connect-ai.spec.ts` › "the page shows the steps and address for the chosen assistant, and fits a phone" |
 | US4-S2 | `connect-ai-page.component.spec.ts` › "copies the address and says so to a screen reader" |
-| US4-S3 | `ManageConnectionsTests.SwitchedOff_EverythingAnswers404_AndThePageIsTold`; `connect-ai-page.component.spec.ts` › "says so, and shows no steps, when AI connections are switched off" |
+| US4-S3 | `AiConnectionSwitchTests.SwitchedOff_EverythingAnswers404_AndThePageIsTold`; `connect-ai-page.component.spec.ts` › "says so, and shows no steps, when AI connections are switched off" |
 | Edge: unknown client documents | `ConnectFlowTests.ABadMetadataDocument_MakesTheClientUnknown`, `AClientIdWithAnUnreadableHost_IsUnknown`; `OAuthClientsTests.TheRealFetch_NeverConnectsToThisMachine`; `OAuthClientsTests.InternalAddresses_AreNotPublic`; `OAuthClientsTests.ADeadAddress_IsSkippedForTheNextOne` |
 | FR-007: a flood | `OAuthRateLimitTests.ManyRegistrations_AreRefused_WhileConnectedAppsKeepRefreshing` |
 | Edge: simultaneous refreshes | `ManageConnectionsTests.SimultaneousRefreshes_SucceedOnce` |

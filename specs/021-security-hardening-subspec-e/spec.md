@@ -7,7 +7,7 @@
 
 ## Overview
 
-The fork-PR trust boundary is well designed (no `pull_request_target`; fork PRs receive no secrets and cannot trigger provisioning). The concentrated risk is **credential blast radius**: the CI deployer identity holds project-Owner and is assumable by any workflow run in the repository (including unmerged PR branches), and several PR-triggered jobs hand the full operator-secret set to code that arrives in the PR itself (infrastructure plan of PR-authored config; job-wide secrets exposed to PR-authored dependency install and end-to-end scripts). The action-pinning claim is also only half true — the most privileged workflows are pinned to mutable tags. Container and branch-protection hardening round out the sub-spec.
+The fork-PR trust boundary is well designed (`pull_request_target` is used only by `auto-merge.yml`, which skips forks and never checks out or runs pull request code; fork PRs receive no secrets and cannot trigger provisioning). The concentrated risk is **credential blast radius**: the CI deployer identity holds project-Owner and is assumable by any workflow run in the repository (including unmerged PR branches), and several PR-triggered jobs hand the full operator-secret set to code that arrives in the PR itself (infrastructure plan of PR-authored config; job-wide secrets exposed to PR-authored dependency install and end-to-end scripts). The action-pinning claim is also only half true — the most privileged workflows are pinned to mutable tags. Container and branch-protection hardening round out the sub-spec.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -104,14 +104,14 @@ Container images run as non-root, base images are digest-pinned, local-developme
 - **Deployer identity**: The CI cloud identity, now least-privilege and split into read-only (plan) and apply (default-branch-only) roles.
 - **Workflow secret scope**: Secrets bound to specific steps, not whole jobs.
 - **Action reference**: A third-party action pinned by immutable digest.
-- **Branch protection / code ownership**: The enforced review and status-check gate on the default branch.
+- **Branch protection / code ownership**: The enforced status-check gate on the default branch; code ownership only routes review requests (FR-E7).
 
 ### Security & Abuse Controls *(constitution subset)*
 
 - **Least privilege**: CI identities hold only required roles; apply capability is ref-scoped to the protected branch.
 - **Supply chain**: Actions digest-pinned; base images digest-pinned; automated updates keep pins current.
 - **Secrets handling**: No write-capable secrets reach PR-authored code; secrets never at job scope alongside untrusted install/e2e steps; per-PR credentials scoped/rotated.
-- **Auditability**: Privileged jobs gated by required-reviewer environments; default-branch changes gated by protection + review.
+- **Auditability**: Privileged jobs guarded by automated controls; default-branch changes gated by required status checks (FR-E7).
 
 ## Success Criteria *(mandatory)*
 
@@ -123,7 +123,7 @@ Container images run as non-root, base images are digest-pinned, local-developme
 - **SC-E4**: 100% of third-party action references are digest-pinned.
 - **SC-E5**: The default branch cannot be merged to without passing the required status checks, verified by attempting a merge with failing/pending checks.
 - **SC-E6**: All deployed containers run as non-root and reference digest-pinned base images, verified by inspection.
-- **SC-E7**: The fork-PR trust boundary remains intact (no `pull_request_target`; fork PRs get no secrets), verified by re-review.
+- **SC-E7**: The fork-PR trust boundary remains intact (`pull_request_target` only in `auto-merge.yml`, which skips forks and never checks out or runs pull request code; fork PRs get no secrets), verified by re-review.
 
 ## Assumptions
 
@@ -142,13 +142,13 @@ Mapped to the umbrella tasks in [016 tasks.md](../016-security-hardening/tasks.m
 | Requirement | Status | Where |
 |---|---|---|
 | FR-E3 (US2 scenario 1) | **Partial.** The plan no longer receives the operator-secret payloads, and its secrets are step-scoped. It still authenticates as the Owner deployer SA, so PR-authored HCL could read secret versions during `tofu plan`. Open until the read-only plan SA (T009/T010) has no `secretmanager.versions.access` on operator secrets, with read-only provider tokens (T011 remainder). | `.github/workflows/infra-plan.yml`, `.github/scripts/assert-secret-scoping.py` |
-| FR-E4 (US2 scenario 2) | **Partial.** `TF_VAR_*` are on the tofu steps only. The Pages deploy uses the SHA-pinned wrangler-action, never a wrangler from the PR's `node_modules`, and no step that runs package code holds a secret. Still open: an untrusted step (`npm ci`, build, e2e) shares the job with the GCP auth. It can mint a deployer-SA token through the job's `id-token: write` permission or the exported `GOOGLE_APPLICATION_CREDENTIALS`, and it can write `$GITHUB_ENV`/`$GITHUB_PATH` to reach later secret-holding steps. That needs the build and e2e moved to separate jobs (follow-up). | `.github/workflows/pr-env.yml`, `.github/scripts/assert-secret-scoping.py` |
+| FR-E4 (US2 scenario 2) | **Partial.** `TF_VAR_*` are on the tofu steps only. The Pages deploy uses the SHA-pinned wrangler-action, never a wrangler from the PR's `node_modules`, and no step that runs package code is given a `secrets.*` credential. One exception the assertion doesn't detect: the e2e step fetches the shared scheduler secret with `gcloud` and exports it to the npm scripts, because `/e2e/cleanup` needs it (017-A FR-A6). Still open: an untrusted step (`npm ci`, build, e2e) shares the job with the GCP auth. It can mint a deployer-SA token through the job's `id-token: write` permission or the exported `GOOGLE_APPLICATION_CREDENTIALS`, and it can write `$GITHUB_ENV`/`$GITHUB_PATH` to reach later secret-holding steps. That needs the build and e2e moved to separate jobs (follow-up). | `.github/workflows/pr-env.yml`, `.github/scripts/assert-secret-scoping.py` |
 | FR-E6 (US3 scenario 1) | Done | `.github/scripts/assert-actions-pinned.py`, `.github/dependabot.yml` |
 | FR-E8, FR-E9 (US4 scenarios 1–2) | Done | `Dockerfile`, `HOAManagementCompany/Dockerfile`, `neko-hoa/Dockerfile`, `docker-compose.yaml`, `.github/scripts/assert-container-hardening.py` |
 | FR-E10 (US4 scenario 3) | Done | `.github/scripts/safe-branch-name.sh`, `.github/workflows/test.yml` |
 | FR-E11 | Done before this feature (#236): `lock-merged-branch.yml` uses a scoped token, no invalid permission | `.github/workflows/lock-merged-branch.yml` |
 | FR-E7 code ownership (advisory) | Done | `CODEOWNERS` |
 | FR-E1, FR-E2 (US1), FR-E12 | Open: T009, T010, T019 | `infra/modules/environment/iam.tf`, `infra/modules/pr-environment/` |
-| FR-E7 branch protection (US3 scenario 2) | Open: T016 is a repository admin setting | — |
+| FR-E7 branch protection (US3 scenario 2) | **On, as a repository setting** (six checks set alongside #306, `Spec test verdict` added since): seven required status checks and resolved conversations, with no required review. Admins can bypass it. Open: it isn't recorded as code (T016), and no test reads the setting (#400) | Repository settings; `.github/workflows/auto-merge.yml` refuses to merge while `main` has no required checks |
 
-All automated tests for the done rows are in `.github/scripts/test_ci_hardening.py`, run by `.github/workflows/ci-hardening.yml`.
+The automated tests for the done rows are in `.github/scripts/test_ci_hardening.py`, run by `.github/workflows/ci-hardening.yml`, except FR-E11, which `HOAManagementCompany.Tests/Unit/Configuration/BranchLockWorkflowTests.cs` covers in the backend suite, and the advisory `CODEOWNERS` file, which has no test.
