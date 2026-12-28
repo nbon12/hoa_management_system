@@ -145,7 +145,7 @@ public sealed class DocumentKnowledgeService(
             .Where(p => pageIds.Contains(p.Id))
             .Select(p => new
             {
-                p.Id, p.CommunityId, p.Document.Community.CommunityName, p.Document.Name, p.Document.ReviewStatus,
+                p.Id, p.CommunityId, CommunityName = p.Document.Community.CommunityName == "" ? p.Document.Community.LegalName : p.Document.Community.CommunityName, p.Document.Name, p.Document.ReviewStatus,
                 Headline = EF.Functions.ToTsQuery("english", anyOf).GetResultHeadline("english",
                     p.Markdown.Replace(".", Splitter + "." + Splitter).Replace("/", Splitter + "/" + Splitter), HeadlineOptions),
             })
@@ -287,7 +287,7 @@ public sealed class DocumentKnowledgeService(
     }
 
     private static IQueryable<KnowledgeDocument> Project(IQueryable<HoaDocument> documents) =>
-        documents.Select(d => new KnowledgeDocument(d.Id, d.ReferenceNumber, d.CommunityId, d.Community.CommunityName, d.Name,
+        documents.Select(d => new KnowledgeDocument(d.Id, d.ReferenceNumber, d.CommunityId, d.Community.CommunityName == "" ? d.Community.LegalName : d.Community.CommunityName, d.Name,
             d.Category, d.Authority, d.Visibility, d.EffectiveDate, d.PageCount, d.ReviewStatus, d.ConversionStatus, d.Summary, d.Pages.Count));
 
     /// <summary>Splits a marked headline into plain and matching parts, without Markdown table and heading marks.</summary>

@@ -129,6 +129,6 @@ Backend tests are in `HOAManagementCompany.Tests/Integration/Documents/Responsib
 | US2-S7 | `MoreRowsThanFit_AreCounted` |
 | Edge: a long document | `ALongDocument_IsReadUpToTheLimit_AndTheRestIsCounted`; `ALongDocument_IsReadInParts_AndAPartThatFailsDoesntLoseTheRest` |
 | Edge: one name, one row | `TheSameNameAtTheSameTime_IsAddedOnce`; `ARowAddedWhileTheAiReads_IsNotAddedAgain`; `ARejectedRow_CantComeBack_WhenItsNameIsInUse` |
-| Edge: no short name, FR-003 | `ACommunityWithoutAShortName_GoesByItsLegalName` |
+| Edge: no short name, FR-003 | `ACommunityWithoutAShortName_GoesByItsLegalName`; `KnowledgeSearchTests.ACommunityWithoutAShortName_GoesByItsLegalName_InSearchCatalogAndRead` |
 | FR-005 | `McpToolTests.TheServer_OffersFourReadOnlyTools_AndTheAnsweringRules`; `AskTests.TheAi_GetsTheSameToolsAndRulesAsAConnectedAi` |
 | SC-002 | `DocumentKnowledgeSeederTests.SeedsTwoSearchableAssociations_Once` |

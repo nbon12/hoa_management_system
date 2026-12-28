@@ -6,6 +6,7 @@ using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Documents;
 using HOAManagementCompany.Tests.Fixtures;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Documents;
@@ -37,6 +38,22 @@ public class KnowledgeSearchTests(TestDatabaseFixture fixture) : DocumentTestBas
 
         Assert.Equal([fences.ReferenceNumber], (await SearchAsync(userId, "fence")).Items.Select(h => h.Number));
         Assert.Equal([amenity.ReferenceNumber], (await SearchAsync(userId, "clubhouse")).Items.Select(h => h.Number));
+    }
+
+    /// <summary>036 edge case: a community without a short name goes by its legal name, in every lookup.</summary>
+    [Fact]
+    public async Task ACommunityWithoutAShortName_GoesByItsLegalName_InSearchCatalogAndRead()
+    {
+        var (userId, _, community) = await ManagerAsync();
+        var document = await AddDocumentAsync(community, DocumentVisibility.Owner, "The pergola is stained every spring.");
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == community)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.CommunityName, "").SetProperty(c => c.LegalName, "Juniper Flats Association, Inc.")));
+
+        Assert.Equal("Juniper Flats Association, Inc.", Assert.Single((await SearchAsync(userId, "pergola")).Items).CommunityName);
+        Assert.Equal("Juniper Flats Association, Inc.",
+            Assert.Single((await KnowledgeAsync(k => k.CatalogAsync(userId, KnowledgeClient.Portal))).Items).CommunityName);
+        var read = await KnowledgeAsync(k => k.ReadAsync(userId, KnowledgeClient.Portal, $"D{document.ReferenceNumber}"));
+        Assert.Equal("Juniper Flats Association, Inc.", read.Document!.CommunityName);
     }
 
     [Fact]
