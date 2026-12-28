@@ -97,8 +97,8 @@ public sealed class ArcEmailRenderer(AppLinks links)
         var b = new StringBuilder();
         b.AppendLine($"A decision on {app.DisplayId} is due {app.DueDate:MM/dd/yy}.").AppendLine();
         Summary(b, app, propertyAddress, null);
-        b.AppendLine($"Votes so far: {tally.Approve} approve, {tally.RevisionsNeeded} revisions needed, {tally.Deny} deny, {tally.NotVoted} not voted.");
-        b.AppendLine().AppendLine("Questions don't pause the review period. To require changes, vote Revisions needed.");
+        b.AppendLine($"Votes so far: {tally.Approve} approve, {tally.RevisionsNeeded} request revisions, {tally.Deny} deny, {tally.NotVoted} not voted.");
+        b.AppendLine().AppendLine("Questions don't pause the review period. To require changes, vote Request revisions.");
         b.AppendLine().AppendLine($"Open the application: {BoardLink(app.Id)}");
         return new AlertMessage(recipientEmail, $"Decision due {app.DueDate:MM/dd/yy}: {app.DisplayId}", b.ToString());
     }
