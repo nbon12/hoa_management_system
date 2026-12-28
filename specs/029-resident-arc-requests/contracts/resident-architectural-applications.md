@@ -241,7 +241,7 @@ The change is backward-compatible. A withdrawn application's board list item and
 
 ## Dashboard change (additive)
 
-`GET /dashboard` gains `architecturalInfoRequested: { count, applicationId }`. `count` is the number of the active property's `Open` applications with an unanswered info request. `applicationId` is the oldest such application, used for the alert link. The resident dashboard shows an alert when `count > 0`.
+`GET /dashboard` gains `architecturalInfoRequested: { count, applicationId }`. `count` is the number of the active property's `Open` applications with an unanswered info request. `applicationId` is the one whose unanswered question is oldest, used for the alert link. The resident dashboard shows an alert when `count > 0`.
 
 ## Confirmation email (outbox payload)
 

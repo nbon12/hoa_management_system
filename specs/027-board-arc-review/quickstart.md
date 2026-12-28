@@ -26,7 +26,7 @@ Sign in as `board@nekohoa.dev` / `Password1!` and click **Enter board mode**.
 1. **List (US1)**: open **Architectural Applications** in the sidebar.
    - The tabs read "Open · N" and "Closed · M".
    - The header pill counts the open applications you haven't voted on (ARC-1042, plus the demo resident's open request from the 029 seed).
-   - Search "Pattyam" leaves only ARC-1042.
+   - Search "Sharma" leaves only ARC-1042 (on a fresh database; the seeder shows the property's real owner).
    - Calling `GET /api/v1/communities/{otherCommunityId}/architectural-applications` returns `403 FORBIDDEN`.
 2. **Vote (US2)**: on ARC-1042 pick **Approve**, then **Submit** (031 two-step voting).
    - The cell reads "you voted approve", the tally goes up, and the pill count drops by one.

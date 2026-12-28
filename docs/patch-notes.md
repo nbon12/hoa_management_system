@@ -6,6 +6,16 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-28 · Nightly hygiene: three wording and naming fixes · [#426](https://github.com/nbon12/hoa_management_system/pull/426)
+
+**Behavior and contract changes**
+
+- The board's reminder email says "request revisions" in the vote tally and "vote Request revisions", matching the vote button ([031 FR-013](../specs/031-arc-review-refinements/spec.md)).
+- The dialog that drafts responsibility rows says it can take up to 90 seconds, which is the server's limit. It said "a few minutes" ([036](../specs/036-responsibility-matrix/spec.md)).
+- Document search, the catalog and reading a document show a community without a short name by its legal name, as the responsibility lookup already did.
+
+---
+
 ## 2026-12-25 · Payments Integrity: exactly-once ACH settlement, per-property idempotency, settlement amount review · [#399](https://github.com/nbon12/hoa_management_system/pull/399)
 
 Spec: [`specs/018-security-hardening-subspec-b/spec.md`](../specs/018-security-hardening-subspec-b/spec.md). Closes #95.

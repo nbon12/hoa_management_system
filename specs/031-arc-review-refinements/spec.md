@@ -165,7 +165,7 @@ As a board member, I open an application by clicking anywhere on its row, here o
 ### Board size, recusal, lapse
 
 - **FR-014**: A board member linked to the property is recused only while at least one other active board member can vote.
-- **FR-015**: Decisions MUST snapshot the eligible-voter count (`EligibleVoterCount`) when reached, at withdrawal and, if missing, at closing; final and closed tallies MUST use it.
+- **FR-015**: Decisions MUST snapshot the eligible-voter count (`EligibleVoterCount`) when reached (refreshed by each vote change until the decision is final), at withdrawal and, if missing, at closing; final and closed tallies MUST use it.
 - **FR-016**: Community ARC settings MUST hold a lapse-rule citation (≤ 300 characters, default "the community's governing documents"), accepted as an optional `lapseRuleCitation` on `PUT …/architectural-settings` and returned by its GET; it is not a company default and "Reset to company defaults" leaves it alone. Lapse decisions MUST expose the US6-S1 statement (`lapseStatement`), shown in place of the vote card.
 - **FR-017**: The dev seed MUST remove demo staff links to any property a non-demo user lives on, and MUST include ARC-1040, approved by default.
 

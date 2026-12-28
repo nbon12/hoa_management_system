@@ -172,7 +172,7 @@ describe('ResponsibilitiesPageComponent (036 US1)', () => {
     let finish!: (r: DraftResult) => void;
     service.draft.and.returnValue(new Promise(resolve => { finish = resolve; }));
     fireEvent.click(button('Draft rows'));
-    await screen.findByText('Reading the document. This can take a few minutes.');
+    await screen.findByText('Reading the document. This can take up to 90 seconds.');
     finish({ added: 4, alreadyListed: 1, pagesRead: 6, pagesLeft: 2, differing: [] });
     await until(() => toast.calls.count() === 1);
     expect(service.draft).toHaveBeenCalledWith('c1', 'd2');

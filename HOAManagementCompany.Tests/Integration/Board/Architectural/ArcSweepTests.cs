@@ -76,7 +76,8 @@ public class ArcSweepTests(TestDatabaseFixture fixture) : ArcTestBase(fixture)
             Assert.Equal($"Decision due 06/27/26: {app.DisplayId}", msg.Subject);
             Assert.Contains($"A decision on {app.DisplayId} is due 06/27/26.", msg.Body);
             Assert.Contains(app.ProjectTitle, msg.Body);
-            Assert.Contains("Votes so far: 1 approve, 0 revisions needed, 0 deny, 2 not voted.", msg.Body);
+            Assert.Contains("Votes so far: 1 approve, 0 request revisions, 0 deny, 2 not voted.", msg.Body);
+            Assert.Contains("To require changes, vote Request revisions.", msg.Body); // 031 FR-013
             Assert.Contains($"/app/board/architectural?open={appId}", msg.Body);
         });
         Assert.Empty(await RowsAsync(decided, ArcEmailKinds.BoardReminder));

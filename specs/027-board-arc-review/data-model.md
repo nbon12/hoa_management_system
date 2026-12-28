@@ -61,7 +61,7 @@ All new tables are added in one forward-only EF Core migration (`<timestamp>_Add
 | `DecisionSource` | `ArcDecisionSource?` | |
 | `DecisionReachedAt` | timestamptz? | |
 | `DecisionFinalAt` | timestamptz? | Added by 031 (FR-003): when the decision stops accepting vote changes. A votes decision gets the threshold time + 24 h, capped at the end of the later of the due date and the threshold day; lapse and due-date decisions get the decision time (final at once). Null with a decision (rows decided before 031) also counts as final |
-| `EligibleVoterCount` | int? | Added by 031 (FR-015): eligible voters, snapshotted when the decision is reached, at withdrawal, and at close if still missing |
+| `EligibleVoterCount` | int? | Added by 031 (FR-015): eligible voters, snapshotted when the decision is reached and refreshed by vote changes until it is final, at withdrawal, and at close if still missing |
 | `ConditionsOfApproval` | string(2000)? | Only when `Approved` (FR-025) |
 | `OwnerReason` | string(2000)? | Required when `Denied` (FR-025) |
 | `ClosedAt` | timestamptz? | Set when the manager records the outcome |

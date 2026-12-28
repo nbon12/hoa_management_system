@@ -94,6 +94,33 @@ public class DocumentConversionTests(TestDatabaseFixture fixture) : DocumentTest
         Assert.Equal((DocumentConversionStatus.Converted, 1, DocumentAuthority.Resolution), (document.ConversionStatus, document.PageCount, document.Authority));
     }
 
+    // US2-S3 "where nobody has set them": an authority a person chose is not replaced by the drafted one.
+    [Fact]
+    public async Task AnAuthoritySomeoneChose_IsNotReplacedByTheDraft()
+    {
+        var (client, community, id) = await UploadedAsync(NumberedPdf(1));
+        (await client.PatchAsJsonAsync(Library(community, $"/{id}"), new { authority = "Bylaws" })).EnsureSuccessStatusCode();
+        Assert.Equal(DocumentAuthority.Bylaws, (await ReloadAsync(id)).Authority);
+
+        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+
+        var document = await ReloadAsync(id);
+        Assert.Equal((DocumentConversionStatus.Converted, DocumentAuthority.Bylaws), (document.ConversionStatus, document.Authority));
+    }
+
+    [Fact]
+    public async Task AnAuthorityChosenDuringTheDraft_IsKept()
+    {
+        var (client, community, id) = await UploadedAsync(NumberedPdf(1));
+        Converter.DuringDraft = async _ => (await client.PatchAsJsonAsync(Library(community, $"/{id}"),
+            new { authority = "Bylaws" })).EnsureSuccessStatusCode();
+
+        while (await StepAsync(id) == ConversionStepOutcome.Progress) { }
+
+        var document = await ReloadAsync(id);
+        Assert.Equal((DocumentConversionStatus.Converted, DocumentAuthority.Bylaws), (document.ConversionStatus, document.Authority));
+    }
+
     [Fact]
     public async Task ADocumentDeletedDuringTheDraft_StaysDeleted()
     {

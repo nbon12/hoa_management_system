@@ -24,7 +24,9 @@ SC-005 (isolation) and SC-006 (no leaked secrets).
 | `Storage__ForcePathStyle` | env (OpenTofu) | `true` | R2 requires path-style addressing (specs/010 FR-006) |
 | `App__BaseUrl` | `appsettings.Dev.json` (`App:BaseUrl`); OpenTofu also sets the legacy fallback `ArchitecturalReview__AppBaseUrl` | `https://dev.nekohoa.com` | required by `AppLinksOptionsValidator` in deployed environments (PR #233) |
 | `Twilio__*` / `Ses__*` | **secret ref** (optional) | test creds or unset | alerts/email disabled if unset *(SendGrid was replaced by Amazon SES in specs/026-ses-email-provider, which leaves wiring SES into Dev as a follow-up)* |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` / `_HEADERS` / `OTEL_SERVICE_NAME` | env + secret | Dev telemetry target | header credential server-side only |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` / `_HEADERS` / `OTEL_SERVICE_NAME` | env + secret | Dev telemetry target. **Not wired yet**: `infra/` sets no `OTEL_*`, so the API uses its local default endpoint | header credential server-side only |
+| `Anthropic__ApiKey` | **secret ref** (`dev-anthropic-api-key`) | `unset` until a key is added | optional; AI conversion and chat stay off without it (specs/033, PR #390) |
+| `AiConnections__Enabled` / `AiConnections__PublicBaseUrl` | env (OpenTofu) | `enable_api_domain` / `https://api-dev.nekohoa.com` | non-secret; the MCP connector (specs/034, PR #391) |
 
 **Rule**: every value above is supplied at deploy/run time. None appears in the repository or in any
 container image layer (FR-010, SC-006). Image layers contain only application binaries.
@@ -44,7 +46,7 @@ container image layer (FR-010, SC-006). Image layers contain only application bi
 |---------|-----|
 | API hostname | `api-dev.nekohoa.com` → proxied to Cloud Run `nekohoa-api-dev` |
 | Frontend | Cloudflare Pages Dev project (production alias) |
-| Rate limiting | app-level limiters (`auth`, `payments`, `telemetry`) active; edge rules consistent with other envs |
+| Rate limiting | app-level limiters active: the named policies in `HOAManagementCompany/Program.cs` (`auth`, `payments`, `telemetry` and others) and a global default per client (specs/019 FR-C4, PR #102); edge rules consistent with other envs |
 | Caching | authenticated responses NOT edge-cached |
 
 ## Verification checklist (acceptance)

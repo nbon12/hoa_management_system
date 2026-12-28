@@ -209,11 +209,9 @@ layers, and that the same secret names resolve to different values than Staging/
 - **FR-011a**: Access to Dev MUST be gated by the application's **existing identity model** — the
   same login/token scheme used in every other environment — behind the edge layer; no additional
   network restriction (IP allowlist/VPN) is required, and protected endpoints/actions MUST NOT be
-  reachable without a valid Dev login. *(Note: the constitution §7 names Auth0 as the identity
-  provider, but the codebase currently authenticates with an app-issued JWT bearer scheme. This
-  pre-existing Auth0-vs-JWT divergence is out of scope here — this feature deploys Dev with the
-  same auth the app already uses and must not be read as introducing or endorsing the divergence,
-  which is tracked separately as a constitution/auth remediation.)*
+  reachable without a valid Dev login. *(Note: constitution 3.0.0 (PR #92) removed its
+  Auth0 mandate. §2 and §7 now specify the application's own ASP.NET Core Identity + JWT bearer
+  scheme, which is what Dev uses.)*
 - **FR-012**: The Dev backend MUST be Dockerized and deployed as a container; it MUST NOT require
   a developer's machine to remain running for Dev to stay available.
 - **FR-013**: The Dev backend MUST expose health/readiness endpoints that the pipeline and
@@ -315,10 +313,9 @@ pagination, API envelope) are not directly exercised, but the following constitu
   PostgreSQL provider for the Dev database (scale-to-zero), Cloudflare Pages-class frontend
   hosting, Cloudflare edge in front of the API, the app's existing identity scheme, and Sentry for
   observability. This feature wires them together for Dev rather than selecting new technologies.
-- **Identity is the app's existing JWT bearer scheme, not Auth0.** Although the constitution §7
-  names Auth0, the codebase authenticates with an app-issued JWT. This feature deploys Dev with
-  that same scheme (see FR-011a); reconciling the codebase to Auth0 is a separate, pre-existing
-  concern outside this feature's scope.
+- **Identity is the app's existing JWT bearer scheme, not Auth0.** This feature
+  deploys Dev with the app-issued JWT scheme that constitution §2 and §7 specify since 3.0.0 (see
+  FR-011a).
 - **Required pre-merge checks already exist** (lint, tests, static analysis, coverage, Repowise
   refresh) and gate merges to `main`; this feature consumes their pass/fail signal rather than
   redefining them.

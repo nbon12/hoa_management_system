@@ -23,7 +23,7 @@ import { errorMessage } from '../library/library-format';
           </select>
           <p class="field-help" id="dr-help">Start with the declaration: it usually settles most of it.</p>
         </div>
-        <p role="status" class="muted">{{ busy() ? 'Reading the document. This can take a few minutes.' : '' }}</p>
+        <p role="status" class="muted">{{ busy() ? 'Reading the document. This can take up to 90 seconds.' : '' }}</p>
         <div class="dlg-actions">
           <button type="submit" class="btn btn--primary" [disabled]="busy() || !documentId">{{ busy() ? 'Drafting…' : 'Draft rows' }}</button>
           <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Cancel</button>
