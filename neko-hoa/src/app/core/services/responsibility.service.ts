@@ -117,7 +117,7 @@ export class ResponsibilityService {
     return firstValueFrom(this.http.post<Responsibility>(`${this.url(communityId)}/${row.id}/decision`, { accept, version: row.version }));
   }
 
-  /** Has the AI propose rows from one document. Takes up to a few minutes. */
+  /** Has the AI propose rows from one document. Takes up to 90 seconds. */
   draft(communityId: string, documentId: string): Promise<DraftResult> {
     return firstValueFrom(this.http.post<DraftResult>(`${this.url(communityId)}/drafts`, { documentId }));
   }
