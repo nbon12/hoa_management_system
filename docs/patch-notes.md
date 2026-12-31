@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-31 · MVP design foundation, part 2: shared list and states (037) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [037](../specs/037-mvp-design-foundation/spec.md), user story 2. Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).
+
+**Shared pieces to reuse** (`neko-hoa/src/app/shared/patterns/`)
+
+- `app-list-table` with `appListCell`: filters with counts, search, sorting, paging and all five states. The page passes rows and `state` in, and loads what the outputs ask for. In a narrow space the rows stack and a "Sort by" menu shows. Use it for every new list.
+- `app-state-panel`: loading, couldn't load, nothing yet, nothing matches, not allowed. For anything that isn't a list.
+
+**Behavior changes**
+
+- On a phone, the menu strip scrolls to the current page's entry.
+- `npm run test:design` now also checks every Storybook story titled `Patterns/…`.
+
+---
+
 ## 2026-12-31 · MVP design foundation, part 1: flows, screen inventory and artboards (037) · [#448](https://github.com/nbon12/hoa_management_system/pull/448)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md). Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).
