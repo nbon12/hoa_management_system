@@ -1,0 +1,88 @@
+/* ── 037 shared patterns ──
+   Global, not component styles: the artboards in specs/…/design/artboards are generated with these
+   same rules, and design-tests/ checks them against the current ones. See
+   specs/037-mvp-design-foundation/design/patterns.md. Every rule here uses the design tokens. */
+
+/* ── list: tools, table, states and paging in one card ── */
+.list { container-type: inline-size; padding: 0; }
+.list__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 16px 10px; }
+.list__head .section-title { margin: 0; }
+.list__actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.list__tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; padding: 0 16px 12px; }
+.list__filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.list__filter[aria-pressed='true'] { background: var(--lav-2); font-weight: 600; }
+.list__search { flex: 0 1 300px; min-width: 200px; }
+/* Not a scroll box: it would cut off a row's open menu. Cells wrap instead, then the rows stack. */
+.list__rows { position: relative; }
+/* Reloading: a moving bar, not faded rows, which would be too pale to read. */
+.list__rows[aria-busy='true']::before {
+  content: ''; position: sticky; left: 0; display: block; height: 3px;
+  background: linear-gradient(90deg, var(--line-soft) 25%, var(--violet) 50%, var(--line-soft) 75%);
+  background-size: 200% 100%; animation: skeleton-shimmer 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .list__rows[aria-busy='true']::before { animation: none; } }
+.list__table th[scope='row'] {
+  background: transparent; border-bottom: 1px dashed var(--line-soft); color: var(--ink);
+  font-size: 12.5px; text-transform: none; letter-spacing: 0; white-space: normal;
+}
+.list__table tr:hover th[scope='row'] { background: var(--pink); }
+.list__table th.num { font-family: inherit; }
+.list__table thead th { white-space: normal; }
+.list__table td, .list__table th[scope='row'] { overflow-wrap: anywhere; }
+.list__table td.num { white-space: nowrap; overflow-wrap: normal; }
+.list__sort {
+  background: none; border: 0; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit;
+  cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.list__cell-label, .list__sort-label, .list__sort-by { display: none; }
+
+/* Narrow container (a phone, a drawer, a settings section): each row becomes a block. The header row
+   stays for screen readers. The markup carries explicit table roles, because `display` drops them. */
+@container (max-width: 720px) {
+  .list__search { flex-basis: 100%; }
+  /* The header is off screen, so its sort buttons give way to a "Sort by" menu. */
+  .list__sort { display: none; }
+  .list__sort-label { display: inline; }
+  .list__sort-by { display: block; flex: 1 1 100%; }
+  .list__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .list__table, .list__table tbody { display: block; }
+  .list__table tr { display: block; padding: 10px 16px; border-top: 1px dashed var(--line); }
+  .list__table td, .list__table th[scope='row'] {
+    display: flex; gap: 12px; justify-content: space-between; align-items: baseline;
+    padding: 3px 0; border: 0; text-align: right;
+  }
+  .list__table th[scope='row'] { justify-content: flex-start; text-align: left; font-size: 13.5px; padding-bottom: 5px; }
+  .list__cell-label { display: inline; flex: none; text-align: left; color: var(--ink-soft); font-family: 'Geist', system-ui, sans-serif; }
+  .list__table th[scope='row'] .list__cell-label { display: none; }
+}
+
+/* ── state panel: loading, error, empty, no match, no permission ── */
+.state-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; }
+.state-panel__title { font-size: 13.5px; font-weight: 600; }
+.state-panel__detail { color: var(--ink-soft); max-width: 60ch; }
+.state-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.state-panel__rows { width: 100%; }
+.state-panel--error { border-left: 3px solid var(--danger); }
+.state-panel a.btn { text-decoration: none; }
+
+/* ── form ── */
+.edit-form { display: flex; flex-direction: column; gap: 16px; max-width: 760px; container-type: inline-size; }
+.edit-form__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.edit-form__wide { grid-column: 1 / -1; }
+.edit-form__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.edit-form__actions .btn { min-height: 40px; }
+@container (max-width: 520px) { .edit-form__grid { grid-template-columns: minmax(0, 1fr); } }
+.form-field { display: block; min-width: 0; }
+.form-field__label { display: block; font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.form-field__optional { font-weight: 400; color: var(--ink-soft); }
+.form-field .field { min-height: 38px; }
+
+/* ── file import ── */
+.file-import { display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
+.file-import__pick {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  border: 1.5px dashed var(--line); border-radius: 12px; padding: 16px; background: var(--paper);
+}
+.file-import__pick--over { border-color: var(--violet); background: var(--lav); }
+.file-import__file { overflow-wrap: anywhere; }
+.file-import__scroll { overflow: auto; max-height: 320px; border: 1px solid var(--line-soft); border-radius: 10px; }

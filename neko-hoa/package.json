@@ -18,6 +18,8 @@
     "e2e:playwright-dev": "playwright test --grep-invert @local-only",
     "storybook": "ng run neko-hoa:storybook",
     "build-storybook": "ng run neko-hoa:build-storybook",
+    "artboards": "node scripts/artboards/build.mjs",
+    "test:design": "playwright test --config playwright.design.config.ts",
     "stamp-headers": "node scripts/stamp-headers.mjs",
     "test:headers": "node scripts/stamp-headers.test.mjs"
   },
@@ -51,6 +53,7 @@
     "@angular/build": "^21.2.28",
     "@angular/cli": "^21.2.28",
     "@angular/compiler-cli": "^21.2.25",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.60.0",
     "@storybook/angular": "^10.6.4",
     "@testing-library/angular": "^19.5.0",
@@ -63,6 +66,7 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
+    "sass": "1.97.3",
     "start-server-and-test": "^2.1.5",
     "storybook": "^10.6.4",
     "typescript": "~5.9.3"

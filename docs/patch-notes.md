@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-31 · Auto-pay drafts record what really happened · [#447](https://github.com/nbon12/hoa_management_system/pull/447)
+## 2027-01-01 · Auto-pay drafts record what really happened · [#447](https://github.com/nbon12/hoa_management_system/pull/447)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 5 and 6, US3 scenario 6. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); closes the gaps in [#276](https://github.com/nbon12/hoa_management_system/issues/276).
 
@@ -17,6 +17,23 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 5 and 6, US3 sc
 - A pending ACH payment that the reconcile sweep finds failed takes the same path as the webhook (`WebhookProcessor.FailAsync`), so it alerts too.
 - `FailAsync` decides on the locked row and commits the status, draft, alert and ledger entries together. The sweep also picks up a card charge that Stripe left `processing`.
 - `OutboxDispatcher` locks each row while it sends it (`FOR UPDATE SKIP LOCKED`), so overlapping dispatches never deliver a message twice.
+
+---
+
+## 2026-12-31 · MVP design foundation, part 1: flows, screen inventory and artboards (037) · [#448](https://github.com/nbon12/hoa_management_system/pull/448)
+
+Spec: [037](../specs/037-mvp-design-foundation/spec.md). Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).
+
+**What changed**
+
+- Every MVP chunk can look up its screens, addresses, roles, flow and artboards in [`design/inventory.md`](../specs/037-mvp-design-foundation/design/inventory.md) and `design-map.json`. The rules all screens follow are in [`design/patterns.md`](../specs/037-mvp-design-foundation/design/patterns.md).
+- `npm run artboards -- <spec design folder>` turns a `screens.mjs` into self-contained artboards in the app's own styles. Other chunks use it for theirs.
+- New check in the **Frontend** job: `npm run test:design` opens every spec's artboards (and Storybook stories titled `Patterns/…`) at 390 and 1360 px, and fails on sideways scrolling or a WCAG 2.1 AA violation. Run `npm run build-storybook` first.
+- **App-wide look:** primary and violet buttons have dark text, links are dark with a rose underline, muted text and field borders are darker, and errors are red instead of rose, all to reach WCAG AA contrast. New tokens: `--on-accent`, `--field-line`, `--danger`. Use them instead of literal colours.
+
+**Assumptions**
+
+- Homes and dues are sections of Community settings. Balances, posts and violations are pages in the board menu. **M08 builds the account menu** that M09 adds to.
 
 ---
 

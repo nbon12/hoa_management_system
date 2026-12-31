@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { provideNgxStripe } from 'ngx-stripe';
 import { of } from 'rxjs';
+import { useFakeStripe } from '../testing/fake-stripe';
 import { RecurringComponent } from './recurring.component';
 import {
   PaymentsService, RecurringInfo, SetupIntentResult, DraftRow,
@@ -55,6 +56,8 @@ async function renderComponent(recurring: RecurringInfo | null = null) {
 }
 
 describe('RecurringComponent', () => {
+  useFakeStripe();
+
   it('loads and renders the drafts history once ready', async () => {
     await renderComponent();
     expect(screen.getByTestId('drafts-table')).toBeTruthy();
