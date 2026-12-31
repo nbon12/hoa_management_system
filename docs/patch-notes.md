@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-31 · MVP plan and coordinator · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2026-12-31 · MVP plan and coordinator · [#445](https://github.com/nbon12/hoa_management_system/pull/445)
 
 Tooling and documentation only. Plan: [`docs/mvp/plan.md`](mvp/plan.md). Board: [#430](https://github.com/nbon12/hoa_management_system/issues/430).
 
