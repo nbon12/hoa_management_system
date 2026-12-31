@@ -23,7 +23,7 @@ locals {
     "Stripe__WebhookSigningSecret"         = google_secret_manager_secret.stripe_webhook.secret_id
     # 021-E: per-PR, not the shared dev-scheduler-secret, so this PR's e2e job (which has no cloud
     # auth) can be handed it without exposing a credential valid for Dev or any other PR env.
-    "Jobs__SchedulerSharedSecret" = google_secret_manager_secret.scheduler.secret_id
+    "Jobs__SchedulerSharedSecret" = google_secret_manager_secret.scheduler_secret.secret_id
   }
 }
 

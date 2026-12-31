@@ -91,6 +91,7 @@ leftovers() {
   route DELETE "${CF}/r2/buckets/nekohoa-pr-217-documents\$" 200 '{"success":true}'
   route GET "${SM}/pr-217-db-connection\$" 200 '{"labels":{"pr-number":"217"},"createTime":"'"$OLD"'"}'
   route GET "${SM}/pr-217-stripe-webhook\$" 200 '{"labels":{"pr-number":"217"},"createTime":"'"$OLD"'"}'
+  route GET "${SM}/pr-217-scheduler-secret\$" 200 '{"labels":{"pr-number":"217"},"createTime":"'"$OLD"'"}'
   route GET "${NEON}/branches\$" 200 '{"branches":[{"id":"br-dev","name":"dev","default":true},{"id":"br-base","name":"pr-base","parent_id":"br-dev"},{"id":"br-pr217","name":"pr-217","parent_id":"br-base","default":false,"current_state":"ready","created_at":"'"$OLD"'"}]}'
   route GET "${NEON}/branches/br-pr217/endpoints\$" 200 '{"endpoints":[{"id":"ep-pr217","current_state":"idle"}]}'
   route DELETE "${NEON}/branches/br-pr217\$" 200 '{}'
@@ -153,6 +154,7 @@ out_has "revision nekohoa-api-pr-217-00001-abc"
 out_has "would delete: R2 bucket nekohoa-pr-217-documents (emptied first)"
 out_has "would delete: secret pr-217-db-connection"
 out_has "would delete: secret pr-217-stripe-webhook"
+out_has "would delete: secret pr-217-scheduler-secret"
 out_has "would delete: Neon branch pr-217 (br-pr217)"
 out_has "endpoint ep-pr217"
 nothing_destroyed
@@ -182,6 +184,7 @@ called '^aws s3 rm s3://nekohoa-pr-217-documents --recursive .*key-in-env=yes$'
 before '^aws s3 rm' '^curl DELETE .*/r2/buckets/nekohoa-pr-217-documents'
 before '^curl DELETE .*/r2/buckets/' '^gcloud secrets delete pr-217-db-connection --project nekohoa-dev --quiet$'
 called '^gcloud secrets delete pr-217-stripe-webhook --project nekohoa-dev --quiet$'
+called '^gcloud secrets delete pr-217-scheduler-secret --project nekohoa-dev --quiet$'
 before '^gcloud secrets delete' '^curl DELETE .*/branches/br-pr217 '
 before '^curl DELETE .*/branches/br-pr217 ' '^curl DELETE .*/webhook_endpoints/we_1 '
 not_called 'webhook_endpoints/we_dev'
@@ -240,12 +243,13 @@ route GET "${GCS}" 200 '{"items":[{"name":"state/pr/217/default.tfstate","genera
 run_reap ITEMS_OUT="$STUB_DIR/items"
 exit_is 0
 for line in "would delete: Cloud Run service nekohoa-api-pr-217" "would delete: R2 bucket nekohoa-pr-217-documents (emptied first)" \
-  "would delete: secret pr-217-db-connection" "would delete: secret pr-217-stripe-webhook" "would delete: Neon branch pr-217 (br-pr217)" \
+  "would delete: secret pr-217-db-connection" "would delete: secret pr-217-stripe-webhook" "would delete: secret pr-217-scheduler-secret" \
+  "would delete: Neon branch pr-217 (br-pr217)" \
   "would delete: Stripe webhook endpoint we_2 (host nekohoa-api-pr-217-x.a.run.app)" "would delete: Pages deployment dep-1 (branch pr-217)" \
   "would delete: gs://nekohoa-dev-tfstate/state/pr/217/default.tfstate#7"; do
   grep -qxF -- "$line" "$STUB_DIR/items" && ok || bad "ITEMS_OUT lacks '${line}'"
 done
-[ "$(wc -l <"$STUB_DIR/items")" -eq 8 ] && ok || bad "ITEMS_OUT has $(wc -l <"$STUB_DIR/items") lines, expected 8"
+[ "$(wc -l <"$STUB_DIR/items")" -eq 9 ] && ok || bad "ITEMS_OUT has $(wc -l <"$STUB_DIR/items") lines, expected 9"
 env -i PATH="$PATH" ACTION=reap PR_NUMBER=217 PLAN_FILE="$STUB_DIR/items" bash "$ROOT/scripts/pr-env-policy-gate.sh" check-plan >"$STUB_DIR/out" 2>&1
 echo $? >"$STUB_DIR/rc"; exit_is 0
 reset; run_reap ITEMS_OUT="$STUB_DIR/items"
@@ -285,7 +289,8 @@ t "ONLY_UNTRACKED leaves tracked resources, Stripe, Pages and state alone"; f0=$
 leftovers
 printf '%s\n' module.pr_environment.google_cloud_run_v2_service.api \
   module.pr_environment.google_secret_manager_secret.db_connection \
-  module.pr_environment.google_secret_manager_secret.stripe_webhook >"$STUB_DIR/state_list"
+  module.pr_environment.google_secret_manager_secret.stripe_webhook \
+  module.pr_environment.google_secret_manager_secret.scheduler_secret >"$STUB_DIR/state_list"
 run_reap DRY_RUN=false ONLY_UNTRACKED=true REPO=
 exit_is 0
 called '^tofu state list$'
@@ -316,9 +321,10 @@ dump_on_fail "$f0"
 t "the script names every resource the pr-environment module creates"; f0=$fail
 # Reaped by name (the ONLY_UNTRACKED addresses) or deleted with one of them.
 reaped="google_cloud_run_v2_service.api cloudflare_r2_bucket.documents google_secret_manager_secret.db_connection
-google_secret_manager_secret.stripe_webhook neon_branch.pr"
+google_secret_manager_secret.stripe_webhook google_secret_manager_secret.scheduler_secret neon_branch.pr"
 cascaded="google_cloud_run_v2_service_iam_member.public google_secret_manager_secret_version.db_connection
-google_secret_manager_secret_version.stripe_webhook_placeholder google_secret_manager_secret_iam_member.runtime_pr_accessor
+google_secret_manager_secret_version.stripe_webhook_placeholder google_secret_manager_secret_version.scheduler_secret
+google_secret_manager_secret_iam_member.runtime_pr_accessor
 neon_endpoint.pr"
 for r in $reaped; do
   grep -qF "$r" "$SCRIPT" && ok || bad "script does not handle ${r}"
