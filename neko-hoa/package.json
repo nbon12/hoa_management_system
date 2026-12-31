@@ -51,7 +51,7 @@
   "devDependencies": {
     "@angular-devkit/build-angular": "^21.2.28",
     "@angular/build": "^21.2.28",
-    "@angular/cli": "^21.2.28",
+    "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^21.2.25",
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.60.0",
