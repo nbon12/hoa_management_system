@@ -33,3 +33,9 @@ jobs:
         run: python .github/scripts/assert-secret-scoping.py
       - name: Containers are non-root, digest-pinned, loopback-bound (FR-E8/FR-E9)
         run: python .github/scripts/assert-container-hardening.py
+      # US3 scenario 2 / T016: the live main-branch protection still requires every check recorded in
+      # .github/branch-protection.json and no human review. Read-only API; GITHUB_TOKEN suffices.
+      - name: main requires the recorded status checks (FR-E7)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/scripts/assert-branch-protection.py

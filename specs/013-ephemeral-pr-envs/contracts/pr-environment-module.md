@@ -17,7 +17,8 @@ Creates only per-PR resources (D1); references shared primitives by id.
 | `neon_role_name` / `neon_database_name` | string | no | Inherited role and database, default `nekohoa_app` / `nekohoa` |
 | `cloudflare_account_id` | string | yes | Shared |
 | `runtime_service_account` | string | yes | Shared `nekohoa-run-dev` SA email |
-| `shared_secret_prefix` | string | no | Default `dev`. The 7 shared operator secrets are referenced as `<prefix>-<name>`: `jwt-secret`, `sentry-dsn`, `stripe-secret-key`, `storage-service-url`, `storage-access-key`, `storage-secret-key`, `scheduler-secret` |
+| `shared_secret_prefix` | string | no | Default `dev`. The 6 shared operator secrets are referenced as `<prefix>-<name>`: `jwt-secret`, `sentry-dsn`, `stripe-secret-key`, `storage-service-url`, `storage-access-key`, `storage-secret-key` |
+| `scheduler_secret` | string (sensitive) | yes | This PR env's own scheduler shared secret, stored as `pr-<n>-scheduler-secret` and wired to `Jobs__SchedulerSharedSecret`. `pr-env.yml` generates a fresh one each run and hands it to its e2e job; destroy-only callers pass a dummy. *Amended 2026-12-31 by 021-E: was the shared `dev-scheduler-secret`.* |
 | `stripe_publishable_key` | string | yes | Test mode, non-secret env var |
 | `container_image` | string | no | Placeholder used only on first create (default `us-docker.pkg.dev/cloudrun/container/hello`); the workflow deploys the real image |
 | `labels` | map(string) | no | Merged with `{pr-env="true", pr-number=tostring(pr_number)}` |

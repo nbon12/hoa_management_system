@@ -8,8 +8,13 @@
 #
 # SECURITY (FR-015, research D11): `pull_request` (NOT pull_request_target) → secrets are withheld from
 # fork runs; the head-repo + non-draft guard skips forks; the repo's "Require approval for all external
-# contributors" setting blocks untrusted runs until a maintainer approves; infra secrets live in the
-# required-reviewer `pr-preview` Environment.
+# contributors" setting blocks untrusted runs until a maintainer approves.
+#
+# 021-E FR-E4: jobs are split by trust. Only `provision` and `cleanup` hold cloud credentials or infra
+# secrets, and neither runs package code (`npm`/`npx`). `build-web` and `e2e` run the PR's npm packages
+# with no `id-token`, no GCP auth and no infra secret; `deploy-web` holds only the Cloudflare token and
+# deploys the built files with the pinned wrangler-action. A compromised dependency in `npm ci` can't
+# mint a deployer token, read Secret Manager, or plant $GITHUB_ENV/$GITHUB_PATH for a privileged step.
 name: pr-env
 # Ends in "(pr-<n>)": pr-env-clear-stale-lock.sh matches a live run to its PR by it (sweep, #236).
 run-name: '${{ github.event.pull_request.title }} (pr-${{ github.event.number }})'
@@ -25,10 +30,7 @@ on:
       - ".github/workflows/pr-env.yml"
       - ".github/actions/pr-env-tofu-init/**"
 
-permissions:
-  contents: read
-  id-token: write # WIF OIDC
-  pull-requests: write # status comment
+permissions: {} # each job declares only what it needs
 
 # Never cancel a run in flight: a cancelled `tofu apply` strands its state lock and leaves resources the
 # state never recorded (the 2026-10-26 incident, issue #234). GitHub keeps only the newest pending run per
@@ -37,27 +39,31 @@ concurrency:
   group: pr-env-${{ github.event.number }}
   cancel-in-progress: false
 
+env:
+  PRN: ${{ github.event.number }}
+  WEB_URL: https://pr-${{ github.event.number }}.nekohoa-dev.pages.dev
+
 jobs:
-  pr-env:
+  # Trusted: cloud auth + infra secrets. Runs no package code (no npm/npx).
+  provision:
     name: Provision + validate (pr-${{ github.event.number }})
     if: >
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false
-    # Pinned to 24.04: the `ubuntu-latest` image rolled to Ubuntu 26.04, which Playwright 1.60.0
-    # cannot install browsers on ("Playwright does not support chromium on ubuntu26.04-x64"),
-    # failing the E2E step on every PR. 24.04 is the newest image Playwright 1.60.0 supports.
+    # Pinned to 24.04 (see e2e: Playwright 1.60.0 can't install browsers on 26.04).
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # WIF OIDC
     # No GitHub Environment gate: solo use shouldn't pause every run for manual approval. Fork safety is
     # already enforced by `pull_request` (secrets withheld from forks) + the head-repo guard above + the
-    # repo's "Require approval for all external contributors" Actions setting. Infra secrets are repo-level.
+    # repo's "Require approval for all external contributors" Actions setting.
     env:
-      PRN: ${{ github.event.number }}
       SHA: ${{ github.event.pull_request.head.sha }}
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/images-dev/nekohoa-api:pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}
-      WEB_URL: https://pr-${{ github.event.number }}.nekohoa-dev.pages.dev
-      # 021-E FR-E4: the TF_VAR_* module inputs (Neon/Cloudflare credentials, the per-PR DB password)
-      # are NOT job-level env. They are set only on the tofu steps below, so the PR-authored `npm ci`,
-      # build and e2e steps never see them.
+    outputs:
+      api_url: ${{ steps.tf.outputs.api_url }}
+      scheduler_secret: ${{ steps.sched.outputs.value }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -108,6 +114,13 @@ jobs:
           DRY_RUN: "false"
         run: ../../../scripts/pr-env-reap.sh
 
+      # 021-E: this PR env's own scheduler secret, fresh each run. Handed to the e2e job as a job output
+      # (not masked: a masked value can't cross jobs). It never leaves this run's jobs and authorizes only
+      # this PR's throwaway API.
+      - name: Generate per-PR scheduler secret
+        id: sched
+        run: echo "value=$(openssl rand -hex 32)" >> "$GITHUB_OUTPUT"
+
       # 3. Provision: Neon branch fork + R2 bucket + secrets + Cloud Run (placeholder image).
       - name: tofu apply
         working-directory: infra/environments/pr
@@ -124,6 +137,7 @@ jobs:
           TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
           TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_scheduler_secret: ${{ steps.sched.outputs.value }}
         run: tofu apply -input=false -auto-approve -lock-timeout=5m
 
       - name: Capture environment outputs
@@ -181,34 +195,6 @@ jobs:
           done
           echo "::error::PR API never became healthy"; exit 1
 
-      # 7. Frontend: inject the PR API origin into the pr-preview env, build, deploy to the Pages branch.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "20"
-      # FR-E4: build (PR-authored `npm ci` + build scripts) runs with NO Cloudflare credentials; only the
-      # deploy step below gets the token.
-      - name: Build frontend (Pages branch pr-${{ env.PRN }})
-        working-directory: neko-hoa
-        env:
-          API_URL: ${{ steps.tf.outputs.api_url }}
-        run: |
-          sed -i "s#https://pr-env-api-origin.invalid#${API_URL}#" src/environments/environment.pr-preview.ts
-          npm ci
-          npm run build -- --configuration pr-preview
-          # 020-D FR-D2: stamp the enforcing CSP with this PR's API origin (same posture as Dev).
-          node scripts/stamp-headers.mjs "${API_URL}"
-          node scripts/stamp-headers.test.mjs dist/neko-hoa/browser/_headers
-      # Deploy with the SHA-pinned wrangler-action from the repo root (no package.json there), so the
-      # wrangler that holds the token is never one resolved from the PR's neko-hoa/node_modules.
-      # Same pattern as test.yml's Dev preview deploy. Residual risk (021-E follow-up): an earlier
-      # untrusted step in this job can still write $GITHUB_ENV/$GITHUB_PATH; only a job split fixes that.
-      - name: Deploy frontend (Pages branch pr-${{ env.PRN }})
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy neko-hoa/dist/neko-hoa/browser --project-name=nekohoa-dev --branch=pr-${{ github.event.number }}
-
       # 8. US1 real-resource proof: confirm the PR's checks ran against the REAL per-PR Neon branch + R2
       #    bucket (not substitutes). Lightweight reachability assertion (SC-001 evidence at the infra
       #    layer); incompatibility detection itself is the Playwright document/payment flow below.
@@ -229,6 +215,73 @@ jobs:
           AWS_DEFAULT_REGION=auto \
             aws s3 ls "s3://${BUCKET}" --endpoint-url "$ENDPOINT" >/dev/null && echo "R2 bucket ${BUCKET} reachable"
 
+  # Untrusted: the PR's npm packages. No id-token, no cloud auth, no secrets.
+  build-web:
+    name: Build frontend (pr-${{ github.event.number }})
+    needs: provision
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
+      - name: Build frontend
+        working-directory: neko-hoa
+        env:
+          API_URL: ${{ needs.provision.outputs.api_url }}
+        run: |
+          sed -i "s#https://pr-env-api-origin.invalid#${API_URL}#" src/environments/environment.pr-preview.ts
+          npm ci
+          npm run build -- --configuration pr-preview
+          # 020-D FR-D2: stamp the enforcing CSP with this PR's API origin (same posture as Dev).
+          node scripts/stamp-headers.mjs "${API_URL}"
+          node scripts/stamp-headers.test.mjs dist/neko-hoa/browser/_headers
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-web-dist
+          path: neko-hoa/dist/neko-hoa/browser/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Cloudflare token only. No checkout, no PR packages: deploys the built files with the pinned
+  # wrangler-action, which installs its own wrangler.
+  deploy-web:
+    name: Deploy frontend (pr-${{ github.event.number }})
+    needs: build-web
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pr-web-dist
+          path: web-dist
+      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy web-dist --project-name=nekohoa-dev --branch=pr-${{ github.event.number }}
+
+  # Untrusted: the PR's npm packages + e2e. No id-token, no cloud auth. Holds only this PR env's own
+  # scheduler secret (from `provision`), which authorizes nothing outside this PR's throwaway API.
+  e2e:
+    name: E2E against the PR preview (pr-${{ github.event.number }})
+    needs: [provision, deploy-web]
+    # Pinned to 24.04: the `ubuntu-latest` image rolled to Ubuntu 26.04, which Playwright 1.60.0
+    # cannot install browsers on ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
       # 9. End-to-end smoke against the PR's own app (this is where real-R2/db incompatibility surfaces).
       - name: E2E (Cypress + Playwright) against the PR preview
         working-directory: neko-hoa
@@ -238,16 +291,13 @@ jobs:
           # global-setup uses PLAYWRIGHT_API_URL to reset e2e test state (DELETE /api/v1/e2e/cleanup);
           # without it the cleanup hits localhost and no-ops, leaving seed state that blocks the
           # registration test. Point it at this PR's API.
-          PLAYWRIGHT_API_URL: ${{ steps.tf.outputs.api_url }}
-          DEV_API_BASE_URL: ${{ steps.tf.outputs.api_url }}/api/v1
-          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
-          PREFIX: ${{ vars.SHARED_SECRET_PREFIX || 'dev' }}
+          PLAYWRIGHT_API_URL: ${{ needs.provision.outputs.api_url }}
+          DEV_API_BASE_URL: ${{ needs.provision.outputs.api_url }}/api/v1
+          # /e2e/cleanup requires the scheduler secret (017-A FR-A6): this PR env's own (021-E).
+          PLAYWRIGHT_SCHEDULER_SECRET: ${{ needs.provision.outputs.scheduler_secret }}
         run: |
-          # /e2e/cleanup requires the shared scheduler secret (017-A FR-A6); PR envs reuse the
-          # shared dev-scheduler-secret. Fetched with the already-authenticated deployer identity.
-          PLAYWRIGHT_SCHEDULER_SECRET="$(gcloud secrets versions access latest --secret="${PREFIX}-scheduler-secret" --project="$PROJECT")"
           echo "::add-mask::$PLAYWRIGHT_SCHEDULER_SECRET"
-          export PLAYWRIGHT_SCHEDULER_SECRET
+          npm ci
           npm run e2e:dev
           npx playwright install --with-deps chromium
           npm run e2e:playwright-dev
@@ -266,14 +316,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # 10. Report the env URLs + status back to the PR (sticky comment).
-      - name: Comment env URLs on the PR
-        if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+  # 10. Report the env URLs + status back to the PR (sticky comment). No checkout.
+  report:
+    name: Report (pr-${{ github.event.number }})
+    needs: [provision, build-web, deploy-web, e2e]
+    if: always() && needs.provision.result != 'skipped'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          API_URL: ${{ needs.provision.outputs.api_url }}
+          RESULTS: ${{ needs.provision.result }} ${{ needs.build-web.result }} ${{ needs.deploy-web.result }} ${{ needs.e2e.result }}
         with:
           script: |
-            const ok = '${{ job.status }}' === 'success';
-            const api = '${{ steps.tf.outputs.api_url }}' || '(provision failed)';
+            const ok = process.env.RESULTS.split(' ').every(r => r === 'success');
+            const api = process.env.API_URL || '(provision failed)';
             const web = process.env.WEB_URL;
             const marker = '<!-- pr-env-status -->';
             const body = [
@@ -297,11 +356,27 @@ jobs:
               await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
             }
 
-      # FR-009 clean failure: destroy partial resources so nothing billable is stranded (sweep backstops).
-      # The Stripe endpoint is never in state, so a failure after `Register Stripe webhook` deregisters it
-      # here (#236).
-      - name: Clean up on failure
-        if: failure()
+  # FR-009 clean failure: destroy partial resources so nothing billable is stranded (sweep backstops).
+  # The Stripe endpoint is never in state, so a failure after `Register Stripe webhook` deregisters it
+  # here (#236). Trusted: runs no package code.
+  cleanup:
+    name: Clean up on failure (pr-${{ github.event.number }})
+    needs: [provision, build-web, deploy-web, e2e]
+    if: failure() && needs.provision.result != 'skipped'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # WIF OIDC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pr-env-tofu-init
+        with:
+          pr_number: ${{ env.PRN }}
+          wif_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Deregister Stripe webhook + tofu destroy
         working-directory: infra/environments/pr
         env:
           STRIPE_SECRET_KEY_TEST: ${{ secrets.STRIPE_SECRET_KEY_TEST }}
@@ -318,6 +393,7 @@ jobs:
           TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}
           TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_scheduler_secret: unused-by-destroy-0000 # destroy only; value never stored
         run: |
           ../../../scripts/stripe-webhook-deregister.sh || true
           tofu destroy -input=false -auto-approve -lock-timeout=5m || true

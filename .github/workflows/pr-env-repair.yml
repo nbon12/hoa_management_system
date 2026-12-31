@@ -238,6 +238,7 @@ jobs:
           TF_VAR_neon_project_id: ${{ vars.NEON_PROJECT_ID }}
           TF_VAR_neon_base_branch_id: unused-by-destroy
           TF_VAR_neon_role_password: unused-by-destroy
+          TF_VAR_scheduler_secret: unused-by-destroy-0000 # destroy only; value never stored
           TF_VAR_runtime_service_account: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
           TF_VAR_stripe_publishable_key: unused-by-destroy
           TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}

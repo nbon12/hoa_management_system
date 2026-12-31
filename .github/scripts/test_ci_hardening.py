@@ -78,8 +78,44 @@ def test_node_script_step_with_secret_fails(tmp_path):
     assert scoping.main([f]) == 1
 
 
-def test_step_scoped_secret_on_tofu_step_passes(tmp_path):
-    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    env:\n      IMAGE: x/${{ secrets.GCP_PROJECT_ID }}\n    steps:\n      - run: npm ci\n      - run: tofu apply\n        env:\n          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}\n")
+# US2 scenario 2, job level: a job that runs package code holds no cloud identity at all.
+def test_package_job_with_workflow_id_token_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "permissions:\n  id-token: write\njobs:\n  e:\n    steps:\n      - run: npm ci\n")
+    assert scoping.main([f]) == 1
+
+
+def test_package_job_with_own_id_token_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "permissions: {}\njobs:\n  e:\n    permissions:\n      id-token: write\n    steps:\n      - run: npm ci\n")
+    assert scoping.main([f]) == 1
+
+
+def test_package_job_with_cloud_auth_step_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", f"permissions: {{}}\njobs:\n  e:\n    steps:\n      - uses: google-github-actions/auth@{SHA}\n      - run: npm ci\n")
+    assert scoping.main([f]) == 1
+
+
+def test_package_job_reading_secret_manager_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "permissions: {}\njobs:\n  e:\n    steps:\n      - run: S=$(gcloud secrets versions access latest --secret=x)\n      - run: npm run e2e\n")
+    assert scoping.main([f]) == 1
+
+
+def test_package_job_secret_in_other_step_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "permissions: {}\njobs:\n  e:\n    steps:\n      - run: npm ci\n      - run: tofu apply\n        env:\n          K: ${{ secrets.NEON_API_KEY }}\n")
+    assert scoping.main([f]) == 1
+
+
+def test_split_jobs_pass(tmp_path):
+    f = write(tmp_path, "pr-env.yml", (
+        "permissions: {}\njobs:\n"
+        "  provision:\n    permissions:\n      id-token: write\n    steps:\n"
+        f"      - uses: google-github-actions/auth@{SHA}\n      - run: tofu apply\n        env:\n          K: ${{{{ secrets.NEON_API_KEY }}}}\n"
+        "  e2e:\n    needs: provision\n    permissions:\n      contents: read\n    steps:\n      - run: npm ci && npm run e2e\n"))
+    assert scoping.main([f]) == 0
+
+
+def test_step_scoped_secret_in_job_without_package_code_passes(tmp_path):
+    # A step-scoped secret is fine in a job that runs no package code; the project id is an identifier.
+    f = write(tmp_path, "pr-env.yml", "jobs:\n  e:\n    env:\n      IMAGE: x/${{ secrets.GCP_PROJECT_ID }}\n    steps:\n      - run: docker build .\n      - run: tofu apply\n        env:\n          TF_VAR_neon_api_key: ${{ secrets.NEON_API_KEY }}\n")
     assert scoping.main([f]) == 0
 
 
@@ -161,3 +197,71 @@ def test_sonar_step_uses_the_validated_name_only():
     text = (HERE.parent / "workflows" / "test.yml").read_text()
     assert "-Dsonar.branch.name=${{ steps.sonar_branch.outputs.name }}" in text
     assert "-Dsonar.branch.name=${{ github.head_ref" not in text
+
+
+# US2 scenario 3 (rewritten, constitution §14): automated guards stand in for a reviewer gate.
+GUARD = "github.event.pull_request.head.repo.full_name == github.repository"
+
+
+def test_pull_request_target_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "on:\n  pull_request_target: {}\njobs: {}\n")
+    assert scoping.main([f]) == 1
+
+
+def test_privileged_pr_job_without_head_repo_guard_fails(tmp_path):
+    f = write(tmp_path, "pr-env.yml", "on:\n  pull_request: {}\npermissions:\n  id-token: write\njobs:\n  plan:\n    steps:\n      - run: tofu plan\n")
+    assert scoping.main([f]) == 1
+
+
+def test_privileged_pr_job_guarded_directly_or_via_needs_passes(tmp_path):
+    f = write(tmp_path, "pr-env.yml", (
+        "on:\n  pull_request: {}\npermissions: {}\njobs:\n"
+        f"  provision:\n    if: {GUARD}\n    permissions:\n      id-token: write\n    steps:\n      - run: tofu apply\n"
+        "  cleanup:\n    needs: provision\n    if: failure()\n    permissions:\n      id-token: write\n    steps:\n      - run: tofu destroy\n"))
+    assert scoping.main([f]) == 0
+
+
+# US3 scenario 2: main can't be merged without the required status checks (recorded as code).
+bp = load("assert-branch-protection")
+EXPECTED_BP = {"branch": "main", "required_status_checks": ["Build & Test", "Spec test verdict"],
+               "required_approving_review_count": 0}
+
+
+def protection(contexts, protected=True, level="non_admins"):
+    return {"protected": protected, "protection": {"required_status_checks": {
+        "contexts": contexts, "checks": [{"context": c} for c in contexts], "enforcement_level": level}}}
+
+
+def test_branch_protection_with_all_checks_passes():
+    assert bp.check(EXPECTED_BP, protection(["Build & Test", "Spec test verdict", "extra"]), []) == []
+
+
+def test_unprotected_branch_fails():
+    assert bp.check(EXPECTED_BP, {"protected": False}, [])
+
+
+def test_branch_protection_missing_a_check_fails():
+    errs = bp.check(EXPECTED_BP, protection(["Build & Test"]), [])
+    assert any("Spec test verdict" in e for e in errs)
+
+
+def test_branch_protection_not_enforced_fails():
+    assert bp.check(EXPECTED_BP, protection(["Build & Test", "Spec test verdict"], level="off"), [])
+
+
+def test_required_human_review_fails():
+    rules = [{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]
+    assert bp.check(EXPECTED_BP, protection(["Build & Test", "Spec test verdict"]), rules)
+
+
+def test_recorded_checks_are_real_check_names():
+    """Every recorded check is the `name:` of a job in some workflow, so the record can't drift into typos."""
+    import yaml
+    names = set()
+    for wf in (HERE.parent / "workflows").glob("*.yml"):
+        for job in (yaml.safe_load(wf.read_text()) or {}).get("jobs", {}).values():
+            if isinstance(job.get("name"), str):
+                names.add(job["name"])
+    recorded = __import__("json").loads((HERE.parent / "branch-protection.json").read_text())
+    missing = [c for c in recorded["required_status_checks"] if c not in names]
+    assert missing == []

@@ -44,12 +44,31 @@ resource "google_secret_manager_secret_version" "stripe_webhook_placeholder" {
   }
 }
 
+# Per-PR scheduler shared secret (021-E). Generated fresh by pr-env.yml on every run (TF_VAR_scheduler_secret)
+# and handed to that run's e2e job, which has no cloud credentials. It authorizes only this PR's own
+# throwaway API (/e2e/cleanup and the scheduled-job endpoints), never Dev or another PR env.
+resource "google_secret_manager_secret" "scheduler" {
+  project   = var.gcp_project_id
+  secret_id = "pr-${var.pr_number}-scheduler-secret"
+  labels    = var.labels
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_version" "scheduler" {
+  secret      = google_secret_manager_secret.scheduler.id
+  secret_data = var.scheduler_secret
+}
+
 # The SHARED runtime SA must be able to read this PR's per-PR secrets (least privilege — the SA is
 # already an accessor on the dev-* shared secrets it also consumes).
 resource "google_secret_manager_secret_iam_member" "runtime_pr_accessor" {
   for_each = {
     db-connection  = google_secret_manager_secret.db_connection.secret_id
     stripe-webhook = google_secret_manager_secret.stripe_webhook.secret_id
+    scheduler      = google_secret_manager_secret.scheduler.secret_id
   }
 
   project   = var.gcp_project_id

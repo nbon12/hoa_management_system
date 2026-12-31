@@ -6,6 +6,28 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-31 · CI/CD least privilege, part 2: pr-env job split, per-PR scheduler secret, branch protection as code (021-E) · PR link below
+
+Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98); closes the US2-AS2, US2-AS3 and US3-AS2 gaps in [#400](https://github.com/nbon12/hoa_management_system/issues/400).
+
+**Behavior and contract changes**
+
+- `pr-env.yml` now runs as six jobs split by trust: `provision`, `build-web`, `deploy-web`, `e2e`, `report` and `cleanup`. Only `provision` and `cleanup` get `id-token` and infra secrets, and neither runs `npm`/`npx`. `build-web` and `e2e` run the PR's packages with no cloud auth and no secret. `deploy-web` gets the built files as an artifact and only the Cloudflare token. The status check `Provision + validate (pr-<n>)` keeps its name; e2e is now its own check, `E2E against the PR preview (pr-<n>)`.
+- Each PR environment has its **own scheduler secret** (`pr-<n>-scheduler-secret`, regenerated every run) instead of `dev-scheduler-secret`. The pr-environment module has a new required input, `scheduler_secret`, and destroy-only callers pass a dummy. See the [module contract](../specs/013-ephemeral-pr-envs/contracts/pr-environment-module.md).
+- `infra-plan`'s job is now fork-guarded (`head.repo.full_name == github.repository`).
+- `main`'s branch protection is recorded in `.github/branch-protection.json`. The new **ci-hardening** step fails if the live setting drops a recorded check or starts requiring a review. Change both together when you change the required checks.
+- `assert-secret-scoping.py` now also enforces the job-level rules: a job that runs package code has no `id-token`, no cloud-auth action, no `gcloud secrets` and no secret. It also fails on `pull_request_target` and on OIDC-capable PR jobs without a fork guard.
+
+**Assumptions**
+
+- US2 scenario 3 and FR-E5 were rewritten around the automated guards (constitution §14). They no longer ask for a required reviewer.
+
+**Open follow-ups (issue #98)**
+
+- T009/T010 (US1: no `roles/owner`, a read-only plan SA, a main-only apply SA) and the read-only plan tokens (T011, US2-AS1). T019 (distinct per-PR DB roles).
+
+---
+
 ## 2026-12-28 · Nightly hygiene: three wording and naming fixes · [#426](https://github.com/nbon12/hoa_management_system/pull/426)
 
 **Behavior and contract changes**
