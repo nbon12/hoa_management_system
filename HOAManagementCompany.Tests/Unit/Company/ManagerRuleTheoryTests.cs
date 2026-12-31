@@ -47,8 +47,6 @@ public class ManagerRuleTheoryTests
         // Accepting an invitation is an appointment at acceptance time (FR-022 Terms); the
         // open-ended case is the same input as "first manager · open-ended" above.
         ["accept end-dated with no open-ended manager", new[] { EndDated(A, 10) }, ManagerRule.Change.Appoint(Today.AddDays(40)), false],
-        // Replace: the replacement is open-ended, then the current one ends (FR-020).
-        ["replace the only manager", new[] { OpenEnded(A) }, ManagerRule.Change.Replace(A), true],
         // A community that has no open-ended manager can lose end-dated ones.
         ["no open-ended · end an end-dated", new[] { EndDated(A, 10), EndDated(B, 20) }, ManagerRule.Change.End(A), true],
         ["no managers at all · nothing to protect", Array.Empty<ManagerRule.Row>(), ManagerRule.Change.End(A), true],

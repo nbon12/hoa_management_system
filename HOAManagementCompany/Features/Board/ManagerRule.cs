@@ -27,16 +27,13 @@ public static class ManagerRule
         public static Change SetEndDate(Guid rowId, DateOnly? endDate) => new(ChangeKind.SetEndDate, rowId, endDate);
         /// <summary>A direct appointment, a re-appointment, or a manager invitation being accepted.</summary>
         public static Change Appoint(DateOnly? endDate) => new(ChangeKind.Appoint, null, endDate);
-        /// <summary>The one-action replace: an open-ended replacement, then the current row ends.</summary>
-        public static Change Replace(Guid currentRowId) => new(ChangeKind.Replace, currentRowId, null);
     }
 
     public enum ChangeKind
     {
         End,
         SetEndDate,
-        Appoint,
-        Replace
+        Appoint
     }
 
     public static bool HasOpenEndedManager(IEnumerable<Row> rows) => rows.Any(r => r.IsOpenEnded);
@@ -69,10 +66,6 @@ public static class ManagerRule
                 break;
             case ChangeKind.Appoint:
                 after.Add(new Row(Guid.NewGuid(), MembershipStatus.Active, change.EndDate));
-                break;
-            case ChangeKind.Replace:
-                after.Add(new Row(Guid.NewGuid(), MembershipStatus.Active, null));
-                Replace(after, change.RowId, r => r with { Status = MembershipStatus.Inactive, EndDate = today });
                 break;
         }
         return after;
