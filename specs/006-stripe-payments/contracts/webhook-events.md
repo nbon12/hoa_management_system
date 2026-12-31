@@ -141,23 +141,37 @@ assess `ReturnedPaymentFee` charge (FR-014e). Mark inbox `Processed`.
 ### SMS (Twilio)
 
 ```
-NekoHOA: Your auto-pay of $[total] on [date] failed. Update your payment method at [link]. Reply STOP to opt out.
+NekoHOA: your automatic payment of $[total] on [date] could not be completed ([reason]). Update your payment method at [link]. Reply STOP to opt out.
 ```
 
 - `[total]` — `PaymentTransaction.Total` formatted as currency
 - `[date]` — `PaymentTransaction.CreatedAt` formatted as `MMM d, yyyy`
-- `[link]` — deep link to auto-pay page (configured via `Payments:AutoPayPageUrl`)
+- `[link]` — deep link to auto-pay page (`App:BaseUrl` + `/app/payments/recurring`)
 - No PII (no card details, no names, no email)
 
 ### Email (Amazon SES — replaced SendGrid per specs/026-ses-email-provider)
 
-**Subject**: `NekoHOA: Auto-pay charge failed`
+**Subject**: `NekoHOA: payment could not be completed`
 
 **Body summary**:
 - Failed amount and date
-- Brief reason (generic: "Your payment method was declined")
+- Brief reason (such as "insufficient funds"; "the payment was declined" when Stripe gives no known code)
 - Link to update payment method at the auto-pay page
 - No card/bank details in body
+
+---
+
+## Receipt Email  *(FR-007f)*
+
+One `receipt_email` outbox row per successful payment, written in the same transaction as the
+`Receipt`: at confirm for a one-time card payment, in the draft job for a paid draft, and at
+settlement for ACH. `DedupKey` is `receipt:{transactionId}`. It is transactional mail, so it ignores
+the alert opt-in; an owner with no email address gets the portal receipt only.
+
+**Subject**: `NekoHOA: receipt for your $[total] payment`
+
+**Body**: confirmation number, date, masked method, amount, processing fee, total charged, and a link
+to the statement page.
 
 ---
 

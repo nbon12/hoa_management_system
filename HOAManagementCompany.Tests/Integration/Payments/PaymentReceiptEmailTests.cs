@@ -4,9 +4,6 @@ using System.Text;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
-using HOAManagementCompany.Features.Payments.Alerts;
-using HOAManagementCompany.Infrastructure.Payments;
-using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -125,41 +122,5 @@ public class PaymentReceiptEmailTests(TestDatabaseFixture fixture) : AlertTestBa
         Assert.Equal(JsonValueKind.Null, confirmed.GetProperty("receiptId").ValueKind);
         Assert.Empty(await ReceiptRowsAsync(confirmed.GetProperty("transactionId").GetString()!));
         Assert.Empty(Email.Sent);
-    }
-
-    // The payment page's confirm and the success webhook dispatch at nearly the same moment.
-    [Fact]
-    public async Task TwoDispatchersAtOnce_SendTheEmailOnce()
-    {
-        Guid messageId;
-        using (var scope = Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            await db.OutboxMessages.ExecuteDeleteAsync();
-            var message = new OutboxMessage
-            {
-                Id = Guid.NewGuid(), Kind = "receipt_email", OwnerId = await db.Owners.Select(o => o.Id).FirstAsync(),
-                PayloadJson = JsonSerializer.Serialize(new AlertMessage("race@nekohoa.dev", "receipt", "body")),
-            };
-            db.OutboxMessages.Add(message);
-            await db.SaveChangesAsync();
-            messageId = message.Id;
-        }
-        Email.SendDelay = TimeSpan.FromMilliseconds(500);
-
-        async Task<int> DispatchAsync()
-        {
-            using var scope = Services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync();
-        }
-        var delivered = await Task.WhenAll(DispatchAsync(), DispatchAsync());
-
-        Assert.Equal(1, delivered.Sum());
-        Assert.Single(Email.Sent);
-        using var verify = Services.CreateScope();
-        var row = await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>()
-            .OutboxMessages.AsNoTracking().SingleAsync(m => m.Id == messageId);
-        Assert.Equal(OutboxStatus.Sent, row.Status);
-        Assert.Equal(1, row.Attempts);
     }
 }

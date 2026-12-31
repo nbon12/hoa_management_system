@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Receipts are emailed; failure alerts carry the date and a link · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 5 and 6, US2 scenario 2. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); parts 1 and 2 of [#277](https://github.com/nbon12/hoa_management_system/issues/277).
+
+**Behavior and contract changes**
+
+- Every successful payment queues one `receipt_email`: one-time card at confirm, ACH at settlement, and auto-pay drafts, which had no receipt at all before. It ignores the alert opt-in. Payments made before this aren't emailed.
+- Failure alerts now include the payment date and a link to the auto-pay page, and the SMS ends with "Reply STOP to opt out."
+- The unused `Payments:AutoPayPageUrl` setting is gone. Links come from `AppLinks`.
+
+**Shared pieces to reuse**
+
+- `AlertService.IssueReceiptAsync` is the only way to create a `Receipt`. Call it inside the transaction that records the payment, then dispatch the outbox.
+
+---
+
 ## 2027-01-01 · Auto-pay drafts record what really happened · [#447](https://github.com/nbon12/hoa_management_system/pull/447)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 5 and 6, US3 scenario 6. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); closes the gaps in [#276](https://github.com/nbon12/hoa_management_system/issues/276).
