@@ -75,15 +75,18 @@ export const history = entries => `<ol class="ab-history">${entries.map(([what, 
  */
 export function list({ title, noun, columns, rows = null, filters = [], search = '', searchValue = '', actions = [], total, state = null, level = 2 }) {
   const id = nextId('list');
-  const tools = filters.length || search ? `<div class="list__tools">
+  const sortable = rows ? columns.filter(c => c.sort) : [];
+  const tools = filters.length || search || sortable.length ? `<div class="list__tools">
       ${filters.length ? `<div class="list__filters" role="group" aria-label="Filter ${esc(noun)}">${filters.map(([l, n, on]) =>
         `<button type="button" class="btn list__filter" aria-pressed="${!!on}">${esc(l)} · ${n}</button>`).join('')}</div>` : ''}
       ${search ? `<div class="list__search"><label class="form-field__label" for="${id}-q">Search ${esc(noun)}</label>
         <input class="field" id="${id}-q" type="search" placeholder="${esc(search)}" value="${esc(searchValue)}"></div>` : ''}
+      ${sortable.length ? `<div class="list__sort-by"><label class="form-field__label" for="${id}-s">Sort by</label><select class="field" id="${id}-s">${sortable.flatMap(c => ['ascending', 'descending'].map(d =>
+        `<option${c.sort === d ? ' selected' : ''}>${esc(c.label)}, ${d}</option>`)).join('')}</select></div>` : ''}
     </div>` : '';
-  const table = rows ? `<div class="list__scroll"><table class="data-table list__table" role="table" aria-labelledby="${id}">
+  const table = rows ? `<div class="list__rows"><table class="data-table list__table" role="table" aria-labelledby="${id}">
       <thead role="rowgroup"><tr role="row">${columns.map(c => `<th scope="col" role="columnheader"${c.num ? ' class="num"' : ''}${c.sort ? ` aria-sort="${c.sort}"` : ''}>${c.sort
-        ? `<button type="button" class="list__sort">${esc(c.label)}</button>${c.sort === 'none' ? '' : `<span aria-hidden="true"> ${c.sort === 'ascending' ? '↑' : '↓'}</span>`}` : esc(c.label)}</th>`).join('')}</tr></thead>
+        ? `<button type="button" class="list__sort">${esc(c.label)}</button><span class="list__sort-label">${esc(c.label)}</span>${c.sort === 'none' ? '' : `<span aria-hidden="true"> ${c.sort === 'ascending' ? '↑' : '↓'}</span>`}` : esc(c.label)}</th>`).join('')}</tr></thead>
       <tbody role="rowgroup">${rows.map(r => `<tr role="row">${r.map((cell, i) => {
         const label = `<span class="list__cell-label" aria-hidden="true">${columns[i].label === 'Actions' ? '' : esc(columns[i].label)}</span>`;
         return i === 0 ? `<th scope="row" role="rowheader">${label}<span>${cell}</span></th>` : `<td role="cell"${columns[i].num ? ' class="num"' : ''}>${label}<span>${cell}</span></td>`;

@@ -106,7 +106,8 @@ h1.page-title {
   color: var(--ink); font-size: 12px; font-family: inherit;
   width: 100%; transition: border-color .15s;
   &::placeholder { color: var(--ink-mute); }
-  &:focus { outline: none; border-color: var(--violet); }
+  // 037: ink, because violet on paper is under the 3:1 a focus cue needs.
+  &:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
   &.field--dashed { border-style: dashed; }
   // 031: a hover tint so it's clear the box takes typing.
   &:hover:not(:disabled):not(:focus) { border-color: var(--violet); background: var(--pink); cursor: text; }

@@ -51,7 +51,7 @@ As a manager, every list I open (homes, balances, posts, violations) searches, f
 3. **Given** a sortable column, **When** I choose its header twice, **Then** the page is asked for ascending and then descending order, and the header says which order is in use.
 4. **Given** I type in the search box, **When** I pause, **Then** the page is asked once for what I typed, not once per letter.
 5. **Given** a list whose page is loading, failed to load, has nothing in it, has nothing that matches, or isn't mine to see, **When** it is shown, **Then** it says which of the five it is, in words that name the thing listed, and offers the next step: "Try again" after a failure, "Clear search and filters" when nothing matches.
-6. **Given** a phone, **When** the list is shown, **Then** each row becomes a block with the column name beside each value, nothing scrolls sideways, and assistive technology still reads a table.
+6. **Given** a phone, **When** the list is shown, **Then** each row becomes a block with the column name beside each value, a "Sort by" menu replaces the header buttons, nothing scrolls sideways, and assistive technology still reads a table.
 
 ---
 

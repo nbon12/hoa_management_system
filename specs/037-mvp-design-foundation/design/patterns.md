@@ -12,7 +12,7 @@ What every MVP screen has in common. The styles are in `neko-hoa/src/styles/_pat
 
 - One card holds the heading, actions, filters with counts, search, table and paging. The first column names the row and links to it.
 - One filter at a time. 25 rows a page.
-- In a narrow space each row becomes a block, with the column name beside each value.
+- In a narrow space each row becomes a block, with the column name beside each value, and a "Sort by" menu replaces the header buttons.
 - Money is right-aligned with two decimals. A credit or payment starts with a minus sign (−).
 
 ## The five states
