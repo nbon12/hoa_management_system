@@ -25,7 +25,7 @@ Use the GitHub MCP tools (mcp__github__*, load them with ToolSearch) for every G
   - `bash scripts/tests/*.test.sh` when scripts/ changes
   - There is no lint script.
 - List open PRs and the files each one changes. Change nothing in a file another open PR changes; list those skips in your PR description.
-- List open issues labelled `mvp`. Each one names the spec it is building or amending. Leave that spec, and code and tests that implement it, out of every pass until the issue closes: its requirements are still being built, so a missing one isn't a gap. Don't open `spec-gap` issues for it.
+- List open issues labelled `mvp`. Each one names the spec it is building or amending. Leave that spec, and code and tests that implement it, out of every pass until the issue closes: its requirements are still being built, so a missing one isn't a gap. Don't open `spec-gap` issues for it. Leave out the requirements that open `mvp-planned` issues describe, too.
 - If you hit a usage or rate limit partway through, commit what is already verified, open the PR with what you have, and list the rest under "Left for later".
 
 ## 1. Apply feedback

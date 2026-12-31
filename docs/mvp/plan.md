@@ -21,7 +21,7 @@ On 2026-12-31, only seed code could create a home, charge dues, post an announce
 | M08 Account recovery | [#438](https://github.com/nbon12/hoa_management_system/issues/438) | M02 | 042 | Auth |
 | M09 Notification settings | [#439](https://github.com/nbon12/hoa_management_system/issues/439) | M02 | 043 | Payments |
 | M10 Board home | [#440](https://github.com/nbon12/hoa_management_system/issues/440) | M02 | 044 | – |
-| M11 Company screens design pass | [#441](https://github.com/nbon12/hoa_management_system/issues/441) | M02 | finishes 030 | – |
+| M11 Company screens design pass | [#441](https://github.com/nbon12/hoa_management_system/issues/441) | M02 | finishes 030 | Auth (shares screens with M03 and M08) |
 | M12 Production safety | [#442](https://github.com/nbon12/hoa_management_system/issues/442) | – | amends several | Payments, `infra/` |
 | M13 End-to-end proof | [#443](https://github.com/nbon12/hoa_management_system/issues/443) | M03–M08 | 045 | – |
 | M14 Production environment | [#444](https://github.com/nbon12/hoa_management_system/issues/444) | M12, M13 | 046 | `infra/` |
@@ -46,7 +46,7 @@ Two chunks that share a guarded area don't run at the same time.
 - Give wide reading, long logs and test output to a subagent that returns the conclusion.
 - **Several small PRs, not one.** Each PR is one reviewable slice that leaves `main` working, usually one user story, and under about 800 changed lines without specs, generated files and lock files. Merge a slice before you start the next.
 - Post on the board only what another chunk needs to know. Read the board before you start a slice.
-- Two open PRs with migrations collide on the EF model snapshot. Before you mark a PR ready, merge `main`, delete your migration and generate it again if another one landed.
+- Two open PRs with migrations collide on the EF model snapshot. Before you mark a PR ready, merge `main`, and if another migration landed, delete yours and generate it again. Copy any hand-written SQL into the new one, and compare the two before you push.
 
 ## How every screen gets designed
 
