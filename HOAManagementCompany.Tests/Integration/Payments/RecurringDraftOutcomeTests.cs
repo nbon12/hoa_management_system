@@ -287,6 +287,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);
         Assert.Equal("R02", failed.Transaction.FailureCode);
         Assert.Equal(DraftStatus.Failed, failed.Draft.Status);
+        Assert.Empty(failed.Ledger);
         Assert.All(failed.Alerts, a => Assert.Equal(OutboxStatus.Sent, a.Status));
         Assert.Contains("bank account is closed", Assert.Single(Sms.Sent).Body);
         Assert.Single(Email.Sent);
