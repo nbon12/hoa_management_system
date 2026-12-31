@@ -92,7 +92,7 @@ public sealed class RecurringDraftService(
     /// own retrying transaction so one failed mandate never rolls back the others. An ACH charge
     /// Stripe is still processing is recorded Pending, with no ledger entry until it settles
     /// (FR-005). A declined draft enqueues its failure alert in the same transaction (FR-015,
-    /// FR-034); the caller dispatches the outbox after the sweep.
+    /// FR-034), and a paid one its receipt (FR-007f); the caller dispatches the outbox after the sweep.
     /// </summary>
     public async Task<RunDraftsResponse> RunDueDraftsAsync(DateOnly asOf, CancellationToken ct = default)
     {
@@ -206,9 +206,13 @@ public sealed class RecurringDraftService(
                 await db.SaveChangesAsync(ct);
 
                 if (txnStatus == TransactionStatus.Succeeded)
+                {
+                    await alerts.IssueReceiptAsync(
+                        txn, result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, ct);
                     await ledger.AddPaymentAsync(r.PropertyId, txn.Id, fee.Gross,
                         $"Auto-Pay – {methodLabel} – {txn.StripeChargeId}",
                         entryDate: asOf, ct: ct);
+                }
 
                 await tx.CommitAsync(ct);
             });

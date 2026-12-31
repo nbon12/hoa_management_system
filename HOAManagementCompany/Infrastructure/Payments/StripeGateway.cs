@@ -123,6 +123,7 @@ public sealed class StripeGateway : IStripeGateway
             PaymentMethod = request.PaymentMethodId,
             Confirm = true,
             OffSession = true,
+            Expand = ["latest_charge"],   // Brand and last 4 for the receipt.
             Metadata = request.Metadata?.ToDictionary(kv => kv.Key, kv => kv.Value),
         };
         var requestOptions = string.IsNullOrWhiteSpace(request.IdempotencyKey)

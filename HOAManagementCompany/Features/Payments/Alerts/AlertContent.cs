@@ -4,30 +4,52 @@ using HOAManagementCompany.Domain.Entities;
 namespace HOAManagementCompany.Features.Payments.Alerts;
 
 /// <summary>
-/// Renders masked, PII-free failure-alert copy (FR-016, FR-018). Carries the amount and a friendly
-/// reason only — never a card/bank number, name, or address. The delivery target lives on the
+/// Renders masked, PII-free alert and receipt copy (FR-016, FR-018, FR-021, FR-022). Carries amounts,
+/// dates, a friendly reason and a link into the portal — never a card/bank number, name, or address. The delivery target lives on the
 /// outbox row, not in the body.
 /// </summary>
 public static class AlertContent
 {
     public sealed record FailureCopy(string Sms, string EmailSubject, string EmailBody);
 
-    public static FailureCopy PaymentFailed(PaymentTransaction txn, string reason)
+    private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
+
+    /// <summary>Copy for a failed or returned payment; <paramref name="autoPayUrl"/> opens the auto-pay page.</summary>
+    public static FailureCopy PaymentFailed(PaymentTransaction txn, string reason, string autoPayUrl)
     {
-        var amount = txn.Total.ToString("C", CultureInfo.GetCultureInfo("en-US"));
+        var amount = txn.Total.ToString("C", Us);
+        var date = txn.CreatedAt.ToString("MMM d, yyyy", Us);
         var kind = txn.IsRecurring ? "automatic payment" : "payment";
 
-        var sms = $"NekoHOA: your {kind} of {amount} could not be completed ({reason}). "
-                + "Please sign in to update your payment method.";
+        var sms = $"NekoHOA: your {kind} of {amount} on {date} could not be completed ({reason}). "
+                + $"Update your payment method at {autoPayUrl}. Reply STOP to opt out.";
 
         var subject = "NekoHOA: payment could not be completed";
         var body =
-            $"Your {kind} of {amount} could not be completed.\n\n"
+            $"Your {kind} of {amount} on {date} could not be completed.\n\n"
             + $"Reason: {reason}.\n\n"
-            + "Please sign in to your NekoHOA account to review and update your payment method. "
+            + $"Review and update your payment method: {autoPayUrl}\n\n"
             + "No action was taken against your account beyond this notice.";
 
         return new FailureCopy(sms, subject, body);
+    }
+
+    /// <summary>
+    /// The emailed receipt (FR-007f): masked method, amount, fee, total, date and confirmation number.
+    /// </summary>
+    public static (string Subject, string Body) PaymentReceipt(Receipt receipt, bool isRecurring, string statementUrl)
+    {
+        string Money(decimal amount) => amount.ToString("C", Us);
+        return (
+            $"NekoHOA: receipt for your {Money(receipt.Total)} payment",
+            $"We received your {(isRecurring ? "automatic payment" : "payment")}. Thank you.\n\n"
+            + $"Confirmation number: {receipt.ConfirmationNumber}\n"
+            + $"Date: {receipt.IssuedAt.ToString("MMMM d, yyyy", Us)}\n"
+            + $"Payment method: {receipt.MaskedMethod}\n"
+            + $"Amount: {Money(receipt.GrossAmount)}\n"
+            + $"Processing fee: {Money(receipt.FeeAmount)}\n"
+            + $"Total charged: {Money(receipt.Total)}\n\n"
+            + $"View your statement: {statementUrl}\n");
     }
 
     /// <summary>
@@ -37,8 +59,8 @@ public static class AlertContent
     /// </summary>
     public static FailureCopy VariableAmountNotice(decimal amount, DateOnly draftDate)
     {
-        var money = amount.ToString("C", CultureInfo.GetCultureInfo("en-US"));
-        var when = draftDate.ToString("MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
+        var money = amount.ToString("C", Us);
+        var when = draftDate.ToString("MMMM d, yyyy", Us);
 
         var sms = $"NekoHOA: your auto-pay of {money} is scheduled for {when}. "
                 + "Sign in to review or cancel before then.";

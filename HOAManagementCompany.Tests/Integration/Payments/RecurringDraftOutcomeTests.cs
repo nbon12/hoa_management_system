@@ -178,6 +178,11 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.StartsWith("Auto-Pay – ACH", credit.Description);
         Assert.Equal(1, settled.Receipts);
         Assert.Empty(settled.Alerts);
+
+        // Exactly one email in all: the receipt, sent on settlement and not when the draft was submitted.
+        var receipt = Assert.Single(Email.Sent);
+        Assert.Contains("receipt for your $100.00 payment", receipt.Subject);
+        Assert.Contains("automatic payment", receipt.Body);
     }
 
     [Fact]
@@ -389,6 +394,25 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         await PostFailedAsync(intentId, "card_declined");
         Assert.Equal(2, (await ReadAsync()).Alerts.Count);
         Assert.Single(Sms.Sent);
+    }
+
+    // FR-007f: a paid draft gets a receipt like any other payment, whatever the alert opt-in says.
+    [Fact]
+    public async Task RunDrafts_CardPaid_NoOptIn_IssuesOneReceiptAndEmailsIt()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_card_paid", optedIn: false);
+
+        await RunJobAsync($"run-drafts?date={DraftDate}");
+        await RunJobAsync($"run-drafts?date={DraftDate}");   // a retried job run
+
+        var paid = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, paid.Transaction.Status);
+        Assert.Equal(1, paid.Receipts);
+        var email = Assert.Single(Email.Sent);
+        Assert.Equal("draft-outcome@nekohoa.dev", email.Target);
+        Assert.Contains("Payment method: Visa •• 4242", email.Body);
+        Assert.Contains("Total charged: $100.00", email.Body);
+        Assert.Empty(Sms.Sent);
     }
 
     [Fact]

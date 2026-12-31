@@ -239,7 +239,7 @@ public sealed class WebhookProcessor(
         await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
             $"{(txn.IsRecurring ? "Auto-Pay" : "Online Payment")} – {(txn.PaymentMethod == PaymentMethod.Card ? "Card" : "ACH")} – {txn.StripeChargeId}", ct: ct);
         await SetDraftStatusAsync(txn, DraftStatus.Paid, ct);
-        await EnsureReceiptAsync(txn, ct);
+        await alerts.IssueReceiptAsync(txn, ct: ct);
         await db.SaveChangesAsync(ct);
         return true;
     }
@@ -327,7 +327,7 @@ public sealed class WebhookProcessor(
             if (flipped == 1)
             {
                 await SetDraftStatusAsync(txn, DraftStatus.Paid, ct);
-                await EnsureReceiptAsync(txn, ct);
+                await alerts.IssueReceiptAsync(txn, ct: ct);
                 await db.SaveChangesAsync(ct);
             }
             await tx.CommitAsync(ct);
@@ -616,12 +616,6 @@ public sealed class WebhookProcessor(
         if (!cfg.NsfFeeEnabled || cfg.NsfFeeAmount <= 0m) return;
         await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, cfg.NsfFeeAmount,
             LedgerEntryType.ReturnedPaymentFee, "Returned payment fee (NSF)", ct: ct);
-    }
-
-    private async Task EnsureReceiptAsync(PaymentTransaction txn, CancellationToken ct)
-    {
-        if (await db.Receipts.AnyAsync(r => r.TransactionId == txn.Id, ct)) return;
-        db.Receipts.Add(ReceiptFactory.Create(txn));
     }
 
     private Task<PaymentTransaction?> FindByIntentAsync(string intentId, CancellationToken ct) =>
