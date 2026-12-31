@@ -11,12 +11,12 @@
 - [x] T005 Fix the contrast of primary buttons, links and muted text in `neko-hoa/src/styles.scss`
 - [x] T006 Have an independent subagent critique the rendered artboards, and fix what it finds
 
-## Slice 2: lists (US2)
+## Slice 2: lists (adds US2 to the spec)
 
 - [ ] T007 State panel, with tests and stories
 - [ ] T008 List table, with tests and stories
 
-## Slice 3: forms, confirmation, import (US3 to US5)
+## Slice 3: forms, confirmation, import (adds US3 to US5)
 
 - [ ] T009 Form field and edit form, with tests and stories
 - [ ] T010 Confirm dialog, with tests and stories
@@ -30,4 +30,3 @@
 | US1-AS1, AS2, AS4 | `neko-hoa/design-tests/design-map.spec.ts`, by scenario number |
 | US1-AS3 | `neko-hoa/design-tests/artboards.spec.ts`, "… works at phone / desktop width" |
 | US1-AS5 | `neko-hoa/design-tests/artboards.spec.ts`, "a new spec's artboards are found with no change to the checks" |
-| US2 to US5 | Added with slices 2 and 3 |

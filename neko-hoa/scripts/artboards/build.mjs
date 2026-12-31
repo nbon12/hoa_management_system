@@ -1,19 +1,18 @@
 // npm run artboards -- <design folder>
 // Reads <design folder>/screens.mjs and writes <design folder>/artboards/<file>.html. See kit.mjs.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { compile } from 'sass';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
+import { appStyles } from './styles.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const folder = process.argv[2];
 if (!folder) {
   console.error('Usage: npm run artboards -- ../specs/<spec>/design');
   process.exit(1);
 }
 const design = resolve(folder);
-const css = compile(join(root, 'src/styles.scss'), { style: 'compressed' }).css.replace(/^\uFEFF/, '');
+const css = appStyles();
 const { default: screens } = await import(pathToFileURL(join(design, 'screens.mjs')).href);
 
 mkdirSync(join(design, 'artboards'), { recursive: true });

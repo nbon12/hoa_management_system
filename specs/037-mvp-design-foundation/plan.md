@@ -25,7 +25,7 @@ Documents (inventory, flows, patterns), generated artboards, five shared Angular
 
 | Decision | Why | Rejected |
 |---|---|---|
-| Pattern styles are global classes in `src/styles/_patterns.scss` | Artboards and components use the same CSS, so a drawing can't drift from what is built | Component-scoped styles, copied into each artboard |
+| Pattern styles are global classes in `src/styles/_patterns.scss` | Artboards and components use the same CSS, so a drawing shows what is built. The checks load the app's current styles into each artboard, so a style change is tested even before the files are rebuilt | Component-scoped styles, copied into each artboard |
 | Artboards are generated from `design/screens.mjs` by `npm run artboards` | One frame and one set of helpers. Every file is still self-contained | Hand-written HTML with some 20 KB of CSS pasted into each |
 | Lists stack into blocks when their **container** is narrow | It also works in a drawer or a settings section, where the window is wide but the list isn't | A media query on the window |
 | Table roles are written out | Changing `display` on table elements removes their meaning in browsers | Two copies of the markup |

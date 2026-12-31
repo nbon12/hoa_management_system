@@ -1,6 +1,6 @@
 /* ── 037 shared patterns ──
    Global, not component styles: the artboards in specs/…/design/artboards are generated with these
-   same rules, so a drawing and the built screen can't drift apart. See
+   same rules, and design-tests/ checks them against the current ones. See
    specs/037-mvp-design-foundation/design/patterns.md. Every rule here uses the design tokens. */
 
 /* ── list: tools, table, states and paging in one card ── */
