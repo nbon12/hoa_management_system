@@ -16,7 +16,7 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 2 and 3, FR-037
 - ACH payments show the bank name and last 4 in the confirmation, history and receipt.
 - `reconcile` fills in `StripePayoutId` (and a missing balance transaction) from Stripe's paid payouts. Its response has a new `capturedPayouts`.
 - `ReturnCode` holds up to 100 characters. It held 10, so an ACH return with Stripe's own code (`insufficient_funds`) failed to save and was never recorded.
-- A settled payment is reloaded after its credit is written. Before, the tracked copy went back to Pending, and a later save in the same scope could store that.
+- After a settlement is credited, its row is read back. Before, the tracked copy went back to Pending, which the new payout step would have saved over the settlement.
 
 **Shared pieces to reuse**
 
