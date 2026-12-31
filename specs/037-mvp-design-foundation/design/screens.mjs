@@ -71,7 +71,7 @@ export default kit => {
 
   const eventFields = () => [
     field('Title', { value: 'Annual meeting', wide: true }), field('Starts', { type: 'datetime-local', value: '2027-01-14T19:00', help: 'Eastern time.' }),
-    field('Ends', { type: 'datetime-local', value: '2027-01-14T21:00', optional: true }), field('Place', { value: 'Clubhouse', wide: true }), field('Details', { type: 'textarea', optional: true, wide: true })];
+    field('Category', { type: 'select', value: 'Board', options: ['Board', 'Amenity', 'Social', 'Maintenance'], help: 'Residents can filter by it.' }), field('Place', { value: 'Clubhouse', wide: true }), field('Details', { type: 'textarea', optional: true, wide: true })];
 
   // ── M07 violations ─────────────────────────────────────────────────────────
   const violations = {
@@ -86,7 +86,7 @@ export default kit => {
       [link('Loud music after 10 PM'), '9 Lantern Way', pill('Open'), 'Jan 20, 2027', 'Recorded Dec 29, 2026'],
     ],
   };
-  const violationFacts = facts([['Category', 'Property upkeep'], ['Rule cited', 'Community rules (CC&R) 7.3, Fences and walls'], ['Fix by', 'Jan 15, 2027'], ['Status', pill('Open')]]);
+  const violationFacts = facts([['Category', 'Maintenance'], ['Rule cited', 'Community rules (CC&R) 7.3, Fences and walls'], ['Fix by', 'Jan 15, 2027'], ['Status', pill('Open')]]);
   const violationHistory = history([
     ['Owner replied', 'Juniper Holdings LLC · Dec 18, 2026, 4:12 PM EST', 'A contractor is booked for January 6. I will send a photo when it is done.'],
     ['Owner emailed', 'Automatic · Dec 16, 2026, 10:02 AM EST'],
@@ -180,6 +180,7 @@ export default kit => {
     () => ({ file: 'announcement-form', title: 'Write an announcement', area: 'board', nav: 'Announcements and events', role: 'Community Manager, Board Member',
       main: `${header('Write an announcement', { crumbs: ['Announcements and events', 'Write an announcement'] })}${form({ submit: 'Publish', extra: [button('Save as draft')], fields: [
         field('Title', { value: 'Pool opens Saturday', wide: true }), field('Message', { type: 'textarea', value: 'The pool opens at 9:00 AM. Bring your key card.', wide: true, help: 'Up to 5,000 characters.' }),
+        field('Category', { type: 'select', value: 'Events', options: ['Board', 'Maintenance', 'Events', 'Emergencies'], help: 'Residents can filter by it.' }),
         publishChoices, choices('Options', [['Pin it to the top', true], ['Also email it to residents', false, 'Goes to 131 residents who get announcement emails.']], { type: 'checkbox' })] })}`,
       states: [['invalid', 'Something to fix', form({ submit: 'Publish', errors: ['Enter a title.'], fields: [field('Title', { error: 'Enter a title.', wide: true })] })],
         ['schedule', 'At a date and time', form({ submit: 'Schedule', extra: [button('Save as draft')], fields: [choices('When should residents see it?', [['Now', false], ['At a date and time', true, "Until then, residents can't see it."]]), field('Date and time', { type: 'datetime-local', value: '2027-01-02T08:00', help: 'Eastern time.' })] })],
@@ -188,11 +189,11 @@ export default kit => {
         ...loads('this announcement')] }),
     () => ({ file: 'event-form', title: 'Add an event', area: 'board', nav: 'Announcements and events', role: 'Community Manager, Board Member',
       main: `${header('Add an event', { crumbs: ['Announcements and events', 'Add an event'] })}${form({ submit: 'Publish', extra: [button('Save as draft')], fields: [...eventFields(), publishChoices,
-        choices('Options', [['Also email it to residents', false, 'Goes to 131 residents who get event emails.']], { type: 'checkbox' })] })}`,
+        choices('Options', [["Ask residents if they're coming", true], ['Also email it to residents', false, 'Goes to 131 residents who get event emails.']], { type: 'checkbox' })] })}`,
       states: [['edit', 'Change an event', cols(`<div>${form({ submit: 'Save changes', fields: eventFields() })}${muted('People who said they are going get an email if the time or place changes.')}<p style="margin-top:14px">${button('Remove event', { kind: 'danger' })}</p></div>`,
-        card('Who is coming', `${facts([['Going', '32'], ['Maybe', '8'], ["Can't go", '5']])}<p style="margin-top:10px">${link('See names')}</p>`))],
-        ['confirm', 'Remove it', dialog({ title: 'Remove “Annual meeting”?', confirm: 'Remove event', danger: true, happens: ["It leaves the residents' calendar.", 'The 40 people who said going or maybe get an email.'] })],
-        ['invalid', 'Something to fix', form({ submit: 'Publish', errors: ['The event must end after it starts.'], fields: [field('Ends', { type: 'datetime-local', value: '2027-01-14T18:00', optional: true, error: 'The event must end after it starts.' })] })],
+        card('Who is coming', `${facts([['Going', '32']])}<p style="margin-top:10px">${link('See names')}</p>`))],
+        ['confirm', 'Remove it', dialog({ title: 'Remove “Annual meeting”?', confirm: 'Remove event', danger: true, happens: ["It leaves the residents' calendar.", 'The 32 people who said they are going get an email.'] })],
+        ['invalid', 'Something to fix', form({ submit: 'Publish', errors: ['The event must start in the future.'], fields: [field('Starts', { type: 'datetime-local', value: '2026-01-14T19:00', error: 'The event must start in the future.' })] })],
         ...loads('this event', empty('Nobody has answered yet.', 'Residents answer from the calendar.'))] }),
 
     // M07
@@ -202,7 +203,7 @@ export default kit => {
     () => ({ file: 'violation-form', title: 'Record a violation', area: 'board', nav: 'Violations', role: MANAGER,
       main: `${header('Record a violation', { crumbs: ['Violations', 'Record a violation'] })}${form({ submit: 'Record and email the owner', fields: [
         field('Home', { value: '3 Harbor Court, Unit B', help: 'Type an address or an owner to search.', wide: true }),
-        field('Category', { type: 'select', value: 'Property upkeep', options: ['Property upkeep', 'Parking', 'Noise', 'Pets', 'Other'] }), field('Fix by', { type: 'date', value: '2027-01-15' }),
+        field('Category', { type: 'select', value: 'Maintenance', options: ['Maintenance', 'Landscape', 'Architectural', 'Parking', 'Noise', 'Other'] }), field('Fix by', { type: 'date', value: '2027-01-15' }),
         field('Title', { value: 'Fence needs repair', wide: true }), field('Rule cited', { value: 'Community rules (CC&R) 7.3, Fences and walls', wide: true }),
         field('What you saw', { type: 'textarea', value: 'Two panels are down on the side that faces the sidewalk.', help: 'The owner sees this.', wide: true }),
         field('Photos', { type: 'file', optional: true, help: 'Up to 10 photos, 10 MB each.', wide: true })] })}`,

@@ -124,7 +124,7 @@ flowchart LR
   G --> B
   E --> H[Email, if chosen]
   H --> N[Notification settings]
-  C -.ends before it starts.-> C
+  C -.starts in the past.-> C
 ```
 
 | What can go wrong | What the person sees | Where they end up |
