@@ -292,6 +292,18 @@ jobs:
         with:
           name: pr-scheduler-secret
           path: ${{ runner.temp }}/sched
+      # After a failure, `cleanup` destroys the env, but "Re-run failed jobs" doesn't re-run the successful
+      # `provision`, so e2e would hit a deleted API. Say so plainly instead of failing obscurely.
+      - name: PR environment is up
+        env:
+          API_URL: ${{ needs.provision.outputs.api_url }}
+        run: |
+          for i in $(seq 1 6); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "${API_URL}/health" || true)" = "200" ] && exit 0
+            sleep 5
+          done
+          echo "::error::The PR API is gone (a failed run's cleanup destroyed it). Use \"Re-run all jobs\", not \"Re-run failed jobs\"."
+          exit 1
       # 9. End-to-end smoke against the PR's own app (this is where real-R2/db incompatibility surfaces).
       - name: E2E (Cypress + Playwright) against the PR preview
         working-directory: neko-hoa
@@ -356,7 +368,7 @@ jobs:
               `| **Web** | ${web} |`,
               `| **API** | ${api} |`,
               '',
-              ok ? 'Smoke checks passed against this PR\'s own running stack.' : 'Provision or checks failed — see the workflow logs.',
+              ok ? 'Smoke checks passed against this PR\'s own running stack.' : 'Provision or checks failed — see the workflow logs. The failure cleanup destroys the environment, so use **Re-run all jobs**, not "Re-run failed jobs".',
             ].join('\n');
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
@@ -374,7 +386,9 @@ jobs:
   cleanup:
     name: Clean up on failure (pr-${{ github.event.number }})
     needs: [provision, build-web, deploy-web, e2e]
-    if: failure() && needs.provision.result != 'skipped'
+    if: >
+      failure() && needs.provision.result != 'skipped' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
       contents: read

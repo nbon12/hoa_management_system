@@ -279,3 +279,40 @@ def test_scheduler_secret_never_in_env_or_outputs():
             for k, v in (st.get("env") or {}).items():
                 if "SCHEDULER" in k.upper():
                     assert "unused-by-destroy" in str(v), f"job {job_id} puts {k} in a step env: block"
+
+
+# Review of #427: required checks may live in a ruleset instead of classic protection.
+def test_ruleset_required_checks_count():
+    rules = [{"type": "required_status_checks", "parameters": {"required_status_checks": [
+        {"context": "Build & Test"}, {"context": "Spec test verdict"}]}}]
+    assert bp.check(EXPECTED_BP, {"protected": False}, rules) == []
+
+
+def test_ruleset_missing_a_check_fails():
+    rules = [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "Build & Test"}]}}]
+    errs = bp.check(EXPECTED_BP, {"protected": False}, rules)
+    assert any("Spec test verdict" in e for e in errs)
+
+
+# Review of #427: the fork guard must really restrict the job, and `needs` can't lend it to `always()`.
+def test_needs_guard_not_inherited_by_always_job(tmp_path):
+    f = write(tmp_path, "pr-env.yml", (
+        "on:\n  pull_request: {}\npermissions: {}\njobs:\n"
+        f"  provision:\n    if: {GUARD}\n    steps:\n      - run: tofu apply\n"
+        "  report:\n    needs: provision\n    if: always()\n    permissions:\n      id-token: write\n    steps:\n      - run: echo hi\n"))
+    assert scoping.main([f]) == 1
+
+
+@pytest.mark.parametrize("cond", [f"!({GUARD})", f"{GUARD} || true", f"true || {GUARD}"])
+def test_guard_that_does_not_restrict_fails(tmp_path, cond):
+    f = write(tmp_path, "pr-env.yml", (
+        "on:\n  pull_request: {}\npermissions: {}\njobs:\n"
+        f"  p:\n    if: \"{cond}\"\n    permissions:\n      id-token: write\n    steps:\n      - run: tofu apply\n"))
+    assert scoping.main([f]) == 1
+
+
+def test_guard_as_and_term_passes(tmp_path):
+    f = write(tmp_path, "pr-env.yml", (
+        "on:\n  pull_request: {}\npermissions: {}\njobs:\n"
+        f"  p:\n    if: \"failure() && {GUARD}\"\n    permissions:\n      id-token: write\n    steps:\n      - run: tofu destroy\n"))
+    assert scoping.main([f]) == 0

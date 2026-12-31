@@ -91,6 +91,18 @@ def check_package_code_job(job_id, job, workflow_perms):
 
 
 HEAD_REPO_GUARD = "github.event.pull_request.head.repo.full_name == github.repository"
+# An `if:` that runs a job even when a needed job was skipped, so it can't borrow that job's guard.
+RUNS_DESPITE_SKIPPED_NEEDS = re.compile(r"\balways\s*\(|\bcancelled\s*\(|\.result\s*[!=]=")
+
+
+def has_head_repo_guard(cond):
+    """The guard counts only as a top-level `&&` term: no `||` anywhere and no negation of it."""
+    expr = re.sub(r"^\$\{\{|\}\}$", "", str(cond or "").strip()).strip()
+    expr = re.sub(r"\s+", " ", expr)
+    if "||" in expr:
+        return False
+    terms = [t.strip() for t in expr.split("&&")]
+    return any(t in (HEAD_REPO_GUARD, f"({HEAD_REPO_GUARD})") for t in terms)
 
 
 def triggers(doc):
@@ -114,8 +126,11 @@ def check_trust_boundary(doc):
 
     def guarded(job_id, seen=()):
         job = jobs.get(job_id) or {}
-        if HEAD_REPO_GUARD in str(job.get("if", "")):
+        cond = str(job.get("if", ""))
+        if has_head_repo_guard(cond):
             return True
+        if RUNS_DESPITE_SKIPPED_NEEDS.search(cond):
+            return False  # e.g. `if: always()` runs even when the guarded job was skipped for a fork
         needs = job.get("needs") or []
         needs = [needs] if isinstance(needs, str) else needs
         return any(n not in seen and guarded(n, seen + (job_id,)) for n in needs)
