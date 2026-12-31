@@ -1,0 +1,493 @@
+{
+  "flows": "specs/037-mvp-design-foundation/design/flows.md",
+  "chunks": [
+    {
+      "id": "M02",
+      "issue": 432,
+      "noScreens": "Sets the shared patterns. It adds no page."
+    },
+    {
+      "id": "M03",
+      "issue": 433,
+      "screens": [
+        {
+          "title": "Homes and owners",
+          "routes": [
+            "/app/board/settings/homes",
+            "/app/company/communities/:communityId/settings/homes"
+          ],
+          "roles": [
+            "Community Manager",
+            "Company Administrator"
+          ],
+          "flow": "add-homes",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/homes.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "no-match",
+            "confirm"
+          ]
+        },
+        {
+          "title": "Add or edit a home",
+          "routes": [
+            "/app/board/settings/homes/new",
+            "/app/board/settings/homes/:homeId",
+            "/app/company/communities/:communityId/settings/homes/new",
+            "/app/company/communities/:communityId/settings/homes/:homeId"
+          ],
+          "roles": [
+            "Community Manager",
+            "Company Administrator"
+          ],
+          "flow": "add-homes",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/home-form.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "invalid",
+            "refused",
+            "saving"
+          ]
+        },
+        {
+          "title": "Import homes",
+          "routes": [
+            "/app/board/settings/homes/import",
+            "/app/company/communities/:communityId/settings/homes/import"
+          ],
+          "roles": [
+            "Community Manager",
+            "Company Administrator"
+          ],
+          "flow": "add-homes",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/homes-import.html",
+          "states": [
+            "default",
+            "checking",
+            "review",
+            "row-errors",
+            "saved",
+            "denied",
+            "error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M04",
+      "issue": 434,
+      "screens": [
+        {
+          "title": "Balances",
+          "routes": [
+            "/app/board/balances"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member",
+            "Accountant"
+          ],
+          "flow": "charge-dues",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/balances.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "no-match"
+          ]
+        },
+        {
+          "title": "A home's ledger",
+          "routes": [
+            "/app/board/balances/:homeId"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member",
+            "Accountant"
+          ],
+          "flow": "charge-dues",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/home-ledger.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "confirm",
+            "record-check",
+            "refused",
+            "saved"
+          ]
+        },
+        {
+          "title": "Dues and late fees",
+          "routes": [
+            "/app/board/settings/dues",
+            "/app/company/communities/:communityId/settings/dues"
+          ],
+          "roles": [
+            "Community Manager",
+            "Company Administrator"
+          ],
+          "flow": "charge-dues",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/dues-settings.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "saved",
+            "invalid"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M05",
+      "issue": 435,
+      "noScreens": "Payments already have their screens (Statement, One-time, Recurring). This chunk changes the jobs, records and emails behind them. Its journey is collect-a-payment."
+    },
+    {
+      "id": "M06",
+      "issue": 436,
+      "screens": [
+        {
+          "title": "Announcements and events",
+          "routes": [
+            "/app/board/posts"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member"
+          ],
+          "flow": "post-news-and-events",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/posts.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "no-match",
+            "confirm"
+          ]
+        },
+        {
+          "title": "Write an announcement",
+          "routes": [
+            "/app/board/posts/announcements/new",
+            "/app/board/posts/announcements/:id"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member"
+          ],
+          "flow": "post-news-and-events",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/announcement-form.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "invalid",
+            "confirm",
+            "refused",
+            "schedule"
+          ]
+        },
+        {
+          "title": "Add an event",
+          "routes": [
+            "/app/board/posts/events/new",
+            "/app/board/posts/events/:id"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member"
+          ],
+          "flow": "post-news-and-events",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/event-form.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "invalid",
+            "edit",
+            "confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M07",
+      "issue": 437,
+      "screens": [
+        {
+          "title": "Violations",
+          "routes": [
+            "/app/board/violations"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member"
+          ],
+          "flow": "handle-a-violation",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/violations.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "no-match"
+          ]
+        },
+        {
+          "title": "Record a violation",
+          "routes": [
+            "/app/board/violations/new"
+          ],
+          "roles": [
+            "Community Manager"
+          ],
+          "flow": "handle-a-violation",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/violation-form.html",
+          "states": [
+            "default",
+            "invalid",
+            "saving",
+            "denied"
+          ]
+        },
+        {
+          "title": "A violation",
+          "routes": [
+            "/app/board/violations/:id"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member"
+          ],
+          "flow": "handle-a-violation",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/violation-detail.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "confirm"
+          ]
+        },
+        {
+          "title": "A violation, as the home's owner",
+          "routes": [
+            "/app/community/violations/:id"
+          ],
+          "roles": [
+            "Resident"
+          ],
+          "flow": "handle-a-violation",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/my-violation.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "closed",
+            "sent"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M08",
+      "issue": 438,
+      "screens": [
+        {
+          "title": "Forgot your password",
+          "routes": [
+            "/forgot-password"
+          ],
+          "roles": [
+            "Signed out"
+          ],
+          "flow": "recover-an-account",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/forgot-password.html",
+          "states": [
+            "default",
+            "sent",
+            "invalid",
+            "refused"
+          ]
+        },
+        {
+          "title": "Choose a new password",
+          "routes": [
+            "/reset-password"
+          ],
+          "roles": [
+            "Signed out"
+          ],
+          "flow": "recover-an-account",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/reset-password.html",
+          "states": [
+            "default",
+            "saved",
+            "invalid",
+            "refused"
+          ]
+        },
+        {
+          "title": "Change your password",
+          "routes": [
+            "/app/account/password"
+          ],
+          "roles": [
+            "Resident",
+            "Board Member",
+            "Community Manager",
+            "Company Administrator",
+            "Accountant"
+          ],
+          "flow": "recover-an-account",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/change-password.html",
+          "states": [
+            "default",
+            "saved",
+            "invalid"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M09",
+      "issue": 439,
+      "screens": [
+        {
+          "title": "Notification settings",
+          "routes": [
+            "/app/account/notifications"
+          ],
+          "roles": [
+            "Resident",
+            "Board Member",
+            "Community Manager",
+            "Company Administrator",
+            "Accountant"
+          ],
+          "flow": "post-news-and-events",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/notification-settings.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "saved",
+            "refused"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M10",
+      "issue": 440,
+      "screens": [
+        {
+          "title": "Community home",
+          "routes": [
+            "/app/board/home"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member",
+            "Accountant"
+          ],
+          "flow": "charge-dues",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/board-home.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "partial"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M11",
+      "issue": 441,
+      "screens": [
+        {
+          "title": "Portfolio",
+          "routes": [
+            "/app/company/portfolio"
+          ],
+          "roles": [
+            "Company Administrator"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/portfolio.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "no-match"
+          ]
+        },
+        {
+          "title": "A community being set up",
+          "routes": [
+            "/app/board/settings/profile",
+            "/app/company/communities/:communityId/settings/profile"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/037-mvp-design-foundation/design/artboards/community-setup.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "confirm",
+            "refused"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M12",
+      "issue": 442,
+      "noScreens": "Error tracking, stored data and rate limits. Nothing new to look at."
+    },
+    {
+      "id": "M13",
+      "issue": 443,
+      "noScreens": "Tests the journeys through screens that other chunks build."
+    },
+    {
+      "id": "M14",
+      "issue": 444,
+      "noScreens": "Infrastructure only."
+    }
+  ]
+}

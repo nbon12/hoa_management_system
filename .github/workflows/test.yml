@@ -181,6 +181,11 @@ jobs:
       - name: Build Storybook
         run: npm run build-storybook
 
+      # 037 FR-006: artboards and "Patterns" stories at phone and desktop width, with axe. Uses the
+      # runner's own Chrome and the Storybook built above; no backend, no browser download.
+      - name: Design checks (width + WCAG 2.1 AA)
+        run: npm run test:design
+
       - name: E2E (Cypress, headless)
         # start-server-and-test boots `ng serve` on :4200, waits for it, then runs the Cypress
         # happy-path. The Stripe instance is faked at the window.Stripe seam — no live Stripe calls.

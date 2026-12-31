@@ -1,0 +1,80 @@
+# Screen inventory and navigation
+
+Where each MVP screen lives and who sees it. The machine-readable version, with artboards and states, is [`design-map.json`](./design-map.json). When a chunk adds or moves a screen, it updates both.
+
+**The server decides access.** The roles here say who is meant to see a screen. Hiding or locking a menu entry is only for clarity.
+
+## Navigation by role
+
+**New** entries are in bold, with the chunk that adds them. The board menu's data is in `neko-hoa/src/app/core/services/board-navigation.service.ts`, and the resident and company menus are in `neko-hoa/src/app/shell/`.
+
+### Resident
+
+| Group | Entries |
+|---|---|
+| – | Dashboard |
+| Payments | Statement · One-time · Recurring |
+| Property | Info · Owner · Directory · Architectural requests |
+| Community | Announcements · Calendar · Violations (**a violation opens on its own page**, M07) · Documents · Ask your documents · Connect your AI |
+
+### Board mode
+
+| Group | Entry | Community Manager | Board Member | Accountant |
+|---|---|---|---|---|
+| – | Add community | yes | locked | locked |
+| – | Community Home (M10 fills it) | yes | yes | yes |
+| Community management | Architectural Applications | yes | yes | locked |
+| Community management | **Announcements and events** (M06, replaces the "Announcements" placeholder) | yes | yes | locked |
+| Community management | **Violations** (M07) | yes | looks only | locked |
+| Community management | Documents | yes | yes | locked |
+| Community management | Ask your documents | yes | yes | yes |
+| Community management | Community settings | yes | locked | locked |
+| Finance | **Balances** (M04) | yes | looks only | looks only |
+| – | Connect your AI | yes | yes | yes |
+
+"Board Approvals", "AP Ledger", "Vendor Aging", "Vendor Management" and "Reports" come after the MVP. They keep their "soon" label, and the artboards leave them out.
+
+### Community settings (side list, for Community Managers and Company Administrators)
+
+Profile · Managers and memberships · **Homes** (M03) · **Dues and late fees** (M04) · Architectural review. The order is in `neko-hoa/src/app/features/community-settings/settings-registry.ts`.
+
+### Company area (Company Administrators)
+
+Portfolio · Add community · Company defaults · Company administrators · Connect your AI. Nothing is added. Homes and dues are inside each community's settings.
+
+### Account menu (everyone who is signed in)
+
+The initials in the top bar become a menu button: **Notification settings** (M09) · **Password** (M08) · Sign out. It replaces the "🔔 3" button, which signs people out today, and the separate "Sign out". **M08 builds the menu.** If M09 lands first, it builds the menu and M08 adds its entry.
+
+### Signed out
+
+"Forgot password" on both sign-in pages opens **Forgot your password** (M08).
+
+## Screens
+
+| Chunk | Screen | Address | Flow | Artboard |
+|---|---|---|---|---|
+| M03 | Homes and owners | `…/settings/homes` | [Add homes](./flows.md#add-homes) | [homes](./artboards/homes.html) |
+| M03 | Add or edit a home | `…/settings/homes/new`, `…/settings/homes/:homeId` | [Add homes](./flows.md#add-homes) | [home-form](./artboards/home-form.html) |
+| M03 | Import homes | `…/settings/homes/import` | [Add homes](./flows.md#add-homes) | [homes-import](./artboards/homes-import.html) |
+| M04 | Balances | `/app/board/balances` | [Charge dues](./flows.md#charge-dues) | [balances](./artboards/balances.html) |
+| M04 | A home's ledger | `/app/board/balances/:homeId` | [Charge dues](./flows.md#charge-dues) | [home-ledger](./artboards/home-ledger.html) |
+| M04 | Dues and late fees | `…/settings/dues` | [Charge dues](./flows.md#charge-dues) | [dues-settings](./artboards/dues-settings.html) |
+| M06 | Announcements and events | `/app/board/posts` | [Post news and events](./flows.md#post-news-and-events) | [posts](./artboards/posts.html) |
+| M06 | Write an announcement | `/app/board/posts/announcements/new` | [Post news and events](./flows.md#post-news-and-events) | [announcement-form](./artboards/announcement-form.html) |
+| M06 | Add an event | `/app/board/posts/events/new` | [Post news and events](./flows.md#post-news-and-events) | [event-form](./artboards/event-form.html) |
+| M07 | Violations | `/app/board/violations` | [Handle a violation](./flows.md#handle-a-violation) | [violations](./artboards/violations.html) |
+| M07 | Record a violation | `/app/board/violations/new` | [Handle a violation](./flows.md#handle-a-violation) | [violation-form](./artboards/violation-form.html) |
+| M07 | A violation | `/app/board/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [violation-detail](./artboards/violation-detail.html) |
+| M07 | A violation, as the home's owner | `/app/community/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [my-violation](./artboards/my-violation.html) |
+| M08 | Forgot your password | `/forgot-password` | [Recover an account](./flows.md#recover-an-account) | [forgot-password](./artboards/forgot-password.html) |
+| M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](./artboards/reset-password.html) |
+| M08 | Change your password | `/app/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](./artboards/change-password.html) |
+| M09 | Notification settings | `/app/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
+| M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](./artboards/board-home.html) |
+| M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](./artboards/portfolio.html) |
+| M11 | A community being set up | `…/settings/profile` | [Set up a community](./flows.md#set-up-a-community) | [community-setup](./artboards/community-setup.html) |
+
+"…" stands for both `/app/board` (the active community) and `/app/company/communities/:communityId`.
+
+M05 (payments), M12, M13 and M14 add no screen. The map says why.
