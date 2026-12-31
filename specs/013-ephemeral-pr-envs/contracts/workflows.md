@@ -24,10 +24,10 @@ Three new workflows, plus the manual `pr-env-repair.yml` added for issue #234. A
    - `deploy`: `gcloud run deploy` the PR image, image only (tofu creates the service with a placeholder image).
    - `health`: poll `<api_url>/health` (≤300s) for migrations+seed.
    - `reachability`: the per-PR Neon host and `aws s3 ls` of the per-PR R2 bucket (US1 infra evidence).
-   - Outputs: `api_url` and the scheduler secret.
+   - Outputs: `api_url`. The scheduler secret goes to `e2e` as the 1-day `pr-scheduler-secret` artifact (masked, never in an `env:` block, so it is never printed).
 2. `build-web` (no cloud auth, no secrets): `npm ci` + Angular build with the PR API base URL + CSP stamp, uploaded as the `pr-web-dist` artifact.
 3. `deploy-web` (Cloudflare token only, no checkout): the SHA-pinned `cloudflare/wrangler-action` runs `pages deploy --branch=pr-<n>` on the downloaded artifact (D5).
-4. `e2e` (no cloud auth; only this PR env's scheduler secret): Cypress (`CYPRESS_BASE_URL`/`DEV_API_BASE_URL`) then Playwright (`PLAYWRIGHT_BASE_URL`/`PLAYWRIGHT_API_URL`).
+4. `e2e` (no cloud auth; only this PR env's scheduler secret, read from the artifact and masked): Cypress (`CYPRESS_BASE_URL`/`DEV_API_BASE_URL`) then Playwright (`PLAYWRIGHT_BASE_URL`/`PLAYWRIGHT_API_URL`).
 5. `report` (always): upsert a sticky PR comment with the `{api, web}` URLs and status.
 6. `cleanup` (on failure; WIF; no package code): deregister the Stripe webhook, then `tofu destroy`.
 

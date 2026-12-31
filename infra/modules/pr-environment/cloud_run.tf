@@ -145,6 +145,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_secret_manager_secret_version.db_connection,
     google_secret_manager_secret_version.stripe_webhook_placeholder,
+    google_secret_manager_secret_version.scheduler_secret,
     google_secret_manager_secret_iam_member.runtime_pr_accessor,
   ]
 }

@@ -265,3 +265,17 @@ def test_recorded_checks_are_real_check_names():
     recorded = __import__("json").loads((HERE.parent / "branch-protection.json").read_text())
     missing = [c for c in recorded["required_status_checks"] if c not in names]
     assert missing == []
+
+
+def test_scheduler_secret_never_in_env_or_outputs():
+    """021-E review: GitHub prints every step's env: in the log, and job outputs can't carry masked
+    values, so the per-PR scheduler secret must reach tofu and e2e only through files."""
+    import yaml
+    wf = yaml.safe_load((HERE.parent / "workflows" / "pr-env.yml").read_text())
+    for job_id, job in wf["jobs"].items():
+        for out in (job.get("outputs") or {}).values():
+            assert "sched" not in out, f"job {job_id} exports the scheduler secret as an output"
+        for st in job.get("steps") or []:
+            for k, v in (st.get("env") or {}).items():
+                if "SCHEDULER" in k.upper():
+                    assert "unused-by-destroy" in str(v), f"job {job_id} puts {k} in a step env: block"
