@@ -32,6 +32,9 @@ public class PaymentTransaction
     public PaymentMethod PaymentMethod { get; set; }
     public CardFunding? CardFunding { get; set; }
 
+    /// <summary>Brand or bank name and last 4 (FR-004c), e.g. <c>Visa •• 4242</c>. Null before #278.</summary>
+    public string? MaskedMethod { get; set; }
+
     public string? FailureCode { get; set; }
     public string? FailureMessage { get; set; }
     public string? ReturnCode { get; set; }

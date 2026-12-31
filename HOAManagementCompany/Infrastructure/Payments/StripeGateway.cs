@@ -73,6 +73,27 @@ public sealed class StripeGateway : IStripeGateway
             charge.AmountRefunded / 100m);
     }
 
+    public async Task<IReadOnlyList<string>> ListPaidPayoutsAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        var ids = new List<string>();
+        var options = new PayoutListOptions
+        {
+            Status = "paid", Limit = 100, Created = new DateRangeOptions { GreaterThanOrEqual = since.UtcDateTime },
+        };
+        await foreach (var payout in new PayoutService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
+            ids.Add(payout.Id);
+        return ids;
+    }
+
+    public async Task<IReadOnlyList<string>> ListPayoutBalanceTransactionsAsync(string payoutId, CancellationToken ct = default)
+    {
+        var ids = new List<string>();
+        var options = new BalanceTransactionListOptions { Payout = payoutId, Limit = 100 };
+        await foreach (var entry in new BalanceTransactionService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
+            ids.Add(entry.Id);
+        return ids;
+    }
+
     public Event ConstructEvent(string json, string signatureHeader) =>
         EventUtility.ConstructEvent(json, signatureHeader, _options.WebhookSigningSecret,
             tolerance: _options.WebhookToleranceSeconds);
@@ -108,7 +129,7 @@ public sealed class StripeGateway : IStripeGateway
             si.MandateId,
             pm?.Type,
             MapFunding(card?.Funding),
-            card?.Brand,
+            card?.Brand ?? pm?.UsBankAccount?.BankName,
             card?.Last4 ?? pm?.UsBankAccount?.Last4);
     }
 
@@ -193,6 +214,7 @@ public sealed class StripeGateway : IStripeGateway
     {
         var charge = pi.LatestCharge;
         var card = charge?.PaymentMethodDetails?.Card;
+        var bank = charge?.PaymentMethodDetails?.UsBankAccount;
         return new StripePaymentIntentResult(
             pi.Id,
             pi.ClientSecret,
@@ -203,14 +225,15 @@ public sealed class StripeGateway : IStripeGateway
             pi.LatestChargeId,
             MapFunding(card?.Funding),
             card?.Brand,
-            card?.Last4,
+            card?.Last4 ?? bank?.Last4,
             // The intent carries the decline itself; the charge is only there when expanded.
             pi.LastPaymentError?.Code ?? charge?.FailureCode,
             pi.LastPaymentError?.Message ?? charge?.FailureMessage,
-            pi.Metadata);
+            pi.Metadata,
+            bank?.BankName);
     }
 
-    private static CardFunding? MapFunding(string? funding) => funding switch
+    internal static CardFunding? MapFunding(string? funding) => funding switch
     {
         "credit" => CardFunding.Credit,
         "debit" => CardFunding.Debit,

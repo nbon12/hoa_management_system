@@ -75,8 +75,8 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 
 **Backend steps**:
 1. Resolve `PaymentTransaction` by `StripePaymentIntentId`.
-2. If no matching transaction: log warning; persist event ID; return `200`.
-3. If found and not terminal: set `Status = Failed`, `FailureCode = last_payment_error.code`, `FailureMessage = last_payment_error.message` (PII-scrubbed — strip cardholder name if present), `UpdatedAt = now`.
+2. If it is a one-time payment of ours (our metadata, no `recurringId`) and either no transaction exists yet or the recorded card payment carries another charge: write a separate `Failed` transaction for this attempt, with the amounts from the metadata, the decline code and the masked card, and stop. It is keyed `declined:{chargeId}`, so a redelivery adds nothing. Other unknown intents: log warning; persist event ID; return `200`.
+3. If found and `Pending`: set `Status = Failed`, `FailureCode = last_payment_error.code`, `FailureMessage = last_payment_error.message` (PII-scrubbed — strip cardholder name if present), `UpdatedAt = now`.
 4. If `IsRecurring = true`: call `AlertService.EnqueueFailureAlertAsync(txn, failureCode)`, which writes one `OutboxMessage` per opted-in channel in the same transaction; `OutboxDispatcher` sends them right after the webhook is processed.
    - `AlertService` checks `Owner.AlertSmsOptIn` and `Owner.AlertEmailOptIn`.
    - Sends on opted-in channels only.

@@ -1,4 +1,3 @@
-using System.Globalization;
 using FastEndpoints;
 using FluentValidation;
 using HOAManagementCompany.Domain.Entities;
@@ -25,7 +24,7 @@ namespace HOAManagementCompany.Features.Payments.OneTime;
 /// </summary>
 public class ConfirmPaymentEndpoint(ResidentAccess access, 
     IStripeGateway gateway, ApplicationDbContext db, LedgerService ledger, IdempotencyService idempotency,
-    AlertService alerts, OutboxDispatcher dispatcher)
+    AlertService alerts, OutboxDispatcher dispatcher, DeclinedPaymentRecorder declines)
     : Endpoint<ConfirmPaymentRequest, ConfirmPaymentResponse>
 {
     public override void Configure()
@@ -53,20 +52,24 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         var pi = await gateway.GetPaymentIntentAsync(req.PaymentIntentId, ct);
 
         // Server-authoritative amounts: trust the metadata we stamped at intent creation, not the client.
-        if (pi.Metadata is null
-            || !pi.Metadata.TryGetValue("propertyId", out var metaProperty)
-            || !Guid.TryParse(metaProperty, out var intentProperty)
-            || intentProperty != propertyId)
+        var intent = IntentDetails.From(pi.Metadata);
+        if (intent is null || intent.PropertyId != propertyId)
         {
             await SendForbiddenAsync(ct);
             return;
         }
+        var (_, gross, fee, method) = intent;
 
-        var gross = ParseDecimal(pi.Metadata, "grossAmount");
-        var fee = ParseDecimal(pi.Metadata, "feeAmount");
-        var method = pi.Metadata.TryGetValue("method", out var m) && m.Equals(nameof(PaymentMethod.Ach), StringComparison.OrdinalIgnoreCase)
-            ? PaymentMethod.Ach
-            : PaymentMethod.Card;
+        // A decline is a row of its own, so that a retry on this intent can still be recorded (FR-007).
+        if (MapStatus(pi.Status) == TransactionStatus.Failed)
+        {
+            var declined = await declines.RecordAsync(intent, new DeclinedAttempt(
+                pi.Id, pi.LatestChargeId, pi.Currency, pi.FailureCode, pi.FailureMessage,
+                pi.CardFunding, pi.CardBrand ?? pi.BankName, pi.Last4), ct);
+            if (declined is null) { await SendNotFoundAsync(ct); return; }
+            await SendOkAsync(Map(declined), ct);
+            return;
+        }
 
         var ownerId = await db.Owners.Where(o => o.PropertyId == propertyId).Select(o => o.Id).FirstOrDefaultAsync(ct);
 
@@ -85,8 +88,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             Status = MapStatus(pi.Status),
             PaymentMethod = method,
             CardFunding = pi.CardFunding,
-            FailureCode = pi.FailureCode,
-            FailureMessage = pi.FailureMessage,
+            MaskedMethod = ReceiptFactory.MaskMethod(method, pi.CardBrand ?? pi.BankName, pi.Last4),
             IdempotencyKey = HttpContext.Request.Headers[IdempotencyService.HeaderName].FirstOrDefault(),
         };
 
@@ -114,7 +116,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
                 {
                     await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
                         $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
-                    receipt = await alerts.IssueReceiptAsync(txn, pi.CardBrand, pi.Last4, ct: ct);
+                    receipt = await alerts.IssueReceiptAsync(txn, ct: ct);
                     await db.SaveChangesAsync(ct);
                 }
 
@@ -169,7 +171,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         txn.GrossAmount,
         txn.FeeAmount,
         txn.Total,
-        txn.Receipt?.MaskedMethod ?? (txn.PaymentMethod == PaymentMethod.Ach ? "ACH" : "Card"),
+        txn.Receipt?.MaskedMethod ?? ReceiptFactory.LabelFor(txn),
         txn.Receipt?.ConfirmationNumber,
         txn.Receipt?.Id);
 
@@ -179,11 +181,6 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         "processing" => TransactionStatus.Pending,
         _ => TransactionStatus.Failed,
     };
-
-    private static decimal ParseDecimal(IReadOnlyDictionary<string, string> metadata, string key) =>
-        metadata.TryGetValue(key, out var v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)
-            ? d
-            : 0m;
 }
 
 public class ConfirmPaymentValidator : Validator<ConfirmPaymentRequest>

@@ -6,6 +6,28 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Declined cards, bank names and payouts are on record · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 2 and 3, FR-037. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#278](https://github.com/nbon12/hoa_management_system/issues/278).
+
+**Behavior and contract changes**
+
+- A declined one-time card is recorded as its own `Failed` transaction, from Stripe's webhook, and shows in payment history. Its `StripePaymentIntentId` is null (the intent is in `Metadata`), so a retry on the same intent is still recorded. A late failure event no longer turns a succeeded card payment into Failed.
+- ACH payments show the bank name and last 4 in the confirmation, history and receipt.
+- `reconcile` fills in `StripePayoutId` (and a missing balance transaction) from Stripe's paid payouts. Its response has a new `capturedPayouts`.
+- `ReturnCode` holds up to 100 characters. It held 10, so an ACH return with Stripe's own code (`insufficient_funds`) failed to save and was never recorded.
+- A settled payment is reloaded after its credit is written. Before, the tracked copy went back to Pending, and a later save in the same scope could store that.
+
+**Shared pieces to reuse**
+
+- `PaymentTransaction.MaskedMethod` with `ReceiptFactory.LabelFor`, and `IntentDetails.From(metadata)` for a one-time intent's property, amounts and method.
+
+**Migration**
+
+- `AddPaymentMaskedMethod`: one nullable column and the wider `ReturnCode`.
+
+---
+
 ## 2027-01-01 · MVP design foundation, part 3: shared form, confirmation and file import (037) · [#455](https://github.com/nbon12/hoa_management_system/pull/455)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user stories 3 to 5. Finishes [#432](https://github.com/nbon12/hoa_management_system/issues/432).

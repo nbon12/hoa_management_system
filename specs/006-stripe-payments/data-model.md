@@ -34,15 +34,16 @@ produces (FR-007e, FR-012).
 | `Status` | `TransactionStatus` | No | see enum below |
 | `PaymentMethod` | `PaymentMethod` | No | Ach, Card (existing enum, reused) |
 | `CardFunding` | `CardFunding` | Yes | credit/debit/prepaid/unknown from `card.funding` (FR-004b) |
+| `MaskedMethod` | `string(50)` | Yes | Brand or bank name + last 4 (FR-004c); null on rows from before 2026-12-31 |
 | `FailureCode` | `string` | Yes | Stripe decline/return code |
 | `FailureMessage` | `string` | Yes | PII-scrubbed reason |
-| `ReturnCode` | `string` | Yes | ACH/NACHA return code (R01/R02…) (FR-014c) |
+| `ReturnCode` | `string` | Yes | Return code as Stripe reports it (`insufficient_funds`, or R01/R02…), up to 100 characters (FR-014c) |
 | `IsRecurring` | `bool` | No | true if from a scheduled draft |
-| `IdempotencyKey` | `string` | Yes | Client-supplied initiation key (FR-007a); unique per property (018 FR-B4) |
+| `IdempotencyKey` | `string` | Yes | Client-supplied initiation key (FR-007a); unique per property (018 FR-B4). `declined:{chargeId}` on a declined one-time attempt |
 | `StripeBalanceTransactionId` | `string` | Yes | `txn_...` for reconciliation (FR-037) |
 | `ProcessorFeeAmount` | `decimal(10,2)` | Yes | Stripe's own fee (distinct from `FeeAmount`) (FR-037) |
 | `StripePayoutId` | `string` | Yes | `po_...` payout the funds settled into (FR-037) |
-| `Metadata` | `string` | Yes | JSON; no PII |
+| `Metadata` | `string` | Yes | JSON; no PII. A declined one-time attempt keeps its `paymentIntentId` here and leaves `StripePaymentIntentId` null, because the resident may still pay on that intent |
 | `CreatedAt` | `DateTimeOffset` | No | UTC; set once |
 | `UpdatedAt` | `DateTimeOffset` | No | UTC; on status transitions |
 

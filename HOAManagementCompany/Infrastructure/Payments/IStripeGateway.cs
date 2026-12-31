@@ -48,7 +48,8 @@ public sealed record StripePaymentIntentResult(
     string? Last4,
     string? FailureCode = null,
     string? FailureMessage = null,
-    IReadOnlyDictionary<string, string>? Metadata = null);
+    IReadOnlyDictionary<string, string>? Metadata = null,
+    string? BankName = null);
 
 /// <summary>Settlement detail for reconciliation (FR-037).</summary>
 public sealed record StripeChargeResult(
@@ -92,6 +93,12 @@ public interface IStripeGateway
 
     /// <summary>Fetches settlement detail for a charge (balance transaction, processor fee, payout).</summary>
     Task<StripeChargeResult?> GetChargeAsync(string chargeId, CancellationToken ct = default);
+
+    /// <summary>Ids of the paid payouts created since <paramref name="since"/>, newest first (FR-037).</summary>
+    Task<IReadOnlyList<string>> ListPaidPayoutsAsync(DateTimeOffset since, CancellationToken ct = default);
+
+    /// <summary>Ids of the balance transactions an automatic payout settled (FR-037).</summary>
+    Task<IReadOnlyList<string>> ListPayoutBalanceTransactionsAsync(string payoutId, CancellationToken ct = default);
 
     /// <summary>Verifies the webhook signature and returns the parsed event, or throws on failure.</summary>
     Event ConstructEvent(string json, string signatureHeader);

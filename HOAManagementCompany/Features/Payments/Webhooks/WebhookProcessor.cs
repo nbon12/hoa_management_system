@@ -45,6 +45,7 @@ public sealed class WebhookProcessor(
     IStripeGateway gateway,
     AlertService alerts,
     RecurringDraftService drafts,
+    DeclinedPaymentRecorder declines,
     PaymentMetrics metrics,
     ILogger<WebhookProcessor> logger)
 {
@@ -247,10 +248,9 @@ public sealed class WebhookProcessor(
                 .SetProperty(t => t.StripePayoutId, t => payout ?? t.StripePayoutId), ct);
         if (flipped == 0) return false;
 
-        // Keep the tracked copy in step without a second, full-row write.
-        txn.Status = TransactionStatus.Succeeded;
-        txn.UpdatedAt = now;
-        db.Entry(txn).State = EntityState.Unchanged;
+        // Read the row back, so the tracked copy matches it. Marking the copy Unchanged instead would put its
+        // old values back, and a later save in the same scope would then undo the settlement.
+        await db.Entry(txn).ReloadAsync(ct);
         await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
             $"{(txn.IsRecurring ? "Auto-Pay" : "Online Payment")} – {(txn.PaymentMethod == PaymentMethod.Card ? "Card" : "ACH")} – {txn.StripeChargeId}", ct: ct);
         await SetDraftStatusAsync(txn, DraftStatus.Paid, ct);
@@ -438,6 +438,23 @@ public sealed class WebhookProcessor(
     private async Task HandleFailedAsync(PaymentIntent pi, CancellationToken ct)
     {
         var txn = await FindByIntentAsync(pi.Id, ct);
+
+        // A resident can retry a declined card on the same intent, so this decline may belong to no
+        // transaction yet, or to an earlier try than the recorded one. Record it as its own attempt and
+        // leave the transaction alone (FR-007). ACH has one try per intent.
+        var intent = IntentDetails.From(pi.Metadata);
+        if (intent is not null && (txn is null
+            || (txn is { IsRecurring: false, PaymentMethod: PaymentMethod.Card, Status: not TransactionStatus.Pending }
+                && pi.LatestChargeId != txn.StripeChargeId)))
+        {
+            var method = pi.LastPaymentError?.PaymentMethod;
+            var recorded = await declines.RecordAsync(intent, new DeclinedAttempt(
+                pi.Id, pi.LatestChargeId, pi.Currency ?? "usd", pi.LastPaymentError?.Code, Scrub(pi.LastPaymentError?.Message),
+                StripeGateway.MapFunding(method?.Card?.Funding), method?.Card?.Brand ?? method?.UsBankAccount?.BankName,
+                method?.Card?.Last4 ?? method?.UsBankAccount?.Last4), ct);
+            if (recorded is not null) metrics.RecordPaymentProcessed("failed");
+            return;
+        }
         if (txn is null) { LogUnknown("payment_intent.payment_failed", pi.Id); return; }
         await FailAsync(txn, pi.LastPaymentError?.Code, pi.LastPaymentError?.Message, ct: ct);
     }
@@ -465,7 +482,7 @@ public sealed class WebhookProcessor(
                     LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
                 await ApplyNsfFeeAsync(txn, ct);
             }
-            else if (txn.Status == TransactionStatus.Pending || (txn.Status == TransactionStatus.Succeeded && !pendingOnly))
+            else if (txn.Status == TransactionStatus.Pending)   // A card that succeeded can't fail afterwards.
             {
                 outcome = "failed";
                 txn.Status = TransactionStatus.Failed;
@@ -651,7 +668,8 @@ public sealed class WebhookProcessor(
         return chargebacks > restores;
     }
 
-    private async Task AttachSettlementAsync(PaymentTransaction txn, CancellationToken ct)
+    /// <summary>Copies the charge's balance transaction and processor fee (FR-037). Tracked, not saved.</summary>
+    public async Task AttachSettlementAsync(PaymentTransaction txn, CancellationToken ct)
     {
         if (txn.StripeChargeId is null || txn.StripeBalanceTransactionId is not null) return;
         var settlement = await gateway.GetChargeAsync(txn.StripeChargeId, ct);
