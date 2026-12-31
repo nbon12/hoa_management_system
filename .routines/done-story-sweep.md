@@ -62,8 +62,9 @@ the project's "Item closed" workflow.
 - Take open issues (not pull requests), most recently updated first, up to 50. Leave out the
   [sweep log](#step-6-log-and-notify) issue (label `sweep-log`) and the ops log issue (label `ops-log`,
   where the ops workflows report failures).
-- Leave out issues labelled `mvp` or `mvp-board`, and any issue whose `story:` tag is on a session
-  tagged `mvp`. The MVP coordinator (`.routines/mvp-coordinator.md`) looks after those.
+- Leave out issues labelled `mvp`, `mvp-board` or `mvp-planned`. The MVP coordinator
+  (`.routines/mvp-coordinator.md`) looks after the first two. `mvp-planned` marks an issue that an MVP
+  chunk covers, or that `docs/mvp/plan.md` puts after the MVP.
 - Keep the ones that show work:
   - a PR references it: `issue_read` "get" returns `closed_by_pull_requests`, or a PR in the repo
     has "#<n>" in its title or body;

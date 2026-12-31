@@ -12,7 +12,7 @@ Tooling and documentation only. Plan: [`docs/mvp/plan.md`](mvp/plan.md). Board: 
 
 **What changed**
 
-- The MVP is defined as "a new HOA goes from sign-up to its first payment with no seed data", split into 14 chunks (#431 to #444). Issues labelled `mvp` belong to the **MVP coordinator**, a new routine that keeps two worker sessions going. The Done story sweep skips them.
+- The MVP is defined as "a new HOA goes from sign-up to its first payment with no seed data", split into 14 chunks (#431 to #444). Issues labelled `mvp` belong to the **MVP coordinator**, a new routine that keeps two worker sessions going. The Done story sweep skips them, and skips issues labelled `mvp-planned` (covered by a chunk, or deferred).
 - **Claude designs the screens.** #211 and #251 no longer wait for a Claude Design handoff.
 - Spec numbers 037 to 046 are taken by the plan. Pick a higher one for anything else.
 

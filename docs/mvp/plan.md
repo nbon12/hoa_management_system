@@ -10,24 +10,26 @@ On 2026-12-31, only seed code could create a home, charge dues, post an announce
 
 ## Chunks
 
-| Chunk | Issue | Starts after | Spec |
-|---|---|---|---|
-| M01 Cloud test spend guard | [#431](https://github.com/nbon12/hoa_management_system/issues/431) | – | amends 013 |
-| M02 Design foundation | [#432](https://github.com/nbon12/hoa_management_system/issues/432) | – | 037 |
-| M03 Homes and owners | [#433](https://github.com/nbon12/hoa_management_system/issues/433) | M02 | 038 |
-| M04 Dues and charges | [#434](https://github.com/nbon12/hoa_management_system/issues/434) | M02 | 039 |
-| M05 Payments that finish | [#435](https://github.com/nbon12/hoa_management_system/issues/435) | – | amends 006 |
-| M06 Announcements and events | [#436](https://github.com/nbon12/hoa_management_system/issues/436) | M02 | 040 |
-| M07 Violations | [#437](https://github.com/nbon12/hoa_management_system/issues/437) | M02 | 041 |
-| M08 Account recovery | [#438](https://github.com/nbon12/hoa_management_system/issues/438) | M02 | 042 |
-| M09 Notification settings | [#439](https://github.com/nbon12/hoa_management_system/issues/439) | M02 | 043 |
-| M10 Board home | [#440](https://github.com/nbon12/hoa_management_system/issues/440) | M02 | 044 |
-| M11 Company screens design pass | [#441](https://github.com/nbon12/hoa_management_system/issues/441) | M02 | finishes 030 |
-| M12 Production safety | [#442](https://github.com/nbon12/hoa_management_system/issues/442) | – | amends several |
-| M13 End-to-end proof | [#443](https://github.com/nbon12/hoa_management_system/issues/443) | M03–M08 | 045 |
-| M14 Production environment | [#444](https://github.com/nbon12/hoa_management_system/issues/444) | M12, M13 | 046 |
+| Chunk | Issue | Starts after | Spec | Guarded areas |
+|---|---|---|---|---|
+| M01 Cloud test spend guard | [#431](https://github.com/nbon12/hoa_management_system/issues/431) | – | amends 013 | `infra/` |
+| M02 Design foundation | [#432](https://github.com/nbon12/hoa_management_system/issues/432) | – | 037 | – |
+| M03 Homes and owners | [#433](https://github.com/nbon12/hoa_management_system/issues/433) | M02 | 038 | Auth |
+| M04 Dues and charges | [#434](https://github.com/nbon12/hoa_management_system/issues/434) | M02 | 039 | Payments |
+| M05 Payments that finish | [#435](https://github.com/nbon12/hoa_management_system/issues/435) | – | amends 006 | Payments, `infra/` |
+| M06 Announcements and events | [#436](https://github.com/nbon12/hoa_management_system/issues/436) | M02 | 040 | – |
+| M07 Violations | [#437](https://github.com/nbon12/hoa_management_system/issues/437) | M02 | 041 | – |
+| M08 Account recovery | [#438](https://github.com/nbon12/hoa_management_system/issues/438) | M02 | 042 | Auth |
+| M09 Notification settings | [#439](https://github.com/nbon12/hoa_management_system/issues/439) | M02 | 043 | – |
+| M10 Board home | [#440](https://github.com/nbon12/hoa_management_system/issues/440) | M02 | 044 | – |
+| M11 Company screens design pass | [#441](https://github.com/nbon12/hoa_management_system/issues/441) | M02 | finishes 030 | – |
+| M12 Production safety | [#442](https://github.com/nbon12/hoa_management_system/issues/442) | – | amends several | Payments, `infra/` |
+| M13 End-to-end proof | [#443](https://github.com/nbon12/hoa_management_system/issues/443) | M03–M08 | 045 | – |
+| M14 Production environment | [#444](https://github.com/nbon12/hoa_management_system/issues/444) | M12, M13 | 046 | `infra/` |
 
 Spec numbers are assigned here so that parallel sessions don't pick the same one. If the issue's "Depends on" line differs from this table, the issue wins.
+
+Two chunks that share a guarded area don't run at the same time.
 
 **After the MVP:** vendor management (#179), budget planner (#225), restricting resident rights (#252), bundle size (#239), poll authoring. AI chat (#224) looks delivered by spec 035.
 
@@ -36,7 +38,7 @@ Spec numbers are assigned here so that parallel sessions don't pick the same one
 - **Coordinator:** one long-lived session that follows `.routines/mvp-coordinator.md` a few times a day. It starts and nudges workers and never writes code.
 - **Worker:** one session per chunk. It owns the chunk from spec to merge, then closes the issue.
 - **Subagents:** short-lived helpers a worker starts for research, design critique, independent parts of the build and review.
-- **Done story sweep:** still looks after everything that isn't labelled `mvp` or `mvp-board`.
+- **Done story sweep:** still looks after everything that isn't labelled `mvp`, `mvp-board` or `mvp-planned`. The last one marks issues that a chunk covers or that wait until after the MVP.
 
 ## How workers keep their context small
 
@@ -61,5 +63,6 @@ Claude designs the screens. No chunk waits for an outside design.
 
 - **Two workers at a time**, because Claude usage limits have already stopped scheduled runs.
 - **Cloud test spend:** $25 a month. M01 adds the guard: above it, tests move into the GitHub runner.
-- **Pause:** add `hold` to the board to stop new work everywhere, or to one chunk to stop that one.
+- **Pause:** add `hold` to the board to stop everything, or to one chunk to stop that one. Workers check for it before each slice and each merge, and the coordinator interrupts running ones on its next run.
+- **Drop a chunk:** close it as not planned.
 - Merging follows `.routines/merge-policy.md`. Payments stay in Stripe test mode until M14, and production stays switched off.
