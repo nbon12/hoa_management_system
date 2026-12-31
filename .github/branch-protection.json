@@ -1,0 +1,14 @@
+{
+  "_comment": "021-E FR-E7 / T016: the main-branch protection, recorded as code. The repository setting is applied by nbon12 (an admin-only setting); .github/scripts/assert-branch-protection.py fails CI when the live setting drops any check listed here or starts requiring a human review (FR-E7a: status-checks-only).",
+  "branch": "main",
+  "required_status_checks": [
+    "Build & Test",
+    "Frontend (neko-hoa)",
+    "IaC config scan (trivy config)",
+    "Image vulnerability scan (trivy image)",
+    "Ops scripts (shellcheck + tests)",
+    "Repowise health gate (no LLM)",
+    "Spec test verdict"
+  ],
+  "required_approving_review_count": 0
+}

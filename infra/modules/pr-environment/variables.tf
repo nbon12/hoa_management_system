@@ -53,6 +53,17 @@ variable "neon_role_password" {
   sensitive   = true
 }
 
+variable "scheduler_secret" {
+  description = "This PR env's own scheduler shared secret (021-E). Generated per run by pr-env.yml; destroy-only callers pass a dummy."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.scheduler_secret) >= 16
+    error_message = "scheduler_secret must be at least 16 characters."
+  }
+}
+
 variable "runtime_service_account" {
   description = "Email of the SHARED runtime SA (nekohoa-run-dev) the per-PR Cloud Run service runs as. Already a secret accessor on dev-* secrets; granted accessor on the per-PR secrets here."
   type        = string

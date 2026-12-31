@@ -183,7 +183,7 @@ if [ -z "$CF_TOKEN" ]; then echo "  not checked (no Cloudflare credential)"; els
 fi
 
 # ── 3. Secrets (deleting one removes every version and its accessor binding) ─────────────────────────────
-for address in google_secret_manager_secret.db_connection google_secret_manager_secret.stripe_webhook; do
+for address in google_secret_manager_secret.db_connection google_secret_manager_secret.stripe_webhook google_secret_manager_secret.scheduler_secret; do
   kind="${address#*.}"
   secret="pr-${PR_NUMBER}-${kind//_/-}"
   echo "== Secret ${secret}"

@@ -10,23 +10,26 @@ Three new workflows, plus the manual `pr-env-repair.yml` added for issue #234. A
 | Paths | `HOAManagementCompany/**`, `neko-hoa/**`, `infra/modules/pr-environment/**`, `infra/environments/pr/**`, `.github/workflows/pr-env.yml`, `.github/actions/pr-env-tofu-init/**` |
 | Guard | `github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false` |
 | Concurrency | `group: pr-env-${{ github.event.number }}`, `cancel-in-progress: false` (was `true` until issue #234: a cancelled `tofu apply` strands its state lock and leaves untracked resources; GitHub still keeps only the newest pending run) |
-| Auth | WIF (`google-github-actions/auth@v3`, SHA-pinned in `.github/actions/pr-env-tofu-init`) as deployer SA; infra secrets are repo-level, with no GitHub Environment gate (amended by PR #70, "drop pr-preview GitHub Environment"; fork safety comes from `pull_request` + the head-repo guard + the external-contributor approval setting, see spec Assumptions › Fork policy). The Neon, Cloudflare and database credentials are set only on the steps that use them, never on the job, so `npm ci`, the build and the e2e steps don't get them as env vars (021 FR-E4, PR #388). FR-E4 is only partly met: those steps still share the job with the GCP auth and can write `$GITHUB_ENV`/`$GITHUB_PATH`, until the build and e2e move to separate jobs (021 spec, issue #98) |
+| Auth | WIF (`google-github-actions/auth@v3`, SHA-pinned in `.github/actions/pr-env-tofu-init`) as deployer SA; infra secrets are repo-level, with no GitHub Environment gate (amended by PR #70, "drop pr-preview GitHub Environment"; fork safety comes from `pull_request` + the head-repo guard + the external-contributor approval setting, see spec Assumptions › Fork policy). Jobs are split by trust (021 FR-E4/FR-E5; PR #388 then part 2). Only `provision` and `cleanup` have `id-token: write`, the WIF auth and the infra secrets (on the steps that use them), and neither runs `npm`/`npx`. `build-web` and `e2e` run the PR's packages with no `id-token`, no cloud auth and no secret. `deploy-web` holds only the Cloudflare token. The workflow's default `permissions` is empty, and `.github/scripts/assert-secret-scoping.py` enforces all of this |
 
-**Steps of the single `pr-env` job (ordered gates; first failure stops and fails the PR check, FR-009):**
-1. `build-image` → `docker build` + push `<region>-docker.pkg.dev/<project>/images-dev/nekohoa-api:pr-<n>-<sha>` (Artifact Registry; amended 2026-10-28 by PR #242, was Docker Hub `sakurapatch/nekohoa-api`)
-2. `provision` → clear a stale state lock (`scripts/pr-env-clear-stale-lock.sh`: only a lock ≥ 45 min old,
-   conditional on its generation; before init, which needs the lock when no state exists yet) →
-   `tofu init -lock-timeout=5m -backend-config=prefix=state/pr/<n>` → reap
-   untracked leftovers of a killed apply (`scripts/pr-env-reap.sh` with `ONLY_UNTRACKED=true`) →
-   `tofu apply -auto-approve -lock-timeout=5m` (D1/D2; self-healing added by issue #236)
-3. `audit` → the PR's Neon branch must be a child of `pr-base` (no production data, FR-011/SC-009)
-4. `stripe-webhook` → create test webhook → write `pr-<n>-stripe-webhook` secret (D9)
-5. `deploy` → `gcloud run deploy` the PR image, image only (tofu creates the service with a placeholder image)
-6. `health` → poll `<api_url>/health` (≤300s) for migrations+seed
-7. `frontend` → Angular build with PR API base URL, with no Cloudflare credentials → separate deploy step: the SHA-pinned `cloudflare/wrangler-action` runs `pages deploy --branch=pr-<n>` (D5; split by PR #388)
-8. `reachability` → per-PR Neon host + `aws s3 ls` of the per-PR R2 bucket (US1 infra evidence)
-9. `e2e` → Cypress (`CYPRESS_BASE_URL`/`DEV_API_BASE_URL`) then Playwright (`PLAYWRIGHT_BASE_URL`/`PLAYWRIGHT_API_URL`)
-10. `report` → upsert a sticky PR comment with `{api, web}` URLs + status
+**Jobs of `pr-env` (each a needed gate; a failure fails the PR check and triggers `cleanup`, FR-009):**
+1. `provision` (check `Provision + validate (pr-<n>)`; WIF; no package code). Steps:
+   - `build-image`: `docker build` + push `<region>-docker.pkg.dev/<project>/images-dev/nekohoa-api:pr-<n>-<sha>` (Artifact Registry; amended 2026-10-28 by PR #242, was Docker Hub `sakurapatch/nekohoa-api`).
+   - Clear a stale state lock (`scripts/pr-env-clear-stale-lock.sh`: only a lock ≥ 45 min old, conditional on its generation; it runs before init, which needs the lock when no state exists yet).
+   - `tofu init -lock-timeout=5m -backend-config=prefix=state/pr/<n>`.
+   - Reap untracked leftovers of a killed apply (`scripts/pr-env-reap.sh` with `ONLY_UNTRACKED=true`).
+   - Generate this run's per-PR scheduler secret (`openssl rand`), then `tofu apply -auto-approve -lock-timeout=5m` (D1/D2; self-healing added by issue #236).
+   - `audit`: the PR's Neon branch must be a child of `pr-base` (no production data, FR-011/SC-009).
+   - `stripe-webhook`: create the test webhook and write the `pr-<n>-stripe-webhook` secret (D9).
+   - `deploy`: `gcloud run deploy` the PR image, image only (tofu creates the service with a placeholder image).
+   - `health`: poll `<api_url>/health` (≤300s) for migrations+seed.
+   - `reachability`: the per-PR Neon host and `aws s3 ls` of the per-PR R2 bucket (US1 infra evidence).
+   - Outputs: `api_url`. The scheduler secret goes to `e2e` as the 1-day `pr-scheduler-secret` artifact (masked, never in an `env:` block, so it is never printed).
+2. `build-web` (no cloud auth, no secrets): `npm ci` + Angular build with the PR API base URL + CSP stamp, uploaded as the `pr-web-dist` artifact.
+3. `deploy-web` (Cloudflare token only, no checkout): the SHA-pinned `cloudflare/wrangler-action` runs `pages deploy --branch=pr-<n>` on the downloaded artifact (D5).
+4. `e2e` (no cloud auth; only this PR env's scheduler secret, read from the artifact and masked): Cypress (`CYPRESS_BASE_URL`/`DEV_API_BASE_URL`) then Playwright (`PLAYWRIGHT_BASE_URL`/`PLAYWRIGHT_API_URL`).
+5. `report` (always): upsert a sticky PR comment with the `{api, web}` URLs and status.
+6. `cleanup` (on failure; WIF; no package code): deregister the Stripe webhook, then `tofu destroy`.
 
 **Postconditions**: on success the PR shows a passing check + env URLs; on any failure the
 check fails clearly and no billable resources are left (provision is rolled back / swept). The rollback

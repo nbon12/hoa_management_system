@@ -37,6 +37,12 @@ variable "neon_role_password" {
   sensitive   = true
 }
 
+variable "scheduler_secret" {
+  description = "This PR env's own scheduler shared secret (021-E), generated per run by pr-env.yml."
+  type        = string
+  sensitive   = true
+}
+
 variable "runtime_service_account" {
   description = "Shared runtime SA email (nekohoa-run-dev@...)."
   type        = string

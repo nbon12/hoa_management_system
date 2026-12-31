@@ -1,27 +1,29 @@
 # Per-PR Cloud Run v2 API service (US2, research D1/D4). nekohoa-api-pr-<n>, scale-to-zero, public
 # invoker, ASPNETCORE_ENVIRONMENT=Dev (reuses all Dev behavior + the *.pages.dev CORS allowance), runs
-# as the SHARED runtime SA. Wiring: 7 shared dev-* operator secrets + 2 per-PR secrets (db-connection,
-# stripe-webhook) + the per-PR R2 bucket. Image is PIPELINE-OWNED (workflow deploys :pr-<n>-<sha>
+# as the SHARED runtime SA. Wiring: 6 shared dev-* operator secrets + 3 per-PR secrets (db-connection,
+# stripe-webhook, scheduler) + the per-PR R2 bucket. Image is PIPELINE-OWNED (workflow deploys :pr-<n>-<sha>
 # image-only AFTER the Stripe webhook secret is written); ignore_changes keeps tofu from reverting it.
 
 locals {
   # .NET env key → SHARED operator secret short-name (referenced as ${shared_secret_prefix}-<name>,
   # e.g. dev-jwt-secret). Reused from Dev, never recreated. Mirrors modules/environment secret_env minus
-  # the two that are per-PR (db-connection, stripe-webhook-secret).
+  # the three that are per-PR (db-connection, stripe-webhook-secret, scheduler-secret).
   shared_secret_env = {
-    "Jwt__Secret"                 = "jwt-secret"
-    "Sentry__Dsn"                 = "sentry-dsn"
-    "Stripe__SecretKey"           = "stripe-secret-key"
-    "Storage__ServiceUrl"         = "storage-service-url"
-    "Storage__AccessKey"          = "storage-access-key"
-    "Storage__SecretKey"          = "storage-secret-key"
-    "Jobs__SchedulerSharedSecret" = "scheduler-secret"
+    "Jwt__Secret"         = "jwt-secret"
+    "Sentry__Dsn"         = "sentry-dsn"
+    "Stripe__SecretKey"   = "stripe-secret-key"
+    "Storage__ServiceUrl" = "storage-service-url"
+    "Storage__AccessKey"  = "storage-access-key"
+    "Storage__SecretKey"  = "storage-secret-key"
   }
 
   # .NET env key → PER-PR Secret Manager secret id (this module's own secrets).
   per_pr_secret_env = {
     "ConnectionStrings__DefaultConnection" = google_secret_manager_secret.db_connection.secret_id
     "Stripe__WebhookSigningSecret"         = google_secret_manager_secret.stripe_webhook.secret_id
+    # 021-E: per-PR, not the shared dev-scheduler-secret, so this PR's e2e job (which has no cloud
+    # auth) can be handed it without exposing a credential valid for Dev or any other PR env.
+    "Jobs__SchedulerSharedSecret" = google_secret_manager_secret.scheduler_secret.secret_id
   }
 }
 
@@ -143,6 +145,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_secret_manager_secret_version.db_connection,
     google_secret_manager_secret_version.stripe_webhook_placeholder,
+    google_secret_manager_secret_version.scheduler_secret,
     google_secret_manager_secret_iam_member.runtime_pr_accessor,
   ]
 }

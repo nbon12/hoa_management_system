@@ -31,6 +31,7 @@ module "pr_environment" {
   neon_project_id     = var.neon_project_id
   neon_base_branch_id = var.neon_base_branch_id
   neon_role_password  = var.neon_role_password
+  scheduler_secret    = var.scheduler_secret
 
   runtime_service_account = var.runtime_service_account
   shared_secret_prefix    = var.shared_secret_prefix

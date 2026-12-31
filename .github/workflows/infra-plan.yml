@@ -21,6 +21,8 @@ concurrency:
 jobs:
   plan-dev:
     name: Plan (dev)
+    # 021-E (US2 scenario 3): same-repo PRs only, so a fork PR never reaches the WIF identity or secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     defaults:
       run:
