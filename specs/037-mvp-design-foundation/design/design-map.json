@@ -471,7 +471,8 @@
             "error",
             "denied",
             "confirm",
-            "refused"
+            "refused",
+            "manager"
           ]
         }
       ]
