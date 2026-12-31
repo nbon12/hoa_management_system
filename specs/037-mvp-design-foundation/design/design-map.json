@@ -353,7 +353,8 @@
         {
           "title": "Change your password",
           "routes": [
-            "/app/account/password"
+            "/app/account/password",
+            "/app/company/account/password"
           ],
           "roles": [
             "Resident",
@@ -379,7 +380,8 @@
         {
           "title": "Notification settings",
           "routes": [
-            "/app/account/notifications"
+            "/app/account/notifications",
+            "/app/company/account/notifications"
           ],
           "roles": [
             "Resident",

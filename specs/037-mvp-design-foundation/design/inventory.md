@@ -46,6 +46,8 @@ Portfolio · Add community · Company defaults · Company administrators · Conn
 
 The initials in the top bar become a menu button: **Notification settings** (M09) · **Password** (M08) · Sign out. It replaces the "🔔 3" button, which signs people out today, and the separate "Sign out". **M08 builds the menu.** If M09 lands first, it builds the menu and M08 adds its entry.
 
+The shell picks its side menu from the address, so each of these pages also has an address under `/app/company/`, as "Connect your AI" does. The account menu links to that one while the person is in the company area.
+
 ### Signed out
 
 "Forgot password" on both sign-in pages opens **Forgot your password** (M08).
@@ -69,8 +71,8 @@ The initials in the top bar become a menu button: **Notification settings** (M09
 | M07 | A violation, as the home's owner | `/app/community/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [my-violation](./artboards/my-violation.html) |
 | M08 | Forgot your password | `/forgot-password` | [Recover an account](./flows.md#recover-an-account) | [forgot-password](./artboards/forgot-password.html) |
 | M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](./artboards/reset-password.html) |
-| M08 | Change your password | `/app/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](./artboards/change-password.html) |
-| M09 | Notification settings | `/app/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
+| M08 | Change your password | `/app/account/password`, `/app/company/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](./artboards/change-password.html) |
+| M09 | Notification settings | `/app/account/notifications`, `/app/company/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
 | M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](./artboards/board-home.html) |
 | M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](./artboards/portfolio.html) |
 | M11 | A community being set up | `…/settings/profile` | [Set up a community](./flows.md#set-up-a-community) | [community-setup](./artboards/community-setup.html) |
