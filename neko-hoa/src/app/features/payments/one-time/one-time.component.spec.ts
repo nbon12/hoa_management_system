@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { provideNgxStripe } from 'ngx-stripe';
 import { of } from 'rxjs';
+import { useFakeStripe } from '../testing/fake-stripe';
 import { OneTimeComponent } from './one-time.component';
 import {
   PaymentsService, PaymentOptions, PaymentIntentResult, ConfirmResult,
@@ -45,6 +46,8 @@ async function renderComponent() {
 }
 
 describe('OneTimeComponent', () => {
+  useFakeStripe();
+
   it('renders and starts on step 1', async () => {
     const { fixture } = await renderComponent();
     expect(fixture.componentInstance.currentStep()).toBe(1);
