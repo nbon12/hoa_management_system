@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-31 · MVP design foundation, part 1: flows, screen inventory and artboards (037) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2026-12-31 · MVP design foundation, part 1: flows, screen inventory and artboards (037) · [#448](https://github.com/nbon12/hoa_management_system/pull/448)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md). Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).
 
