@@ -11,7 +11,8 @@ A session's own PR is merged by `.github/workflows/auto-merge.yml` once the sess
 [Auto-merge](#auto-merge)), unless it touches a guarded path: then the session **squash-merges it**
 itself, when every rule below holds on the PR's current head commit. Either way, every rule below must
 hold first. "Its own PR" means a PR this session, or the session or routine that handed it the work,
-opened. Never merge someone else's PR under this policy.
+opened. For an MVP chunk (`docs/mvp/plan.md`), it also means a PR that an earlier worker session opened for
+the same chunk. Never merge someone else's PR under this policy.
 
 ## The rules
 

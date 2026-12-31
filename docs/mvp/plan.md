@@ -12,7 +12,6 @@ On 2026-12-31, only seed code could create a home, charge dues, post an announce
 
 | Chunk | Issue | Starts after | Spec | Guarded areas |
 |---|---|---|---|---|
-| M01 Cloud test spend guard | [#431](https://github.com/nbon12/hoa_management_system/issues/431) | – | amends 013 | `infra/` |
 | M02 Design foundation | [#432](https://github.com/nbon12/hoa_management_system/issues/432) | – | 037 | – |
 | M03 Homes and owners | [#433](https://github.com/nbon12/hoa_management_system/issues/433) | M02 | 038 | Auth |
 | M04 Dues and charges | [#434](https://github.com/nbon12/hoa_management_system/issues/434) | M02 | 039 | Payments |
@@ -20,7 +19,7 @@ On 2026-12-31, only seed code could create a home, charge dues, post an announce
 | M06 Announcements and events | [#436](https://github.com/nbon12/hoa_management_system/issues/436) | M02 | 040 | – |
 | M07 Violations | [#437](https://github.com/nbon12/hoa_management_system/issues/437) | M02 | 041 | – |
 | M08 Account recovery | [#438](https://github.com/nbon12/hoa_management_system/issues/438) | M02 | 042 | Auth |
-| M09 Notification settings | [#439](https://github.com/nbon12/hoa_management_system/issues/439) | M02 | 043 | – |
+| M09 Notification settings | [#439](https://github.com/nbon12/hoa_management_system/issues/439) | M02 | 043 | Payments |
 | M10 Board home | [#440](https://github.com/nbon12/hoa_management_system/issues/440) | M02 | 044 | – |
 | M11 Company screens design pass | [#441](https://github.com/nbon12/hoa_management_system/issues/441) | M02 | finishes 030 | – |
 | M12 Production safety | [#442](https://github.com/nbon12/hoa_management_system/issues/442) | – | amends several | Payments, `infra/` |
@@ -62,7 +61,7 @@ Claude designs the screens. No chunk waits for an outside design.
 ## Limits
 
 - **Two workers at a time**, because Claude usage limits have already stopped scheduled runs.
-- **Cloud test spend:** $25 a month. M01 adds the guard: above it, tests move into the GitHub runner.
+- **Cloud test spend:** the existing Google Cloud budget stays as it is: $25 a month for per-PR environments, with alert emails at 80% and 100%. It warns but doesn't stop spending. Automatic limits (M01, #431) were dropped on 2026-12-31.
 - **Pause:** add `hold` to the board to stop everything, or to one chunk to stop that one. Workers check for it before each slice and each merge, and the coordinator interrupts running ones on its next run.
 - **Drop a chunk:** close it as not planned.
 - Merging follows `.routines/merge-policy.md`. Payments stay in Stripe test mode until M14, and production stays switched off.

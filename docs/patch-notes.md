@@ -12,13 +12,13 @@ Tooling and documentation only. Plan: [`docs/mvp/plan.md`](mvp/plan.md). Board: 
 
 **What changed**
 
-- The MVP is defined as "a new HOA goes from sign-up to its first payment with no seed data", split into 14 chunks (#431 to #444). Issues labelled `mvp` belong to the **MVP coordinator**, a new routine that keeps two worker sessions going. The Done story sweep skips them, and skips issues labelled `mvp-planned` (covered by a chunk, or deferred).
+- The MVP is defined as "a new HOA goes from sign-up to its first payment with no seed data", split into 13 chunks (#432 to #444). Issues labelled `mvp` belong to the **MVP coordinator**, a new routine that keeps two worker sessions going. The Done story sweep skips them, and skips issues labelled `mvp-planned` (covered by a chunk, or deferred).
 - **Claude designs the screens.** #211 and #251 no longer wait for a Claude Design handoff.
-- Spec numbers 037 to 046 are taken by the plan. Pick a higher one for anything else.
+- Spec numbers 037 to 046 are taken by the plan. The placeholder folder `specs/046-production-environment` makes the Spec Kit script give any other new spec 047 or higher.
 
 **Assumptions**
 
-- $25 a month stays the ceiling for cloud tests. #431 makes it act, not only send email.
+- The $25 a month budget for cloud tests stays alert-only. The chunk that would have enforced it (#431) was dropped.
 - Two workers at a time, because usage limits have already stopped scheduled runs.
 - Vendor management (#179), the budget planner (#225) and restricting resident rights (#252) come after the MVP.
 
