@@ -25,11 +25,13 @@ Per environment the module provisions:
   pool/provider so this GitHub repo deploys without long-lived keys.
 - **Cloudflare** — Pages project `nekohoa-${env_name}`, the R2 documents bucket, and the
   `dev.nekohoa.com` / `api-dev.nekohoa.com` DNS records.
-- **Cloud Scheduler** — two hourly `POST`s to the API: `nekohoa-arc-sweep-${env_name}` (spec 027) calls
+- **Cloud Scheduler** — four `POST`s to the API. Hourly: `nekohoa-arc-sweep-${env_name}` (spec 027) calls
   `/api/v1/architectural/jobs/sweep`, and `nekohoa-document-conversion-${env_name}` (spec 033) calls
-  `/api/v1/documents/jobs/convert`. Both are authenticated by the `X-Scheduler-Secret` header. The header takes
+  `/api/v1/documents/jobs/convert`, and `nekohoa-payments-reconcile-${env_name}` (spec 006) calls
+  `/api/v1/payments/jobs/reconcile`. Daily at 14:23 UTC: `nekohoa-payments-run-drafts-${env_name}` (spec 006)
+  calls `/api/v1/payments/jobs/run-drafts`. All are authenticated by the `X-Scheduler-Secret` header. The header takes
   the operator `scheduler-secret` value from tfvars / `TF_VAR_OPERATOR_SECRETS`, so rotate it there and
-  not out-of-band. PR environments get neither job.
+  not out-of-band. PR environments get none of them.
 
 The one-time **state bucket** is created by [`bootstrap/state-bucket`](./bootstrap/state-bucket)
 (local state) to resolve the backend chicken-and-egg. Two workflows wrap the lifecycle:

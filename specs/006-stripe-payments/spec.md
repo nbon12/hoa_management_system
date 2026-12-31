@@ -121,6 +121,12 @@ and simulate a scheduled draft producing a recurring transaction record.
 6. **Given** a bank draft recorded as Pending, **When** the processor reports that it failed, by
    webhook or in the reconciliation sweep, **Then** the transaction and the draft become "Failed",
    no ledger payment is written, and an opted-in resident is alerted once.
+7. **Given** a deployed environment, **When** nobody does anything, **Then** a scheduler calls the
+   draft job once a day and the reconciliation job once an hour, each with the operator secret, and
+   both jobs refuse a call without it.
+8. **Given** two schedules due today and a processor that can't be reached for one of them, **When**
+   the draft job runs, **Then** the other is drafted and the run reports failure; **When** the
+   scheduler retries, **Then** the missed one is drafted and the first is not charged again.
 
 ---
 

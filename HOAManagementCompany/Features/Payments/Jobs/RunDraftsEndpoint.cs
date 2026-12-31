@@ -56,8 +56,8 @@ public class RunDraftsEndpoint(
         var result = await draftService.RunDueDraftsAsync(asOf, ct);
         // Audit trail (FR-029): job run recorded with aggregate counts only — no per-owner PII.
         Logger.LogInformation(
-            "audit payments.jobs.run-drafts asOf {AsOf} due {Due} charged {Charged} pending {Pending} failed {Failed} skipped {Skipped} notices {Notices}",
-            asOf, result.DueCount, result.Charged, result.Pending, result.Failed, result.Skipped, noticesSent);
+            "audit payments.jobs.run-drafts asOf {AsOf} due {Due} charged {Charged} pending {Pending} failed {Failed} skipped {Skipped} errors {Errors} notices {Notices}",
+            asOf, result.DueCount, result.Charged, result.Pending, result.Failed, result.Skipped, result.Errors, noticesSent);
 
         // Send the notices and failure alerts this sweep queued; reconcile is the backstop. The drafts
         // are already recorded, so a delivery problem must not fail the job.
@@ -69,6 +69,9 @@ public class RunDraftsEndpoint(
         {
             Logger.LogWarning(ex, "Outbox dispatch failed after run-drafts; reconcile will retry");
         }
-        await SendOkAsync(result with { NoticesSent = noticesSent }, ct);
+        // A schedule that couldn't be attempted fails the run, so Cloud Scheduler retries it today: the
+        // next daily run has a different draft day and would skip it until next month.
+        await SendAsync(result with { NoticesSent = noticesSent },
+            result.Errors > 0 ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK, ct);
     }
 }

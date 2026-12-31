@@ -105,7 +105,7 @@ public sealed class RecurringDraftService(
                 && r.Property.Community.Status == Domain.Enums.CommunityStatus.Active)
             .ToListAsync(ct);
 
-        int charged = 0, pending = 0, failed = 0, skipped = 0;
+        int charged = 0, pending = 0, failed = 0, skipped = 0, errors = 0;
 
         foreach (var r in due)
         {
@@ -141,7 +141,10 @@ public sealed class RecurringDraftService(
             var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
             var amountCents = (long)Math.Round(fee.Total * 100m, MidpointRounding.AwayFromZero);
 
-            var result = await gateway.ChargeOffSessionAsync(new CreateOffSessionChargeRequest(
+            StripePaymentIntentResult result;
+            try
+            {
+                result = await gateway.ChargeOffSessionAsync(new CreateOffSessionChargeRequest(
                 owner.StripeCustomerId!,
                 r.VaultedPaymentMethodId!,
                 amountCents,
@@ -155,6 +158,15 @@ public sealed class RecurringDraftService(
                     ["feeAmount"] = fee.Fee.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 },
                 IdempotencyKey: periodKey), ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // No outcome to record: Stripe was unreachable or refused the request. The others still
+                // draft, and a re-run tries this one again under the same key, so it can't charge twice.
+                logger.LogError(ex, "Recurring {RecurringId} could not be drafted for {Period}; a re-run will retry it", r.Id, asOf.ToString("yyyy-MM"));
+                errors++;
+                continue;
+            }
 
             var (txnStatus, draftStatus) = result.Status switch
             {
@@ -226,9 +238,9 @@ public sealed class RecurringDraftService(
             }
         }
 
-        logger.LogInformation("Run-drafts {AsOf:yyyy-MM-dd}: due={Due} charged={Charged} pending={Pending} failed={Failed} skipped={Skipped}",
-            asOf, due.Count, charged, pending, failed, skipped);
+        logger.LogInformation("Run-drafts {AsOf:yyyy-MM-dd}: due={Due} charged={Charged} pending={Pending} failed={Failed} skipped={Skipped} errors={Errors}",
+            asOf, due.Count, charged, pending, failed, skipped, errors);
 
-        return new RunDraftsResponse(due.Count, charged, failed, skipped, Pending: pending);
+        return new RunDraftsResponse(due.Count, charged, failed, skipped, Pending: pending, Errors: errors);
     }
 }

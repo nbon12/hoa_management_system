@@ -22,27 +22,29 @@ namespace HOAManagementCompany.Tests.Integration.Payments;
 public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
 {
     // A home and draft day no other test uses, so other mandates never join this sweep.
-    private static readonly Guid PropertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000276");
+    private static Guid HomeId(int home) => Guid.Parse($"cccccccc-0000-0000-0000-000000000{home}");
+    private static readonly Guid PropertyId = HomeId(276);
     private const string DraftDate = "2026-07-23";
 
-    private async Task SeedMandateAsync(PaymentMethod method, string vaultedId, bool optedIn)
+    private async Task SeedMandateAsync(PaymentMethod method, string vaultedId, bool optedIn, int home = 276)
     {
+        var propertyId = HomeId(home);
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        if (!await db.Properties.AnyAsync(p => p.Id == PropertyId))
+        if (!await db.Properties.AnyAsync(p => p.Id == propertyId))
         {
             db.Properties.Add(new HOAManagementCompany.Domain.Entities.Property
             {
-                Id = PropertyId, CommunityId = TestDataSeeder.SakuraCommunityId,
-                AccountNumber = "R0276L0276", Address = "276 Draft Way",
-                City = "San Jose", State = "CA", Zip = "95101", Lot = "A276", Section = "1",
+                Id = propertyId, CommunityId = TestDataSeeder.SakuraCommunityId,
+                AccountNumber = $"R0{home}L0{home}", Address = $"{home} Draft Way",
+                City = "San Jose", State = "CA", Zip = "95101", Lot = $"A{home}", Section = "1",
                 FiscalYear = 2026, YearBuilt = 2005, Status = "active",
                 MonthlyAssessment = 250m, AnnualAssessment = 3000m,
                 AssessmentDueDay = 1, LateFeeAmount = 50m, LateFeeGraceDays = 15, FinanceChargeRate = 0.015m,
             });
             db.Owners.Add(new Owner
             {
-                Id = Guid.NewGuid(), PropertyId = PropertyId, FirstName = "Dana", LastName = "Draft",
+                Id = Guid.NewGuid(), PropertyId = propertyId, FirstName = "Dana", LastName = "Draft",
                 Email = "draft-outcome@nekohoa.dev", Phone = "408-555-0276",
                 MailingToProperty = true, VotingRights = true, StripeCustomerId = "cus_outcome_test",
             });
@@ -50,21 +52,35 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         }
 
         await db.OutboxMessages.ExecuteDeleteAsync();
-        await db.LedgerEntries.Where(e => e.PropertyId == PropertyId).ExecuteDeleteAsync();
-        await db.DraftEntries.Where(d => d.PropertyId == PropertyId).ExecuteDeleteAsync();
-        await db.PaymentTransactions.Where(t => t.PropertyId == PropertyId).ExecuteDeleteAsync();
-        await db.RecurringPayments.Where(r => r.PropertyId == PropertyId).ExecuteDeleteAsync();
-        var owner = await db.Owners.SingleAsync(o => o.PropertyId == PropertyId);
+        await db.LedgerEntries.Where(e => e.PropertyId == propertyId).ExecuteDeleteAsync();
+        await db.DraftEntries.Where(d => d.PropertyId == propertyId).ExecuteDeleteAsync();
+        await db.PaymentTransactions.Where(t => t.PropertyId == propertyId).ExecuteDeleteAsync();
+        await db.RecurringPayments.Where(r => r.PropertyId == propertyId).ExecuteDeleteAsync();
+        var owner = await db.Owners.SingleAsync(o => o.PropertyId == propertyId);
         owner.AlertSmsOptIn = owner.AlertEmailOptIn = optedIn;
         owner.AlertPhone = "+19195550276";
         db.RecurringPayments.Add(new RecurringPayment
         {
-            Id = Guid.NewGuid(), PropertyId = PropertyId, AmountType = RecurringAmountType.Fixed,
+            Id = Guid.NewGuid(), PropertyId = propertyId, AmountType = RecurringAmountType.Fixed,
             FixedAmount = 100m, Method = method, DraftDay = 23, Status = "active",
             VaultedPaymentMethodId = vaultedId,
             MethodFunding = method == PaymentMethod.Card ? CardFunding.Debit : null,
         });
         await db.SaveChangesAsync();
+    }
+
+    private async Task<bool> HasTransactionAsync(Guid propertyId)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .PaymentTransactions.AnyAsync(t => t.PropertyId == propertyId);
+    }
+
+    private async Task RemoveScheduleAsync(Guid propertyId)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .RecurringPayments.Where(r => r.PropertyId == propertyId).ExecuteDeleteAsync();
     }
 
     /// <summary>Makes the next draft against <paramref name="vaultedId"/> end in <paramref name="status"/>.</summary>
@@ -77,12 +93,12 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         return intentId;
     }
 
-    private async Task<JsonElement> RunJobAsync(string job)
+    private async Task<JsonElement> RunJobAsync(string job, HttpStatusCode expected = HttpStatusCode.OK)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/jobs/{job}");
         req.Headers.Add("X-Scheduler-Secret", "test-scheduler-secret");
         var res = await Client.SendAsync(req);
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(expected, res.StatusCode);
         return JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
     }
 
@@ -274,6 +290,66 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Single(returned.Ledger, e => e.EntryType == LedgerEntryType.Reversal);
         Assert.Equal(["email_alert", "sms_alert"], returned.Alerts.Select(a => a.Kind).Order());
         Assert.Single(Sms.Sent);
+    }
+
+    // Stripe is down for one schedule: the run reports failure so the scheduler retries, the retry charges
+    // that schedule, and the one that already drafted isn't charged again.
+    [Fact]
+    public async Task RunDrafts_StripeUnreachableForOneSchedule_DraftsTheRestAndTheRetryDraftsIt()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_up", optedIn: true);
+        await SeedMandateAsync(PaymentMethod.Card, "pm_down", optedIn: true, home: 277);
+        Stripe.Unreachable.Add("pm_down");
+
+        var first = await RunJobAsync($"run-drafts?date={DraftDate}", HttpStatusCode.ServiceUnavailable);
+        Assert.Equal(1, first.GetProperty("errors").GetInt32());
+        Assert.Equal(1, first.GetProperty("charged").GetInt32());
+        Assert.Equal(TransactionStatus.Succeeded, (await ReadAsync()).Transaction.Status);
+        Assert.False(await HasTransactionAsync(HomeId(277)));   // nothing recorded for the other one,
+        Assert.Empty(Sms.Sent);                                 // and it isn't reported as declined
+
+        Stripe.Unreachable.Clear();
+        var retry = await RunJobAsync($"run-drafts?date={DraftDate}");
+        Assert.Equal(0, retry.GetProperty("errors").GetInt32());
+        Assert.Equal(1, retry.GetProperty("charged").GetInt32());
+        Assert.Equal(1, retry.GetProperty("skipped").GetInt32());
+        Assert.Equal(["pm_up", "pm_down"], Stripe.OffSessionCharges.Select(c => c.PaymentMethodId));
+        Assert.True(await HasTransactionAsync(HomeId(277)));
+        await RemoveScheduleAsync(HomeId(277));   // so it doesn't join the other tests' runs
+    }
+
+    // FR-033: one payment Stripe can't answer for doesn't stop the sweep from settling the others.
+    [Fact]
+    public async Task Reconcile_StripeUnreachableForOnePayment_SettlesTheOthers()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_sweep");
+        await AgeAsync(intentId);
+        var stuckIntent = $"pi_test_{Guid.NewGuid():N}";
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var settling = await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.StripePaymentIntentId == intentId);
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = PropertyId, OwnerId = settling.OwnerId,
+                StripePaymentIntentId = stuckIntent, GrossAmount = 5m, Total = 5m,
+                Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach,
+                CreatedAt = settling.CreatedAt.AddDays(-1),
+            });
+            await db.SaveChangesAsync();
+        }
+        Stripe.Unreachable.Add(stuckIntent);
+        Stripe.SetOutcome(intentId, new StripePaymentIntentResult(
+            intentId, "secret", "succeeded", 10000, "usd", "us_bank_account", $"ch_{intentId}", null, null, null));
+
+        await RunJobAsync("reconcile");
+
+        using var verify = Services.CreateScope();
+        var statuses = await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>().PaymentTransactions
+            .Where(t => t.PropertyId == PropertyId)
+            .ToDictionaryAsync(t => t.StripePaymentIntentId!, t => t.Status);
+        Assert.Equal(TransactionStatus.Succeeded, statuses[intentId]);
+        Assert.Equal(TransactionStatus.Pending, statuses[stuckIntent]);
     }
 
     // The failure webhook never arrived: the sweep must leave the same records and alert behind.

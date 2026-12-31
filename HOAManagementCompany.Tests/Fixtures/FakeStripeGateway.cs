@@ -38,6 +38,14 @@ public sealed class FakeStripeGateway : IStripeGateway
     public void SetOffSessionOutcome(string paymentMethodId, StripePaymentIntentResult result) =>
         _offSessionOutcomes[paymentMethodId] = result;
 
+    /// <summary>PaymentIntent or payment-method ids Stripe can't answer for: calls about them throw.</summary>
+    public HashSet<string> Unreachable { get; } = [];
+
+    private void ThrowIfUnreachable(string id)
+    {
+        if (Unreachable.Contains(id)) throw new StripeException("Stripe is unreachable");
+    }
+
     public Task<StripePaymentIntentResult> CreatePaymentIntentAsync(CreatePaymentIntentRequest request, CancellationToken ct = default)
     {
         CreatedIntents.Add(request);
@@ -60,11 +68,14 @@ public sealed class FakeStripeGateway : IStripeGateway
         return Task.FromResult(result);
     }
 
-    public Task<StripePaymentIntentResult> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default) =>
-        Task.FromResult(_outcomes.TryGetValue(paymentIntentId, out var r)
+    public Task<StripePaymentIntentResult> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        ThrowIfUnreachable(paymentIntentId);
+        return Task.FromResult(_outcomes.TryGetValue(paymentIntentId, out var r)
             ? r
             : new StripePaymentIntentResult(paymentIntentId, $"{paymentIntentId}_secret_test", "succeeded",
                 0, "usd", "card", $"ch_test_{Guid.NewGuid():N}", CardFunding.Credit, "visa", "4242"));
+    }
 
     public Task<StripeChargeResult?> GetChargeAsync(string chargeId, CancellationToken ct = default) =>
         Task.FromResult<StripeChargeResult?>(
@@ -100,6 +111,7 @@ public sealed class FakeStripeGateway : IStripeGateway
 
     public Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
     {
+        ThrowIfUnreachable(request.PaymentMethodId);
         OffSessionCharges.Add(request);
         if (_offSessionOutcomes.TryGetValue(request.PaymentMethodId, out var forced))
             return Task.FromResult(forced);

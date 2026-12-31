@@ -54,3 +54,57 @@ resource "google_cloud_scheduler_job" "document_conversion" {
     }
   }
 }
+
+# 006-stripe-payments (FR-010, FR-011c): the daily auto-pay run. It charges the schedules whose draft day
+# is today in UTC, so it runs at mid-morning US time, when the UTC and US dates agree. Each schedule is
+# charged once per month whatever happens here, so a retry is safe. The endpoint answers 503 when a
+# schedule couldn't be attempted (Stripe unreachable), and the retries pick up only those.
+resource "google_cloud_scheduler_job" "payments_run_drafts" {
+  project          = var.gcp_project_id
+  region           = var.gcp_region
+  name             = "nekohoa-payments-run-drafts-${var.env_name}"
+  description      = "Daily auto-pay drafts and variable-amount notices."
+  schedule         = "23 14 * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "300s"
+
+  retry_config {
+    retry_count          = 3
+    min_backoff_duration = "300s"
+    max_backoff_duration = "1800s"
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.api.uri}/api/v1/payments/jobs/run-drafts"
+
+    headers = {
+      "X-Scheduler-Secret" = google_secret_manager_secret_version.operator["scheduler-secret"].secret_data
+    }
+  }
+}
+
+# 006-stripe-payments (FR-033, FR-034): the hourly backstop for missed webhooks, bank payments that never
+# reported back, and queued emails and texts that weren't sent.
+resource "google_cloud_scheduler_job" "payments_reconcile" {
+  project          = var.gcp_project_id
+  region           = var.gcp_region
+  name             = "nekohoa-payments-reconcile-${var.env_name}"
+  description      = "Hourly payment reconciliation, webhook retries and email dispatch."
+  schedule         = "52 * * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "300s"
+
+  retry_config {
+    retry_count = 1
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.api.uri}/api/v1/payments/jobs/reconcile"
+
+    headers = {
+      "X-Scheduler-Secret" = google_secret_manager_secret_version.operator["scheduler-secret"].secret_data
+    }
+  }
+}

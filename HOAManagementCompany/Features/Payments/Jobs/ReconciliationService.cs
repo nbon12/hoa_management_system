@@ -44,17 +44,26 @@ public sealed class ReconciliationService(
         var resolved = 0;
         foreach (var txn in pending)
         {
-            var pi = await gateway.GetPaymentIntentAsync(txn.StripePaymentIntentId!, ct);
-            if (pi.Status == "succeeded")
+            try
             {
-                var outcome = await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
-                if (outcome != SettlementOutcome.HeldForReview) resolved++;
+                var pi = await gateway.GetPaymentIntentAsync(txn.StripePaymentIntentId!, ct);
+                if (pi.Status == "succeeded")
+                {
+                    var outcome = await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
+                    if (outcome != SettlementOutcome.HeldForReview) resolved++;
+                }
+                else if (pi.Status is "canceled" or "requires_payment_method")
+                {
+                    // The same path as the missed webhook, so the draft and the owner's alert follow too.
+                    if (await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, pendingOnly: true, ct))
+                        resolved++;
+                }
             }
-            else if (pi.Status is "canceled" or "requires_payment_method")
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // The same path as the missed webhook, so the draft and the owner's alert follow too.
-                if (await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, pendingOnly: true, ct))
-                    resolved++;
+                // One payment Stripe can't answer for must not hold up the rest, the webhook retries or
+                // the outbox. It stays Pending, and the next hourly run asks again.
+                logger.LogError(ex, "Reconcile could not resolve transaction {TransactionId}", txn.Id);
             }
         }
         if (resolved > 0) logger.LogInformation("Reconcile resolved {Count} pending ACH transaction(s)", resolved);

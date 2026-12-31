@@ -437,6 +437,12 @@ restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{peri
 the same database transaction (FR-015). The job sends the queued notices and alerts before it responds;
 `reconcile` sends whatever is left.
 
+**Response 503**: the same body with `errors` above 0. Stripe gave no answer for that many schedules, so
+nothing was recorded for them. Cloud Scheduler retries the run up to 3 times that day, and a retry
+attempts only those. If every retry fails, run the job by hand with `?date=` set to the missed day.
+
+**Schedule**: `nekohoa-payments-run-drafts-<env>`, daily at 14:23 UTC.
+
 ---
 
 ## POST /payments/jobs/reconcile  *(internal — Cloud Scheduler)*
@@ -446,7 +452,8 @@ Stripe for charge/event status and resolves any transaction left non-terminal pa
 (e.g. ACH `Pending`), catching missed webhooks. A payment with a settlement review item is left
 alone (018 FR-B5, PR #399).
 
-**Auth**: same as `run-drafts`.
+**Auth**: same as `run-drafts`. **Schedule**: `nekohoa-payments-reconcile-<env>`, hourly at :52. A
+payment Stripe can't answer for stays `Pending` and doesn't hold up the rest.
 
 **Response 200**: `{ "resolvedAchTransactions": 3, "retriedWebhooks": 1, "dispatchedAlerts": 5 }`
 

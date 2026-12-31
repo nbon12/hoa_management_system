@@ -6,6 +6,26 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · The payment jobs run on a schedule · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 7 and 8. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#275](https://github.com/nbon12/hoa_management_system/issues/275).
+
+**Behavior and contract changes**
+
+- Two new Cloud Scheduler jobs per environment: `nekohoa-payments-run-drafts-<env>` (daily, 14:23 UTC) and `nekohoa-payments-reconcile-<env>` (hourly, :52). **Dev now makes real test-mode Stripe charges on draft days** and sends the receipts, notices and alerts that follow. PR environments get no job.
+- `run-drafts` carries on when Stripe gives no answer for one schedule, then answers `503` with `errors` above 0 so that the scheduler retries. A decline is still a normal outcome (200, not retried).
+- `reconcile` carries on past a payment that Stripe can't answer for.
+
+**Assumptions**
+
+- "Today" for a draft is the UTC date. The run is at mid-morning US time, so both dates agree.
+
+**Follow-up**
+
+- If every retry of a day's run fails, that day's schedules wait until next month unless someone runs the job with `?date=`.
+
+---
+
 ## 2027-01-01 · Receipts are emailed; failure alerts carry the date and a link · [#452](https://github.com/nbon12/hoa_management_system/pull/452)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 5 and 6, US2 scenario 2. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); parts 1 and 2 of [#277](https://github.com/nbon12/hoa_management_system/issues/277).
