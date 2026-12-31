@@ -11,8 +11,8 @@ const stories = Object.values(index.entries).filter(e => e.type === 'story' && e
 
 test('each shared component has its stories', () => {
   const states = (title: string) => stories.filter(s => s.title === `Patterns/${title}`).length;
-  expect({ state: states('State panel'), list: states('List table') })
-    .toEqual({ state: 5, list: 7 });
+  expect({ state: states('State panel'), list: states('List table'), form: states('Edit form'), confirm: states('Confirm dialog'), import: states('File import') })
+    .toEqual({ state: 5, list: 7, form: 4, confirm: 4, import: 6 });
 });
 
 for (const story of stories) {

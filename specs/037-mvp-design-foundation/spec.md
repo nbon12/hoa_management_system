@@ -12,9 +12,7 @@ Several sessions build the MVP's screens in parallel. Without a shared starting 
 - **where every MVP screen lives and who sees it**: [`design/inventory.md`](./design/inventory.md);
 - **the path a person takes through each MVP journey**: [`design/flows.md`](./design/flows.md);
 - **what each screen looks like**, drawn in the app's own styles: [`design/artboards/`](./design/artboards/);
-- **the rules every screen follows**: [`design/patterns.md`](./design/patterns.md).
-
-The remaining shared components (form, confirmation, file import) join this spec with the pull requests that build them.
+- **the pieces the screens are built from**, and the rules every screen follows: [`design/patterns.md`](./design/patterns.md).
 
 It extends the look already in `neko-hoa/`. It doesn't replace it, and it adds no page to the product by itself.
 
@@ -57,9 +55,56 @@ As a manager, every list I open (homes, balances, posts, violations) searches, f
 
 ---
 
+### User Story 3 - Fill in a form the same way everywhere (Priority: P1)
+
+As a manager, every form I fill in labels its fields, says which are optional, and tells me what to fix without losing what I typed.
+
+**Why this priority**: every chunk that creates something needs it.
+
+**Independent Test**: render the shared form with a missing required field, save, and follow the error to the field.
+
+**Acceptance Scenarios**:
+
+1. **Given** a field, **When** it is shown, **Then** its visible label is tied to its control, an optional field says "(optional)", and its help text is read with it.
+2. **Given** a form with errors, **When** I save, **Then** a summary lists each error, takes the focus, and choosing an error moves the focus to its field; each field also shows its own error and is marked invalid.
+3. **Given** a form that is saving, **When** I press the button again, **Then** nothing is sent twice, and the button says it is saving.
+4. **Given** the server refuses the change, **When** the answer arrives, **Then** the reason shows at the top of the form as an alert, and what I typed is still there.
+
+---
+
+### User Story 4 - Confirm before a change that matters (Priority: P2)
+
+As a manager, before I retire a home, post a charge or remove a post, I'm told what will happen and what won't.
+
+**Independent Test**: open the shared confirmation for a sample change, confirm it, refuse it from the server, and cancel it.
+
+**Acceptance Scenarios**:
+
+1. **Given** a change that needs confirming, **When** the dialog opens, **Then** its title asks about the named thing, it lists what happens and what doesn't change, and the confirm button repeats the verb.
+2. **Given** a change that must record why, **When** I confirm without a reason, **Then** nothing is sent and the reason field shows an error; **When** I give one, **Then** it is sent with the change.
+3. **Given** the change is being made, **When** I press confirm again or Esc, **Then** nothing is sent twice and the dialog stays open.
+4. **Given** the server refuses, **When** I can't fix it in the dialog, **Then** the dialog shows why and the only button left is "Close".
+
+---
+
+### User Story 5 - Import a file and see what's wrong with each row (Priority: P2)
+
+As a manager, I import homes from a spreadsheet, see what will be saved before it is, and when a row is wrong I'm told which row, which column and why, and nothing is saved.
+
+**Independent Test**: take a sample file through the shared import with no errors, and with one bad row.
+
+**Acceptance Scenarios**:
+
+1. **Given** I haven't chosen a file, **When** the import opens, **Then** I can download a template and choose a file by keyboard or by mouse.
+2. **Given** a file of the wrong type, an empty file or one over the size limit, **When** I choose it, **Then** I'm told which rule it breaks and it isn't sent.
+3. **Given** a file with no errors, **When** it has been checked, **Then** I see how many rows will be added and a preview of them, and nothing is saved until I choose to.
+4. **Given** a file with one bad row, **When** it has been checked, **Then** I'm told nothing was saved, the row number, column, value and problem are listed, and there is no button to save.
+5. **Given** the file is being checked or saved, **When** I look at it, **Then** the page says so, and choosing a file or saving again isn't possible.
+
 ### Edge Cases
 
 - A filter or search that returns nothing keeps the search box and filters on the page, so the person can undo it.
+- A file with hundreds of errors lists the first 50 and says how many more there are.
 - A list that reloads keeps its rows on the page and says it is busy, so the page doesn't jump.
 - A long name, address or email wraps instead of widening the page.
 - The no-permission state never names the community, home or person that was asked for.
@@ -72,7 +117,7 @@ As a manager, every list I open (homes, balances, posts, violations) searches, f
 - **FR-002**: The flows MUST cover seven journeys: set up a community, add homes, charge dues, collect a payment, post news and events, handle a violation, and recover an account. Each MUST say where the person comes from, what can go wrong and where they end up.
 - **FR-003**: A machine-readable design map MUST tie each chunk in the MVP plan to its flows, screens, artboards and states, and an automated check MUST fail when any of them is missing.
 - **FR-004**: Each artboard MUST be one self-contained HTML file in the app's own colours, type and classes, produced by a documented command that other chunks can use for theirs.
-- **FR-005**: Shared components MUST exist for a list with search, filters, sorting and paging, and for the loading, error, empty, no-match and no-permission states.
+- **FR-005**: Shared components MUST exist for: a list with search, filters, sorting and paging; the loading, error, empty, no-match and no-permission states; a form with labelled fields and an error summary; a confirmation dialog; and a file import with row errors.
 - **FR-006**: Each shared component MUST have unit tests and a Storybook story per state. Every artboard and every such story MUST pass an automated WCAG 2.1 AA check at 390 px and 1360 px, with the app's current styles. The checks MUST run on every pull request.
 - **FR-007**: Text on the app's accent colours and links MUST reach a contrast of 4.5:1. Existing screens get this through the shared styles.
 - **FR-008**: Shared components MUST NOT call the server or decide who may do what. The page that uses them does the first, and the server does the second.
@@ -81,7 +126,7 @@ As a manager, every list I open (homes, balances, posts, violations) searches, f
 
 - **Tenant boundary, API contract, Database/runtime, File storage, Observability**: Not applicable. No endpoint, stored data or server code changes.
 - **Authorization**: The inventory records the intended roles. Each chunk enforces them on the server. The no-permission state is presentation only.
-- **Security and abuse controls**: Not applicable. Artboards hold invented data only.
+- **Security and abuse controls**: Artboards hold invented data only. The import component checks type and size as a convenience, and shows file content as text.
 - **Accessibility**: WCAG 2.1 AA, checked by axe at both widths, with keyboard and focus behavior covered by unit tests.
 - **Quality gates / Frontend testing**: Karma with Angular Testing Library for components; Playwright for stories and artboards; a Storybook story per state.
 - **Executable & living spec**: Each acceptance scenario names its test in [`tasks.md`](./tasks.md).
@@ -92,6 +137,7 @@ As a manager, every list I open (homes, balances, posts, violations) searches, f
 
 - **SC-001**: All 13 MVP chunks are in the design map, and every chunk with a screen has at least one flow and one artboard.
 - **SC-002**: No artboard or shared-component story has a WCAG 2.1 AA violation at 390 px or 1360 px.
+- **SC-003**: A new list, form, confirmation or import screen needs no new styles for its standard states.
 
 ## Assumptions
 
