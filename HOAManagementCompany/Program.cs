@@ -552,6 +552,7 @@ builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.Alert
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.AlertService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Services.DeclinedPaymentRecorder>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.OutboxDispatcher>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.SmsOptOutService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Property.PropertyService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Community.CommunityService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Community.PollService>();

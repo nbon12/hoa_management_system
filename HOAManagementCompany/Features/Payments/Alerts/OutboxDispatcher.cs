@@ -19,6 +19,7 @@ public sealed class OutboxDispatcher(
     ApplicationDbContext db,
     IEnumerable<IAlertProvider> providers,
     PaymentMetrics metrics,
+    SmsOptOutService optOuts,
     ILogger<OutboxDispatcher> logger)
 {
     private const int BatchSize = 100;
@@ -101,6 +102,9 @@ public sealed class OutboxDispatcher(
             msg.Status = OutboxStatus.Failed;
             msg.LastError = Truncate(result.Error ?? "send rejected");
             logger.LogWarning("Outbox message {Id} ({Kind}) failed: {Error}", msg.Id, msg.Kind, msg.LastError);
+            // The reply itself may never reach us, so a refused send also turns the channel off (FR-031).
+            if (result.RecipientOptedOut && channel == "sms")
+                await optOuts.OptOutAsync(JsonSerializer.Deserialize<AlertMessage>(msg.PayloadJson)!.Target, result.Error!, ct);
         }
 
         metrics.RecordAlertSent(channel, result.Success);

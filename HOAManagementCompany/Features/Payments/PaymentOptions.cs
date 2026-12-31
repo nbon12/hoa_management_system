@@ -82,9 +82,19 @@ public sealed class TwilioOptions
     /// <summary>
     /// Test-credential Auth Token (Stage 2 sandbox, 007). When set and <see cref="ApiKeySid"/> is
     /// empty, the adapter authenticates with <c>Init(AccountSid, AuthToken)</c> basic auth so Twilio
-    /// honors magic numbers (test mode). Empty in production, where API-key auth is used.
+    /// honors magic numbers (test mode). In production API-key auth is used for sending, and this token
+    /// is set only to verify inbound replies (<see cref="InboundSmsUrl"/>).
     /// </summary>
     public string AuthToken { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The public URL Twilio posts replies to, exactly as entered in the Twilio console: it is part of
+    /// what Twilio signs. Inbound SMS is off until this and <see cref="AuthToken"/> are both set.
+    /// </summary>
+    public string InboundSmsUrl { get; set; } = string.Empty;
+
+    public bool InboundSmsEnabled =>
+        !string.IsNullOrWhiteSpace(InboundSmsUrl) && !string.IsNullOrWhiteSpace(AuthToken);
 
     /// <summary>
     /// Configured when an account + from-number plus a usable auth pair are present. Production uses

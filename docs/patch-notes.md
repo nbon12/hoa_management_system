@@ -6,6 +6,21 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Replying STOP turns SMS alerts off · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US3 scenarios 7 and 8, FR-031. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); part 3 of [#277](https://github.com/nbon12/hoa_management_system/issues/277).
+
+**Behavior and contract changes**
+
+- New `POST /payments/webhooks/twilio/sms`: a signed STOP reply turns `AlertSmsOptIn` off for every owner with that phone and writes the `AlertConsent` opt-out. It answers 404 until `Twilio:AuthToken` and `Twilio:InboundSmsUrl` are set. **It is off everywhere today.**
+- With no setup at all, a send that Twilio refuses because the recipient replied STOP (error 21610) turns the channel off the same way. A provider reports it with `AlertSendResult.OptedOut`.
+
+**Assumptions**
+
+- Texting START doesn't turn alerts back on. The resident does that in the portal, which records fresh consent.
+
+---
+
 ## 2027-01-01 · Declined cards, bank names and payouts are on record · [#457](https://github.com/nbon12/hoa_management_system/pull/457)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 2 and 3, FR-037. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#278](https://github.com/nbon12/hoa_management_system/issues/278).

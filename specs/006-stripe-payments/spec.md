@@ -171,6 +171,12 @@ masked content; confirm no alert is sent when the resident has not opted in.
 6. **Given** an opted-in resident, **When** the scheduled draft itself is declined, **Then** the
    draft job sends the alert on each opted-in channel, and the processor's later failure webhook
    for the same payment sends nothing more.
+7. **Given** a resident with SMS alerts on, **When** they reply STOP to an alert, or the SMS provider
+   refuses a send because they have, **Then** SMS alerts are turned off, an opt-out consent record is
+   written, the portal shows SMS as off, and later failures send no SMS.
+8. **Given** a reply that isn't from the SMS provider (its signature doesn't match), **When** it says
+   STOP, **Then** it is refused with `403` and nothing changes; and a genuine reply that isn't an
+   opt-out word changes nothing either.
 
 ---
 

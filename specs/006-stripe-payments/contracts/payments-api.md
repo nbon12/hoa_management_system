@@ -421,6 +421,21 @@ Retrieve a durable payment receipt (FR-007f). Issued at card success / ACH settl
 
 ---
 
+## POST /payments/webhooks/twilio/sms  *(Twilio — replies to alert texts)*
+
+Twilio posts each reply here as a form (`From`, `Body`, …). A reply that is exactly `STOP`, `STOPALL`,
+`UNSUBSCRIBE`, `CANCEL`, `END`, `QUIT`, `REVOKE` or `OPTOUT`, in any letter case, sets
+`Owner.AlertSmsOptIn` to false for every owner with that alert phone and appends an `opt_out`
+`AlertConsent` (FR-031). A send that Twilio refuses with error 21610 does the same.
+
+**Auth**: `X-Twilio-Signature`, checked with `Twilio:AuthToken` over `Twilio:InboundSmsUrl` (`403` otherwise).
+
+**Off by default**: `404` until both settings are present.
+
+**Response 200**: `<Response/>` (`text/xml`). Twilio sends its own opt-out confirmation.
+
+---
+
 ## POST /payments/jobs/run-drafts  *(internal — Cloud Scheduler)*
 
 Processes auto-pay drafts due today (FR-010). Charges vaulted methods off-session, writes
