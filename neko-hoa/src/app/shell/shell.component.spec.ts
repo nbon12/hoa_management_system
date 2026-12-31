@@ -195,6 +195,19 @@ describe('ShellComponent — company area (030 T069)', () => {
     expect(portfolio.getAttribute('aria-current')).toBe('page');
   });
 
+  it('037: scrolls the menu strip to the current page when the strip is narrower than the menu', async () => {
+    signIn(ROBIN);
+    fixture.detectChanges();
+    const strip = el.querySelector<HTMLElement>('.shell__side')!;
+    strip.style.cssText = 'width: 200px; overflow-x: auto; position: relative;';
+    strip.querySelector<HTMLElement>('.shell__nav')!.style.cssText = 'display: flex; flex-direction: row; white-space: nowrap; width: max-content;';
+    await at('/app/company/administrators');
+    const [box, entry] = [strip, strip.querySelector('.shell__side-item--active')!].map(n => n.getBoundingClientRect());
+    expect(strip.scrollLeft).toBeGreaterThan(0);
+    expect(entry.left).toBeGreaterThanOrEqual(box.left);
+    expect(entry.right).toBeLessThanOrEqual(box.right);
+  });
+
   it('keeps Portfolio current while a community settings page is open; Add community on its own page (D6)', async () => {
     signIn(ROBIN);
     await at('/app/company/communities/c-kp/settings/profile');

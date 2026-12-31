@@ -1,0 +1,242 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component, ContentChildren, Directive, ElementRef, EventEmitter, Input, OnDestroy, Output, QueryList, TemplateRef, ViewChild, inject,
+} from '@angular/core';
+import { PaginationComponent } from '../pagination.component';
+import { StateKind, StatePanelComponent } from './state-panel.component';
+
+export interface ListColumn {
+  key: string;
+  label: string;
+  sortable?: boolean;
+  /** Right-aligned: money and counts. */
+  numeric?: boolean;
+}
+
+export interface ListFilter {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface ListSort {
+  key: string;
+  dir: 'asc' | 'desc';
+}
+
+/** How long a pause in typing is, before the search runs. */
+export const SEARCH_PAUSE_MS = 300;
+
+let nextId = 1;
+
+/** One column's cells: `<ng-template appListCell="owner" let-row>{{ row.owner }}</ng-template>`. */
+@Directive({ selector: 'ng-template[appListCell]', standalone: true })
+export class ListCellDirective {
+  @Input({ required: true, alias: 'appListCell' }) key = '';
+  readonly template = inject<TemplateRef<{ $implicit: unknown }>>(TemplateRef);
+}
+
+/**
+ * 037 FR-005: a list in a card, with a heading, filters with counts, search, sortable columns, paging
+ * and the five states. It holds no data and calls no server: the page loads what the outputs ask for
+ * and passes the result back. The first column names the row.
+ *
+ * Project a `list-actions` element for the heading's buttons, and `list-empty` for the empty state's.
+ * When the list is narrow, each row becomes a block (styles/_patterns.scss). The table roles are
+ * written out because browsers drop them when `display` changes.
+ */
+@Component({
+  selector: 'app-list-table',
+  standalone: true,
+  imports: [NgTemplateOutlet, PaginationComponent, StatePanelComponent],
+  template: `
+    <section class="card list" [attr.aria-labelledby]="id">
+      <div class="list__head">
+        <h2 class="section-title" #title [id]="id" tabindex="-1">{{ heading }}</h2>
+        <div class="list__actions"><ng-content select="[list-actions]" /></div>
+      </div>
+      @if (state !== 'denied' && (filters.length || searchPlaceholder || sortOptions.length)) {
+        <div class="list__tools">
+          @if (filters.length) {
+            <div class="list__filters" role="group" [attr.aria-label]="'Filter ' + noun">
+              @for (f of filters; track f.key) {
+                <button type="button" class="btn list__filter" [attr.aria-pressed]="f.key === filter" (click)="pickFilter(f.key)">{{ f.label }} · {{ f.count }}</button>
+              }
+            </div>
+          }
+          @if (searchPlaceholder) {
+            <div class="list__search">
+              <label class="form-field__label" [attr.for]="id + '-search'">Search {{ noun }}</label>
+              <input class="field" type="search" maxlength="100" #box [id]="id + '-search'" [placeholder]="searchPlaceholder" [value]="search" (input)="typed(box.value)" />
+            </div>
+          }
+          @if (showsRows && sortOptions.length) {
+            <div class="list__sort-by">
+              <label class="form-field__label" [attr.for]="id + '-sort'">Sort by</label>
+              <select class="field" #order [id]="id + '-sort'" (change)="sortFrom(order.value)">
+                @if (!sort) { <option value="" selected>Choose…</option> }
+                @for (o of sortOptions; track o.value) { <option [value]="o.value" [selected]="o.value === sortValue">{{ o.label }}</option> }
+              </select>
+            </div>
+          }
+        </div>
+      }
+      @if (showsRows) {
+        @if (state === 'loading') { <p class="sr-only" role="status">Loading {{ noun }}…</p> }
+        <div class="list__rows" [attr.aria-busy]="state === 'loading' ? 'true' : null">
+          <table class="data-table list__table" role="table" [attr.aria-labelledby]="id">
+            <thead role="rowgroup">
+              <tr role="row">
+                @for (c of columns; track c.key) {
+                  <th scope="col" role="columnheader" [class.num]="c.numeric" [attr.aria-sort]="ariaSort(c)">
+                    @if (c.sortable) {
+                      <button type="button" class="list__sort" (click)="sortBy(c.key)">{{ c.label }}</button><span class="list__sort-label">{{ c.label }}</span>
+                      @if (sort?.key === c.key) { <span aria-hidden="true"> {{ sort?.dir === 'asc' ? '↑' : '↓' }}</span> }
+                    } @else { {{ c.label }} }
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              @for (row of rows; track rowKey(row)) {
+                <tr role="row">
+                  @for (c of columns; track c.key; let first = $first) {
+                    @if (first) {
+                      <th scope="row" role="rowheader"><ng-container [ngTemplateOutlet]="cell(c.key)" [ngTemplateOutletContext]="{ $implicit: row }" /></th>
+                    } @else {
+                      <td role="cell" [class.num]="c.numeric">
+                        <span class="list__cell-label" aria-hidden="true">{{ c.label }}</span>
+                        <span><ng-container [ngTemplateOutlet]="cell(c.key)" [ngTemplateOutletContext]="{ $implicit: row }" /></span>
+                      </td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <app-pagination [totalItems]="total ?? rows.length" [limit]="limit" [offset]="offset" [noun]="noun" (pageChange)="goTo($event)" />
+      } @else {
+        <app-state-panel [kind]="panel" [noun]="noun" [heading]="panel === 'empty' ? emptyHeading : ''" [detail]="panel === 'empty' ? emptyDetail : ''"
+                         (retry)="retry.emit()" (clear)="clearAll()"><ng-content select="[list-empty]" /></app-state-panel>
+      }
+    </section>
+  `,
+})
+export class ListTableComponent<T> implements OnDestroy {
+  @Input({ required: true }) heading = '';
+  /** What is listed, in the plural: "homes". */
+  @Input({ required: true }) noun = '';
+  @Input({ required: true }) columns: ListColumn[] = [];
+  @Input({ required: true }) rows: T[] = [];
+  @Input({ required: true }) rowKey!: (row: T) => unknown;
+  @Input({ required: true }) state: 'loading' | 'ready' | 'error' | 'denied' = 'loading';
+
+  /** Every matching row, not only the ones on this page. Without it, `rows` is taken to be all of them. */
+  @Input() total: number | null = null;
+  @Input() limit = 25;
+  @Input() offset = 0;
+  @Input() sort: ListSort | null = null;
+  @Input() filters: ListFilter[] = [];
+  @Input() filter = '';
+  /** The filter that hides nothing. "Clear" goes back to it. */
+  @Input() defaultFilter = 'all';
+  /** What search looks at: "Address, owner or email". No text, no search box. */
+  @Input() searchPlaceholder = '';
+  @Input() search = '';
+  @Input() emptyHeading = '';
+  @Input() emptyDetail = '';
+
+  @Output() readonly sortChange = new EventEmitter<ListSort>();
+  @Output() readonly filterChange = new EventEmitter<string>();
+  @Output() readonly searchChange = new EventEmitter<string>();
+  /** The new offset. */
+  @Output() readonly pageChange = new EventEmitter<number>();
+  @Output() readonly retry = new EventEmitter<void>();
+  /** "Clear search and filters": the page resets both and loads once. */
+  @Output() readonly cleared = new EventEmitter<void>();
+
+  @ContentChildren(ListCellDirective) private cells!: QueryList<ListCellDirective>;
+  @ViewChild('title', { static: true }) private title!: ElementRef<HTMLElement>;
+  @ViewChild('box') private box?: ElementRef<HTMLInputElement>;
+
+  readonly id = `list-${nextId++}`;
+  private pause: ReturnType<typeof setTimeout> | null = null;
+
+  /** A reload keeps the rows on the page, so that it doesn't jump. */
+  get showsRows(): boolean {
+    return this.rows.length > 0 && (this.state === 'ready' || this.state === 'loading');
+  }
+
+  get panel(): StateKind {
+    if (this.state !== 'ready') return this.state;
+    return this.search.trim() || (this.filter && this.filter !== this.defaultFilter) ? 'no-match' : 'empty';
+  }
+
+  /** For the "Sort by" menu, which stands in for the header buttons when the rows are blocks. */
+  get sortOptions(): { value: string; label: string }[] {
+    return this.columns.filter(c => c.sortable).flatMap(c => [
+      { value: `${c.key}:asc`, label: `${c.label}, ascending` }, { value: `${c.key}:desc`, label: `${c.label}, descending` },
+    ]);
+  }
+
+  get sortValue(): string {
+    return this.sort ? `${this.sort.key}:${this.sort.dir}` : '';
+  }
+
+  ngOnDestroy(): void {
+    this.stopWaiting();
+  }
+
+  cell(key: string): TemplateRef<{ $implicit: unknown }> | null {
+    return this.cells?.find(c => c.key === key)?.template ?? null;
+  }
+
+  ariaSort(column: ListColumn): 'ascending' | 'descending' | 'none' | null {
+    if (!column.sortable) return null;
+    if (this.sort?.key !== column.key) return 'none';
+    return this.sort.dir === 'asc' ? 'ascending' : 'descending';
+  }
+
+  sortBy(key: string): void {
+    this.sortChange.emit({ key, dir: this.sort?.key === key && this.sort.dir === 'asc' ? 'desc' : 'asc' });
+  }
+
+  sortFrom(value: string): void {
+    const at = value.lastIndexOf(':');
+    if (at > 0) this.sortChange.emit({ key: value.slice(0, at), dir: value.slice(at + 1) === 'desc' ? 'desc' : 'asc' });
+  }
+
+  pickFilter(key: string): void {
+    if (key !== this.filter) this.filterChange.emit(key);
+  }
+
+  typed(value: string): void {
+    this.stopWaiting();
+    this.pause = setTimeout(() => {
+      this.pause = null;
+      this.searchChange.emit(value);
+    }, SEARCH_PAUSE_MS);
+  }
+
+  clearAll(): void {
+    this.stopWaiting();
+    if (this.box) {
+      this.box.nativeElement.value = '';
+      this.box.nativeElement.focus();
+    } else {
+      this.title.nativeElement.focus();
+    }
+    this.cleared.emit();
+  }
+
+  goTo(offset: number): void {
+    this.pageChange.emit(offset);
+    this.title.nativeElement.focus();
+  }
+
+  private stopWaiting(): void {
+    if (this.pause) clearTimeout(this.pause);
+    this.pause = null;
+  }
+}
