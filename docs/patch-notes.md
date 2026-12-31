@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-31 · CI/CD least privilege, part 2: pr-env job split, per-PR scheduler secret, branch protection as code (021-E) · PR link below
+## 2026-12-31 · CI/CD least privilege, part 2: pr-env job split, per-PR scheduler secret, branch protection as code (021-E) · [#427](https://github.com/nbon12/hoa_management_system/pull/427)
 
 Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98); closes the US2-AS2, US2-AS3 and US3-AS2 gaps in [#400](https://github.com/nbon12/hoa_management_system/issues/400).
 
