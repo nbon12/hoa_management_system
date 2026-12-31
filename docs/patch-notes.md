@@ -6,6 +6,24 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-31 · MVP plan and coordinator · [#445](https://github.com/nbon12/hoa_management_system/pull/445)
+
+Tooling and documentation only. Plan: [`docs/mvp/plan.md`](mvp/plan.md). Board: [#430](https://github.com/nbon12/hoa_management_system/issues/430).
+
+**What changed**
+
+- The MVP is defined as "a new HOA goes from sign-up to its first payment with no seed data", split into 13 chunks (#432 to #444). Issues labelled `mvp` belong to the **MVP coordinator**, a new routine that keeps two worker sessions going. The Done story sweep skips them, and skips issues labelled `mvp-planned` (covered by a chunk, or deferred).
+- **Claude designs the screens.** #211 and #251 no longer wait for a Claude Design handoff.
+- Spec numbers 037 to 046 are taken by the plan. The placeholder folder `specs/046-production-environment` makes the Spec Kit script give any other new spec 047 or higher.
+
+**Assumptions**
+
+- The $25 a month budget for cloud tests stays alert-only. The chunk that would have enforced it (#431) was dropped.
+- Two workers at a time, because usage limits have already stopped scheduled runs.
+- Vendor management (#179), the budget planner (#225) and restricting resident rights (#252) come after the MVP.
+
+---
+
 ## 2026-12-31 · CI/CD least privilege, part 2: pr-env job split, per-PR scheduler secret, branch protection as code (021-E) · [#427](https://github.com/nbon12/hoa_management_system/pull/427)
 
 Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98); closes the US2-AS2, US2-AS3 and US3-AS2 gaps in [#400](https://github.com/nbon12/hoa_management_system/issues/400).
