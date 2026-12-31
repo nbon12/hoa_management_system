@@ -15,6 +15,8 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 5 and 6, US3 sc
 - An ACH auto-pay draft that Stripe reports as `processing` is recorded `Pending` (draft `Scheduled`), not `Failed`. The success webhook or the reconcile sweep settles it, writes the one ledger credit and marks the draft `Paid`. A failure or a bank return marks the draft `Failed`.
 - A declined draft now alerts the opted-in owner, once. `POST /payments/jobs/run-drafts` also sends what it queued (alerts and variable-amount notices) instead of leaving it for reconcile, and its response has a new `pending` count.
 - A pending ACH payment that the reconcile sweep finds failed takes the same path as the webhook (`WebhookProcessor.FailAsync`), so it alerts too.
+- `FailAsync` decides on the locked row and commits the status, draft, alert and ledger entries together. The sweep also picks up a card charge that Stripe left `processing`.
+- `OutboxDispatcher` locks each row while it sends it (`FOR UPDATE SKIP LOCKED`), so overlapping dispatches never deliver a message twice.
 
 ---
 

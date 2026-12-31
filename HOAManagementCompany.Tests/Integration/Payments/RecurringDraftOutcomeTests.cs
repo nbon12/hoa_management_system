@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Payments.Webhooks;
 using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
@@ -122,6 +123,15 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
                 .Where(m => m.TransactionId == txn.Id && (m.Kind == "sms_alert" || m.Kind == "email_alert")).ToListAsync());
     }
 
+    /// <summary>Backdates a transaction past the window reconcile waits before asking Stripe.</summary>
+    private async Task AgeAsync(string intentId)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().PaymentTransactions
+            .Where(t => t.StripePaymentIntentId == intentId)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.CreatedAt, DateTimeOffset.UtcNow.AddDays(-7)));
+    }
+
     private async Task<string> ArrangePendingAchDraftAsync(string vaultedId, bool optedIn = false)
     {
         await SeedMandateAsync(PaymentMethod.Ach, vaultedId, optedIn);
@@ -217,12 +227,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
     public async Task Reconcile_AchDraftFailedAtStripe_MarksDraftFailedAndAlerts()
     {
         var intentId = await ArrangePendingAchDraftAsync("pm_ach_missed", optedIn: true);
-        using (var scope = Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            await db.PaymentTransactions.Where(t => t.StripePaymentIntentId == intentId)
-                .ExecuteUpdateAsync(u => u.SetProperty(t => t.CreatedAt, DateTimeOffset.UtcNow.AddDays(-7)));
-        }
+        await AgeAsync(intentId);
         Stripe.SetOutcome(intentId, new StripePaymentIntentResult(
             intentId, "secret", "requires_payment_method", 0, "usd", "us_bank_account", $"ch_{intentId}",
             null, null, null, FailureCode: "R02", FailureMessage: "closed"));
@@ -236,6 +241,77 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.All(failed.Alerts, a => Assert.Equal(OutboxStatus.Sent, a.Status));
         Assert.Contains("bank account is closed", Assert.Single(Sms.Sent).Body);
         Assert.Single(Email.Sent);
+    }
+
+    // The webhook lands between the sweep's read and its write: whatever the webhook decided stands.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReconcileFailure_AfterAConcurrentWebhook_ChangesNothing(bool webhookSettled)
+    {
+        var intentId = await ArrangePendingAchDraftAsync($"pm_ach_race_{webhookSettled}", optedIn: true);
+        using var sweep = Services.CreateScope();
+        var stale = await sweep.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .PaymentTransactions.SingleAsync(t => t.StripePaymentIntentId == intentId);
+        Assert.Equal(TransactionStatus.Pending, stale.Status);
+
+        if (webhookSettled)
+            await PostWebhookAsync("payment_intent.succeeded", new
+            {
+                id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+            });
+        else
+            await PostFailedAsync(intentId, "R01");
+        var decided = await ReadAsync();
+
+        var changed = await sweep.ServiceProvider.GetRequiredService<WebhookProcessor>()
+            .FailAsync(stale, "R02", "closed", pendingOnly: true);
+
+        Assert.False(changed);
+        var after = await ReadAsync();
+        Assert.Equal(webhookSettled ? TransactionStatus.Succeeded : TransactionStatus.Failed, after.Transaction.Status);
+        Assert.Equal(webhookSettled ? DraftStatus.Paid : DraftStatus.Failed, after.Draft.Status);
+        Assert.Equal(webhookSettled ? 0 : 2, after.Alerts.Count);
+        Assert.Equal(decided.Ledger.Count, after.Ledger.Count);
+        Assert.Equal(decided.Transaction.FailureCode, after.Transaction.FailureCode);
+    }
+
+    // 018 FR-B5: a draft held for review and then refunded in full never settles, so it isn't left Scheduled.
+    [Fact]
+    public async Task HeldAchDraft_RefundedInFull_MarksDraftFailed()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_held");
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 9900L,
+        });
+        Assert.Equal(DraftStatus.Scheduled, (await ReadAsync()).Draft.Status);
+
+        await PostWebhookAsync("charge.refunded", new { id = $"ch_{intentId}", @object = "charge", amount_refunded = 10000L });
+
+        var refunded = await ReadAsync();
+        Assert.Equal(TransactionStatus.Refunded, refunded.Transaction.Status);
+        Assert.Equal(DraftStatus.Failed, refunded.Draft.Status);
+        Assert.Empty(refunded.Ledger);
+    }
+
+    // A card rarely stays processing, but when its webhook is missed the sweep still settles it.
+    [Fact]
+    public async Task Reconcile_CardDraftLeftProcessing_SettlesAsCard()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_card_slow", optedIn: false);
+        var intentId = SetCharge("pm_card_slow", "processing");
+        await RunJobAsync($"run-drafts?date={DraftDate}");
+        await AgeAsync(intentId);
+        Stripe.SetOutcome(intentId, new StripePaymentIntentResult(
+            intentId, "secret", "succeeded", 10000, "usd", "card", $"ch_{intentId}", CardFunding.Debit, "visa", "4242"));
+
+        await RunJobAsync("reconcile");
+
+        var settled = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, settled.Transaction.Status);
+        Assert.Equal(DraftStatus.Paid, settled.Draft.Status);
+        Assert.StartsWith("Auto-Pay – Card", Assert.Single(settled.Ledger).Description);
     }
 
     [Fact]

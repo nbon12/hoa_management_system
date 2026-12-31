@@ -26,7 +26,7 @@ public sealed class ReconciliationService(
     private const int MaxWebhookAttempts = 5;
 
     /// <summary>
-    /// Resolves ACH transactions still <see cref="TransactionStatus.Pending"/> beyond the
+    /// Resolves transactions (ACH, and the rare card charge Stripe left processing) still <see cref="TransactionStatus.Pending"/> beyond the
     /// configured window by asking Stripe for the current PaymentIntent status (FR-033).
     /// Returns the number of transactions resolved.
     /// </summary>
@@ -35,7 +35,6 @@ public sealed class ReconciliationService(
         var cutoff = DateTimeOffset.UtcNow.AddHours(-options.Value.ReconcilePendingAchAfterHours);
         var pending = await db.PaymentTransactions
             .Where(t => t.Status == TransactionStatus.Pending
-                     && t.PaymentMethod == PaymentMethod.Ach
                      && t.CreatedAt <= cutoff
                      && t.StripePaymentIntentId != null
                      // A settlement held for review stays Pending on purpose; an operator owns it now.
@@ -54,8 +53,8 @@ public sealed class ReconciliationService(
             else if (pi.Status is "canceled" or "requires_payment_method")
             {
                 // The same path as the missed webhook, so the draft and the owner's alert follow too.
-                await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, ct);
-                resolved++;
+                if (await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, pendingOnly: true, ct))
+                    resolved++;
             }
         }
         if (resolved > 0) logger.LogInformation("Reconcile resolved {Count} pending ACH transaction(s)", resolved);
