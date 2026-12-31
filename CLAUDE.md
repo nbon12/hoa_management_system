@@ -105,6 +105,10 @@ or PR. Routines that post to GitHub restate this rule in one line and point here
 - **Before starting work**, skim the entries newer than the last merge you know about, especially any that touch the area you're changing.
 - **When a PR merges a feature or a behavior-changing fix**, add an entry at the top of `docs/patch-notes.md` **in that same PR**. Follow the existing entry's shape: date, title, spec link, PR link, then the sections that apply. Keep it to what someone working nearby needs to know. Dependency bumps and doc-only changes don't need an entry.
 
+## Finishing the MVP
+
+`docs/mvp/plan.md` defines the MVP, its chunks, and how sessions share the work, keep their context small and design screens. Status is on the [MVP board](https://github.com/nbon12/hoa_management_system/issues/430). The coordinator (`.routines/mvp-coordinator.md`) starts one session per `mvp` issue, so don't start one of those issues yourself unless it or nbon12 asked you to.
+
 ## Merging your own PR
 
 Open your PR as a draft, and mark it ready only once [`.routines/merge-policy.md`](.routines/merge-policy.md)'s rules hold: green checks, settled reviews, a ready description and patch notes when required. Marking it ready is the decision to merge: `.github/workflows/auto-merge.yml` then squash-merges it once every check passes and every conversation is resolved. A PR that touches guarded paths (`.github/`, `scripts/pr-env-*`, `.routines/`, `CLAUDE.md`, `infra/`, Auth, Payments, migrations) isn't auto-merged: it needs an independent automated review, then the session merges it and sends nbon12 a push notification. Constitution changes stay owner-merged.

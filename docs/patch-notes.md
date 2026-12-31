@@ -6,6 +6,24 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-31 · MVP plan and coordinator · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Tooling and documentation only. Plan: [`docs/mvp/plan.md`](mvp/plan.md). Board: [#430](https://github.com/nbon12/hoa_management_system/issues/430).
+
+**What changed**
+
+- The MVP is defined as "a new HOA goes from sign-up to its first payment with no seed data", split into 14 chunks (#431 to #444). Issues labelled `mvp` belong to the **MVP coordinator**, a new routine that keeps two worker sessions going. The Done story sweep skips them.
+- **Claude designs the screens.** #211 and #251 no longer wait for a Claude Design handoff.
+- Spec numbers 037 to 046 are taken by the plan. Pick a higher one for anything else.
+
+**Assumptions**
+
+- $25 a month stays the ceiling for cloud tests. #431 makes it act, not only send email.
+- Two workers at a time, because usage limits have already stopped scheduled runs.
+- Vendor management (#179), the budget planner (#225) and restricting resident rights (#252) come after the MVP.
+
+---
+
 ## 2026-12-31 · CI/CD least privilege, part 2: pr-env job split, per-PR scheduler secret, branch protection as code (021-E) · [#427](https://github.com/nbon12/hoa_management_system/pull/427)
 
 Spec: [021 sub-spec E](../specs/021-security-hardening-subspec-e/spec.md). Issue [#98](https://github.com/nbon12/hoa_management_system/issues/98); closes the US2-AS2, US2-AS3 and US3-AS2 gaps in [#400](https://github.com/nbon12/hoa_management_system/issues/400).
