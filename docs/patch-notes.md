@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-31 · Auto-pay drafts record what really happened · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2026-12-31 · Auto-pay drafts record what really happened · [#447](https://github.com/nbon12/hoa_management_system/pull/447)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 5 and 6, US3 scenario 6. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); closes the gaps in [#276](https://github.com/nbon12/hoa_management_system/issues/276).
 
