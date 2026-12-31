@@ -123,6 +123,12 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
                 .Where(m => m.TransactionId == txn.Id && (m.Kind == "sms_alert" || m.Kind == "email_alert")).ToListAsync());
     }
 
+    private async Task ExecuteSqlAsync(string sql)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlRawAsync(sql);
+    }
+
     /// <summary>Backdates a transaction past the window reconcile waits before asking Stripe.</summary>
     private async Task AgeAsync(string intentId)
     {
@@ -222,6 +228,49 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(2, returned.Alerts.Count);
     }
 
+    // Recording the return fails after its reversal is written: nothing of it may be saved with the webhook's
+    // error, and the retry records it once.
+    [Fact]
+    public async Task AchReturn_FailsPartway_LeavesNothingBehind_AndTheRetryRecordsItOnce()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_partway", optedIn: true);
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+        });
+
+        await ExecuteSqlAsync("""
+            CREATE FUNCTION fail_draft_alert() RETURNS trigger AS $$
+            BEGIN
+              IF NEW."Kind" = 'sms_alert' THEN RAISE EXCEPTION 'simulated crash'; END IF;
+              RETURN NEW;
+            END $$ LANGUAGE plpgsql;
+            CREATE TRIGGER fail_draft_alert BEFORE INSERT ON "OutboxMessages" FOR EACH ROW EXECUTE FUNCTION fail_draft_alert();
+            """);
+        try
+        {
+            await PostFailedAsync(intentId, "R01");
+        }
+        finally
+        {
+            await ExecuteSqlAsync("DROP TRIGGER fail_draft_alert ON \"OutboxMessages\"; DROP FUNCTION fail_draft_alert();");
+        }
+
+        var untouched = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, untouched.Transaction.Status);
+        Assert.Equal(DraftStatus.Paid, untouched.Draft.Status);
+        Assert.Single(untouched.Ledger);
+        Assert.Empty(untouched.Alerts);
+
+        await RunJobAsync("reconcile");   // retries the webhook it kept
+
+        var returned = await ReadAsync();
+        Assert.Equal(TransactionStatus.Returned, returned.Transaction.Status);
+        Assert.Single(returned.Ledger, e => e.EntryType == LedgerEntryType.Reversal);
+        Assert.Equal(["email_alert", "sms_alert"], returned.Alerts.Select(a => a.Kind).Order());
+        Assert.Single(Sms.Sent);
+    }
+
     // The failure webhook never arrived: the sweep must leave the same records and alert behind.
     [Fact]
     public async Task Reconcile_AchDraftFailedAtStripe_MarksDraftFailedAndAlerts()
@@ -312,6 +361,10 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(TransactionStatus.Succeeded, settled.Transaction.Status);
         Assert.Equal(DraftStatus.Paid, settled.Draft.Status);
         Assert.StartsWith("Auto-Pay – Card", Assert.Single(settled.Ledger).Description);
+        using var scope = Services.CreateScope();
+        var receipt = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .Receipts.SingleAsync(x => x.TransactionId == settled.Transaction.Id);
+        Assert.StartsWith("Card", receipt.MaskedMethod);
     }
 
     [Fact]

@@ -440,44 +440,55 @@ public sealed class WebhookProcessor(
     {
         string? outcome = null;
         var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        try
         {
-            outcome = null;
+            await strategy.ExecuteAsync(async () =>
+            {
+                outcome = null;
+                DiscardPendingSettlementWrites(txn);
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM \"PaymentTransactions\" WHERE \"Id\" = {txn.Id} FOR UPDATE", ct);
+                await db.Entry(txn).ReloadAsync(ct);
+
+                if (txn.Status == TransactionStatus.Succeeded && txn.PaymentMethod == PaymentMethod.Ach && !pendingOnly)
+                {
+                    // A previously-settled ACH debit was returned (e.g. R01 insufficient funds) — FR-014c.
+                    outcome = "returned";
+                    txn.Status = TransactionStatus.Returned;
+                    txn.ReturnCode = code;
+                    await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                        LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
+                    await ApplyNsfFeeAsync(txn, ct);
+                }
+                else if (txn.Status == TransactionStatus.Pending || (txn.Status == TransactionStatus.Succeeded && !pendingOnly))
+                {
+                    outcome = "failed";
+                    txn.Status = TransactionStatus.Failed;
+                    txn.FailureCode = code;
+                    txn.FailureMessage = Scrub(message);
+                }
+                else
+                {
+                    return;
+                }
+
+                txn.UpdatedAt = DateTimeOffset.UtcNow;
+                await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
+                // Only a recurring payment alerts (FR-014c, FR-015): a one-time failure is shown inline.
+                if (txn.IsRecurring) await alerts.EnqueueFailureAlertAsync(txn, code, ct);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            });
+        }
+        catch
+        {
+            // Rolled back, so drop it from the tracker too: the caller's next SaveChanges (the webhook
+            // inbox recording the error) must not write half of it.
             DiscardPendingSettlementWrites(txn);
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM \"PaymentTransactions\" WHERE \"Id\" = {txn.Id} FOR UPDATE", ct);
-            await db.Entry(txn).ReloadAsync(ct);
-
-            if (txn.Status == TransactionStatus.Succeeded && txn.PaymentMethod == PaymentMethod.Ach && !pendingOnly)
-            {
-                // A previously-settled ACH debit was returned (e.g. R01 insufficient funds) — FR-014c.
-                outcome = "returned";
-                txn.Status = TransactionStatus.Returned;
-                txn.ReturnCode = code;
-                await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                    LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
-                await ApplyNsfFeeAsync(txn, ct);
-            }
-            else if (txn.Status == TransactionStatus.Pending || (txn.Status == TransactionStatus.Succeeded && !pendingOnly))
-            {
-                outcome = "failed";
-                txn.Status = TransactionStatus.Failed;
-                txn.FailureCode = code;
-                txn.FailureMessage = Scrub(message);
-            }
-            else
-            {
-                return;
-            }
-
-            txn.UpdatedAt = DateTimeOffset.UtcNow;
-            await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
-            // Only a recurring payment alerts (FR-014c, FR-015): a one-time failure is shown inline.
-            if (txn.IsRecurring) await alerts.EnqueueFailureAlertAsync(txn, code, ct);
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-        });
+            await db.Entry(txn).ReloadAsync(CancellationToken.None);
+            throw;
+        }
         if (outcome is not null) metrics.RecordPaymentProcessed(outcome);
         return outcome is not null;
     }
