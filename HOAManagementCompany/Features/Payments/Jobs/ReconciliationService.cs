@@ -53,10 +53,8 @@ public sealed class ReconciliationService(
             }
             else if (pi.Status is "canceled" or "requires_payment_method")
             {
-                txn.Status = TransactionStatus.Failed;
-                txn.FailureCode = pi.FailureCode;
-                txn.UpdatedAt = DateTimeOffset.UtcNow;
-                await db.SaveChangesAsync(ct);
+                // The same path as the missed webhook, so the draft and the owner's alert follow too.
+                await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, ct);
                 resolved++;
             }
         }

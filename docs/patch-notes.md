@@ -6,6 +6,18 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2026-12-31 · Auto-pay drafts record what really happened · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 5 and 6, US3 scenario 6. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); closes the gaps in [#276](https://github.com/nbon12/hoa_management_system/issues/276).
+
+**Behavior and contract changes**
+
+- An ACH auto-pay draft that Stripe reports as `processing` is recorded `Pending` (draft `Scheduled`), not `Failed`. The success webhook or the reconcile sweep settles it, writes the one ledger credit and marks the draft `Paid`. A failure or a bank return marks the draft `Failed`.
+- A declined draft now alerts the opted-in owner, once. `POST /payments/jobs/run-drafts` also sends what it queued (alerts and variable-amount notices) instead of leaving it for reconcile, and its response has a new `pending` count.
+- A pending ACH payment that the reconcile sweep finds failed takes the same path as the webhook (`WebhookProcessor.FailAsync`), so it alerts too.
+
+---
+
 ## 2026-12-31 · MVP plan and coordinator · [#445](https://github.com/nbon12/hoa_management_system/pull/445)
 
 Tooling and documentation only. Plan: [`docs/mvp/plan.md`](mvp/plan.md). Board: [#430](https://github.com/nbon12/hoa_management_system/issues/430).

@@ -184,12 +184,13 @@ public sealed class WebhookProcessor(
                 {
                     // Conditional, so a payment a concurrent webhook just moved on keeps its state.
                     var now = DateTimeOffset.UtcNow;
-                    await db.PaymentTransactions
+                    var closed = await db.PaymentTransactions
                         .Where(t => t.Id == txn.Id && t.Status == TransactionStatus.Pending)
                         .ExecuteUpdateAsync(u => u
                             .SetProperty(t => t.Status, TransactionStatus.Failed)
                             .SetProperty(t => t.FailureCode, "settlement_review_resolved")
-                            .SetProperty(t => t.UpdatedAt, now), ct);
+                            .SetProperty(t => t.UpdatedAt, now), ct) == 1;
+                    if (closed) await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
                 }
 
                 item.Status = decision;
@@ -236,7 +237,8 @@ public sealed class WebhookProcessor(
         txn.UpdatedAt = now;
         db.Entry(txn).State = EntityState.Unchanged;
         await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-            $"Online Payment – ACH – {txn.StripeChargeId}", ct: ct);
+            $"{(txn.IsRecurring ? "Auto-Pay" : "Online Payment")} – ACH – {txn.StripeChargeId}", ct: ct);
+        await SetDraftStatusAsync(txn, DraftStatus.Paid, ct);
         await EnsureReceiptAsync(txn, ct);
         await db.SaveChangesAsync(ct);
         return true;
@@ -324,6 +326,7 @@ public sealed class WebhookProcessor(
                     .SetProperty(t => t.UpdatedAt, DateTimeOffset.UtcNow), ct);
             if (flipped == 1)
             {
+                await SetDraftStatusAsync(txn, DraftStatus.Paid, ct);
                 await EnsureReceiptAsync(txn, ct);
                 await db.SaveChangesAsync(ct);
             }
@@ -389,7 +392,7 @@ public sealed class WebhookProcessor(
     }
 
     /// <summary>
-    /// Detaches every tracked ledger/receipt row for this transaction, whatever its state: a failed
+    /// Detaches every tracked ledger, receipt and draft row for this transaction, whatever its state: a failed
     /// attempt's SaveChanges can leave them Unchanged although its transaction rolled back.
     /// </summary>
     private void DiscardPendingSettlementWrites(PaymentTransaction txn)
@@ -397,7 +400,8 @@ public sealed class WebhookProcessor(
         foreach (var entry in db.ChangeTracker.Entries().ToList())
         {
             if ((entry.Entity is LedgerEntry le && le.TransactionId == txn.Id)
-                || (entry.Entity is Receipt r && r.TransactionId == txn.Id))
+                || (entry.Entity is Receipt r && r.TransactionId == txn.Id)
+                || (entry.Entity is DraftEntry d && d.TransactionId == txn.Id))
                 entry.State = EntityState.Detached;
         }
     }
@@ -419,27 +423,38 @@ public sealed class WebhookProcessor(
     {
         var txn = await FindByIntentAsync(pi.Id, ct);
         if (txn is null) { LogUnknown("payment_intent.payment_failed", pi.Id); return; }
+        await FailAsync(txn, pi.LastPaymentError?.Code, pi.LastPaymentError?.Message, ct);
+    }
 
-        var error = pi.LastPaymentError;
+    /// <summary>
+    /// Records a payment Stripe reports as failed: a settled ACH debit becomes Returned with its credit
+    /// reversed (FR-014c), an open one becomes Failed. The linked auto-pay draft and the opted-in
+    /// owner's alert are saved with it. Shared by the webhook and the reconciliation sweep (FR-033).
+    /// </summary>
+    public async Task FailAsync(PaymentTransaction txn, string? code, string? message, CancellationToken ct = default)
+    {
         if (txn.Status == TransactionStatus.Succeeded && txn.PaymentMethod == PaymentMethod.Ach)
         {
             // A previously-settled ACH debit was returned (e.g. R01 insufficient funds) — FR-014c.
             txn.Status = TransactionStatus.Returned;
-            txn.ReturnCode = error?.Code;
-            await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
-            await ApplyNsfFeeAsync(txn, ct);
+            txn.ReturnCode = code;
+            // Before the ledger write, whose save commits everything tracked here with the reversal.
+            await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
             // A settled debit was clawed back — alert the opted-in owner only for a recurring
             // payment (FR-014c); a one-time payer is not alerted, as for failures (FR-015).
             if (txn.IsRecurring)
                 await alerts.EnqueueFailureAlertAsync(txn, txn.ReturnCode, ct);
+            await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
+            await ApplyNsfFeeAsync(txn, ct);
             metrics.RecordPaymentProcessed("returned");
         }
         else if (txn.Status is TransactionStatus.Pending or TransactionStatus.Succeeded)
         {
             txn.Status = TransactionStatus.Failed;
-            txn.FailureCode = error?.Code;
-            txn.FailureMessage = Scrub(error?.Message);
+            txn.FailureCode = code;
+            txn.FailureMessage = Scrub(message);
+            await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
             // Only recurring (off-session) failures alert; a one-time failure is shown inline (FR-015).
             if (txn.IsRecurring)
                 await alerts.EnqueueFailureAlertAsync(txn, txn.FailureCode, ct);
@@ -447,6 +462,17 @@ public sealed class WebhookProcessor(
         }
         txn.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Moves the auto-pay draft behind this transaction in step with it (FR-010b). Tracked, not saved:
+    /// the caller's SaveChanges commits both together. A one-time payment has no draft.
+    /// </summary>
+    private async Task SetDraftStatusAsync(PaymentTransaction txn, DraftStatus status, CancellationToken ct)
+    {
+        if (!txn.IsRecurring) return;
+        var draft = await db.DraftEntries.FirstOrDefaultAsync(d => d.TransactionId == txn.Id, ct);
+        if (draft is not null) draft.Status = status;
     }
 
     private async Task HandleRefundAsync(Charge charge, CancellationToken ct)
