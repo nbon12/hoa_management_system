@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20270101114005_AddDuesAndCharges")]
-    partial class AddDuesAndCharges
+    [Migration("20270101102357_AddViolationHistory")]
+    partial class AddViolationHistory
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1012,34 +1012,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.ToTable("CommunityArcSettings", (string)null);
                 });
 
-            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityDuesSettings", b =>
-                {
-                    b.Property<Guid>("CommunityId")
-                        .HasColumnType("uuid");
-
-                    b.Property<decimal>("LateFeeAmount")
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<int>("LateFeeDays")
-                        .HasColumnType("integer");
-
-                    b.Property<bool>("LateFeeEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateOnly>("LateFeeFrom")
-                        .HasColumnType("date");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedByUserId")
-                        .HasColumnType("text");
-
-                    b.HasKey("CommunityId");
-
-                    b.ToTable("CommunityDuesSettings", (string)null);
-                });
-
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityExpense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1858,15 +1830,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<string>("DocumentNumber")
                         .HasColumnType("text");
 
-                    b.Property<DateOnly?>("DuesMonth")
-                        .HasColumnType("date");
-
-                    b.Property<string>("EnteredByName")
-                        .HasColumnType("text");
-
-                    b.Property<string>("EnteredByUserId")
-                        .HasColumnType("text");
-
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
 
@@ -1884,9 +1847,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Reason")
-                        .HasColumnType("text");
-
                     b.Property<decimal>("RunningBalance")
                         .HasColumnType("decimal(10,2)");
 
@@ -1896,17 +1856,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("TransactionId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("UndoesEntryId")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
                     b.HasIndex("PropertyId");
 
                     b.HasIndex("TransactionId");
-
-                    b.HasIndex("UndoesEntryId")
-                        .IsUnique();
 
                     b.HasIndex("PropertyId", "Sequence")
                         .IsUnique();
@@ -1915,11 +1869,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_LedgerEntries_TransactionId_EntryType")
                         .HasFilter("\"TransactionId\" IS NOT NULL AND \"EntryType\" = 'Payment'");
-
-                    b.HasIndex("PropertyId", "EntryType", "DuesMonth")
-                        .IsUnique()
-                        .HasDatabaseName("IX_LedgerEntries_PropertyId_EntryType_DuesMonth")
-                        .HasFilter("\"DuesMonth\" IS NOT NULL");
 
                     b.ToTable("LedgerEntries", (string)null);
                 });
@@ -2365,11 +2314,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateOnly>("DuesFrom")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("date")
-                        .HasDefaultValueSql("CURRENT_DATE");
 
                     b.Property<decimal>("FinanceChargeRate")
                         .HasColumnType("decimal(5,4)");
@@ -2857,6 +2801,10 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("ResolvedDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("RuleCited")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2865,6 +2813,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CommunityId");
@@ -2872,6 +2823,98 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.HasIndex("PropertyId");
 
                     b.ToTable("Violations", (string)null);
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ViolationEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("AuthorUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("EmailCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("PreviousDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool?>("SaysFixed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("ViolationId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorUserId");
+
+                    b.HasIndex("ViolationId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("ViolationEvents", (string)null);
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ViolationPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("ViolationId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId");
+
+                    b.HasIndex("ViolationId");
+
+                    b.ToTable("ViolationPhotos", (string)null);
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.WebhookEventInbox", b =>
@@ -3346,17 +3389,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Community");
                 });
 
-            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityDuesSettings", b =>
-                {
-                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "Community")
-                        .WithOne()
-                        .HasForeignKey("HOAManagementCompany.Domain.Entities.CommunityDuesSettings", "CommunityId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Community");
-                });
-
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityExpense", b =>
                 {
                     b.HasOne("HOAManagementCompany.Domain.Entities.Community", "Community")
@@ -3625,11 +3657,6 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TransactionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("HOAManagementCompany.Domain.Entities.LedgerEntry", null)
-                        .WithMany()
-                        .HasForeignKey("UndoesEntryId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
                     b.Navigation("Property");
 
                     b.Navigation("Transaction");
@@ -3895,6 +3922,44 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Property");
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ViolationEvent", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.ApplicationUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Violation", "Violation")
+                        .WithMany("Events")
+                        .HasForeignKey("ViolationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Violation");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ViolationPhoto", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.ViolationEvent", "Event")
+                        .WithMany("Photos")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Violation", "Violation")
+                        .WithMany("Photos")
+                        .HasForeignKey("ViolationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+
+                    b.Navigation("Violation");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -4061,6 +4126,18 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ResponsibilityItem", b =>
                 {
                     b.Navigation("Sources");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.Violation", b =>
+                {
+                    b.Navigation("Events");
+
+                    b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.ViolationEvent", b =>
+                {
+                    b.Navigation("Photos");
                 });
 #pragma warning restore 612, 618
         }

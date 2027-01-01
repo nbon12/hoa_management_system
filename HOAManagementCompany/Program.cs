@@ -589,6 +589,10 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostService
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMail>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMailJob>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.IPostMailPreferences, HOAManagementCompany.Features.Board.Posts.EveryoneWantsPostMail>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationPhotoStore>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationMail>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationQueries>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Residents.ResidentAccess>();
 
 // ── Document knowledge base (033-document-knowledge) ──────────────────────

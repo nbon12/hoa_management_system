@@ -50,6 +50,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ManageArcSettings, CommunityCapability.ViewCommunitySettings,
         CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
         CommunityCapability.AskDocuments, CommunityCapability.ManagePosts, // 040 FR-001
+        CommunityCapability.ViewViolations, CommunityCapability.ManageViolations, // 041 FR-001
     ];
 
     private static readonly HashSet<CommunityCapability> BoardMemberGrants =
@@ -58,6 +59,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.VoteArchitecturalApplications, CommunityCapability.ViewArcSettings,
         CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
         CommunityCapability.AskDocuments, CommunityCapability.ManagePosts, // 040 FR-001
+        CommunityCapability.ViewViolations, // 041 FR-001
         CommunityCapability.ConfirmResponsibilities, // 036 FR-004: board members only
     ];
 

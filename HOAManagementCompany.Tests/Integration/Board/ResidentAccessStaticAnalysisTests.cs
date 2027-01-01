@@ -42,7 +42,7 @@ public class ResidentAccessStaticAnalysisTests
 
         var offenders = endpoints
             .Where(f => File.ReadAllText(f.FullName) is var text
-                        && !(text.Contains("access.RequireAsync(User, ResidentOperation.") || UsesResidentArcScope(f, text)))
+                        && !(text.Contains("access.RequireAsync(User, ResidentOperation.") || text.Contains("access.RequireForViolationAsync(User, req.ViolationId, ResidentOperation.") || UsesResidentArcScope(f, text)))
             .Select(f => f.Name)
             .ToList();
 

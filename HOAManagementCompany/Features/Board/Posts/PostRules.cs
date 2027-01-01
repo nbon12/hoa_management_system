@@ -66,10 +66,10 @@ public static partial class PostRules
     private static bool IsOneOf<T>(string? name) where T : struct, Enum => name is not null && Enum.GetNames<T>().Contains(name);
 
     /// <summary>One line of text: a title ends up in an email's subject.</summary>
-    private static string Line(string? value) => Spaces().Replace(Text(value), " ").Trim();
+    internal static string Line(string? value) => Spaces().Replace(Text(value), " ").Trim();
 
     /// <summary>Trims, uses one kind of line break and drops characters that no keyboard types and the database can refuse.</summary>
-    private static string Text(string? value) =>
+    internal static string Text(string? value) =>
         string.Concat((value ?? string.Empty).ReplaceLineEndings("\n").Where(c => c is '\n' or '\t' || !char.IsControl(c))).Trim();
 
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();

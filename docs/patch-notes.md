@@ -32,6 +32,27 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 
 ---
 
+## 2027-01-01 · Violations, part 1: API to record and read them (041) · [#479](https://github.com/nbon12/hoa_management_system/pull/479)
+
+Spec: [041](../specs/041-violations-management/spec.md), user story 1 and the reading half of 2. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).
+
+**Behavior and contract changes**
+
+- Violations no longer come only from seed code. `POST /communities/{id}/violations` records one with photos and emails the home's owner; `GET` lists and opens them. Community Managers record (`ManageViolations`), and Board Members read (`ViewViolations`). Nothing in the app links to it yet.
+- `GET /community/violations/{id}` opens one for anyone linked to its home, selected or not. The list puts open ones first and gains `openCount`, `closedCount`, `ruleCited` and `overdue`.
+- Photos come from the API (`…/photos/{photoId}`) after the same access check, never as a storage link: the app's content policy allows images only from itself.
+
+**Shared pieces to reuse**
+
+- `ViolationRules.IsOverdue(today)` and `ViolationRules.OwnerSaysFixed` for any count of violations, and `CommunityTime.Day` for the community's today.
+- `ViolationPhotoStore.SaveWithAsync` stores files before the transaction and deletes those it didn't keep.
+
+**Migration**
+
+- `AddViolationHistory`: new `ViolationEvents` and `ViolationPhotos`, and `RuleCited` and `Version` on `Violations`. Existing violations have no history.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 5: retire a home and bring it back (038) · [#477](https://github.com/nbon12/hoa_management_system/pull/477)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 4. Finishes [#433](https://github.com/nbon12/hoa_management_system/issues/433).

@@ -28,6 +28,9 @@ public sealed class CommunityTime(string zoneId)
             ? new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, _zone), TimeSpan.Zero)
             : null;
 
+    /// <summary>The community's day at a moment.</summary>
+    public DateOnly Day(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _zone).DateTime);
+
     public string? ToText(DateTimeOffset? at) =>
         at is { } moment ? TimeZoneInfo.ConvertTime(moment, _zone).ToString(Format, CultureInfo.InvariantCulture) : null;
 
