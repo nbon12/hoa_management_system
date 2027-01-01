@@ -31,7 +31,7 @@ public class RefreshEndpoint(
     {
         try
         {
-            if (!IsBrowserOriginAllowed())
+            if (!RefreshCookie.IsFromAllowedOrigin(HttpContext, corsOrigins))
                 throw new DomainException("INVALID_REFRESH_TOKEN", "The refresh token is invalid or has expired.", 401);
 
             var rawToken = HttpContext.Request.Cookies[RefreshCookieOptions.CookieName];
@@ -49,23 +49,5 @@ public class RefreshEndpoint(
             HttpContext.Response.StatusCode = ex.StatusCode;
             await HttpContext.Response.WriteAsJsonAsync(new { code = ex.Code, message = ex.Message }, ct);
         }
-    }
-
-    private bool IsBrowserOriginAllowed()
-    {
-        var origin = HttpContext.Request.Headers.Origin.FirstOrDefault();
-        if (string.IsNullOrEmpty(origin))
-        {
-            var referer = HttpContext.Request.Headers.Referer.FirstOrDefault();
-            if (string.IsNullOrEmpty(referer))
-                return true; // no browser-context headers — not a cookie-riding CSRF vector
-            origin = Uri.TryCreate(referer, UriKind.Absolute, out var uri)
-                ? uri.GetLeftPart(UriPartial.Authority)
-                : referer;
-        }
-
-        // Shared resolved policy (incl. the local-Development localhost fallback) — must never
-        // diverge from what the CORS middleware itself allows.
-        return corsOrigins.IsAllowed(origin);
     }
 }

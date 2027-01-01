@@ -1,8 +1,11 @@
+using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Features.Auth.Models;
 using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Invitations;
+using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Configuration;
+using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +32,7 @@ public class PasswordService(
     AppLinks links,
     TimeProvider clock,
     PasswordTiming timing,
+    IServiceScopeFactory scopes,
     ILogger<PasswordService> logger)
 {
     public static readonly TimeSpan LinkLifetime = TimeSpan.FromHours(1);
@@ -58,8 +62,11 @@ public class PasswordService(
                 logger.LogWarning("PasswordLinkRequested: User={UserId} over the hourly limit", user.Id);
                 return;
             }
-            await notifier.SendPasswordLinkAsync(user.Email!, links.Link($"/reset-password#t={token}"), ct);
-            logger.LogInformation("PasswordLinkRequested: User={UserId} issued", user.Id);
+            if (await SendLinkAsync(user, token, ct))
+                logger.LogInformation("PasswordLinkRequested: User={UserId} issued", user.Id);
+            else
+                await db.PasswordResets.Where(r => r.TokenHash == AuthCrypto.Hash(token))
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.NotSent, true), CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -68,11 +75,24 @@ public class PasswordService(
         }
     }
 
+    private async Task<bool> SendLinkAsync(ApplicationUser user, string token, CancellationToken ct)
+    {
+        try
+        {
+            return await notifier.SendPasswordLinkAsync(user.Email!, links.Link($"/reset-password#t={token}"), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("PasswordLinkNotSent: User={UserId} {ErrorType}", user.Id, ex.GetType().Name);
+            return false;
+        }
+    }
+
     private Task<bool> SaveLinkAsync(ApplicationUser user, string token, CancellationToken ct) => InTransactionAsync(async () =>
     {
         await LockUserAsync(user.Id, ct);
         var now = clock.GetUtcNow();
-        if (await db.PasswordResets.CountAsync(r => r.UserId == user.Id && r.CreatedAt > now.AddHours(-1), ct) >= LinksPerHour)
+        if (await db.PasswordResets.CountAsync(r => r.UserId == user.Id && !r.NotSent && r.CreatedAt > now.AddHours(-1), ct) >= LinksPerHour)
             return false;
         db.PasswordResets.Add(new PasswordReset
         {
@@ -90,28 +110,28 @@ public class PasswordService(
     /// <summary>Sets the password with a link. Nobody is signed in afterwards (FR-010).</summary>
     public async Task ResetAsync(string token, string newPassword, CancellationToken ct)
     {
-        var email = await InTransactionAsync(async () =>
+        var notice = await InTransactionAsync(async () =>
         {
             var user = await LockUserAsync((await WorkingLinkAsync(token, ct)).UserId, ct);
             // Another request may have used it while this one waited for the row.
             await WorkingLinkAsync(token, ct);
-            await ReplacePasswordAsync(user, newPassword, ct);
+            var queued = await ReplacePasswordAsync(user, newPassword, ct);
             logger.LogInformation("PasswordReset: User={UserId}", user.Id);
-            return user.Email!;
+            return queued;
         }, ct);
-        await NotifyChangedAsync(email);
+        await SendNoticeAsync(notice);
     }
 
     /// <summary>Sets the caller's password and gives this browser a new session on the same home (FR-007, FR-010).</summary>
     public async Task<AuthResult> ChangeAsync(string userId, Guid? propertyId, string currentPassword, string newPassword, CancellationToken ct)
     {
-        var (session, refusal) = await InTransactionAsync<(AuthResult?, DomainException?)>(async () =>
+        var (session, notice, refusal) = await InTransactionAsync<(AuthResult?, Guid, DomainException?)>(async () =>
         {
             var user = await LockUserAsync(userId, ct);
             if (await users.IsLockedOutAsync(user))
             {
                 logger.LogWarning("PasswordChangeRefused: User={UserId} locked", userId);
-                return (null, new DomainException("TOO_MANY_ATTEMPTS",
+                return (null, default, new DomainException("TOO_MANY_ATTEMPTS",
                     "Too many wrong passwords. Wait, or get a link by email to choose a new one.", StatusCodes.Status429TooManyRequests));
             }
             if (!await users.CheckPasswordAsync(user, currentPassword))
@@ -119,21 +139,22 @@ public class PasswordService(
                 // Returned and not thrown, because the failed try has to be saved.
                 await users.AccessFailedAsync(user);
                 logger.LogWarning("PasswordChangeRefused: User={UserId} wrong current password", userId);
-                return (null, CompanyErrors.Validation(new CompanyErrors.FieldError("currentPassword", "That isn't your current password.")));
+                return (null, default, CompanyErrors.Validation(new CompanyErrors.FieldError("currentPassword", "That isn't your current password.")));
             }
-            await ReplacePasswordAsync(user, newPassword, ct);
+            var queued = await ReplacePasswordAsync(user, newPassword, ct);
             logger.LogInformation("PasswordChanged: User={UserId}", userId);
-            return (await auth.SignInAsync(user, ct, propertyId), null);
+            return (await auth.SignInAsync(user, ct, propertyId), queued, null);
         }, ct);
         if (refusal is not null)
             throw refusal;
-        await NotifyChangedAsync(session!.Response.User.Email);
-        return session;
+        await SendNoticeAsync(notice);
+        return session!;
     }
 
     // ── Shared pieces ───────────────────────────────────────────────────────
 
-    private async Task ReplacePasswordAsync(ApplicationUser user, string newPassword, CancellationToken ct)
+    /// <summary>Returns the queued notice.</summary>
+    private async Task<Guid> ReplacePasswordAsync(ApplicationUser user, string newPassword, CancellationToken ct)
     {
         // FR-008: saved together with the password.
         user.AccessFailedCount = 0;
@@ -141,6 +162,9 @@ public class PasswordService(
         var result = await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), newPassword);
         if (!result.Succeeded)
             throw CompanyErrors.Validation(result.Errors.Select(e => new CompanyErrors.FieldError("newPassword", e.Description)).ToArray());
+
+        var notice = QueueNotice(user);
+        await db.SaveChangesAsync(ct);
 
         // Access tokens end by themselves: the security stamp is a new one (SessionStamp).
         DateTimeOffset? now = clock.GetUtcNow();
@@ -150,6 +174,7 @@ public class PasswordService(
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.RevokedAt, now), ct);
         await db.PasswordResets.Where(r => r.UserId == user.Id && r.UsedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.UsedAt, now), ct);
+        return notice;
     }
 
     private async Task<PasswordReset> WorkingLinkAsync(string token, CancellationToken ct)
@@ -187,17 +212,37 @@ public class PasswordService(
             return result;
         });
 
-    private async Task NotifyChangedAsync(string email)
+    // ── The notice (FR-011) ─────────────────────────────────────────────────
+
+    /// <summary>Queued in the transaction of the new password, because it is how an owner learns that somebody took over.</summary>
+    private Guid QueueNotice(ApplicationUser user)
     {
-        // Limited, because this browser's new session is only in the answer, and the old one has ended.
-        using var limit = new CancellationTokenSource(timing.MailLimit);
+        var notice = new OutboxMessage
+        {
+            Id = Guid.NewGuid(), Kind = OutboxDispatcher.PasswordChanged, RecipientUserId = user.Id,
+            PayloadJson = JsonSerializer.Serialize(new AlertMessage(user.Email!, "Your NekoHOA password was changed",
+                "The password of your NekoHOA account was just changed. Other devices were signed out, and any AI app you " +
+                $"connected was disconnected.\n\nIf it wasn't you, choose a new password now:\n\n{links.Link("/forgot-password")}")),
+        };
+        db.OutboxMessages.Add(notice);
+        return notice.Id;
+    }
+
+    /// <summary>
+    /// Sends the notice now, and waits for it only so long: this browser's new session is in the answer, and its
+    /// old one has ended. What isn't sent by then goes out with the next hourly sweep of the outbox.
+    /// </summary>
+    private Task SendNoticeAsync(Guid id) => Task.WhenAny(SendInItsOwnScopeAsync(id), Task.Delay(timing.MailLimit));
+
+    private async Task SendInItsOwnScopeAsync(Guid id)
+    {
         try
         {
-            await notifier.SendPasswordChangedAsync(email, links.Link("/forgot-password"), limit.Token);
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(id);
         }
         catch (Exception ex)
         {
-            // The password is already changed, so the answer has to say so.
             logger.LogError("PasswordChangedEmailFailed: {ErrorType}", ex.GetType().Name);
         }
     }

@@ -55,6 +55,5 @@ public class EmailAuthNotifierTests
         // Must not throw — uniform endpoint responses depend on it (FR-A1).
         await notifier.SendVerificationCodeAsync("owner@example.com", "123456");
         await notifier.SendPasswordLinkAsync("owner@example.com", "https://app/reset-password#t=x");
-        await notifier.SendPasswordChangedAsync("owner@example.com", "https://app/forgot-password");
     }
 }

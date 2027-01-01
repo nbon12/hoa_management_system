@@ -125,13 +125,18 @@ public class AuthService(
         return await CreateTokenPairAsync(user, property, ct);
     }
 
-    public async Task LogoutAsync(string userId, CancellationToken ct = default)
+    public async Task LogoutAsync(string userId, string? sessionStamp, CancellationToken ct = default)
     {
-        await db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow), ct);
+        await EndSessionsAsync(userId, sessionStamp, ct);
         logger.LogInformation("User logged out: {UserId}", userId);
     }
+
+    // 042 FR-010: only sessions made under the caller's password. One that changed since this request was
+    // let in has ended those already, and gave the browser it was changed in a new one that must stay.
+    private Task EndSessionsAsync(string userId, string? sessionStamp, CancellationToken ct) =>
+        db.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null && (t.SessionStamp == sessionStamp || t.SessionStamp == null))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow), ct);
 
     /// <summary>042: ends the one session a refresh token belongs to.</summary>
     public async Task EndSessionAsync(string rawToken, CancellationToken ct = default)
@@ -193,9 +198,7 @@ public class AuthService(
             ?? throw new DomainException("NOT_FOUND", "User not found.", 404);
         RequireSameSession(user, sessionStamp);
 
-        await db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow), ct);
+        await EndSessionsAsync(userId, sessionStamp, ct);
 
         return await CreateTokenPairAsync(user, link.Property, ct);
     }
@@ -225,9 +228,7 @@ public class AuthService(
 
         user.LastActiveMode = mode;
 
-        await db.RefreshTokens
-            .Where(t => t.UserId == userId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow), ct);
+        await EndSessionsAsync(userId, sessionStamp, ct);
 
         var property = await FindUsablePropertyAsync(userId, ct);
         return await CreateTokenPairAsync(user, property, ct);
