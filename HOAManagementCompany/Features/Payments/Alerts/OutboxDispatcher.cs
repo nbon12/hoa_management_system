@@ -24,8 +24,16 @@ public sealed class OutboxDispatcher(
 {
     private const int BatchSize = 100;
 
-    /// <summary>How often mail about a post is tried while the provider doesn't take it. It goes to hundreds, so an outage must not lose it.</summary>
-    private const int PostAttempts = 5;
+    /// <summary>042: the notice that an account's password was replaced.</summary>
+    public const string PasswordChanged = "password_changed";
+
+    /// <summary>
+    /// How often mail is tried while the provider doesn't take it, for what an outage must not lose: mail about a
+    /// post, which goes to hundreds, and the notice about a password, which tells an owner of a break-in.
+    /// </summary>
+    private const int Tries = 5;
+
+    private static bool IsTriedAgain(OutboxMessage msg) => msg.PostId is not null || msg.Kind == PasswordChanged;
 
     /// <summary>
     /// Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered. Leaves out mail about
@@ -51,6 +59,9 @@ public sealed class OutboxDispatcher(
 
         return delivered;
     }
+
+    /// <summary>Sends one row, unless it was sent or is being sent.</summary>
+    public Task DispatchAsync(Guid id) => DispatchOneAsync(id);
 
     /// <summary>
     /// Sends the pending rows of one payment and nobody else's, for a caller the resident is waiting on.
@@ -131,7 +142,7 @@ public sealed class OutboxDispatcher(
             msg.SentAt = DateTimeOffset.UtcNow;
             msg.LastError = null;
         }
-        else if (result.NotAccepted && msg.PostId is not null && msg.Attempts < PostAttempts)
+        else if (result.NotAccepted && IsTriedAgain(msg) && msg.Attempts < Tries)
         {
             msg.LastError = Truncate(result.Error ?? "not accepted");   // Stays Pending.
         }
@@ -175,7 +186,7 @@ public sealed class OutboxDispatcher(
 
         try
         {
-            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null }, ct);
+            return await provider.SendAsync(payload with { SingleAttempt = IsTriedAgain(msg) }, ct);
         }
         catch (Exception ex)
         {

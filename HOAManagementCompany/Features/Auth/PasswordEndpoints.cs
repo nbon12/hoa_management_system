@@ -123,7 +123,8 @@ public class PasswordChangeValidator : Validator<PasswordChangeRequest>
 {
     public PasswordChangeValidator()
     {
-        RuleFor(x => x.CurrentPassword).NotEmpty().MaximumLength(200).OverridePropertyName("currentPassword");
+        // No longest length: sign-in has none either.
+        RuleFor(x => x.CurrentPassword).NotEmpty().OverridePropertyName("currentPassword");
         RuleFor(x => x.NewPassword).NotEmpty().MaximumLength(200).OverridePropertyName("newPassword");
     }
 }

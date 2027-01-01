@@ -28,6 +28,7 @@ One service sets passwords, for a link and for a signed-in person, and ends ever
 | Identity's security stamp, hashed, in the access token (`sst`) and on the refresh token. Both are refused when it isn't the account's current one | It changes with the password, so every session made under the old one ends at once, also one that is being made at that moment | Only revoking refresh tokens: others stay in for 15 minutes, and a session renewed at the same moment survives |
 | The stamp is read for each signed-in request | One lookup by key, and no cache to clear on every instance | A cache |
 | A link request is always answered after 3 seconds, and its work is given up on after 2.5 | The time says nothing, whatever the mail service does, and no work is left for after the answer, when Cloud Run takes the processor away | Answering before the work is done; waiting a random time; the outbox, which would store the link as it is |
+| The notice about a new password goes through the outbox, tried at once | It is how an owner learns of a break-in, so an outage must not lose it. It holds no secret | Sending it directly, as the link is |
 | The account's row is locked while a password is set | Two uses of one link, or sign-in attempts at the same time, can't make the save fail or pass twice | Retrying on a conflict |
 | Routes under `account` | The app renews an expired session for them | Under `auth`, where a person who filled in the form for 15 minutes would lose it |
 

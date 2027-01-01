@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Tests.Fixtures;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
 
@@ -49,6 +52,17 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
 
         var property = await JsonAsync(await browser.Http.GetAsync("/api/v1/property"));
         Assert.Equal(second, property.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task AVeryLongCurrentPassword_WorksAsItDoesAtSignIn()
+    {
+        var user = await NewAccountAsync();
+        var longPassword = "Aa1!" + new string('x', 300);
+        var hash = new PasswordHasher<ApplicationUser>().HashPassword(new ApplicationUser(), longPassword);
+        await WithDbAsync(db => db.Users.Where(u => u.Id == user).ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, hash)));
+
+        await BrowserAsync(await ChangeAsync(await SignInAsync(user, longPassword), longPassword));
     }
 
     // US2-AS3
@@ -151,6 +165,35 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
         Assert.Equal(HttpStatusCode.OK, (await RenewAsync(other)).StatusCode);
     }
 
+    // FR-010: a request that was let in just before the change ends only what its own password opened.
+    [Fact]
+    public async Task ALateSignOutUnderTheOldPassword_LeavesTheNewSessionAlone()
+    {
+        var user = await NewAccountAsync();
+        var browser = await SignInAsync(user);
+        var oldStamp = Services.SessionStampClaim(user).Value;
+        browser = await BrowserAsync(await ChangeAsync(browser));
+
+        using (var scope = NewScope())
+            await scope.ServiceProvider.GetRequiredService<AuthService>().LogoutAsync(user, oldStamp);
+
+        Assert.Equal(HttpStatusCode.OK, (await RenewAsync(browser)).StatusCode);
+    }
+
+    // The cookie alone is enough to sign out, so a page on another site must not be able to send it.
+    [Fact]
+    public async Task SigningOutWithTheCookieAlone_FromAnotherSite_EndsNothing()
+    {
+        var browser = await SignInAsync(await NewAccountAsync());
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout");
+        request.Headers.Add("Cookie", browser.Cookie);
+        request.Headers.Add("Origin", "https://evil.example");
+
+        await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, (await RenewAsync(browser)).StatusCode);
+    }
+
     // US3-AS3, and the US3 Independent Test
     [Theory]
     [InlineData("change")]
@@ -206,9 +249,12 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
             await tx.CommitAsync();
         }
 
-        Assert.Equal(HttpStatusCode.OK, (await change).StatusCode);
+        // FR-010: and the browser it was changed in keeps its new one.
+        here = await BrowserAsync(await change);
+        await AssertSignedInAsync(here);
         if ((await made).IsSuccessStatusCode) await AssertSignedOutAsync(await BrowserAsync(await made));
         await AssertSignedOutAsync(there);
+        Assert.Equal(HttpStatusCode.OK, (await RenewAsync(here)).StatusCode);
 
         async Task WaitingAsync(int count)
         {
