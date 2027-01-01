@@ -64,8 +64,7 @@ public sealed class VariableNoticeService(
             // Until the notice goes out, the limit follows the balance: 0 when nothing is owed. So whatever is added
             // after the last run before the draft waits for the next one. After the notice it stays.
             var period = draftDate.ToString("yyyy-MM");
-            string[] notices = [DedupKey(r, draftDate, EmailKind), DedupKey(r, draftDate, SmsKind)];
-            var announced = await db.OutboxMessages.AnyAsync(m => notices.Contains(m.DedupKey), ct);
+            var announced = await IsAnnouncedAsync(db, r, draftDate, ct);
             var decide = !announced || r.NoticePeriod != period;
             if (decide)
                 (r.NoticePeriod, r.NoticeGross) = (null, null);
@@ -104,6 +103,12 @@ public sealed class VariableNoticeService(
 
     // By date, not by month: a draft moved to another day gets its own notice.
     private static string DedupKey(RecurringPayment r, DateOnly draftDate, string kind) => $"varnotice:{r.Id:N}:{draftDate:yyyy-MM-dd}:{kind}";
+
+    internal static Task<bool> IsAnnouncedAsync(ApplicationDbContext db, RecurringPayment r, DateOnly draftDate, CancellationToken ct)
+    {
+        string[] notices = [DedupKey(r, draftDate, EmailKind), DedupKey(r, draftDate, SmsKind)];
+        return db.OutboxMessages.AnyAsync(m => notices.Contains(m.DedupKey), ct);
+    }
 
     private async Task<int> EnqueueAsync(
         Owner owner, RecurringPayment r, string kind, DateOnly draftDate, AlertMessage payload, CancellationToken ct)

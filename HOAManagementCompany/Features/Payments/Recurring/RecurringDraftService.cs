@@ -90,9 +90,9 @@ public sealed class RecurringDraftService(
 
     /// <summary>
     /// How many days ahead a draft is announced. Less than a month, whatever is configured: a schedule keeps one
-    /// limit, so the next draft must not be announced before this one is taken.
+    /// limit, so the next draft must not be announced before this one is taken. At least a day: a draft is never a surprise.
     /// </summary>
-    internal static int LeadDays(HoaPaymentConfig config) => Math.Min(config.VariableNoticeLeadDays, 27);
+    internal static int LeadDays(HoaPaymentConfig config) => Math.Clamp(config.VariableNoticeLeadDays, 1, 27);
 
     /// <summary>
     /// The preview for a schedule that is being saved. The resident accepts the amount it shows, so a draft so soon
@@ -100,11 +100,16 @@ public sealed class RecurringDraftService(
     /// </summary>
     public async Task<DraftPreview> PreviewSavedAsync(RecurringPayment r, DateOnly today, CancellationToken ct = default)
     {
+        var draftDate = NextDraftDate(r.DraftDay, today);
+        // Changing the card, say, doesn't lift what the notice for this draft said: no new one goes out.
+        if (r.NoticePeriod == draftDate.ToString("yyyy-MM") && await VariableNoticeService.IsAnnouncedAsync(db, r, draftDate, ct))
+            return await PreviewAsync(r, today, ct);
+
         (r.NoticePeriod, r.NoticeGross) = (null, null);
         var preview = await PreviewAsync(r, today, ct);
         var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
-        if (preview.NextDraftDate.DayNumber - today.DayNumber <= LeadDays(config))
-            (r.NoticePeriod, r.NoticeGross) = (preview.NextDraftDate.ToString("yyyy-MM"), preview.Gross);
+        if (draftDate.DayNumber - today.DayNumber <= LeadDays(config))
+            (r.NoticePeriod, r.NoticeGross) = (draftDate.ToString("yyyy-MM"), preview.Gross);
         return preview;
     }
 

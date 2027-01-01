@@ -106,20 +106,10 @@ public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, T
             .ToList();
     }
 
-    /// <summary>
-    /// Homes that owe something and have dues old enough for a late fee that wasn't charged yet. Whether those
-    /// dues are late and unpaid is decided per home, under its locks.
-    /// </summary>
     private async Task<List<Guid>> HomesLateAsync(Guid communityId, CancellationToken ct)
     {
         var (rule, today, _) = await RuleAsync(communityId, ct);
-        if (rule is null) return [];
-        var latest = today.AddDays(-rule.Days);
-        return await db.LedgerEntries.Where(e => e.Property.CommunityId == communityId && e.Property.Status != PropertyStatuses.Retired
-                && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null && e.EntryDate >= rule.From && e.EntryDate <= latest
-                && !db.LedgerEntries.Any(f => f.PropertyId == e.PropertyId && f.EntryType == LedgerEntryType.LateFee && f.DuesMonth == e.DuesMonth)
-                && db.LedgerEntries.Where(x => x.PropertyId == e.PropertyId).OrderByDescending(x => x.Sequence).Select(x => x.RunningBalance).First() > 0m)
-            .Select(e => e.PropertyId).Distinct().OrderBy(id => id).ToListAsync(ct);
+        return rule is null ? [] : await db.HomesPastDeadlineAsync(communityId, rule, today, ct);
     }
 
     private async Task<(LateFeeRule? Rule, DateOnly Today, TimeZoneInfo Zone)> RuleAsync(Guid communityId, CancellationToken ct)
