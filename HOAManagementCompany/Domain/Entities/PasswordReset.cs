@@ -1,0 +1,15 @@
+namespace HOAManagementCompany.Domain.Entities;
+
+// 042 FR-003: one emailed link that lets its holder choose a new password once.
+public class PasswordReset
+{
+    public Guid Id { get; set; }
+    public string UserId { get; set; } = string.Empty;
+    public string TokenHash { get; set; } = string.Empty; // SHA-256; the link itself is never stored
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    /// <summary>When it was used, or when another password change voided it.</summary>
+    public DateTimeOffset? UsedAt { get; set; }
+
+    public ApplicationUser User { get; set; } = null!;
+}

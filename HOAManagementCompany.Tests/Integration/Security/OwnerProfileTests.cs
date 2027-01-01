@@ -25,6 +25,8 @@ public sealed class CapturingAuthNotifier : IAuthNotifier
     }
 
     public Task SendClaimCodeAsync(string contact, string code, CancellationToken ct = default) => Task.CompletedTask;
+    public Task SendPasswordLinkAsync(string email, string link, CancellationToken ct = default) => Task.CompletedTask;
+    public Task SendPasswordChangedAsync(string email, string recoveryLink, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 public abstract class OwnerProfileTestBase(TestDatabaseFixture fixture) : IntegrationTestBase(fixture)

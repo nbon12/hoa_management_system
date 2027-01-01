@@ -21,9 +21,11 @@ public class ClaimHardeningTests(TestDatabaseFixture fixture) : IntegrationTestB
     private string MintToken(bool includePropertyId, bool includeCommunityId)
     {
         var config = Services.GetRequiredService<IConfiguration>();
+        var userId = Services.UserId("resident@nekohoa.dev");
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString()),
+            new(JwtRegisteredClaimNames.Sub, userId),
+            Services.SessionStampClaim(userId),
             new(JwtRegisteredClaimNames.Email, "resident1@nekohoa.dev"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };

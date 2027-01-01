@@ -71,7 +71,7 @@ public sealed class AiConnectionService(
     }
 
     /// <summary>Records the person's answer and returns the address that carries it back to the client.</summary>
-    public async Task<string> AnswerAsync(string userId, AccessRequest request, bool allow, CancellationToken ct)
+    public async Task<string> AnswerAsync(ClaimsPrincipal caller, string userId, AccessRequest request, bool allow, CancellationToken ct)
     {
         var client = await ValidateAsync(request, ct);
         if (!allow)
@@ -93,6 +93,13 @@ public sealed class AiConnectionService(
         connection.Secrets.Add(NewRow(connection.Id, AiSecretKind.AuthorizationCode, code, connection.ExpiresAt));
         db.AiConnections.Add(connection);
         await db.SaveChangesAsync(ct);
+        // 042 FR-009: a password changed while this was being saved has to end this connection too.
+        if (!await SessionStamp.IsCurrentAsync(db, caller, ct))
+        {
+            connection.RevokedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            throw SessionStamp.Ended();
+        }
         Log("approved", connection);
         return ReturnTo(request, "code", code);
     }

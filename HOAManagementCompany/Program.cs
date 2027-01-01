@@ -179,6 +179,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         // { code, message } body instead of an empty 401. The message stays generic (no oracle).
         o.Events = new JwtBearerEvents
         {
+            // 042 FR-009: a session ends as soon as the password it was made under is replaced.
+            OnTokenValidated = async ctx =>
+            {
+                var db = ctx.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                if (!await HOAManagementCompany.Features.Auth.SessionStamp.IsCurrentAsync(db, ctx.Principal!, ctx.HttpContext.RequestAborted))
+                    ctx.Fail("The session has ended.");
+            },
             OnChallenge = async ctx =>
             {
                 ctx.HandleResponse();
@@ -501,6 +508,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Auth.IAuthNotifier>(sp 
             notifier, sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
         : notifier;
 });
+builder.Services.AddScoped<HOAManagementCompany.Features.Auth.PasswordService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Dashboard.DashboardService>();
 // Invitations (030 R6): one lifecycle for every kind, with a handler per kind for what it offers.
 // The dev vault keeps each emailed link only where e2e test support is enabled (T054).

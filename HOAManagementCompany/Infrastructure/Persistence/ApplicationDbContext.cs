@@ -14,6 +14,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     public DbSet<UserProperty> UserProperties => Set<UserProperty>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
     public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
     public DbSet<PropertyClaimCode> PropertyClaimCodes => Set<PropertyClaimCode>();
     public DbSet<Property> Properties => Set<Property>();
@@ -112,8 +113,18 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => x.TokenHash);
             e.HasIndex(x => x.UserId);
             e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.Property(x => x.SessionStamp).HasMaxLength(64);
             e.HasOne(x => x.User).WithMany(u => u.RefreshTokens)
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 042 FR-003: links to choose a new password.
+        builder.Entity<PasswordReset>(e =>
+        {
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // 016-A FR-A3: email-verification gate.

@@ -39,7 +39,7 @@ public class BoardModeEndpoint(
 
         try
         {
-            var result = await authService.SwitchModeAsync(userId, mode, ct);
+            var result = await authService.SwitchModeAsync(userId, User.FindFirst(SessionStamp.Claim)?.Value, mode, ct);
             RefreshCookie.Append(HttpContext, result.RefreshToken, cookieOptions.Value,
                 config.GetValue("Jwt:RefreshTokenExpiryDays", 30));
             await SendOkAsync(result.Response, ct);

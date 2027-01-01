@@ -6,6 +6,31 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438). Contract: [account-recovery.md](../specs/042-account-recovery/contracts/account-recovery.md).
+
+**Behavior and contract changes**
+
+- `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 1 second. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
+- Changing or resetting a password ends every other session at its next request, disconnects AI apps and voids open links.
+
+**Overturned assumptions**
+
+- **An access token no longer works until it expires.** It has a claim, `sst`, that ties it to the account's password (`SessionStamp`), and each signed-in request looks the account up once to compare it. A token without the claim is refused, so every browser renews its session once after this release, without signing in again.
+- A test that makes its own access token needs the claim: `Services.SessionStampClaim(userId)` in `HOAManagementCompany.Tests/Fixtures/TestSessions.cs`. The account has to exist.
+
+**Shared pieces to reuse**
+
+- Replace a password only through `PasswordService`, which ends the sessions in the same transaction.
+- End-to-end tests read the newest link as `resetLink` from `GET /e2e/auth-codes`.
+
+**Migration**
+
+- `AddAccountRecovery`: new `PasswordResets`, and `SessionStamp` on `RefreshTokens`.
+
+---
+
 ## 2027-01-01 · Dues and charges, part 2: a late fee, if the community wants one (039) · [#485](https://github.com/nbon12/hoa_management_system/pull/485)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).

@@ -16,6 +16,7 @@ public sealed class AuthCodeVault
     private readonly ConcurrentDictionary<string, string> _verification = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _claim = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _invitation = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _reset = new(StringComparer.OrdinalIgnoreCase);
 
     public void StoreVerification(string contact, string code) => _verification[contact] = code;
     public void StoreClaim(string contact, string code) => _claim[contact] = code;
@@ -24,6 +25,10 @@ public sealed class AuthCodeVault
     // can accept invitations without SES.
     public void StoreInvitationLink(string contact, string link) => _invitation[contact] = link;
 
+    // 042: the newest link to choose a new password.
+    public void StoreResetLink(string contact, string link) => _reset[contact] = link;
+
+    public string? GetResetLink(string contact) => _reset.TryGetValue(contact, out var l) ? l : null;
     public string? GetVerification(string contact) => _verification.TryGetValue(contact, out var c) ? c : null;
     public string? GetClaim(string contact) => _claim.TryGetValue(contact, out var c) ? c : null;
     public string? GetInvitationLink(string contact) => _invitation.TryGetValue(contact, out var l) ? l : null;
@@ -49,4 +54,13 @@ public sealed class VaultingAuthNotifier(IAuthNotifier inner, AuthCodeVault vaul
         vault.StoreClaim(contact, code);
         await inner.SendClaimCodeAsync(contact, code, ct);
     }
+
+    public async Task SendPasswordLinkAsync(string email, string link, CancellationToken ct = default)
+    {
+        vault.StoreResetLink(email, link);
+        await inner.SendPasswordLinkAsync(email, link, ct);
+    }
+
+    public Task SendPasswordChangedAsync(string email, string recoveryLink, CancellationToken ct = default) =>
+        inner.SendPasswordChangedAsync(email, recoveryLink, ct);
 }

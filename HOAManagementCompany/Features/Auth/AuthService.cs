@@ -118,9 +118,10 @@ public class AuthService(
     }
 
     // 030 FR-022a: sign in an account just created from an invitation link, as /auth/login does.
-    public async Task<AuthResult> SignInAsync(ApplicationUser user, CancellationToken ct = default)
+    // 042 FR-010: a changed password keeps the home that was selected, if it can still be used.
+    public async Task<AuthResult> SignInAsync(ApplicationUser user, CancellationToken ct = default, Guid? preferredHome = null)
     {
-        var property = await FindUsablePropertyAsync(user.Id, ct);
+        var property = await FindUsablePropertyAsync(user.Id, ct, preferredHome);
         return await CreateTokenPairAsync(user, property, ct);
     }
 
@@ -147,7 +148,9 @@ public class AuthService(
                 .Include(t => t.User)
                 .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
 
-            if (stored is null || !stored.IsActive)
+            // 042 FR-009: a token made under an older password is refused, even if nothing revoked it.
+            if (stored is null || !stored.IsActive
+                || (stored.SessionStamp is not null && stored.SessionStamp != SessionStamp.Of(stored.User)))
                 throw new DomainException("INVALID_REFRESH_TOKEN", "The refresh token is invalid or has expired.", 401);
 
             db.RefreshTokens.Remove(stored);
@@ -158,7 +161,8 @@ public class AuthService(
         });
     }
 
-    public async Task<AuthResult> SwitchPropertyAsync(string userId, Guid propertyId, CancellationToken ct = default)
+    public async Task<AuthResult> SwitchPropertyAsync(
+        string userId, string? sessionStamp, Guid propertyId, CancellationToken ct = default)
     {
         var link = await db.UserProperties
             .Include(up => up.Property)
@@ -178,6 +182,7 @@ public class AuthService(
 
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new DomainException("NOT_FOUND", "User not found.", 404);
+        RequireSameSession(user, sessionStamp);
 
         await db.RefreshTokens
             .Where(t => t.UserId == userId && t.RevokedAt == null)
@@ -199,10 +204,12 @@ public class AuthService(
     // client's requested mode — FR-014). Persists LastActiveMode and rotates refresh
     // tokens, mirroring SwitchPropertyAsync. 030 FR-036b: memberships in Onboarding
     // communities count, and a user with no home can switch.
-    public async Task<AuthResult> SwitchModeAsync(string userId, UserMode mode, CancellationToken ct = default)
+    public async Task<AuthResult> SwitchModeAsync(
+        string userId, string? sessionStamp, UserMode mode, CancellationToken ct = default)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
             ?? throw new DomainException("NOT_FOUND", "User not found.", 404);
+        RequireSameSession(user, sessionStamp);
 
         if (mode == UserMode.Board && !await HasActiveBoardMembershipAsync(userId, ct))
             throw new DomainException("NO_ACTIVE_MEMBERSHIP", "You do not hold an active board membership.", 403);
@@ -215,6 +222,14 @@ public class AuthService(
 
         var property = await FindUsablePropertyAsync(userId, ct);
         return await CreateTokenPairAsync(user, property, ct);
+    }
+
+    // 042 FR-009: the password may have changed after this request was let in. Without this, an ended
+    // session could trade itself for one under the new password.
+    private static void RequireSameSession(ApplicationUser user, string? sessionStamp)
+    {
+        if (sessionStamp != SessionStamp.Of(user))
+            throw SessionStamp.Ended();
     }
 
     private Task<bool> HasActiveBoardMembershipAsync(string userId, CancellationToken ct) =>
@@ -294,10 +309,12 @@ public class AuthService(
     // 030 R11: the home a sign-in selects — Active first, then Archived, a current home before a
     // retired one (038 FR-010, so nobody pays the wrong one by default), oldest link first so the
     // choice is stable, never Onboarding. Null when the user has no usable home; they still sign in.
-    private Task<Domain.Entities.Property?> FindUsablePropertyAsync(string userId, CancellationToken ct) =>
+    private Task<Domain.Entities.Property?> FindUsablePropertyAsync(
+        string userId, CancellationToken ct, Guid? preferred = null) =>
         db.UserProperties
             .Where(up => up.UserId == userId && up.Property.Community.Status != CommunityStatus.Onboarding)
-            .OrderBy(up => up.Property.Community.Status == CommunityStatus.Active ? 0 : 1)
+            .OrderBy(up => up.PropertyId == preferred ? 0 : 1)
+            .ThenBy(up => up.Property.Community.Status == CommunityStatus.Active ? 0 : 1)
             .ThenBy(up => up.Property.Status == PropertyStatuses.Retired ? 1 : 0)
             .ThenBy(up => up.LinkedAt)
             .Select(up => up.Property)
@@ -310,7 +327,8 @@ public class AuthService(
         {
             new(JwtRegisteredClaimNames.Sub, user.Id),
             new(JwtRegisteredClaimNames.Email, user.Email!),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(SessionStamp.Claim, SessionStamp.Of(user))
         };
         // 030 FR-036a: a user with no usable home signs in with no home claims.
         if (property is not null)
@@ -335,6 +353,7 @@ public class AuthService(
         {
             UserId = user.Id,
             TokenHash = HashToken(rawRefresh),
+            SessionStamp = SessionStamp.Of(user),
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(RefreshTokenExpiryDays)
         });
         await db.SaveChangesAsync(ct);
