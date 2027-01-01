@@ -27,7 +27,7 @@ import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent
           <input class="sr-only" type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly [value]="email" />
           <app-form-field name="currentPassword" label="Current password" [wide]="true">
             <input class="field" appFieldControl [type]="fresh.shown() ? 'text' : 'password'" name="currentPassword" autocomplete="current-password"
-                   autocapitalize="none" spellcheck="false" maxlength="200" [(ngModel)]="current" />
+                   autocapitalize="none" spellcheck="false" [(ngModel)]="current" />
           </app-form-field>
           <p class="edit-form__wide">
             <a class="link" routerLink="/forgot-password" [queryParams]="{ from: origin }" [state]="{ email }">Forgot your current password?</a>

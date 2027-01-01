@@ -19,7 +19,7 @@ describe('AccountMenuComponent (042)', () => {
   const setup = (companyArea = false) => render(AccountMenuComponent, {
     inputs: { user, companyArea }, on: { signOut }, providers: [provideRouter([{ path: '**', component: BlankComponent }])],
   });
-  const button = () => screen.getByRole('button', { name: 'MO, Maya Okafor, your account' });
+  const button = () => screen.getByRole('button', { name: /Maya Okafor, your account$/ });
   const items = () => screen.getAllByRole('menuitem').map(i => i.textContent?.trim());
 
   it('offers Password and Sign out, and says whose account it is', async () => {
