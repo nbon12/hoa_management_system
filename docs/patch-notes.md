@@ -6,6 +6,24 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Dues and charges, part 3: API for balances, ledgers and manual entries (039) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Contract: [dues.md](../specs/039-assessments-and-charges/contracts/dues.md).
+
+**Behavior and contract changes**
+
+- `GET /communities/{id}/balances` lists what each home owes, with the total and the counts. `GET …/balances/{homeId}` is one home's ledger. Community Managers, Board Members and Accountants may read them. Retired homes are listed only while they have a balance.
+- `POST …/balances/{homeId}/charges`, `/credits`, `/checks` and `/entries/{entryId}/undo` add entries. Community Managers only, with the new capability `ManageCharges`. Each entry keeps who made it, their name at the time and the reason. The reason and name are never sent to residents.
+- An undo is a new, linked entry for the same amount in the other direction. `OpenCharges` leaves out both.
+- The id of an entry comes from the app, so sending it twice adds it once.
+
+**Shared pieces to reuse**
+
+- `EntryService.ChargeAsync` is how to put a charge on a home's ledger, with its refusals, lock and log. Fines (M07) can build on it.
+- `BalancesService.ListAsync` gives `counts.owes` and `totalOwed` for "Homes that owe money" (M10).
+
+---
+
 ## 2027-01-01 · Dues and charges, part 2: a late fee, if the community wants one (039) · [#485](https://github.com/nbon12/hoa_management_system/pull/485)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
