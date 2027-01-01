@@ -55,7 +55,7 @@ Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integrati
 | US2-AS1 | `Mine.IReadMyHomesViolations_OpenOnesFirst_WithPhotosAndHistory` |
 | US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist` and `Reply.ANeighbor_CantReply_AndIsToldTheSameAsForOneThatDoesntExist` |
 | US2-AS3 | `Mine.ALinkAboutMyOtherHome_Opens` |
-| US2-AS4 | `Reply.AReply_IsInTheHistoryWithMyName_AndEachManagerGetsOneEmail` |
+| US2-AS4 | `Reply.AReply_IsInTheHistoryWithMyName_AndEachManagerGetsOneEmail` and `Reply.ARetry_IsToldItWasSent_WhateverHappenedSince` |
 | US2-AS5 | `Reply.SayingItIsFixed_ShowsToTheManager_AndLeavesItOpen_UntilALaterNotYet` |
 | US2-AS6 | `Reply.AClosedViolation_TakesNoReply` |
 | US2-AS7 | `Reply.AnEmptyTooLongOrWrongReply_IsNamed_AndNotSaved` |
