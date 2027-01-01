@@ -41,7 +41,9 @@ public class EventPostsTests(TestDatabaseFixture fixture) : PostsTestBase(fixtur
 
         Clock.UtcNow = at.AddSeconds(-1);
         Assert.Empty(await CalendarAsync(s.Resident));
-        Assert.Equal(0, (await GetJsonAsync(s.Resident, "/api/v1/dashboard")).GetProperty("thisWeekEvents").GetArrayLength());
+        var dashboard = await GetJsonAsync(s.Resident, "/api/v1/dashboard");
+        Assert.Equal(0, dashboard.GetProperty("thisWeekEvents").GetArrayLength());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, dashboard.GetProperty("nextEvent").ValueKind);
         foreach (var id in new[] { draft, scheduled })
             await RefusedAsync(await s.Resident.PostAsJsonAsync($"/api/v1/community/events/{id}/rsvp", new { attending = true }), HttpStatusCode.NotFound, "NOT_FOUND");
 
