@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { LedgerEntry } from '../models';
+import { LedgerEntry, LedgerEntryType, Statement } from '../models';
 
 /** Fee policy + balances for the one-time payment screen (mirrors backend PaymentOptionsResponse, FR-007). */
 export interface PaymentOptions {
@@ -121,16 +121,20 @@ export interface DraftRow {
   transactionStatus: string | null;
 }
 
-interface ApiLedgerPage {
-  items: ApiLedgerEntry[];
-  total: number;
-  page: number;
-  pageSize: number;
+interface ApiStatement {
+  startDate: string;
+  endDate: string;
+  openingBalance: number;
+  totalCharges: number;
+  totalPayments: number;
+  closingBalance: number;
+  /** Oldest first. */
+  lines: ApiStatementLine[];
 }
 
-interface ApiLedgerEntry {
-  id: string;
+interface ApiStatementLine {
   entryDate: string;
+  documentNumber: string | null;
   description: string;
   chargeAmount: number;
   paymentAmount: number;
@@ -153,14 +157,15 @@ export class PaymentsService {
 
   constructor(private http: HttpClient) {}
 
-  // ── Ledger ────────────────────────────────────────────────────────────────
+  // ── Statement ─────────────────────────────────────────────────────────────
 
-  async getLedger(page = 1, pageSize = 100): Promise<LedgerEntry[]> {
-    const params = new HttpParams().set('page', page).set('pageSize', pageSize);
-    const res = await firstValueFrom(
-      this.http.get<ApiLedgerPage>(`${this.base}/payments/ledger`, { params })
-    );
-    return res.items.map(e => this._mapLedger(e));
+  /** Every charge and payment between two dates, newest first. Without dates, the last 12 months. */
+  async getStatement(startDate = '', endDate = ''): Promise<Statement> {
+    let params = new HttpParams();
+    if (startDate) params = params.set('startDate', startDate);
+    if (endDate) params = params.set('endDate', endDate);
+    const { lines, ...totals } = await firstValueFrom(this.http.get<ApiStatement>(`${this.base}/payments/statements`, { params }));
+    return { ...totals, entries: lines.map((line, i) => this._mapLine(line, i)).reverse() };
   }
 
   // ── Drafts ────────────────────────────────────────────────────────────────
@@ -266,18 +271,18 @@ export class PaymentsService {
 
   // ── Mappers ───────────────────────────────────────────────────────────────
 
-  private _mapLedger(e: ApiLedgerEntry): LedgerEntry {
-    const typeMap: Record<string, string> = {
+  private _mapLine(e: ApiStatementLine, index: number): LedgerEntry {
+    const typeMap: Record<string, LedgerEntryType> = {
       RegularAssessment: 'Regular Assessment',
       Payment:           'Payment',
       LateFee:           'Late Fee',
       FinanceCharge:     'Finance Charge',
     };
     return {
-      id:          e.id,
-      type:        (typeMap[e.entryType] ?? e.entryType) as any,
+      id:          String(index),
+      type:        typeMap[e.entryType] ?? 'Other',
       date:        e.entryDate,
-      docNumber:   '',
+      docNumber:   e.documentNumber ?? '',
       description: e.description,
       charge:      e.chargeAmount || null,
       payment:     e.paymentAmount || null,

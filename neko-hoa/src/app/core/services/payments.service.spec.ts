@@ -21,29 +21,31 @@ describe('PaymentsService', () => {
 
   it('should be created', () => expect(svc).toBeTruthy());
 
-  describe('getLedger()', () => {
-    it('calls /payments/ledger and maps items', async () => {
-      const promise = svc.getLedger();
-      const req = http.expectOne(r => r.url.includes('/payments/ledger'));
+  describe('getStatement()', () => {
+    const line = (entryDate: string, entryType: string, chargeAmount: number, paymentAmount: number, runningBalance: number, documentNumber: string | null = null) =>
+      ({ entryDate, entryType, chargeAmount, paymentAmount, runningBalance, documentNumber, description: entryType });
+
+    it('GETs the last 12 months without dates, and returns the entries newest first', async () => {
+      const promise = svc.getStatement();
+      const req = http.expectOne(r => r.url.endsWith('/payments/statements'));
+      expect(req.request.params.keys()).toEqual([]);
       req.flush({
-        items: [
-          { id: '1', entryDate: '2026-01-01', description: 'Regular Assessment', entryType: 'RegularAssessment', chargeAmount: 250, paymentAmount: 0, runningBalance: 250, documentNumber: 'RA202601' },
-          { id: '2', entryDate: '2026-01-05', description: 'Payment',            entryType: 'Payment',          chargeAmount: 0,   paymentAmount: 250, runningBalance: 0,   documentNumber: '' },
-        ],
-        totalCount: 2, page: 1, pageSize: 100,
+        startDate: '2025-01-09', endDate: '2026-01-09', openingBalance: 10, totalCharges: 325, totalPayments: 250, closingBalance: 85,
+        lines: [line('2026-01-01', 'RegularAssessment', 250, 0, 260, 'RA202601'), line('2026-01-05', 'Payment', 0, 250, 10), line('2026-01-07', 'Adjustment', 75, 0, 85)],
       });
-      const entries = await promise;
-      expect(entries.length).toBe(2);
-      expect(entries[0].type).toBe('Regular Assessment');
-      expect(entries[0].charge).toBe(250);
+      const s = await promise;
+      expect([s.openingBalance, s.closingBalance, s.totalCharges, s.totalPayments]).toEqual([10, 85, 325, 250]);
+      expect(s.entries.map(e => [e.type, e.date, e.charge, e.payment, e.balance, e.docNumber])).toEqual([
+        ['Other', '2026-01-07', 75, null, 85, ''], ['Payment', '2026-01-05', null, 250, 10, ''], ['Regular Assessment', '2026-01-01', 250, null, 260, 'RA202601'],
+      ]);
+      expect(new Set(s.entries.map(e => e.id)).size).toBe(3);
     });
 
-    it('returns empty array on empty response', async () => {
-      const promise = svc.getLedger();
-      http.expectOne(r => r.url.includes('/payments/ledger'))
-          .flush({ items: [], totalCount: 0, page: 1, pageSize: 100 });
-      const entries = await promise;
-      expect(entries.length).toBe(0);
+    it('sends the dates that were chosen', async () => {
+      const promise = svc.getStatement('2026-01-01', '2026-01-31');
+      http.expectOne(r => r.params.get('startDate') === '2026-01-01' && r.params.get('endDate') === '2026-01-31')
+        .flush({ startDate: '2026-01-01', endDate: '2026-01-31', openingBalance: 0, totalCharges: 0, totalPayments: 0, closingBalance: 0, lines: [] });
+      expect((await promise).entries).toEqual([]);
     });
   });
 
