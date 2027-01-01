@@ -18,6 +18,16 @@ public class AnnouncementPostsTests(TestDatabaseFixture fixture) : PostsTestBase
     {
         var s = await SetupAsync();
         var neighbor = await ResidentOfAsync(await CreateCommunityInAsync(s.CompanyId));
+        var editorRole = manager ? CommunityRole.CommunityManager : CommunityRole.BoardMember;
+        var (first, last) = manager ? ("Rosa", "Alvarez") : ("Marcus", "Okafor");
+        await WithDbAsync(async db =>
+        {
+            var editorId = await db.CommunityMemberships.Where(m => m.CommunityId == s.CommunityId && m.Role == editorRole)
+                .Select(m => m.UserId).SingleAsync();
+            var editor = await db.Users.SingleAsync(u => u.Id == editorId);
+            (editor.FirstName, editor.LastName) = (first, last);
+            await db.SaveChangesAsync();
+        });
 
         var added = await AddAsync(manager ? s.Manager : s.Board, s.CommunityId, "announcements", Announcement());
 
@@ -26,6 +36,7 @@ public class AnnouncementPostsTests(TestDatabaseFixture fixture) : PostsTestBase
             (Text(seen, "title"), Text(seen, "body"), Text(seen, "category"), Text(seen, "authorRole")));
         Assert.Equal(Text(added, "authorName"), Text(seen, "authorName"));
         Assert.NotEqual("", Text(seen, "authorName"));
+        Assert.Equal($"{first} {last}", Text(seen, "authorName"));
         Assert.Equal("published", Text(added, "status"));
         Assert.Empty(await FeedAsync(neighbor.Client));
         Assert.Equal(HttpStatusCode.NotFound, (await neighbor.Client.GetAsync($"/api/v1/community/announcements/{Id(added)}")).StatusCode);
