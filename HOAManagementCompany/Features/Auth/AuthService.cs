@@ -158,6 +158,11 @@ public class AuthService(
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+            // 042: the account before its tokens, in the order a password change takes them. The other way
+            // round, the two can wait for each other until the database breaks one off.
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "AspNetUsers" WHERE "Id" = (SELECT "UserId" FROM "RefreshTokens" WHERE "TokenHash" = {hash} LIMIT 1) FOR KEY SHARE
+                """, ct);
             var stored = await db.RefreshTokens
                 .Include(t => t.User)
                 .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);

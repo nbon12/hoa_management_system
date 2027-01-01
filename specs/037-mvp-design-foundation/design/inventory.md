@@ -22,6 +22,7 @@ Where each MVP screen lives and who sees it. The machine-readable version, with 
 | Group | Entry | Community Manager | Board Member | Accountant |
 |---|---|---|---|---|
 | – | Add community | yes | locked | locked |
+| – | My Communities, for people who serve in two or more | yes | yes | yes |
 | – | Community Home (M10 fills it) | yes | yes | yes |
 | Community management | Architectural Applications | yes | yes | locked |
 | Community management | **Announcements and events** (M06, replaces the "Announcements" placeholder) | yes | yes | locked |
@@ -75,7 +76,8 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](../../042-account-recovery/design/artboards/reset-password.html) |
 | M08 | Change your password | `/app/account/password`, `/app/company/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](../../042-account-recovery/design/artboards/change-password.html) |
 | M09 | Notification settings | `/app/account/notifications`, `/app/company/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
-| M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](./artboards/board-home.html) |
+| M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](../../044-board-overview/design/artboards/board-home.html) |
+| M10 | My communities | `/app/board/communities` | [Set up a community](./flows.md#set-up-a-community) | [my-communities](../../044-board-overview/design/artboards/my-communities.html) |
 | M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](./artboards/portfolio.html) |
 | M11 | A community being set up | `…/settings/profile` | [Set up a community](./flows.md#set-up-a-community) | [community-setup](./artboards/community-setup.html) |
 

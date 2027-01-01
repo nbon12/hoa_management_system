@@ -256,17 +256,75 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
         await AssertSignedOutAsync(there);
         Assert.Equal(HttpStatusCode.OK, (await RenewAsync(here)).StatusCode);
 
-        async Task WaitingAsync(int count)
+        async Task WaitingAsync(int count) => await WaitingForTheRowAsync(count);
+    }
+
+    // US3-AS4, the other order: the change is first in line for the account's row, so it commits before the
+    // other request saves the session it made under the old password. Nothing revokes that session after it is
+    // saved; only its old session stamp ends it (FR-009).
+    [Theory]
+    [InlineData("renews")]
+    [InlineData("signs in")]
+    [InlineData("switches mode")]
+    public async Task ASessionMadeDuringTheChange_DoesntWork_WhenTheChangeGoesFirst(string other)
+    {
+        var user = await NewAccountAsync();
+        var here = await SignInAsync(user);
+        var there = await SignInAsync(user);
+
+        Task<HttpResponseMessage> made, change;
+        await using (var holder = new NpgsqlConnection(Fixture.ConnectionString))
         {
-            for (var i = 0; i < 100; i++)
+            await holder.OpenAsync();
+            await using var tx = await holder.BeginTransactionAsync();
+            await using (var hold = new NpgsqlCommand("""SELECT 1 FROM "AspNetUsers" WHERE "Id" = @id FOR UPDATE""", holder, tx))
             {
-                if (await WithDbAsync(db => db.Database.SqlQuery<int>(
-                        $"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'""").SingleAsync()) >= count)
-                    return;
-                await Task.Delay(100);
+                hold.Parameters.AddWithValue("id", user);
+                await hold.ExecuteScalarAsync();
             }
-            Assert.Fail($"{count} requests should be waiting for the account's row.");
+            change = ChangeAsync(here);
+            await WaitingForTheRowAsync(1);
+            made = other switch
+            {
+                "renews" => RenewAsync(there),
+                "signs in" => LoginAsync(user, Password),
+                _ => there.Http.PostAsJsonAsync("/api/v1/auth/board-mode", new { mode = "Resident" }),
+            };
+            await WaitingForTheRowAsync(2);
+            await tx.CommitAsync();
         }
+
+        here = await BrowserAsync(await change);
+        await AssertSignedInAsync(here);
+        var late = await made;
+        if (other == "renews")
+        {
+            // The renewal reads the old session after the change revoked it, so it gets none at all. It waits for
+            // the account before it touches its token, so that the two never wait for each other.
+            Assert.DoesNotContain(LogSink.JsonLines, line => line.Contains("40P01"));
+            await AssertRefusedAsync(late, HttpStatusCode.Unauthorized, "INVALID_REFRESH_TOKEN");
+        }
+        else
+        {
+            // The sign-in or mode switch read the old password before the change and saved its session after,
+            // so the session exists and is not revoked; it still must not renew.
+            var lateBrowser = await BrowserAsync(late);
+            await AssertRefusedAsync(await RenewAsync(lateBrowser), HttpStatusCode.Unauthorized, "INVALID_REFRESH_TOKEN");
+        }
+        await AssertSignedOutAsync(there);
+        Assert.Equal(HttpStatusCode.OK, (await RenewAsync(here)).StatusCode);
+    }
+
+    private async Task WaitingForTheRowAsync(int count)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            if (await WithDbAsync(db => db.Database.SqlQuery<int>(
+                    $"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'""").SingleAsync()) >= count)
+                return;
+            await Task.Delay(100);
+        }
+        Assert.Fail($"{count} requests should be waiting for the account's row.");
     }
 }
 
