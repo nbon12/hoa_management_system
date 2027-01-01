@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2026-12-31 · MVP design foundation, part 2: shared list and states (037) · [#451](https://github.com/nbon12/hoa_management_system/pull/451)
+## 2027-01-01 · MVP design foundation, part 2: shared list and states (037) · [#451](https://github.com/nbon12/hoa_management_system/pull/451)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user story 2. Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).
 
@@ -19,6 +19,7 @@ Spec: [037](../specs/037-mvp-design-foundation/spec.md), user story 2. Part of [
 
 - On a phone, the menu strip scrolls to the current page's entry.
 - `npm run test:design` now also checks every Storybook story titled `Patterns/…`.
+
 ---
 
 ## 2027-01-01 · Auto-pay drafts record what really happened · [#447](https://github.com/nbon12/hoa_management_system/pull/447)
