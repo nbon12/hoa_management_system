@@ -107,7 +107,7 @@ export interface DirectoryField {
 }
 
 // ─── Payments / Ledger ───────────────────────────────────────────────────────
-export type LedgerEntryType = 'Regular Assessment' | 'Payment' | 'Late Fee' | 'Finance Charge';
+export type LedgerEntryType = 'Regular Assessment' | 'Payment' | 'Late Fee' | 'Finance Charge' | 'Other';
 
 export interface LedgerEntry {
   id: string;
@@ -118,6 +118,18 @@ export interface LedgerEntry {
   charge: number | null;
   payment: number | null;
   balance: number;
+}
+
+/** A home's charges and payments between two dates, and the balance before and after them. */
+export interface Statement {
+  startDate: ISODate;
+  endDate: ISODate;
+  openingBalance: number;
+  totalCharges: number;
+  totalPayments: number;
+  closingBalance: number;
+  /** Newest first. */
+  entries: LedgerEntry[];
 }
 
 // ─── Community ───────────────────────────────────────────────────────────────

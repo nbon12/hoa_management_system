@@ -28,6 +28,17 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of
 
 ---
 
+## 2027-01-01 · The resident's statement shows the right balance, for the dates you choose · [#483](https://github.com/nbon12/hoa_management_system/pull/483)
+
+Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
+
+**Behavior and contract changes**
+
+- The Statement page (`/app/payments/statement`) showed the balance after the home's **oldest** entry, and its dates did nothing. It now reads `GET /payments/statements`, which already existed: the balance is the one at the end of the period, the dates work, and it opens on the last 12 months. Entries beyond the newest 100 are no longer missing.
+- `PaymentsService.getLedger()` is gone from the app. Use `getStatement(from, to)`. `GET /payments/ledger` is unchanged, and the app no longer calls it.
+
+---
+
 ## 2027-01-01 · Dues and charges, part 1: homes are charged every month (039) · [#481](https://github.com/nbon12/hoa_management_system/pull/481)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
@@ -51,6 +62,21 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 **Open**
 
 - The migration already has the columns and table of the next parts: who entered an entry, why, what it undoes, and the late fee rule. Nothing uses them yet.
+
+---
+
+## 2027-01-01 · Violations, part 2: API to write, change the date, close, reopen and reply (041) · [#482](https://github.com/nbon12/hoa_management_system/pull/482)
+
+Spec: [041](../specs/041-violations-management/spec.md), user stories 2 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).
+
+**Behavior and contract changes**
+
+- Managers: `POST /communities/{id}/violations/{violationId}/messages`, `/fix-by`, `/close` and `/reopen`. Residents of the home: `POST /community/violations/{id}/replies`, with photos. Each adds one history entry with its author and emails the other side. Nothing in the app links to them yet.
+- Changing the date, closing and reopening need the `version` that was opened, and answer `VIOLATION_CHANGED` if the owner replied since.
+
+**Shared pieces to reuse**
+
+- Change a violation only through `ViolationService`. It takes the next `Version` and writes the history entry together, and the database refuses a second entry for the same step.
 
 ---
 
