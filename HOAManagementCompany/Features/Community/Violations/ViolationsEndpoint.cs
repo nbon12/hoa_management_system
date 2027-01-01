@@ -1,4 +1,5 @@
 using FastEndpoints;
+using HOAManagementCompany.Features.Board;
 using HOAManagementCompany.Features.Community.Models;
 using HOAManagementCompany.Features.Residents;
 
@@ -16,7 +17,7 @@ public class ViolationsEndpoint(ResidentAccess access, CommunityService communit
     {
         // 030 FR-024g: re-check the resident link and the community status on every request.
         var home = await access.RequireAsync(User, ResidentOperation.Read, ct);
-        var propertyId = home.PropertyId;
-        await SendOkAsync(await communityService.GetViolationsAsync(propertyId, req, ct), ct);
+        BoardHttp.NoStore(HttpContext);
+        await SendOkAsync(await communityService.GetViolationsAsync(home.CommunityId, home.PropertyId, req, ct), ct);
     }
 }

@@ -49,9 +49,12 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
         return new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl, zoneId);
     }
 
-    public async Task<ViolationListResponse> GetViolationsAsync(Guid propertyId, ViolationListRequest req, CancellationToken ct = default)
+    public async Task<ViolationListResponse> GetViolationsAsync(Guid communityId, Guid propertyId, ViolationListRequest req, CancellationToken ct = default)
     {
-        var query = db.Violations.Where(v => v.PropertyId == propertyId).AsQueryable();
+        var today = (await CommunityTime.ForAsync(db, communityId, ct)).Day(clock.GetUtcNow());
+        var query = db.Violations.Where(v => v.PropertyId == propertyId);
+        var open = await query.CountAsync(v => v.Status == ViolationStatus.Open, ct);
+        var closed = await query.CountAsync(v => v.Status == ViolationStatus.Closed, ct);
 
         if (!string.IsNullOrWhiteSpace(req.Status) && Enum.TryParse<ViolationStatus>(req.Status, true, out var status))
             query = query.Where(v => v.Status == status);
@@ -62,14 +65,16 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
         var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
-            .OrderByDescending(v => v.IssuedDate)
+            .OrderBy(v => v.Status == ViolationStatus.Closed)
+            .ThenByDescending(v => v.IssuedDate)
             .ThenBy(v => v.Id)
             .Skip(window.Offset)
             .Take(window.Limit)
-            .Select(v => new ViolationDto(v.Id, v.Title, v.Description, v.Category.ToString(), v.Status.ToString(), v.IssuedDate, v.ResolvedDate, v.DueDate, v.FineAmount, v.ImageUrl))
+            .Select(v => new ViolationDto(v.Id, v.Title, v.Description, v.Category.ToString(), v.Status.ToString(), v.IssuedDate, v.ResolvedDate, v.DueDate, v.FineAmount, v.ImageUrl,
+                v.RuleCited, v.Status == ViolationStatus.Open && v.DueDate < today))
             .ToListAsync(ct);
 
-        return new ViolationListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
+        return new ViolationListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset, open, closed);
     }
 
     public async Task<EventListResponse> GetEventsAsync(Guid communityId, string userId, EventListRequest req, CancellationToken ct = default)

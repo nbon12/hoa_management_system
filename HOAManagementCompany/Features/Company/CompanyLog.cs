@@ -81,6 +81,15 @@ internal static class CompanyLog
             "PostChange: Actor={ActorId} Community={CommunityId} Post={PostId} Kind={Kind} Change={Change} Fields={Fields} Status={Status} At={UtcNow:o}",
             actorId, communityId, postId, kind, change, fields, status, at));
 
+    public static void ViolationChange(ILogger logger, string actorId, Guid communityId, Guid violationId, string change, int photos, DateTimeOffset at) =>
+        PendingEvents.Write(() => logger.LogInformation(
+            "ViolationChange: Actor={ActorId} Community={CommunityId} Violation={ViolationId} Change={Change} Photos={Photos} At={UtcNow:o}",
+            actorId, communityId, violationId, change, photos, at));
+
+    public static void ViolationPhotoAccess(ILogger logger, string actorId, Guid violationId, Guid photoId, DateTimeOffset at) =>
+        logger.LogInformation("ViolationPhotoAccess: Actor={ActorId} Violation={ViolationId} Photo={PhotoId} At={UtcNow:o}",
+            actorId, violationId, photoId, at);
+
     public static void AssociationDataAccess(ILogger logger, string actorId, Guid communityId, string resource,
         DateTimeOffset at) =>
         logger.LogInformation(

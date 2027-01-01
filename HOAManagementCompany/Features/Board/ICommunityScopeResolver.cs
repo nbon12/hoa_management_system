@@ -66,7 +66,13 @@ public enum CommunityCapability
 
     // 040: the Announcements and events page — list, write, schedule, publish, change and remove
     // (board members and community managers).
-    ManagePosts
+    ManagePosts,
+
+    // 041: the Violations page — list, open and see photos (board members and community managers).
+    ViewViolations,
+
+    // 041: record a violation, write to the owner, change the date, close and reopen (community managers only).
+    ManageViolations
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

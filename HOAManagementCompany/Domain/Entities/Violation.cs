@@ -16,8 +16,16 @@ public class Violation
     public DateOnly? DueDate { get; set; }
     public decimal? FineAmount { get; set; }
     public string? ImageUrl { get; set; }
+
+    /// <summary>Null for violations from before 041.</summary>
+    public string? RuleCited { get; set; }
+
+    /// <summary>The number of history entries. Every change adds exactly one (041 FR-003).</summary>
+    public int Version { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public Property Property { get; set; } = null!;
     public Community Community { get; set; } = null!;
+    public ICollection<ViolationEvent> Events { get; set; } = [];
+    public ICollection<ViolationPhoto> Photos { get; set; } = [];
 }
