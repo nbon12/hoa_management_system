@@ -43,8 +43,11 @@ public class RecurringPayment
     public string? NoticePeriod { get; set; }
     public decimal? NoticeGross { get; set; }
 
-    /// <summary>The day of the last draft, if it went through and that limit made it smaller than what was owed. Dues charged by then get no late fee before the next draft.</summary>
+    /// <summary>The day of the last draft, if that limit made it smaller than what was owed. Dues charged by then get no late fee before the next draft, if this one went through.</summary>
     public DateOnly? LimitedOn { get; set; }
+
+    /// <summary>What that draft was limited to, before fees.</summary>
+    public decimal? LimitedTo { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 

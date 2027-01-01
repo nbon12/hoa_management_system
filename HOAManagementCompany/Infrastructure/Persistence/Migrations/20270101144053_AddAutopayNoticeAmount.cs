@@ -18,6 +18,12 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<decimal>(
+                name: "LimitedTo",
+                table: "RecurringPayments",
+                type: "numeric(10,2)",
+                nullable: true);
+
+            migrationBuilder.AddColumn<decimal>(
                 name: "NoticeGross",
                 table: "RecurringPayments",
                 type: "numeric(10,2)",
@@ -36,6 +42,10 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "LimitedOn",
+                table: "RecurringPayments");
+
+            migrationBuilder.DropColumn(
+                name: "LimitedTo",
                 table: "RecurringPayments");
 
             migrationBuilder.DropColumn(

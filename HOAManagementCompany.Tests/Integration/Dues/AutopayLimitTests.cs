@@ -122,6 +122,26 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
         Assert.Equal([2_185m], await DraftAsync(home, 1, 28));
     }
 
+    // The notices of a run come before its drafts. With a long lead time, March's must not replace the limit for February 1.
+    [Fact]
+    public async Task ALongLeadTime_DoesntLiftTheLimitOnTheDraftDay()
+    {
+        var (s, home, autopay) = await AutopayAsync(draftDay: 1, lateAfter: 0);
+        await WithDbAsync(async db =>
+        {
+            db.HoaPaymentConfigs.Add(new HoaPaymentConfig { Id = Guid.NewGuid(), CommunityId = s.CommunityId, VariableNoticeLeadDays = 40 });
+            await db.SaveChangesAsync();
+        });
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 20));
+        SetDay(2, 1);
+        await RunAsync();
+        await AddAsync(home, LedgerEntryType.Adjustment, charge: 2_000m);
+
+        Assert.Equal(1, await NoticesAsync(autopay, 2, 1));
+        Assert.Equal([185m], await DraftAsync(home, 2, 1));
+    }
+
     // A paid-up home gets no notice, so its draft takes nothing that it wasn't told about.
     [Fact]
     public async Task APaidUpHome_ChargedOnItsDraftDay_IsntDraftedThatMonth()
@@ -224,6 +244,50 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
         SetDay(month, day);
         await RunAsync();
         Assert.Contains("Late fee for February 2024 dues", await FeesAsync(home));
+    }
+
+    // Stripe charged, its answer was lost, and the sweep recorded the payment later.
+    [Fact]
+    public async Task ALimitedDraftThatTheSweepRecords_IsExcusedToo()
+    {
+        var (home, autopay) = await DuesRaisedAfterTheNoticeAsync();
+        // Its own card, because the run drafts every home in the shared database.
+        var card = $"pm_{autopay:N}";
+        await WithDbAsync(db => db.RecurringPayments.Where(r => r.Id == autopay).ExecuteUpdateAsync(u => u.SetProperty(r => r.VaultedPaymentMethodId, card)));
+        Stripe.LoseAnswer.Add(card);
+        Assert.Empty(await DraftAsync(home, 2, 1));
+        var charge = await Stripe.FindRecurringChargeAsync("cus_dues_test", autopay, "2024-02", Day(2, 1));
+        await WithServiceAsync<RecurringDraftService, bool>(async drafts =>
+        {
+            await drafts.RecordLostChargeAsync(charge!.Id, autopay, "2024-02", Day(2, 1));
+            return true;
+        });
+        Assert.Equal(15m, (await LedgerAsync(home))[^1].RunningBalance);
+
+        SetDay(2, 29);
+        await RunAsync();
+
+        Assert.Empty(await FeesAsync(home));
+    }
+
+    // Nothing was announced, so nothing was drafted, and the dues wait for the next draft.
+    [Fact]
+    public async Task ADraftLimitedToNothing_IsExcusedToo()
+    {
+        var (_, home, autopay) = await AutopayAsync(draftDay: 1);
+        await AddAsync(home, LedgerEntryType.Payment, payment: 370m);   // January's and February's dues
+        Assert.Equal(0, await NoticesAsync(autopay, 1, 22));
+        await WithDbAsync(db => db.Properties.Where(p => p.Id == home).ExecuteUpdateAsync(u => u.SetProperty(p => p.MonthlyAssessment, 200m)));
+        SetDay(2, 1);
+        await RunAsync();
+        Assert.Empty(await DraftAsync(home, 2, 1));
+
+        SetDay(2, 29);
+        await RunAsync();
+        Assert.Empty(await FeesAsync(home));
+        SetDay(3, 2);
+        await RunAsync();
+        Assert.Equal(["Late fee for February 2024 dues"], await FeesAsync(home));
     }
 
     /// <summary>The notice for February 1 said $185.00, and then the dues went up to $200.00, charged that day.</summary>
