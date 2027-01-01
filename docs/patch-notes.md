@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · The payment jobs run on a schedule · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · The payment jobs run on a schedule · [#454](https://github.com/nbon12/hoa_management_system/pull/454)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 7 and 8. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#275](https://github.com/nbon12/hoa_management_system/issues/275).
 
