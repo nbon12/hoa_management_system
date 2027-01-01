@@ -20,9 +20,9 @@
 
 ## Slice 3: API to follow through (US2, US3)
 
-- [ ] T011 Message, date, close and reopen (FR-003, FR-004, FR-009, FR-012)
-- [ ] T012 Replies, and the managers' email (FR-003, FR-010)
-- [ ] T013 Integration tests for US2 and US3
+- [x] T011 Message, date, close and reopen (FR-003, FR-004, FR-009, FR-012)
+- [x] T012 Replies, and the managers' email (FR-003, FR-010)
+- [x] T013 Integration tests for US2 and US3
 
 ## Slice 4: managers' screens (US1, US3)
 
@@ -39,7 +39,7 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`.
+Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`. `Follow` is `HOAManagementCompany.Tests/Integration/Violations/ViolationFollowThroughTests.cs`, and `Reply` is `HOAManagementCompany.Tests/Integration/Violations/ViolationReplyTests.cs`.
 
 | Scenario | Test |
 |---|---|
@@ -49,10 +49,22 @@ Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integrati
 | US1-AS4 | `Record.TheSameRequestTwice_RecordsOneViolation_AndSendsOneEmail`, `Record.ARetry_IsToldItWasRecorded_EvenIfTheDatePassedOrStorageIsDown` and `Record.TheSameRequestTwiceAtOnce_RecordsItOnce_AndLeavesNoPhotoBehind` |
 | US1-AS5 | `Record.AnEmailThatDidntReachTheOwner_IsShown`, the "noAddress" row |
 | US1-AS6 | `Record.TheList_ShowsOpenOnesSoonestFirst_WithSignsAndCounts`, `Record.TheList_FiltersSearchesSortsAndPages` and `Record.TheList_SortsByHome_TheWayPeopleCount_AndShows25AtATime` |
-| US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` |
-| US1-AS8 | `Record.NobodyElse_MayListReadRecordOrOpenAPhoto` and `Record.AnotherCommunitysViolationOrPhoto_UnderMyOwnAddress_IsRefusedTheSameWay` |
+| US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` and `Follow.OnlyAManagerOfTheCommunity_ChangesAnything` |
+| US1-AS8 | `Record.NobodyElse_MayListReadRecordOrOpenAPhoto` and `Record.AnotherCommunitysViolationOrPhoto_UnderMyOwnAddress_IsRefusedTheSameWay`; for changes, `Follow.OnlyAManagerOfTheCommunity_ChangesAnything` and `Follow.AnotherCommunitysViolation_CantBeChangedFromMine` |
 | US1-AS9 | `Record.ARetiredHome_OrACommunityThatIsntActive_TakesNoViolation`; `ArchivedCommunityWritesTheoryTests`, "violation record" |
 | US2-AS1 | `Mine.IReadMyHomesViolations_OpenOnesFirst_WithPhotosAndHistory` |
-| US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist`, for reading |
+| US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist` and `Reply.ANeighbor_CantReply_AndIsToldTheSameAsForOneThatDoesntExist` |
 | US2-AS3 | `Mine.ALinkAboutMyOtherHome_Opens` |
-| US2-AS8 | `Mine.OnceIAmNoLongerAResident_MyNextRequestIsRefused` |
+| US2-AS4 | `Reply.AReply_IsInTheHistoryWithMyName_AndEachManagerGetsOneEmail` |
+| US2-AS5 | `Reply.SayingItIsFixed_ShowsToTheManager_AndLeavesItOpen_UntilALaterNotYet` |
+| US2-AS6 | `Reply.AClosedViolation_TakesNoReply` |
+| US2-AS7 | `Reply.AnEmptyTooLongOrWrongReply_IsNamed_AndNotSaved` |
+| US2-AS8 | `Mine.OnceIAmNoLongerAResident_MyNextRequestIsRefused` and `Reply.SomeoneRemovedWhileReplying_IsRefused` |
+| US3-AS1 | `Follow.AMessage_IsInTheHistory_AndEmailedToTheOwnerOnce` |
+| US3-AS2 | `Follow.AnotherDate_ShowsTheOldAndTheNewOne` |
+| US3-AS3 | `Follow.Closing_SetsTodaysDate_AndEmailsTheNote` |
+| US3-AS4 | `Follow.AClosedViolation_CanOnlyBeReopened_WithAReasonAndADate` |
+| US3-AS5 | `Follow.TheHistory_NamesTheAuthorAndTimeOfEveryStatusChange_AfterTheyLeaveToo` |
+| US3-AS6 | `Follow.WhatChangedAfterIOpenedIt_StopsMyChange` |
+| US3-AS7 | `Follow.TwoManagersClosingAtOnce_CloseItOnce` |
+| US3-AS8 | `Follow.AnEmailThatFailed_IsShownAtItsEntry` |

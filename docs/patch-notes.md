@@ -6,6 +6,21 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Violations, part 2: API to write, change the date, close, reopen and reply (041) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [041](../specs/041-violations-management/spec.md), user stories 2 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).
+
+**Behavior and contract changes**
+
+- Managers: `POST /communities/{id}/violations/{violationId}/messages`, `/fix-by`, `/close` and `/reopen`. Residents of the home: `POST /community/violations/{id}/replies`, with photos. Each adds one history entry with its author and emails the other side. Nothing in the app links to them yet.
+- Changing the date, closing and reopening need the `version` that was opened, and answer `VIOLATION_CHANGED` if the owner replied since.
+
+**Shared pieces to reuse**
+
+- Change a violation only through `ViolationService`. It takes the next `Version` and writes the history entry together, and the database refuses a second entry for the same step.
+
+---
+
 ## 2027-01-01 · Violations, part 1: API to record and read them (041) · [#479](https://github.com/nbon12/hoa_management_system/pull/479)
 
 Spec: [041](../specs/041-violations-management/spec.md), user story 1 and the reading half of 2. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).

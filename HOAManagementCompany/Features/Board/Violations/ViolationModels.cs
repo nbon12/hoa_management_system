@@ -12,6 +12,40 @@ public sealed class ViolationRoute
     public Guid PhotoId { get; set; }
 }
 
+public abstract record ViolationAction
+{
+    public Guid CommunityId { get; init; }
+    public Guid ViolationId { get; init; }
+}
+
+public sealed record ViolationMessageInput : ViolationAction
+{
+    /// <summary>Made by the app when the form opens, so that a message sent twice is added once.</summary>
+    public Guid Id { get; init; }
+    public string? Message { get; init; }
+}
+
+/// <summary>Changes that depend on what the manager saw carry the version they opened.</summary>
+public sealed record FixByInput : ViolationAction
+{
+    public string? FixBy { get; init; }
+    public string? Note { get; init; }
+    public int? Version { get; init; }
+}
+
+public sealed record CloseInput : ViolationAction
+{
+    public string? Note { get; init; }
+    public int? Version { get; init; }
+}
+
+public sealed record ReopenInput : ViolationAction
+{
+    public string? FixBy { get; init; }
+    public string? Reason { get; init; }
+    public int? Version { get; init; }
+}
+
 public sealed class ViolationsQuery
 {
     public Guid CommunityId { get; set; }
