@@ -171,6 +171,13 @@ export class AuthService {
     this.applySession(res);
   }
 
+  /** 042: the session ended on the server, so every tab of this browser drops it. Stays on the page. */
+  endLocalSession(): void {
+    if (!this.isLoggedIn() && !this.tokens.hasSessionHint()) return;
+    this.clearSession();
+    this.tokens.broadcastLogout();
+  }
+
   /** Drop the local session (no navigation, no cross-tab broadcast). */
   clearSession(): void {
     this._user.set(null);

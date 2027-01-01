@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#492](https://github.com/nbon12/hoa_management_system/pull/492)
 
 Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438). Contract: [account-recovery.md](../specs/042-account-recovery/contracts/account-recovery.md).
 
