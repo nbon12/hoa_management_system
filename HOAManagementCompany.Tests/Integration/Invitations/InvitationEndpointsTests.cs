@@ -309,8 +309,9 @@ public class InvitationEndpointsRateLimitTests(TestDatabaseFixture fixture) : In
     {
         var config = Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
         var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(config["Jwt:Secret"]!));
+        var userId = Services.UserId("resident@nekohoa.dev");
         var token = new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(config["Jwt:Issuer"], config["Jwt:Audience"],
-            [new System.Security.Claims.Claim("sub", Guid.NewGuid().ToString())], expires: DateTime.UtcNow.AddMinutes(5),
+            [new System.Security.Claims.Claim("sub", userId), Services.SessionStampClaim(userId)], expires: DateTime.UtcNow.AddMinutes(5),
             signingCredentials: new Microsoft.IdentityModel.Tokens.SigningCredentials(key, Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256));
         return new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(token);
     }

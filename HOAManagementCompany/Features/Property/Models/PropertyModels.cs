@@ -7,7 +7,7 @@ public record OwnerDto(Guid Id, string FirstName, string LastName, string? Owner
     string? PendingEmail = null);
 
 // 019-C FR-C6: confirms a pending owner email change with the code sent to the new address.
-public record OwnerEmailConfirmRequest(string Email, string Code);
+public record OwnerEmailConfirmRequest(string Email, string Code, string CurrentPassword);
 
 public record OwnerPatchRequest(string? FirstName = null, string? LastName = null, string? OwnerName2 = null, string? Email = null, string? Phone = null, bool? MailingToProperty = null, string? MailingAddress = null, bool? PaperlessStatements = null, bool? SmsReminders = null);
 

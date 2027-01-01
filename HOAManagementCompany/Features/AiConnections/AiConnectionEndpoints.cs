@@ -94,6 +94,6 @@ public class AccessRequestAnswerEndpoint(AiConnectionService connections) : Endp
     public override async Task HandleAsync(AccessAnswerRequest req, CancellationToken ct)
     {
         BoardHttp.NoStore(HttpContext);
-        await SendOkAsync(new AccessAnswerResponse(await connections.AnswerAsync(LibraryService.UserId(User), req, req.Allow, ct)), ct);
+        await SendOkAsync(new AccessAnswerResponse(await connections.AnswerAsync(User, LibraryService.UserId(User), req, req.Allow, ct)), ct);
     }
 }

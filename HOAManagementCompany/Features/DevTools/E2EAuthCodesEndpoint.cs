@@ -6,7 +6,7 @@ namespace HOAManagementCompany.Features.DevTools;
 
 /// <summary>
 /// Test-support endpoint (020-D FR-D11): returns the last verification/claim code the notifier
-/// delivered to a contact, and (030 T054) the newest invitation link emailed to it, from the
+/// delivered to a contact, and (030 T054) the newest invitation link and (042) password link emailed to it, from the
 /// in-memory <see cref="AuthCodeVault"/>. Gate parity with
 /// <see cref="E2ECleanupEndpoint"/>: Production/Staging hard block, DevTools flag, constant-time
 /// shared secret.
@@ -30,12 +30,13 @@ public class E2EAuthCodesEndpoint(
         var verification = vault.GetVerification(contact);
         var claim = vault.GetClaim(contact);
         var invitationLink = vault.GetInvitationLink(contact);
-        if (verification is null && claim is null && invitationLink is null)
+        var resetLink = vault.GetResetLink(contact);
+        if (verification is null && claim is null && invitationLink is null && resetLink is null)
         {
             await SendNotFoundAsync(ct);
             return;
         }
 
-        await SendAsync(new { contact, verificationCode = verification, claimCode = claim, invitationLink }, 200, ct);
+        await SendAsync(new { contact, verificationCode = verification, claimCode = claim, invitationLink, resetLink }, 200, ct);
     }
 }
