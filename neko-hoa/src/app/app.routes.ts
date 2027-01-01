@@ -79,6 +79,10 @@ export const routes: Routes = [
       // 039: what homes owe. Every board role may look; the server decides who may change a ledger.
       { path: 'board/balances', canActivate: [boardGuard], loadComponent: () => import('./features/board/balances/balances-page.component').then(m => m.BalancesPageComponent) },
       { path: 'board/balances/:homeId', canActivate: [boardGuard], loadComponent: () => import('./features/board/balances/home-ledger-page.component').then(m => m.HomeLedgerPageComponent) },
+      // 041: violations. Board members look; only a manager records one.
+      { path: 'board/violations', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/violations/violations-page.component').then(m => m.ViolationsPageComponent) },
+      { path: 'board/violations/new', canActivate: [boardGuard], data: { requiredRoles: ['CommunityManager'] }, loadComponent: () => import('./features/board/violations/record-violation.component').then(m => m.RecordViolationComponent) },
+      { path: 'board/violations/:violationId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/violations/violation-page.component').then(m => m.ViolationPageComponent) },
       // 033: the community's document library and the review screen.
       { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
       // 036: before the document address, which would take the word for an id.

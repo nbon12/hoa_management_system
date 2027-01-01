@@ -68,6 +68,8 @@ const BOARD_NAV: NavGroupDescriptor[] = [
     { label: 'Board Approvals',            route: null, stub: true },
     // 040: board members and managers write, schedule and remove what residents read.
     { label: 'Announcements and events',   route: '/app/board/posts', requiredRoles: ['BoardMember', 'CommunityManager'] },
+    // 041: managers record and follow up, board members look.
+    { label: 'Violations',                 route: '/app/board/violations', requiredRoles: ['BoardMember', 'CommunityManager'] },
     // 030 FR-029: the active community's Community settings page; its Community Manager only.
     { label: 'Community settings',         route: '/app/board/settings/profile', requiredRoles: ['CommunityManager'] },
   ]},

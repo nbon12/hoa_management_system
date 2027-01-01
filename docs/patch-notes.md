@@ -99,6 +99,21 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 
 ---
 
+## 2027-01-01 · Violations, part 3: the managers' screens (041) · [#487](https://github.com/nbon12/hoa_management_system/pull/487)
+
+Spec: [041](../specs/041-violations-management/spec.md), user stories 1 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437).
+
+**Behavior and contract changes**
+
+- Board menu: **Violations** (`/app/board/violations`), with a page to record one and a page for each. Board Members can look and see no buttons.
+
+**Shared pieces to reuse** (`neko-hoa/src/app/shared/violations/`)
+
+- `app-photo-input` takes photos in an `app-edit-form`. `shrinkPhoto` makes each one smaller and removes what a phone stores in it, such as the place.
+- To show a private image, get it through the API and turn it into a `data:` address, as `ViolationsService.photo` does. The content policy blocks `blob:` addresses and storage links.
+
+---
+
 ## 2027-01-01 · Violations, part 2: API to write, change the date, close, reopen and reply (041) · [#482](https://github.com/nbon12/hoa_management_system/pull/482)
 
 Spec: [041](../specs/041-violations-management/spec.md), user stories 2 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).

@@ -26,9 +26,9 @@
 
 ## Slice 4: managers' screens (US1, US3)
 
-- [ ] T014 Violations service, photo shrinking and the list page with its menu entry (FR-001, FR-007)
-- [ ] T015 Record a violation
-- [ ] T016 A violation: details, photos, history and the four actions
+- [x] T014 Violations service, photo shrinking and the list page with its menu entry (FR-001, FR-007)
+- [x] T015 Record a violation
+- [x] T016 A violation: details, photos, history and the four actions
 
 ## Slice 5: residents' screens (US2)
 
@@ -39,19 +39,19 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`. `Follow` is `HOAManagementCompany.Tests/Integration/Violations/ViolationFollowThroughTests.cs`, and `Reply` is `HOAManagementCompany.Tests/Integration/Violations/ViolationReplyTests.cs`.
+Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`. `Follow` is `HOAManagementCompany.Tests/Integration/Violations/ViolationFollowThroughTests.cs`, and `Reply` is `HOAManagementCompany.Tests/Integration/Violations/ViolationReplyTests.cs`. On the managers' screens, `List`, `Form` and `Page` are `neko-hoa/src/app/features/board/violations/violations-page.component.spec.ts`, `record-violation.component.spec.ts` and `violation-page.component.spec.ts` next to it. Their tests name the scenario.
 
 | Scenario | Test |
 |---|---|
-| US1-AS1 | `Record.Recording_SavesIt_StartsTheHistory_AndEmailsTheOwnerOnce` |
-| US1-AS2 | `Record.Photos_AreKeptInStorage_AndServedOnlyByTheApi` and `Record.OneBadFile_RefusesTheWholeRequest` |
-| US1-AS3 | `Record.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `ViolationRulesTests` |
-| US1-AS4 | `Record.TheSameRequestTwice_RecordsOneViolation_AndSendsOneEmail`, `Record.ARetry_IsToldItWasRecorded_EvenIfTheDatePassedOrStorageIsDown` and `Record.TheSameRequestTwiceAtOnce_RecordsItOnce_AndLeavesNoPhotoBehind` |
-| US1-AS5 | `Record.AnEmailThatDidntReachTheOwner_IsShown`, the "noAddress" row |
-| US1-AS6 | `Record.TheList_ShowsOpenOnesSoonestFirst_WithSignsAndCounts`, `Record.TheList_FiltersSearchesSortsAndPages` and `Record.TheList_SortsByHome_TheWayPeopleCount_AndShows25AtATime` |
-| US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` and `Follow.OnlyAManagerOfTheCommunity_ChangesAnything` |
-| US1-AS8 | `Record.NobodyElse_MayListReadRecordOrOpenAPhoto` and `Record.AnotherCommunitysViolationOrPhoto_UnderMyOwnAddress_IsRefusedTheSameWay`; for changes, `Follow.OnlyAManagerOfTheCommunity_ChangesAnything` and `Follow.AnotherCommunitysViolation_CantBeChangedFromMine` |
-| US1-AS9 | `Record.ARetiredHome_OrACommunityThatIsntActive_TakesNoViolation`; `ArchivedCommunityWritesTheoryTests`, "violation record" |
+| US1-AS1 | `Record.Recording_SavesIt_StartsTheHistory_AndEmailsTheOwnerOnce`; `Form` |
+| US1-AS2 | `Record.Photos_AreKeptInStorage_AndServedOnlyByTheApi` and `Record.OneBadFile_RefusesTheWholeRequest`; `Page` |
+| US1-AS3 | `Record.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `ViolationRulesTests`; `Form` |
+| US1-AS4 | `Record.TheSameRequestTwice_RecordsOneViolation_AndSendsOneEmail`, `Record.ARetry_IsToldItWasRecorded_EvenIfTheDatePassedOrStorageIsDown` and `Record.TheSameRequestTwiceAtOnce_RecordsItOnce_AndLeavesNoPhotoBehind`; `Form` |
+| US1-AS5 | `Record.AnEmailThatDidntReachTheOwner_IsShown`, the "noAddress" row; `Form` and `Page` |
+| US1-AS6 | `Record.TheList_ShowsOpenOnesSoonestFirst_WithSignsAndCounts`, `Record.TheList_FiltersSearchesSortsAndPages` and `Record.TheList_SortsByHome_TheWayPeopleCount_AndShows25AtATime`; `List` |
+| US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` and `Follow.OnlyAManagerOfTheCommunity_ChangesAnything`; `List` and `Page` |
+| US1-AS8 | `Record.NobodyElse_MayListReadRecordOrOpenAPhoto` and `Record.AnotherCommunitysViolationOrPhoto_UnderMyOwnAddress_IsRefusedTheSameWay`; for changes, `Follow.OnlyAManagerOfTheCommunity_ChangesAnything` and `Follow.AnotherCommunitysViolation_CantBeChangedFromMine`; `Form` |
+| US1-AS9 | `Record.ARetiredHome_OrACommunityThatIsntActive_TakesNoViolation`; `ArchivedCommunityWritesTheoryTests`, "violation record"; `Form` |
 | US2-AS1 | `Mine.IReadMyHomesViolations_OpenOnesFirst_WithPhotosAndHistory` |
 | US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist` and `Reply.ANeighbor_CantReply_AndIsToldTheSameAsForOneThatDoesntExist` |
 | US2-AS3 | `Mine.ALinkAboutMyOtherHome_Opens` |
@@ -60,11 +60,11 @@ Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integrati
 | US2-AS6 | `Reply.AClosedViolation_TakesNoReply` |
 | US2-AS7 | `Reply.AnEmptyTooLongOrWrongReply_IsNamed_AndNotSaved` |
 | US2-AS8 | `Mine.OnceIAmNoLongerAResident_MyNextRequestIsRefused` and `Reply.SomeoneRemovedWhileReplying_IsRefused` |
-| US3-AS1 | `Follow.AMessage_IsInTheHistory_AndEmailedToTheOwnerOnce` |
-| US3-AS2 | `Follow.AnotherDate_ShowsTheOldAndTheNewOne` |
-| US3-AS3 | `Follow.Closing_SetsTodaysDate_AndEmailsTheNote` |
-| US3-AS4 | `Follow.AClosedViolation_CanOnlyBeReopened_WithAReasonAndADate` |
-| US3-AS5 | `Follow.TheHistory_NamesTheAuthorAndTimeOfEveryStatusChange_AfterTheyLeaveToo` |
-| US3-AS6 | `Follow.WhatChangedAfterIOpenedIt_StopsMyChange` |
+| US3-AS1 | `Follow.AMessage_IsInTheHistory_AndEmailedToTheOwnerOnce`; `Page` |
+| US3-AS2 | `Follow.AnotherDate_ShowsTheOldAndTheNewOne`; `Page` |
+| US3-AS3 | `Follow.Closing_SetsTodaysDate_AndEmailsTheNote`; `Page` |
+| US3-AS4 | `Follow.AClosedViolation_CanOnlyBeReopened_WithAReasonAndADate`; `Page` |
+| US3-AS5 | `Follow.TheHistory_NamesTheAuthorAndTimeOfEveryStatusChange_AfterTheyLeaveToo`; `Page` |
+| US3-AS6 | `Follow.WhatChangedAfterIOpenedIt_StopsMyChange`; `Page` |
 | US3-AS7 | `Follow.TwoManagersClosingAtOnce_CloseItOnce` |
-| US3-AS8 | `Follow.AnEmailThatFailed_IsShownAtItsEntry` |
+| US3-AS8 | `Follow.AnEmailThatFailed_IsShownAtItsEntry`; `Page` |
