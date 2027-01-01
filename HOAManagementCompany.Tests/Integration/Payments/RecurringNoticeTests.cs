@@ -113,19 +113,17 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
         // Day 5 is not the draft day, so nothing is charged.
         Assert.Equal(0, run.GetProperty("charged").GetInt32());
 
-        // Both channels (email always; SMS because opted in) are enqueued with a dedup key, Pending.
+        // Both channels (email always; SMS because opted in) are enqueued with a dedup key, and the job
+        // sends them itself instead of leaving them for the next reconcile run.
         using (var scope = Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
             var notices = await db.OutboxMessages
                 .Where(m => m.OwnerId == ownerId && m.Kind.StartsWith("variable_notice"))
                 .ToListAsync();
             Assert.Equal(2, notices.Count);
             Assert.All(notices, n => Assert.False(string.IsNullOrEmpty(n.DedupKey)));
-            Assert.All(notices, n => Assert.Equal(OutboxStatus.Pending, n.Status));
-
-            await dispatcher.DispatchPendingAsync();
+            Assert.All(notices, n => Assert.Equal(OutboxStatus.Sent, n.Status));
         }
 
         Assert.Contains(Email.Sent, m => m.Subject == "NekoHOA: upcoming automatic payment");

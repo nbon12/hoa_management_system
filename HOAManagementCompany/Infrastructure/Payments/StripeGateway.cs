@@ -155,8 +155,9 @@ public sealed class StripeGateway : IStripeGateway
             MapFunding(card?.Funding),
             card?.Brand,
             card?.Last4,
-            charge?.FailureCode,
-            charge?.FailureMessage,
+            // The intent carries the decline itself; the charge is only there when expanded.
+            pi.LastPaymentError?.Code ?? charge?.FailureCode,
+            pi.LastPaymentError?.Message ?? charge?.FailureMessage,
             pi.Metadata);
     }
 

@@ -12,12 +12,15 @@ public sealed class FakeAlertProvider(string channel) : IAlertProvider
     public string Channel { get; } = channel;
     public bool IsConfigured { get; set; } = true;
     public bool RejectSends { get; set; }
+    /// <summary>How long a send takes, to hold two dispatchers in it at once.</summary>
+    public TimeSpan SendDelay { get; set; }
     public List<AlertMessage> Sent { get; } = [];
 
-    public Task<AlertSendResult> SendAsync(AlertMessage message, CancellationToken ct = default)
+    public async Task<AlertSendResult> SendAsync(AlertMessage message, CancellationToken ct = default)
     {
-        if (RejectSends) return Task.FromResult(AlertSendResult.Fail("forced rejection"));
-        Sent.Add(message);
-        return Task.FromResult(AlertSendResult.Ok($"fake_{Sent.Count}"));
+        if (RejectSends) return AlertSendResult.Fail("forced rejection");
+        if (SendDelay > TimeSpan.Zero) await Task.Delay(SendDelay, ct);
+        lock (Sent) Sent.Add(message);
+        return AlertSendResult.Ok($"fake_{Sent.Count}");
     }
 }

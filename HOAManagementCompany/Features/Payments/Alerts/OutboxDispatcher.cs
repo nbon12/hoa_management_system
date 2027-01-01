@@ -12,7 +12,8 @@ namespace HOAManagementCompany.Features.Payments.Alerts;
 /// Drains the transactional outbox (FR-034): promptly after a webhook ack (in-process, SC-006 ≤5 min)
 /// and again from the reconcile sweep as a backstop. Each row is attempted once — a provider
 /// rejection is terminal (<see cref="OutboxStatus.Failed"/>, no retry, FR-019) so a hard-bouncing
-/// target can never wedge the queue. Every attempt records the <c>alert.sent</c> metric.
+/// target can never wedge the queue. The row is locked while it is sent, so two dispatches at once
+/// (a payment confirmation and its webhook) never deliver it twice. Every attempt records the <c>alert.sent</c> metric.
 /// </summary>
 public sealed class OutboxDispatcher(
     ApplicationDbContext db,
@@ -29,22 +30,45 @@ public sealed class OutboxDispatcher(
             .Where(m => m.Status == OutboxStatus.Pending)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
+            .Select(m => m.Id)
             .ToListAsync(ct);
 
         var delivered = 0;
-        foreach (var msg in pending)
-            if (await DispatchOneAsync(msg, ct))
+        foreach (var id in pending)
+            if (await DispatchOneAsync(id, ct))
                 delivered++;
 
         return delivered;
     }
 
-    private async Task<bool> DispatchOneAsync(OutboxMessage msg, CancellationToken ct)
+    /// <summary>
+    /// Sends one row under its row lock. A row another dispatcher holds, or has already finished, is
+    /// skipped. If this process dies mid-send the lock goes with it, and the row is sent next time.
+    /// </summary>
+    private async Task<bool> DispatchOneAsync(Guid id, CancellationToken ct)
+    {
+        AlertSendResult? result = null;   // Kept across a database retry, so the retry never resends.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var msg = await db.OutboxMessages
+                .FromSqlInterpolated($"SELECT * FROM \"OutboxMessages\" WHERE \"Id\" = {id} AND \"Status\" = {nameof(OutboxStatus.Pending)} FOR UPDATE SKIP LOCKED")
+                .FirstOrDefaultAsync(ct);
+            if (msg is null) return;
+            await db.Entry(msg).ReloadAsync(ct);   // A copy this context already tracked can be stale.
+            result = await SendAsync(msg, result, ct);
+            await tx.CommitAsync(ct);
+        });
+        return result?.Success ?? false;
+    }
+
+    private async Task<AlertSendResult> SendAsync(OutboxMessage msg, AlertSendResult? earlier, CancellationToken ct)
     {
         msg.Attempts++;
         var channel = ChannelForKind(msg.Kind);
 
-        var result = await AttemptAsync(msg, channel, ct);
+        var result = earlier ?? await AttemptAsync(msg, channel, ct);
 
         if (result.Success)
         {
@@ -62,7 +86,7 @@ public sealed class OutboxDispatcher(
 
         metrics.RecordAlertSent(channel, result.Success);
         await db.SaveChangesAsync(ct);
-        return result.Success;
+        return result;
     }
 
     private async Task<AlertSendResult> AttemptAsync(OutboxMessage msg, string channel, CancellationToken ct)

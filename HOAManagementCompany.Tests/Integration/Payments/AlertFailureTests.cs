@@ -141,6 +141,32 @@ public class AlertFailureTests(TestDatabaseFixture fixture) : AlertTestBase(fixt
         Assert.Empty(await db.OutboxMessages.Where(m => m.TransactionId == txn.Id).ToListAsync());
     }
 
+    // The draft job and the failure webhook it causes drain the outbox at nearly the same moment.
+    [Fact]
+    public async Task TwoDispatchersAtOnce_SendTheAlertOnce()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var txn = await ArrangeAsync(db, sms: false, email: true, phone: null,
+            TransactionStatus.Pending, PaymentMethod.Card, isRecurring: true);
+        await scope.ServiceProvider.GetRequiredService<WebhookProcessor>()
+            .ProcessAsync(FailedEvent(txn.StripePaymentIntentId!, "card_declined"));
+        Email.SendDelay = TimeSpan.FromMilliseconds(500);
+
+        async Task<int> DispatchAsync()
+        {
+            using var own = Services.CreateScope();
+            return await own.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync();
+        }
+        var delivered = await Task.WhenAll(DispatchAsync(), DispatchAsync());
+
+        Assert.Equal(1, delivered.Sum());
+        Assert.Single(Email.Sent);
+        var row = await db.OutboxMessages.AsNoTracking().SingleAsync(m => m.TransactionId == txn.Id);
+        Assert.Equal(OutboxStatus.Sent, row.Status);
+        Assert.Equal(1, row.Attempts);
+    }
+
     [Fact]
     public async Task ProviderRejection_IsTerminal_NotRetried()
     {

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using FastEndpoints;
 using HOAManagementCompany.Features.Payments;
+using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Models;
 using HOAManagementCompany.Features.Payments.Recurring;
 using Microsoft.Extensions.Logging;
@@ -20,7 +21,7 @@ namespace HOAManagementCompany.Features.Payments.Jobs;
 /// so a same-day re-run is safe.
 /// </summary>
 public class RunDraftsEndpoint(
-    RecurringDraftService draftService, VariableNoticeService noticeService, IOptions<JobsOptions> options)
+    RecurringDraftService draftService, VariableNoticeService noticeService, OutboxDispatcher dispatcher, IOptions<JobsOptions> options)
     : EndpointWithoutRequest<RunDraftsResponse>
 {
     public override void Configure()
@@ -55,8 +56,19 @@ public class RunDraftsEndpoint(
         var result = await draftService.RunDueDraftsAsync(asOf, ct);
         // Audit trail (FR-029): job run recorded with aggregate counts only — no per-owner PII.
         Logger.LogInformation(
-            "audit payments.jobs.run-drafts asOf {AsOf} due {Due} charged {Charged} failed {Failed} skipped {Skipped} notices {Notices}",
-            asOf, result.DueCount, result.Charged, result.Failed, result.Skipped, noticesSent);
+            "audit payments.jobs.run-drafts asOf {AsOf} due {Due} charged {Charged} pending {Pending} failed {Failed} skipped {Skipped} notices {Notices}",
+            asOf, result.DueCount, result.Charged, result.Pending, result.Failed, result.Skipped, noticesSent);
+
+        // Send the notices and failure alerts this sweep queued; reconcile is the backstop. The drafts
+        // are already recorded, so a delivery problem must not fail the job.
+        try
+        {
+            await dispatcher.DispatchPendingAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Outbox dispatch failed after run-drafts; reconcile will retry");
+        }
         await SendOkAsync(result with { NoticesSent = noticesSent }, ct);
     }
 }
