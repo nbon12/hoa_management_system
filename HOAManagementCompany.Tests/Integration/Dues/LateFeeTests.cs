@@ -588,6 +588,24 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal("2024-03-10", rule.GetProperty("firstPossible").GetString());
     }
 
+    // US2-AS7: the bank sent January's payment back after the deadline, so the next run charges the fee.
+    [Fact]
+    public async Task TheNextFee_IsToday_WhenAPaymentWasReturnedAfterTheDeadline()
+    {
+        var (s, home) = await ChargedAsync();
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        async Task<string?> NextAsync() => (await GetAsync(s.Manager, $"communities/{s.CommunityId}/dues")).GetProperty("lateFee").GetProperty("firstPossible").GetString();
+        SetDay(1, 20);
+        Assert.Equal("2024-02-16", await NextAsync());
+
+        await AddAsync(home, LedgerEntryType.Reversal, charge: 185m);
+
+        Assert.Equal("2024-01-20", await NextAsync());
+        await RunAsync();
+        Assert.Equal(["Late fee for January 2024 dues"], await FeesAsync(home));
+        Assert.Equal("2024-02-16", await NextAsync());
+    }
+
     // US2-AS10
     [Fact]
     public async Task ARetiredHome_GetsNoFee()

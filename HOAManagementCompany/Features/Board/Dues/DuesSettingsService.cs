@@ -120,6 +120,15 @@ public sealed class DuesSettingsService(ApplicationDbContext db, ICommunityScope
             .Concat(homes.Select(h => rule.LateOn(DuesSchedule.NextDueDate(h.AssessmentDueDay,
                 DuesSchedule.Start(h.DuesFrom, zone.DateAt(community.ActivatedAt), zone.DateAt(community.RestoredAt)), today, charged[h.Id].ToHashSet()))))
             .ToList();
+        // Dues that are past their deadline and became unpaid again, or that autopay held back: the next run charges the
+        // fee, or the first one after the next draft.
+        foreach (var homeId in await db.HomesPastDeadlineAsync(communityId, rule, today, ct))
+        {
+            var ledger = await db.LedgerWithClearingAsync(homeId, zone, ct);
+            var heldBack = await db.HeldBackAsync(homeId, ct);
+            if (LateFees.MonthsLate(rule, ledger, today, heldBack).Count > 0) return today;
+            if (heldBack is not null && LateFees.MonthsLate(rule, ledger, today, null).Count > 0) days.Add(heldBack.NextDraft.AddDays(1));
+        }
         return days.Count > 0 ? days.Min() : null;
     }
 }
