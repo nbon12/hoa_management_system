@@ -81,7 +81,7 @@ public sealed class StripeGateway : IStripeGateway
             Status = "paid", Limit = 100, Created = new DateRangeOptions { GreaterThanOrEqual = since.UtcDateTime },
         };
         await foreach (var payout in new PayoutService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
-            ids.Add(payout.Id);
+            if (payout.Automatic) ids.Add(payout.Id);   // Stripe can't list what a manual payout carried.
         return ids;
     }
 

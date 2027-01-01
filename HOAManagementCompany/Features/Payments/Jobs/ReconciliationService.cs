@@ -73,6 +73,9 @@ public sealed class ReconciliationService(
         return resolved;
     }
 
+    /// <summary>One Stripe call each, so a backlog is worked off over several hourly runs.</summary>
+    private const int MaxLookupsPerRun = 100;
+
     /// <summary>How far back a payment without its payout is still looked for.</summary>
     private static readonly TimeSpan PayoutWindow = TimeSpan.FromDays(30);
 
@@ -92,7 +95,7 @@ public sealed class ReconciliationService(
             .ToListAsync(ct);
         if (waiting.Count == 0) return 0;
 
-        foreach (var txn in waiting.Where(t => t.StripeBalanceTransactionId == null))
+        foreach (var txn in waiting.Where(t => t.StripeBalanceTransactionId == null).Take(MaxLookupsPerRun))
             await LogStripeErrorsAsync($"settlement of charge {txn.StripeChargeId}", () => processor.AttachSettlementAsync(txn, ct), ct);
         await db.SaveChangesAsync(ct);
 

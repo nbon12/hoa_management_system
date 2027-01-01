@@ -94,7 +94,7 @@ public interface IStripeGateway
     /// <summary>Fetches settlement detail for a charge (balance transaction, processor fee, payout).</summary>
     Task<StripeChargeResult?> GetChargeAsync(string chargeId, CancellationToken ct = default);
 
-    /// <summary>Ids of the paid payouts created since <paramref name="since"/>, newest first (FR-037).</summary>
+    /// <summary>Ids of the paid automatic payouts created since <paramref name="since"/>, newest first (FR-037).</summary>
     Task<IReadOnlyList<string>> ListPaidPayoutsAsync(DateTimeOffset since, CancellationToken ct = default);
 
     /// <summary>Ids of the balance transactions an automatic payout settled (FR-037).</summary>
