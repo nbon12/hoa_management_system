@@ -89,6 +89,20 @@ public static class LateFees
     }
 
     /// <summary>
+    /// Homes that owe something and have dues old enough for a late fee that wasn't charged yet. Whether those
+    /// dues are late and unpaid is decided per home, by <see cref="MonthsLate"/>.
+    /// </summary>
+    public static Task<List<Guid>> HomesPastDeadlineAsync(this ApplicationDbContext db, Guid communityId, LateFeeRule rule, DateOnly today, CancellationToken ct)
+    {
+        var latest = today.AddDays(-rule.Days);
+        return db.LedgerEntries.Where(e => e.Property.CommunityId == communityId && e.Property.Status != PropertyStatuses.Retired
+                && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null && e.EntryDate >= rule.From && e.EntryDate <= latest
+                && !db.LedgerEntries.Any(f => f.PropertyId == e.PropertyId && f.EntryType == LedgerEntryType.LateFee && f.DuesMonth == e.DuesMonth)
+                && db.LedgerEntries.Where(x => x.PropertyId == e.PropertyId).OrderByDescending(x => x.Sequence).Select(x => x.RunningBalance).First() > 0m)
+            .Select(e => e.PropertyId).Distinct().OrderBy(id => id).ToListAsync(ct);
+    }
+
+    /// <summary>
     /// Set while autopay has left part of what was owed for its next draft, because it was added after the notice
     /// (FR-015a). Null when that draft failed or was returned, or the schedule was cancelled since.
     /// </summary>

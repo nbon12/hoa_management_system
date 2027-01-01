@@ -102,19 +102,35 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
         Assert.Equal([185m], await DraftAsync(home, 1, 24));
     }
 
+    /// <summary>Saves the schedule again, as the resident does, here with only the draft day and the limit.</summary>
+    private Task SaveAsync(Guid autopay, int draftDay, DateOnly today) => WithDbAsync(async db =>
+    {
+        var schedule = await db.RecurringPayments.FirstAsync(r => r.Id == autopay);
+        schedule.DraftDay = draftDay;
+        await WithServiceAsync<RecurringDraftService, object>(async drafts => await drafts.PreviewSavedAsync(schedule, today));
+        await db.SaveChangesAsync();
+    });
+
+    // The resident only replaced their card.
+    [Fact]
+    public async Task SavingTheScheduleAgainAfterItsNotice_KeepsTheAnnouncedLimit()
+    {
+        var (_, home, autopay) = await AutopayAsync(draftDay: 24, lateAfter: 0);
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 14));
+        await AddAsync(home, LedgerEntryType.Adjustment, charge: 2_000m);
+        await SaveAsync(autopay, draftDay: 24, Day(1, 20));
+
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 21));
+        Assert.Equal([185m], await DraftAsync(home, 1, 24));
+    }
+
     // The draft was announced for the 14th, and then moved.
     [Fact]
     public async Task ADraftMovedToALaterDay_GetsItsOwnNotice()
     {
         var (_, home, autopay) = await AutopayAsync(draftDay: 14, lateAfter: 0);
         Assert.Equal(1, await NoticesAsync(autopay, 1, 4));
-        await WithDbAsync(async db =>
-        {
-            var schedule = await db.RecurringPayments.FirstAsync(r => r.Id == autopay);
-            schedule.DraftDay = 28;
-            await WithServiceAsync<RecurringDraftService, object>(async drafts => await drafts.PreviewSavedAsync(schedule, Day(1, 5)));
-            await db.SaveChangesAsync();
-        });
+        await SaveAsync(autopay, draftDay: 28, Day(1, 5));
         await AddAsync(home, LedgerEntryType.Adjustment, charge: 2_000m);
 
         Assert.Equal(2, await NoticesAsync(autopay, 1, 18));
@@ -140,6 +156,23 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
 
         Assert.Equal(1, await NoticesAsync(autopay, 2, 1));
         Assert.Equal([185m], await DraftAsync(home, 2, 1));
+    }
+
+    // A community that is set to no lead time still tells the resident the day before.
+    [Fact]
+    public async Task NoLeadTime_StillAnnouncesTheDraftADayAhead()
+    {
+        var (s, home, autopay) = await AutopayAsync(draftDay: 24, lateAfter: 0);
+        await WithDbAsync(async db =>
+        {
+            db.HoaPaymentConfigs.Add(new HoaPaymentConfig { Id = Guid.NewGuid(), CommunityId = s.CommunityId, VariableNoticeLeadDays = 0 });
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal(0, await NoticesAsync(autopay, 1, 22));
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 23));
+        await AddAsync(home, LedgerEntryType.Adjustment, charge: 2_000m);
+
+        Assert.Equal([185m], await DraftAsync(home, 1, 24));
     }
 
     // A paid-up home gets no notice, so its draft takes nothing that it wasn't told about.
@@ -274,7 +307,7 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
     [Fact]
     public async Task ADraftLimitedToNothing_IsExcusedToo()
     {
-        var (_, home, autopay) = await AutopayAsync(draftDay: 1);
+        var (s, home, autopay) = await AutopayAsync(draftDay: 1);
         await AddAsync(home, LedgerEntryType.Payment, payment: 370m);   // January's and February's dues
         Assert.Equal(0, await NoticesAsync(autopay, 1, 22));
         await WithDbAsync(db => db.Properties.Where(p => p.Id == home).ExecuteUpdateAsync(u => u.SetProperty(p => p.MonthlyAssessment, 200m)));
@@ -285,6 +318,8 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
         SetDay(2, 29);
         await RunAsync();
         Assert.Empty(await FeesAsync(home));
+        // The settings page names the first day after the next draft.
+        Assert.Equal("2024-03-02", (await GetAsync(s.Manager, $"communities/{s.CommunityId}/dues")).GetProperty("lateFee").GetProperty("firstPossible").GetString());
         SetDay(3, 2);
         await RunAsync();
         Assert.Equal(["Late fee for February 2024 dues"], await FeesAsync(home));
