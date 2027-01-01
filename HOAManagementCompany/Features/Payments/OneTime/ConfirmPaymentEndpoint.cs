@@ -1,4 +1,3 @@
-using System.Globalization;
 using FastEndpoints;
 using FluentValidation;
 using HOAManagementCompany.Domain.Entities;
@@ -6,6 +5,7 @@ using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
+using HOAManagementCompany.Features.Payments.Webhooks;
 using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +25,8 @@ namespace HOAManagementCompany.Features.Payments.OneTime;
 /// </summary>
 public class ConfirmPaymentEndpoint(ResidentAccess access, 
     IStripeGateway gateway, ApplicationDbContext db, LedgerService ledger, IdempotencyService idempotency,
-    AlertService alerts, OutboxDispatcher dispatcher)
+    AlertService alerts, OutboxDispatcher dispatcher, DeclinedPaymentRecorder declines,
+    WebhookProcessor processor)
     : Endpoint<ConfirmPaymentRequest, ConfirmPaymentResponse>
 {
     public override void Configure()
@@ -53,20 +54,25 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         var pi = await gateway.GetPaymentIntentAsync(req.PaymentIntentId, ct);
 
         // Server-authoritative amounts: trust the metadata we stamped at intent creation, not the client.
-        if (pi.Metadata is null
-            || !pi.Metadata.TryGetValue("propertyId", out var metaProperty)
-            || !Guid.TryParse(metaProperty, out var intentProperty)
-            || intentProperty != propertyId)
+        var intent = IntentDetails.From(pi.Metadata);
+        if (intent is null || intent.PropertyId != propertyId)
         {
             await SendForbiddenAsync(ct);
             return;
         }
+        var (_, gross, fee, _) = intent;
+        var method = intent.ChargedMethod(pi.PaymentMethodType);
 
-        var gross = ParseDecimal(pi.Metadata, "grossAmount");
-        var fee = ParseDecimal(pi.Metadata, "feeAmount");
-        var method = pi.Metadata.TryGetValue("method", out var m) && m.Equals(nameof(PaymentMethod.Ach), StringComparison.OrdinalIgnoreCase)
-            ? PaymentMethod.Ach
-            : PaymentMethod.Card;
+        // A decline is a row of its own, so that a retry on this intent can still be recorded (FR-007).
+        if (MapStatus(pi.Status) == TransactionStatus.Failed)
+        {
+            var declined = await declines.RecordAsync(intent, pi.Id, pi.Currency, pi.Decline ?? new StripeDecline(
+                pi.LatestChargeId, null, pi.PaymentMethodType, pi.CardFunding, pi.CardBrand ?? pi.BankName, pi.Last4,
+                pi.FailureCode, pi.FailureMessage), ct);
+            if (declined is null) { await SendNotFoundAsync(ct); return; }
+            await SendOkAsync(Map(declined), ct);
+            return;
+        }
 
         var ownerId = await db.Owners.Where(o => o.PropertyId == propertyId).Select(o => o.Id).FirstOrDefaultAsync(ct);
 
@@ -82,11 +88,11 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             FeeAmount = fee,
             Total = gross + fee,
             Currency = pi.Currency,
-            Status = MapStatus(pi.Status),
+            // A bank payment is only ever settled by SettleSucceededAsync, which checks the amount (018 FR-B5).
+            Status = method == PaymentMethod.Ach ? TransactionStatus.Pending : MapStatus(pi.Status),
             PaymentMethod = method,
             CardFunding = pi.CardFunding,
-            FailureCode = pi.FailureCode,
-            FailureMessage = pi.FailureMessage,
+            MaskedMethod = ReceiptFactory.MaskMethod(method, pi.CardBrand ?? pi.BankName, pi.Last4),
             IdempotencyKey = HttpContext.Request.Headers[IdempotencyService.HeaderName].FirstOrDefault(),
         };
 
@@ -110,11 +116,11 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
 
                 // A card charge is settled at confirm → write the ledger payment + receipt now. ACH is still
                 // processing (Pending): its ledger entry waits for the settlement webhook to avoid double-posting.
-                if (txn.Status == TransactionStatus.Succeeded && method == PaymentMethod.Card)
+                if (txn.Status == TransactionStatus.Succeeded)
                 {
                     await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
                         $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
-                    receipt = await alerts.IssueReceiptAsync(txn, pi.CardBrand, pi.Last4, ct: ct);
+                    receipt = await alerts.IssueReceiptAsync(txn, ct: ct);
                     await db.SaveChangesAsync(ct);
                 }
 
@@ -136,6 +142,20 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             return;
         }
         txn.Receipt = receipt;
+        if (method == PaymentMethod.Ach && MapStatus(pi.Status) == TransactionStatus.Succeeded)
+        {
+            // Already settled, and its webhook may have gone by before this row existed. If this fails, the
+            // payment is recorded as Pending and the hourly sweep settles it.
+            try
+            {
+                await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
+                receipt = txn.Receipt;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Settling transaction {TransactionId} at confirm failed; the sweep will retry", txn.Id);
+            }
+        }
         // Audit trail (FR-029): record the financial-record write with non-PII identifiers only —
         // no card/bank data, names, or amounts-as-PII. Serilog ships this to the structured sink.
         Logger.LogInformation(
@@ -169,7 +189,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         txn.GrossAmount,
         txn.FeeAmount,
         txn.Total,
-        txn.Receipt?.MaskedMethod ?? (txn.PaymentMethod == PaymentMethod.Ach ? "ACH" : "Card"),
+        txn.Receipt?.MaskedMethod ?? ReceiptFactory.LabelFor(txn),
         txn.Receipt?.ConfirmationNumber,
         txn.Receipt?.Id);
 
@@ -179,11 +199,6 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         "processing" => TransactionStatus.Pending,
         _ => TransactionStatus.Failed,
     };
-
-    private static decimal ParseDecimal(IReadOnlyDictionary<string, string> metadata, string key) =>
-        metadata.TryGetValue(key, out var v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)
-            ? d
-            : 0m;
 }
 
 public class ConfirmPaymentValidator : Validator<ConfirmPaymentRequest>

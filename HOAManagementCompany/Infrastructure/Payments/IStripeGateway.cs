@@ -48,7 +48,25 @@ public sealed record StripePaymentIntentResult(
     string? Last4,
     string? FailureCode = null,
     string? FailureMessage = null,
-    IReadOnlyDictionary<string, string>? Metadata = null);
+    IReadOnlyDictionary<string, string>? Metadata = null,
+    string? BankName = null,
+    StripeDecline? Decline = null);
+
+/// <summary>
+/// The latest failed attempt on a PaymentIntent, from the error itself. The intent's latest charge can't
+/// tell attempts apart: a failed 3D Secure check creates no charge and leaves an earlier one in place.
+/// </summary>
+public sealed record StripeDecline(
+    string? ChargeId, string? MethodId, string? MethodType, CardFunding? Funding, string? BrandOrBank,
+    string? Last4, string? Code, string? Message)
+{
+    public static StripeDecline? From(Stripe.StripeError? error) => error is null ? null : new(
+        error.Charge, error.PaymentMethod?.Id, error.PaymentMethod?.Type,
+        StripeGateway.MapFunding(error.PaymentMethod?.Card?.Funding),
+        error.PaymentMethod?.Card?.Brand ?? error.PaymentMethod?.UsBankAccount?.BankName,
+        error.PaymentMethod?.Card?.Last4 ?? error.PaymentMethod?.UsBankAccount?.Last4,
+        error.Code, error.Message);
+}
 
 /// <summary>Settlement detail for reconciliation (FR-037).</summary>
 public sealed record StripeChargeResult(
@@ -92,6 +110,12 @@ public interface IStripeGateway
 
     /// <summary>Fetches settlement detail for a charge (balance transaction, processor fee, payout).</summary>
     Task<StripeChargeResult?> GetChargeAsync(string chargeId, CancellationToken ct = default);
+
+    /// <summary>Ids of the paid automatic payouts created since <paramref name="since"/>, newest first (FR-037).</summary>
+    Task<IReadOnlyList<string>> ListPaidPayoutsAsync(DateTimeOffset since, CancellationToken ct = default);
+
+    /// <summary>Ids of the balance transactions an automatic payout settled (FR-037).</summary>
+    Task<IReadOnlyList<string>> ListPayoutBalanceTransactionsAsync(string payoutId, CancellationToken ct = default);
 
     /// <summary>Verifies the webhook signature and returns the parsed event, or throws on failure.</summary>
     Event ConstructEvent(string json, string signatureHeader);

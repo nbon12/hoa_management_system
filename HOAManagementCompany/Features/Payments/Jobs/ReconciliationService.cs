@@ -73,6 +73,64 @@ public sealed class ReconciliationService(
         return resolved;
     }
 
+    /// <summary>One Stripe call each, so a backlog is worked off over several hourly runs.</summary>
+    private const int MaxLookupsPerRun = 100;
+
+    /// <summary>
+    /// How long after its last change a payment's payout is still looked for. Longer than a monthly payout
+    /// schedule, and not counted from the payment itself: one held for review can settle weeks later.
+    /// </summary>
+    private static readonly TimeSpan PayoutWindow = TimeSpan.FromDays(60);
+
+    /// <summary>
+    /// Fills in the settlement references a settled payment is still missing (FR-037): first the charge's
+    /// balance transaction, which the success webhook can't store when it arrives before the payment is
+    /// recorded, then the payout that carried it to the bank. A payment has no payout until days after it
+    /// settles, so this runs in the hourly sweep. Returns the number of payments matched to a payout.
+    /// </summary>
+    public async Task<int> CapturePayoutsAsync(CancellationToken ct = default)
+    {
+        var since = DateTimeOffset.UtcNow - PayoutWindow;
+        var waiting = await db.PaymentTransactions
+            .Where(t => t.StripePayoutId == null && t.StripeChargeId != null && t.UpdatedAt >= since
+                     && t.Status != TransactionStatus.Pending && t.Status != TransactionStatus.Failed)
+            .OrderBy(t => t.CreatedAt)
+            .ToListAsync(ct);
+        if (waiting.Count == 0) return 0;
+
+        foreach (var txn in waiting.Where(t => t.StripeBalanceTransactionId == null).Take(MaxLookupsPerRun))
+            await LogStripeErrorsAsync($"settlement of charge {txn.StripeChargeId}", () => processor.AttachSettlementAsync(txn, ct), ct);
+        await db.SaveChangesAsync(ct);
+
+        IReadOnlyList<string> payouts = [];
+        await LogStripeErrorsAsync("paid payouts", async () =>
+            payouts = await gateway.ListPaidPayoutsAsync(waiting[0].CreatedAt, ct), ct);
+
+        var captured = 0;
+        foreach (var payoutId in payouts)
+            await LogStripeErrorsAsync($"payout {payoutId}", async () =>
+            {
+                var settled = await gateway.ListPayoutBalanceTransactionsAsync(payoutId, ct);
+                captured += await db.PaymentTransactions
+                    .Where(t => t.StripePayoutId == null && settled.Contains(t.StripeBalanceTransactionId!))
+                    .ExecuteUpdateAsync(u => u.SetProperty(t => t.StripePayoutId, payoutId), ct);
+            }, ct);
+        return captured;
+    }
+
+    // Bookkeeping only: a Stripe error here is logged and the next hourly run tries again.
+    private async Task LogStripeErrorsAsync(string what, Func<Task> work, CancellationToken ct)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Reconcile could not read {What} from Stripe", what);
+        }
+    }
+
     /// <summary>
     /// Re-processes durable inbox events still in <see cref="WebhookProcessingStatus.Received"/>,
     /// dead-lettering after <see cref="MaxWebhookAttempts"/> failed attempts. Leaves recent ones alone,

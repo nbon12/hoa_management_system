@@ -280,8 +280,8 @@ public sealed class RecurringDraftService(
         };
         // The schedule's own card or account only describes the charge if that is what was charged.
         var (brand, last4, funding) = method == r.Method
-            ? (result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, result.CardFunding ?? r.MethodFunding)
-            : (result.CardBrand, result.Last4, result.CardFunding);
+            ? (result.CardBrand ?? result.BankName ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, result.CardFunding ?? r.MethodFunding)
+            : (result.CardBrand ?? result.BankName, result.Last4, result.CardFunding);
         var methodLabel = method == PaymentMethod.Card ? "Card" : "ACH";
         var txnId = Guid.NewGuid();
 
@@ -318,6 +318,7 @@ public sealed class RecurringDraftService(
                     Status = txnStatus,
                     PaymentMethod = method,
                     CardFunding = funding,
+                    MaskedMethod = ReceiptFactory.MaskMethod(method, brand, last4),
                     FailureCode = result.FailureCode,
                     FailureMessage = result.FailureMessage,
                     IsRecurring = true,
@@ -342,7 +343,7 @@ public sealed class RecurringDraftService(
 
                 if (txnStatus == TransactionStatus.Succeeded)
                 {
-                    await alerts.IssueReceiptAsync(txn, brand, last4, draftDate, ct);
+                    await alerts.IssueReceiptAsync(txn, draftDate, ct);
                     await ledger.AddPaymentAsync(r.PropertyId, txnId, fee.Gross,
                         $"Auto-Pay – {methodLabel} – {txn.StripeChargeId}",
                         entryDate: draftDate, ct: ct);

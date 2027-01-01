@@ -68,7 +68,9 @@ review screen never displays or transmits raw card/bank numbers.
    only, and the ledger entry is deferred until the success webhook confirms settlement.
 3. **Given** a card that the processor declines, **When** the resident confirms, **Then**
    a transaction record with status "Failed" and the failure reason is written, and the
-   resident sees a clear error without losing their place in the wizard.
+   resident sees a clear error without losing their place in the wizard. **When** they retry on the
+   same payment and it succeeds, **Then** the success is recorded as its own transaction and the
+   declined attempt stays on record, whichever of the two the processor reports first.
 4. **Given** any point in the flow, **When** the request reaches the backend, **Then** the
    payload contains a tokenized payment-method reference — never a raw card or bank number.
 5. **Given** a card payment that succeeds, **When** the resident confirms it, repeats the confirm,
@@ -488,7 +490,7 @@ masked content; confirm no alert is sent when the resident has not opted in.
 
 - **FR-037**: Each transaction MUST capture the processor settlement references needed for
   financial reconciliation — balance-transaction id, the processor's own processing fee, and
-  the payout id — so ledger entries (recorded gross at charge time) can be reconciled against
+  the payout id, filled in by the reconciliation sweep once the payout is paid — so ledger entries (recorded gross at charge time) can be reconciled against
   the processor's batched, net payouts.
 - **FR-038**: Ledger entries MUST carry an optional fund/GL category code (operating /
   reserve / fee-income / etc.) so fund accounting and future accounting-software export are

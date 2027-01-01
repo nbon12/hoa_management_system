@@ -270,7 +270,7 @@ Returns the paginated transaction audit trail for the resident's property.
 }
 ```
 
-**Note**: `maskedMethod` comes from the transaction's receipt (e.g. `Visa •• 4242`); before a receipt exists it is the generic `Card` or `ACH`. Raw payment method details are never stored.
+**Note**: `maskedMethod` is the brand or bank name and last 4 (e.g. `Visa •• 4242`, `Chase •• 6789`), also while an ACH payment is pending. It is the generic `Card` or `ACH` when Stripe gave no details, or on older rows without a receipt. Raw payment method details are never stored.
 
 ---
 
@@ -336,6 +336,7 @@ Stripe webhook endpoint. Unauthenticated by JWT — authenticated by Stripe sign
 3. Durably capture into `WebhookEventInbox` by `StripeEventId` (unique); if it already exists and is `Processed`, return `200` immediately (duplicate); a `Received` row is processed again. Processing runs in the same request after the capture is saved, and `200` is returned whether processing succeeds or fails (a failure leaves the row `Received` for the reconcile retry) (FR-032).
 4. Route by `event.Type`:
    - `payment_intent.succeeded` → transition `PaymentTransaction` to Succeeded; write `LedgerEntry` if was Pending (ACH settlement). If the amount received differs from the total, write no credit and hold the payment for review (018 FR-B5, PR #399)
+   - `payment_intent.payment_failed` for a declined one-time card → one `Failed` transaction per declined attempt, leaving any payment that succeeded on the same intent alone (see webhook-events.md)
    - `payment_intent.payment_failed` → transition to Failed; store `FailureCode` + `FailureMessage`; trigger alert if recurring + opted in
    - `charge.refunded` → `PartiallyRefunded`/`Refunded` from the cumulative `amount_refunded`; compensating `Refund` ledger entry
    - `charge.dispute.created` → `Disputed`; compensating `Chargeback` entry
@@ -460,7 +461,11 @@ alone (018 FR-B5, PR #399).
 events are retried once they are 10 minutes old, so never while their own request may still be running. A
 payment Stripe can't answer for stays `Pending` and doesn't hold up the rest.
 
-**Response 200**: `{ "resolvedAchTransactions": 3, "retriedWebhooks": 1, "dispatchedAlerts": 5 }`
+**Response 200**: `{ "resolvedAchTransactions": 3, "retriedWebhooks": 1, "dispatchedAlerts": 5, "capturedPayouts": 4 }`
+
+`capturedPayouts` counts payments whose Stripe payout was recorded in this run (FR-037). It reads Stripe's
+paid payouts, so no `payout.paid` webhook is needed. A restricted Stripe key needs read access to
+Payouts and Balance transactions.
 
 ---
 

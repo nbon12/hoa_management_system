@@ -1,4 +1,5 @@
 using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Services;
 using Xunit;
 
@@ -15,22 +16,22 @@ public class ReceiptFactoryTests
         Assert.Equal(conf.ToUpperInvariant(), conf);
     }
 
-    [Fact]
-    public void MaskMethod_Card_FormatsBrandAndLast4()
-    {
-        Assert.Equal("Visa •• 4242", ReceiptFactory.MaskMethod("visa", "4242"));
-    }
+    [Theory]
+    [InlineData(PaymentMethod.Card, "visa", "4242", "Visa •• 4242")]
+    [InlineData(PaymentMethod.Card, null, "1111", "Card •• 1111")]
+    [InlineData(PaymentMethod.Card, null, null, "Card")]
+    [InlineData(PaymentMethod.Ach, "STRIPE TEST BANK", "6789", "STRIPE TEST BANK •• 6789")]
+    [InlineData(PaymentMethod.Ach, null, "6789", "Bank •• 6789")]
+    [InlineData(PaymentMethod.Ach, null, null, "ACH")]
+    public void MaskMethod_ShowsBrandOrBankAndLast4(PaymentMethod method, string? name, string? last4, string expected) =>
+        Assert.Equal(expected, ReceiptFactory.MaskMethod(method, name, last4));
 
     [Fact]
-    public void MaskMethod_NullBrand_FallsBackToCard()
+    public void MaskMethod_LongBankName_FitsTheColumn()
     {
-        Assert.Equal("Card •• 1111", ReceiptFactory.MaskMethod(null, "1111"));
-    }
-
-    [Fact]
-    public void MaskMethod_NoLast4_IsAch()
-    {
-        Assert.Equal("ACH", ReceiptFactory.MaskMethod("visa", null));
+        var label = ReceiptFactory.MaskMethod(PaymentMethod.Ach, new string('B', 90), "6789");
+        Assert.True(label.Length <= 50);
+        Assert.EndsWith(" •• 6789", label);
     }
 
     [Fact]
@@ -43,9 +44,10 @@ public class ReceiptFactoryTests
             GrossAmount = 250m,
             FeeAmount = 7.50m,
             Total = 257.50m,
+            MaskedMethod = "Mastercard •• 5555",
         };
 
-        var receipt = ReceiptFactory.Create(txn, "mastercard", "5555");
+        var receipt = ReceiptFactory.Create(txn);
 
         Assert.Equal(txn.Id, receipt.TransactionId);
         Assert.Equal(txn.OwnerId, receipt.OwnerId);

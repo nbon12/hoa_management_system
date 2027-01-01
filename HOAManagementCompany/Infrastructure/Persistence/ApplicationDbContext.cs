@@ -441,7 +441,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.IdempotencyKey).HasMaxLength(255);
             e.Property(x => x.Currency).HasMaxLength(3);
             e.Property(x => x.FailureCode).HasMaxLength(100);
-            e.Property(x => x.ReturnCode).HasMaxLength(10);
+            e.Property(x => x.ReturnCode).HasMaxLength(100);   // Stripe codes ("insufficient_funds"), not only NACHA's R01.
+            e.Property(x => x.MaskedMethod).HasMaxLength(50);
             e.Property(x => x.GrossAmount).HasColumnType("decimal(10,2)");
             e.Property(x => x.FeeAmount).HasColumnType("decimal(10,2)");
             e.Property(x => x.Total).HasColumnType("decimal(10,2)");

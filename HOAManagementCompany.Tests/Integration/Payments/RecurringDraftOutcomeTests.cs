@@ -241,10 +241,11 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
             id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
         });
 
-        await PostFailedAsync(intentId, "R01");
+        await PostFailedAsync(intentId, "insufficient_funds");
 
         var returned = await ReadAsync();
         Assert.Equal(TransactionStatus.Returned, returned.Transaction.Status);
+        Assert.Equal("insufficient_funds", returned.Transaction.ReturnCode);   // Stripe's own code, longer than R01
         Assert.Equal(DraftStatus.Failed, returned.Draft.Status);
         Assert.Equal(100m, returned.Ledger.Single(e => e.EntryType == LedgerEntryType.Reversal).ChargeAmount);
         Assert.Equal(2, returned.Alerts.Count);

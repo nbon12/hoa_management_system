@@ -11,21 +11,26 @@ public static class ReceiptFactory
     public static string NewConfirmationNumber() =>
         $"CONF-{Guid.NewGuid():N}"[..15].ToUpperInvariant();
 
-    /// <summary>Masked method label, e.g. <c>Visa •• 4242</c> or <c>ACH</c>.</summary>
-    public static string MaskMethod(string? cardBrand, string? last4) =>
-        last4 is not null
-            ? $"{Capitalize(cardBrand) ?? "Card"} •• {last4}"
-            : "ACH";
+    /// <summary>
+    /// Masked method label (FR-004c): <c>Visa •• 4242</c> or <c>Chase •• 6789</c>, and plain <c>Card</c>
+    /// or <c>ACH</c> when the processor gave no details.
+    /// </summary>
+    public static string MaskMethod(PaymentMethod method, string? brandOrBank, string? last4)
+    {
+        if (string.IsNullOrEmpty(last4)) return method == PaymentMethod.Ach ? "ACH" : "Card";
+        var name = Capitalize(brandOrBank) ?? (method == PaymentMethod.Ach ? "Bank" : "Card");
+        return $"{(name.Length > 40 ? name[..40].TrimEnd() : name)} •• {last4}";   // Bank names can be long.
+    }
 
-    private static string LabelFor(PaymentTransaction txn, string? cardBrand, string? last4) =>
-        last4 is null && txn.PaymentMethod == PaymentMethod.Card ? "Card" : MaskMethod(cardBrand, last4);
+    /// <summary>The label for a transaction, including one recorded before labels were stored.</summary>
+    public static string LabelFor(PaymentTransaction txn) => txn.MaskedMethod ?? MaskMethod(txn.PaymentMethod, null, null);
 
-    public static Receipt Create(PaymentTransaction txn, string? cardBrand = null, string? last4 = null) => new()
+    public static Receipt Create(PaymentTransaction txn) => new()
     {
         TransactionId = txn.Id,
         OwnerId = txn.OwnerId,
         ConfirmationNumber = NewConfirmationNumber(),
-        MaskedMethod = LabelFor(txn, cardBrand, last4),
+        MaskedMethod = LabelFor(txn),
         GrossAmount = txn.GrossAmount,
         FeeAmount = txn.FeeAmount,
         Total = txn.Total,
@@ -34,7 +39,7 @@ public static class ReceiptFactory
             txn.GrossAmount,
             txn.FeeAmount,
             txn.Total,
-            method = LabelFor(txn, cardBrand, last4),
+            method = LabelFor(txn),
         }),
     };
 
