@@ -99,7 +99,7 @@ As an editor, I ask residents if they're coming, and I see how many and who. As 
 ### Edge Cases
 
 - **A time that a clock change skips** (2:30 AM on the day clocks go forward) is refused at the field. One that happens twice means the second one, in standard time.
-- **The community's time zone changes after an event was added**: the event keeps its moment, and is shown in the new zone.
+- **The community's time zone changes after an event was added**: the event keeps its moment, and is shown in the new zone. Times typed in a form that still shows the old zone are refused, so that nothing moves by accident.
 - **A scheduled post is opened after its time came**: it is now published, so its publishing choices are gone. Saving an older copy of the form is refused with `POST_CHANGED` if it was changed, and otherwise saves the text and leaves the publishing time alone.
 - **An editor stops asking for answers**: residents can't answer any more. The answers are kept, and the people who are going still hear if the event changes.
 - **The community isn't Active yet**: editors can prepare and publish posts. Nobody is emailed, because nobody lives there yet, and posts from that time aren't emailed later.

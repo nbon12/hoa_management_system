@@ -94,4 +94,10 @@ public class PostRulesTests
         Assert.Equal(DateTimeOffset.Parse(dayStart), time.StartOfDay(DateTimeOffset.Parse(utc)));
         Assert.Null(time.ToText(null));
     }
+
+    [Theory]
+    [InlineData("2027-11-01T04:30:00Z", "2027-11-08T05:00:00Z")] // 12:30 AM, clocks go back on the 7th
+    [InlineData("2027-03-09T04:30:00Z", "2027-03-15T04:00:00Z")] // 11:30 PM on the 8th, clocks go forward on the 14th
+    public void AWeekIsSevenCalendarDays_WhenClocksChange(string now, string end) =>
+        Assert.Equal(DateTimeOffset.Parse(end), new CommunityTime("America/New_York").StartOfDay(DateTimeOffset.Parse(now), days: 7));
 }

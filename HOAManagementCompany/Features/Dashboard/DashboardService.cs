@@ -46,7 +46,7 @@ public class DashboardService(ApplicationDbContext db, TimeProvider clock)
 
         // Days start at midnight in the community, so tonight's event isn't tomorrow's.
         var weekStart = time.StartOfDay(now);
-        var weekEnd = time.StartOfDay(now.AddDays(7));
+        var weekEnd = time.StartOfDay(now, days: 7);
         var thisWeekEvents = await db.CalendarEvents.VisibleToResidents(now)
             .Where(e => e.CommunityId == communityId && e.EventDate >= weekStart && e.EventDate < weekEnd)
             .OrderBy(e => e.EventDate)

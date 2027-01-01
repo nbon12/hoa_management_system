@@ -336,6 +336,19 @@ public class AnnouncementPostsTests(TestDatabaseFixture fixture) : PostsTestBase
     }
 
     [Fact]
+    public async Task APublishedPost_NeedsNoPublishingChoice()
+    {
+        var s = await SetupAsync();
+        var id = Id(await AddAsync(s.Manager, s.CommunityId, "announcements", Announcement()));
+
+        var res = await PutAsync(s.Manager, s.CommunityId, "announcements", id,
+            new { title = "Pool opens Sunday", body = "At noon.", category = "Events", version = 1 });
+
+        res.EnsureSuccessStatusCode();
+        Assert.Equal(["Pool opens Sunday"], await FeedAsync(s.Resident));
+    }
+
+    [Fact]
     public async Task SavingWithoutAChange_KeepsTheVersion()
     {
         var s = await SetupAsync();

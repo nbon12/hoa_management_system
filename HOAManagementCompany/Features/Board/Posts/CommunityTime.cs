@@ -31,10 +31,13 @@ public sealed class CommunityTime(string zoneId)
     public string? ToText(DateTimeOffset? at) =>
         at is { } moment ? TimeZoneInfo.ConvertTime(moment, _zone).ToString(Format, CultureInfo.InvariantCulture) : null;
 
-    /// <summary>The moment the community's day that contains <paramref name="at"/> began.</summary>
-    public DateTimeOffset StartOfDay(DateTimeOffset at)
+    /// <summary>
+    /// The moment the community's day that contains <paramref name="at"/> began, or the day <paramref name="days"/>
+    /// later. Days are counted on the calendar, because the ones on which clocks change aren't 24 hours long.
+    /// </summary>
+    public DateTimeOffset StartOfDay(DateTimeOffset at, int days = 0)
     {
-        var midnight = TimeZoneInfo.ConvertTime(at, _zone).Date;
+        var midnight = TimeZoneInfo.ConvertTime(at, _zone).Date.AddDays(days);
         return new DateTimeOffset(midnight, _zone.GetUtcOffset(midnight)).ToUniversalTime();
     }
 }

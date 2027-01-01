@@ -103,7 +103,7 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
         var p = PostRules.Clean(input);
         return SaveAsync(user, p, isNew, db.Announcements, (post, time, now) =>
         {
-            Refuse(PostRules.Check(p, IsDraft(post, p, now)).Concat(PublishTimes(post, p, null, time, now)));
+            Refuse(PostRules.Check(Settled(post, p, now), IsDraft(post, p, now)).Concat(PublishTimes(post, p, null, time, now)));
             var changed = new List<string>();
             Set(changed, "title", p.Title!, post.Title, v => post.Title = v);
             Set(changed, "body", p.Body!, post.Body, v => post.Body = v);
@@ -126,11 +126,13 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
         var p = PostRules.Clean(input);
         return SaveAsync(user, p, isNew, db.CalendarEvents.Include(e => e.Rsvps), (post, time, now) =>
         {
-            var startsAt = time.Parse(p.StartsAt);
+            var typed = time.Parse(p.StartsAt);
+            // The form shows whole minutes, so the same minute means the start wasn't touched: keep what is stored.
+            var untouched = typed is not null && post.EventDate != default && time.ToText(typed) == time.ToText(post.EventDate);
+            var startsAt = untouched ? post.EventDate : typed;
             // An event that is over, or a draft whose day has passed, can still be corrected (US2-AS3).
-            var kept = startsAt is not null && startsAt == post.EventDate && (IsPublished(post, now) || IsDraft(post, p, now));
-            var start = kept ? null : PostRules.Start(startsAt, now);
-            Refuse(PostRules.Check(p, IsDraft(post, p, now)).Concat(start is null ? PublishTimes(post, p, startsAt, time, now) : [start]));
+            var start = untouched && (IsPublished(post, now) || IsDraft(post, p, now)) ? null : PostRules.Start(startsAt, now);
+            Refuse(PostRules.Check(Settled(post, p, now), IsDraft(post, p, now)).Concat(start is null ? PublishTimes(post, p, startsAt, time, now) : [start]));
             var changed = new List<string>();
             Set(changed, "title", p.Title!, post.Title, v => post.Title = v);
             Set(changed, "startsAt", startsAt!.Value, post.EventDate, v => post.EventDate = v);
@@ -155,11 +157,18 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
         if (!isNew && p.Version is null)
             throw CompanyErrors.Validation(new CompanyErrors.FieldError("version", "Send the version you opened."));
         var actor = HomeService.Actor(user);
+        // Chosen once: if the database connection drops after the commit, the lock runs the body again, and
+        // it must find the post it already added.
+        var newId = p.Id is { } given && given != Guid.Empty ? given : Guid.NewGuid();
         return await WriteAsync(user, p.CommunityId, async now =>
         {
             var time = await CommunityTime.ForAsync(db, p.CommunityId, ct);
+            if (p.TimeZoneId is { Length: > 0 } shown && shown != time.ZoneId && (p is EventInput || p.Publish == PublishChoice.At))
+                throw new DomainException("TIME_ZONE_CHANGED",
+                    "The community's time zone changed while you were editing, so the times here may be wrong. Reload the page and check them.",
+                    StatusCodes.Status409Conflict);
             var post = isNew
-                ? p.Id is { } id ? await posts.FirstOrDefaultAsync(x => x.Id == id, ct) : null
+                ? await posts.FirstOrDefaultAsync(x => x.Id == newId, ct)
                 : await FindAsync(posts, p.CommunityId, p.PostId, ct);
             var repeated = isNew && post is not null;
             if (repeated && (post!.CommunityId != p.CommunityId || post.RemovedAt is not null))
@@ -168,7 +177,7 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
                 throw Changed();
 
             var created = post is null;
-            post ??= new T { Id = p.Id is { } given && given != Guid.Empty ? given : Guid.NewGuid(), CommunityId = p.CommunityId, CreatedByUserId = actor };
+            post ??= new T { Id = newId, CommunityId = p.CommunityId, CreatedByUserId = actor };
             var changed = apply(post, time, now);
             if (!IsPublished(post, now))
                 Set(changed, "publishedAt", p.Publish switch
@@ -231,6 +240,10 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             && m.Role == CommunityRole.CommunityManager && m.Status == MembershipStatus.Active && (m.EndDate == null || m.EndDate >= today), ct);
         return (name.Trim(), manager ? "Community Manager" : "Board Member");
     }
+
+    /// <summary>The publishing choice means nothing once a post is published, so it isn't checked either.</summary>
+    private static T Settled<T>(IPost post, T p, DateTimeOffset now) where T : PostInput =>
+        IsPublished(post, now) ? p with { Publish = PublishChoice.Now } : p;
 
     private static bool IsPublished(IPost post, DateTimeOffset now) => post.PublishedAt <= now;
 

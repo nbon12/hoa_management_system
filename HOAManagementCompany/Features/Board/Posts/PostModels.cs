@@ -34,6 +34,9 @@ public abstract record PostInput
 
     /// <summary>The version that was opened. Needed when changing a post.</summary>
     public int? Version { get; init; }
+
+    /// <summary>The zone the form showed. Times typed in it are refused once the community uses another.</summary>
+    public string? TimeZoneId { get; init; }
 }
 
 public sealed record AnnouncementInput : PostInput

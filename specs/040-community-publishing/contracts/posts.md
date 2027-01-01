@@ -9,6 +9,7 @@ All routes start with `/api/v1/communities/{communityId}/posts`. They need a sig
 | Not permitted, unknown community, or a post that isn't in it or was removed: `FORBIDDEN` | 403 |
 | Writing in an archived community: `COMMUNITY_ARCHIVED` | 409 |
 | Changed since it was opened: `POST_CHANGED` | 409 |
+| The community's time zone is no longer the `timeZoneId` that came with the times: `TIME_ZONE_CHANGED` | 409 |
 | The eleventh emailed post in 24 hours: `POST_EMAIL_LIMIT` | 409 |
 | A field is wrong: `VALIDATION_ERROR` with `errors[].field` and `.message` | 422 |
 | Too many writes: `RATE_LIMITED` | 429 |
@@ -26,8 +27,9 @@ All routes start with `/api/v1/communities/{communityId}/posts`. They need a sig
 | `POST /emails/send` | | `{ sent, remaining }`. Sends waiting post emails of this community for a few seconds. The open app repeats it until `remaining` is 0 |
 
 - `PostRow`: `{ id, kind, title, status, date, publishAt, pinned, going }`. `kind` is `announcement` or `event`. `status` is `draft`, `scheduled` or `published`. `date` is an event's start, an announcement's publishing time, or for a draft announcement its last change. `going` is null unless the event asks for answers.
-- `AnnouncementInput`: `{ title, body, category, pinned, publish, publishAt?, emailResidents, version?, id? }`. `id` is a GUID the app makes when the form opens: sending the same new post twice adds it once.
-- `EventInput`: `{ title, startsAt, category, location, description?, rsvpEnabled, publish, publishAt?, emailResidents, version?, id? }`.
+- `AnnouncementInput`: `{ title, body, category, pinned, publish, publishAt?, emailResidents, version?, id?, timeZoneId? }`. `id` is a GUID the app makes when the form opens: sending the same new post twice adds it once.
+- `EventInput`: `{ title, startsAt, category, location, description?, rsvpEnabled, publish, publishAt?, emailResidents, version?, id?, timeZoneId? }`.
+- `timeZoneId` is the zone the form showed. Without it, times are read in the community's current zone.
 - `publish` is `draft`, `now` or `at`. `publishAt` is needed for `at`. Both, and `emailResidents`, are ignored for a post that is already published.
 - `startsAt` and `publishAt` are community-local, `yyyy-MM-ddTHH:mm`.
 - `Announcement` and `Event`: the same fields, with `id`, `status`, `version`, `authorName`, `publishAt` and `startsAt` in community-local form, `publishedAt` as a moment, `timeZoneId`, and `emailedCount` (how many were emailed, null if nobody was asked to be).

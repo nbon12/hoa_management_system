@@ -85,6 +85,48 @@ public class EventPostsTests(TestDatabaseFixture fixture) : PostsTestBase(fixtur
         Assert.Equal(["Annual meeting"], await CalendarAsync(s.Resident));
     }
 
+    // US2-AS3: events from before this feature have seconds in their start, which the form doesn't show
+    [Fact]
+    public async Task AnOldEventsStart_IsKeptExactly_WhenOnlyItsTitleChanges()
+    {
+        var s = await SetupAsync();
+        var (id, starts) = (Guid.NewGuid(), In(TimeSpan.FromDays(-7)).AddSeconds(42));
+        await WithDbAsync(async db =>
+        {
+            db.CalendarEvents.Add(new Domain.Entities.CalendarEvent
+                { Id = id, CommunityId = s.CommunityId, Title = "Landscaping", EventDate = starts, Location = "Park", PublishedAt = starts.AddDays(-1) });
+            await db.SaveChangesAsync();
+        });
+        var opened = await GetJsonAsync(s.Manager, Posts(s.CommunityId, $"/events/{id}"));
+
+        (await PutAsync(s.Manager, s.CommunityId, "events", id, Event("Landscaping day", Text(opened, "startsAt"), version: 1))).EnsureSuccessStatusCode();
+
+        Assert.Equal(starts, await WithDbAsync(db => db.CalendarEvents.Where(e => e.Id == id).Select(e => e.EventDate).SingleAsync()));
+    }
+
+    // Edge case "the community's time zone changes": nothing moves by accident
+    [Fact]
+    public async Task TimesTypedInTheOldTimeZone_AreRefused_AndNothingMoves()
+    {
+        var s = await SetupAsync();
+        var body = Event(version: 1);
+        body["timeZoneId"] = "America/New_York";
+        var id = Id(await AddAsync(s.Manager, s.CommunityId, "events", body));
+        var scheduled = Announcement(publish: "at", publishAt: Local(In(TimeSpan.FromDays(2))));
+        scheduled["timeZoneId"] = "America/New_York";
+        var before = (await GetJsonAsync(s.Resident, "/api/v1/community/events")).GetProperty("items")[0].GetProperty("eventDate").GetDateTimeOffset();
+        await WithDbAsync(async db => await db.CommunityArcSettings.Where(x => x.CommunityId == s.CommunityId)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.TimeZoneId, "America/Chicago")));
+
+        await RefusedAsync(await PutAsync(s.Manager, s.CommunityId, "events", id, body), HttpStatusCode.Conflict, "TIME_ZONE_CHANGED");
+        await RefusedAsync(await s.Manager.PostAsJsonAsync(Posts(s.CommunityId, "/announcements"), scheduled), HttpStatusCode.Conflict, "TIME_ZONE_CHANGED");
+        scheduled["publish"] = "now";   // no time in it
+        await AddAsync(s.Manager, s.CommunityId, "announcements", scheduled);
+
+        var after = (await GetJsonAsync(s.Resident, "/api/v1/community/events")).GetProperty("items")[0];
+        Assert.Equal((before, "America/Chicago"), (after.GetProperty("eventDate").GetDateTimeOffset(), Text(after, "timeZoneId")));
+    }
+
     [Fact]
     public async Task EveryFieldOfAnEvent_CanBeChanged()
     {
