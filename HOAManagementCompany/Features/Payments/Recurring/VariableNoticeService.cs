@@ -51,8 +51,13 @@ public sealed class VariableNoticeService(
             if (draftDate.DayNumber - asOf.DayNumber > leadDays)
                 continue;
 
+            // That month may have drafted already, if the draft day was moved; then there is no draft to announce.
+            var periodKey = RecurringDraftService.PeriodKey(r.Id, draftDate.ToString("yyyy-MM"));
+            if (await db.PaymentTransactions.AnyAsync(t => t.IdempotencyKey == periodKey, ct))
+                continue;
+
             var preview = await draftService.PreviewAsync(r, asOf, ct);
-            if (preview.Total <= 0m)
+            if (preview.Gross <= 0m)   // Not Total: a flat fee alone is never drafted.
                 continue; // Nothing will be drafted (paid-up / in credit) — no notice required.
 
             var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == r.PropertyId, ct);

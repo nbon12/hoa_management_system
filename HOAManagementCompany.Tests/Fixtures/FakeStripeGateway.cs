@@ -115,15 +115,26 @@ public sealed class FakeStripeGateway : IStripeGateway
     /// <summary>Payment methods or customers Stripe refuses outright, without creating a PaymentIntent.</summary>
     public HashSet<string> Refused { get; } = [];
 
+    /// <summary>Idempotency keys that already have an answer, which Stripe would replay.</summary>
+    public HashSet<string> SpentKeys { get; } = [];
+
+    /// <summary>The earliest date each lookup for an earlier auto-pay charge searched from.</summary>
+    public List<DateOnly> LookedFrom { get; } = [];
+
     private readonly Dictionary<(string Recurring, string Period), StripePaymentIntentResult> _recurringCharges = [];
 
     public Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
-        string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default) =>
-        Refused.Contains(customerId) ? throw new ChargeRefusedException("resource_missing", "No such customer.")
-        : Task.FromResult(_recurringCharges.GetValueOrDefault((recurringId.ToString(), period)));
+        string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default)
+    {
+        LookedFrom.Add(notBefore);
+        if (Refused.Contains(customerId)) throw new ChargeRefusedException("resource_missing", "No such customer.");
+        return Task.FromResult(_recurringCharges.GetValueOrDefault((recurringId.ToString(), period)));
+    }
 
     public Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
     {
+        if (SpentKeys.Contains(request.IdempotencyKey!)) throw new IdempotencyKeySpentException(new StripeException("replayed"));
+        if (Unreachable.Contains(request.PaymentMethodId)) SpentKeys.Add(request.IdempotencyKey!);   // Stripe stores a 500 too.
         if (Refused.Contains(request.PaymentMethodId))
             throw new ChargeRefusedException("resource_missing", "No such PaymentMethod.");
         ThrowIfUnreachable(request.PaymentMethodId);

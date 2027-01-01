@@ -179,10 +179,12 @@ public sealed class StripeGateway : IStripeGateway
             // Off-session authentication/charge failure surfaces the PaymentIntent on the error.
             return Map(ex.StripeError.PaymentIntent);
         }
-        catch (StripeException ex) when (StripeRefusals.IsFinal(ex) || StripeRefusals.MayBeTheMethod(ex))
+        catch (StripeException ex)
         {
-            if (StripeRefusals.IsFinal(ex) || !await IsAttachedAsync(request.PaymentMethodId, request.CustomerId, ct))
+            if (StripeRefusals.IsFinal(ex)
+                || (StripeRefusals.MayBeTheMethod(ex) && !await IsAttachedAsync(request.PaymentMethodId, request.CustomerId, ct)))
                 throw Refused(ex);
+            if (StripeRefusals.IsEarlierAnswer(ex)) throw new IdempotencyKeySpentException(ex);
             throw;
         }
     }

@@ -305,7 +305,7 @@ masked content; confirm no alert is sent when the resident has not opted in.
   as Pending, never as Failed, and follows FR-005 and FR-014 from there. *(Clarified 2026-12-31, #276.)*
 - **FR-010a**: At setup the resident MUST choose what gets paid from three options — "Just
   the assessment" (the standard assessment charge), "Whatever I owe" (the current open
-  balance, variable), or "A fixed amount I pick". On each draft day the system resolves the
+  balance less any bank payment still clearing, variable), or "A fixed amount I pick". On each draft day the system resolves the
   amount accordingly at draft time.
 - **FR-010d**: Recurring auto-pay drafts MUST apply the same per-method convenience fee
   model as one-time payments (card adds the configurable card surcharge, ACH is free; card

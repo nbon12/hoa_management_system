@@ -15,6 +15,9 @@ public class StripeRefusalsTests
     [InlineData(402, "card_error", "card_declined", null, true, false)]
     [InlineData(400, "invalid_request_error", "amount_too_small", "amount", true, true)]
     [InlineData(400, "invalid_request_error", "resource_missing", "customer", true, true)]
+    [InlineData(400, "invalid_request_error", "payment_method_bank_account_blocked", null, true, true)]
+    [InlineData(400, "invalid_request_error", "payment_intent_mandate_invalid", null, true, true)]
+    [InlineData(400, "invalid_request_error", "payment_method_unactivated", null, false, true)]      // our account
     [InlineData(400, "invalid_request_error", "resource_missing", "payment_method", false, true)]   // looked up next
     [InlineData(400, "invalid_request_error", "parameter_unknown", "foo", false, true)]             // looked up next
     [InlineData(400, "idempotency_error", null, null, false, false)]
@@ -27,6 +30,20 @@ public class StripeRefusalsTests
         var error = Error((HttpStatusCode)status, type, code, param);
         Assert.Equal(final, StripeRefusals.IsFinal(error));
         Assert.Equal(mayBeMethod, StripeRefusals.MayBeTheMethod(error));
+    }
+
+    [Theory]
+    [InlineData(400, "idempotency_error", false, true)]
+    [InlineData(409, "idempotency_error", false, false)]   // the other request is still running
+    [InlineData(500, "api_error", true, true)]
+    [InlineData(500, "api_error", false, false)]
+    public void RecognisesAnAnswerToAnEarlierRequest(int status, string type, bool replayed, bool expected)
+    {
+        using var response = new HttpResponseMessage();
+        if (replayed) response.Headers.Add("Idempotent-Replayed", "true");
+        var error = Error((HttpStatusCode)status, type, null, null);
+        error.StripeResponse = new StripeResponse((HttpStatusCode)status, response.Headers, "{}");
+        Assert.Equal(expected, StripeRefusals.IsEarlierAnswer(error));
     }
 
     [Theory]

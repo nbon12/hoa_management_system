@@ -10,10 +10,29 @@ namespace HOAManagementCompany.Infrastructure.Payments;
 /// </summary>
 public static class StripeRefusals
 {
-    /// <summary>The error alone settles it: a decline, an impossible amount, or an unknown customer.</summary>
+    // https://docs.stripe.com/error-codes. Left out on purpose: codes about our own account, such as
+    // payment_method_unactivated and payment_method_unsupported_type.
+    private static readonly HashSet<string> ResidentCodes =
+    [
+        "amount_too_small", "amount_too_large",
+        "bank_account_unusable", "bank_account_unverified",
+        "payment_intent_mandate_invalid", "payment_method_bank_account_blocked", "payment_method_customer_decline",
+        "payment_method_provider_decline", "payment_method_unexpected_state",
+    ];
+
+    /// <summary>
+    /// The answer belongs to an earlier request with the same idempotency key: Stripe replays it, a 500
+    /// included, or rejects the key because the details changed. This request itself was never tried.
+    /// </summary>
+    public static bool IsEarlierAnswer(StripeException ex) =>
+        ex.StripeError?.Type == "idempotency_error" && ex.HttpStatusCode != HttpStatusCode.Conflict   // 409: still running
+        || ex.StripeResponse?.Headers?.TryGetValues("Idempotent-Replayed", out var values) == true && values.Contains("true");
+
+    /// <summary>The error alone settles it: a decline, an unusable account or mandate, an impossible
+    /// amount, or an unknown customer.</summary>
     public static bool IsFinal(StripeException ex) =>
         ex.HttpStatusCode == HttpStatusCode.PaymentRequired
-        || ex.StripeError?.Code is "amount_too_small" or "amount_too_large"
+        || (ex.StripeError?.Code is { } code && ResidentCodes.Contains(code))
         || (ex.StripeError is { Code: "resource_missing", Param: "customer" } && !IsWrongMode(ex));
 
     /// <summary>It may be about the saved method, which the caller then looks up.</summary>

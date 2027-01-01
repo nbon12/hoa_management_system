@@ -427,7 +427,7 @@ recurring `PaymentTransaction`s + `DraftEntry`s, sends variable-amount notices (
 enqueues outbox messages.
 
 **Auth**: `X-Scheduler-Secret` header, compared in constant time with `Jobs:SchedulerSharedSecret` (`401` otherwise); **not** session-auth; no OIDC path. Optional `?date=YYYY-MM-DD` overrides today (UTC). Source-
-restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{period}` (FR-011d)
+restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{period}` (FR-011d). When Stripe has stored an error under that key and no charge exists, a retry uses `…:2`, then `…:3`
 — safe to re-run.
 
 **Response 200**: `{ "dueCount": 12, "charged": 8, "pending": 3, "failed": 1, "skipped": 0, "noticesSent": 2 }`

@@ -155,6 +155,79 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
             .OutboxMessages.CountAsync(m => m.OwnerId == ownerId));
     }
 
+    // A one-time bank payment takes days to reach the ledger. Auto-pay drafts only what it leaves.
+    [Theory]
+    [InlineData(300, 0)]
+    [InlineData(200, 103)]     // 100 left, plus the 3% card fee
+    public async Task BalanceDraft_LeavesOutABankPaymentStillClearing(int clearing, int expected)
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000020");
+        var ownerId = await SeedBalanceMandateAsync(propertyId, draftDay: 20, balance: 300m, smsOptIn: false);
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.PaymentTransactions.Where(t => t.PropertyId == propertyId).ExecuteDeleteAsync();
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = propertyId, OwnerId = ownerId, GrossAmount = clearing, Total = clearing,
+                Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await Client.SendAsync(RunDrafts("2026-08-20"));
+
+        Assert.Equal(expected == 0 ? [] : [expected * 100L], Stripe.OffSessionCharges.Select(c => c.AmountCents));
+    }
+
+    [Fact]
+    public async Task VariableNotice_PaidUpWithAFlatCardFee_SendsNoNotice()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000021");
+        await SeedBalanceMandateAsync(propertyId, draftDay: 21, balance: 0m, smsOptIn: false);
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var config = await db.HoaPaymentConfigs.SingleAsync(c => c.CommunityId == TestDataSeeder.SakuraCommunityId);
+        var (type, value, scopeBefore) = (config.CardFeeType, config.CardFeeValue, config.CardScope);
+        (config.CardFeeType, config.CardFeeValue, config.CardScope) = (FeeType.Flat, 1.95m, CardScope.AllCards);
+        await db.SaveChangesAsync();
+        try
+        {
+            await Client.SendAsync(RunDrafts("2026-08-14"));
+        }
+        finally
+        {
+            (config.CardFeeType, config.CardFeeValue, config.CardScope) = (type, value, scopeBefore);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 21, 2026"));
+    }
+
+    // The month's draft ran on the 5th and is still settling; then the resident moved the draft day.
+    [Fact]
+    public async Task VariableNotice_MonthAlreadyDrafted_SendsNoNotice()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000019");
+        var ownerId = await SeedBalanceMandateAsync(propertyId, draftDay: 19, balance: 300m, smsOptIn: false);
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var schedule = await db.RecurringPayments.SingleAsync(r => r.PropertyId == propertyId);
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = propertyId, OwnerId = ownerId, GrossAmount = 300m, Total = 300m,
+                Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach, IsRecurring = true,
+                IdempotencyKey = $"draft:{schedule.Id:N}:2026-08",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await Client.SendAsync(RunDrafts("2026-08-14"));
+
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 19, 2026"));
+    }
+
     [Fact]
     public async Task VariableNotice_PaidUpBalance_SendsNoNotice()
     {

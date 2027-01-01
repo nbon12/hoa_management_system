@@ -318,6 +318,8 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(0, retry.GetProperty("errors").GetInt32());
         Assert.Equal(1, retry.GetProperty("charged").GetInt32());
         Assert.Equal(1, retry.GetProperty("skipped").GetInt32());
+        // Stripe had stored the error under the first key, so the retry needed the next one.
+        Assert.EndsWith(":2026-07:2", Stripe.OffSessionCharges[^1].IdempotencyKey);
         Assert.Equal(["pm_up", "pm_down"], Stripe.OffSessionCharges.Select(c => c.PaymentMethodId));
         Assert.True(await HasTransactionAsync(HomeId(277)));
         await RemoveScheduleAsync(HomeId(277));   // so it doesn't join the other tests' runs
@@ -341,12 +343,15 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
 
         Assert.Equal(1, second.GetProperty("charged").GetInt32());
         Assert.Single(Stripe.OffSessionCharges);
+        Assert.All(Stripe.LookedFrom, d => Assert.Equal(new DateOnly(2026, 7, 1), d));   // the draft day can move
         var recorded = await ReadAsync();
         Assert.Equal(TransactionStatus.Succeeded, recorded.Transaction.Status);
         Assert.Equal(100m, recorded.Transaction.Total);
         Assert.Equal(PaymentMethod.Ach, recorded.Transaction.PaymentMethod);   // not the schedule's method now
         Assert.Equal(100m, Assert.Single(recorded.Ledger).PaymentAmount);
+        Assert.Null(recorded.Transaction.CardFunding);
         Assert.Contains("Total charged: $100.00", Assert.Single(Email.Sent).Body);
+        Assert.Contains("Payment method: ACH", Email.Sent[0].Body);   // not the card on the schedule
     }
 
     // Nobody looks for the lost charge again, because auto-pay was turned off or the balance was paid by

@@ -41,7 +41,7 @@ public sealed class RecurringDraftService(
 {
     /// <summary>
     /// Resolves the gross amount due for one recurring mandate: a fixed amount, the property's
-    /// monthly assessment, or the current statement balance (never negative — a credit drafts $0).
+    /// monthly assessment, or the current statement balance less payments still clearing (never negative — a credit drafts $0).
     /// </summary>
     public async Task<decimal> ResolveGrossAsync(RecurringPayment r, CancellationToken ct = default)
     {
@@ -55,7 +55,12 @@ public sealed class RecurringDraftService(
                     .Select(p => p.MonthlyAssessment)
                     .FirstOrDefaultAsync(ct);
             case RecurringAmountType.Balance:
-                var balance = await ledger.GetCurrentBalanceAsync(r.PropertyId, ct);
+                // A bank payment reaches the ledger only when it settles, days later. Until then it is money
+                // already on its way, which must not be drafted a second time.
+                var clearing = await db.PaymentTransactions
+                    .Where(t => t.PropertyId == r.PropertyId && t.Status == TransactionStatus.Pending)
+                    .SumAsync(t => t.GrossAmount, ct);
+                var balance = await ledger.GetCurrentBalanceAsync(r.PropertyId, ct) - clearing;
                 return balance > 0m ? balance : 0m;
             default:
                 return 0m;
@@ -157,15 +162,19 @@ public sealed class RecurringDraftService(
             StripePaymentIntentResult result;
             try
             {
-                // An earlier run may have charged and lost the answer. Record that charge, at its own amount.
-                var earlier = await gateway.FindRecurringChargeAsync(owner.StripeCustomerId!, r.Id, period, asOf, ct);
+                // An earlier run may have charged and lost the answer: look over the whole month, because the
+                // draft day can have been moved since. Record that charge, at its own amount.
+                var monthStart = new DateOnly(asOf.Year, asOf.Month, 1);
+                Task<StripePaymentIntentResult?> FindEarlierAsync() =>
+                    gateway.FindRecurringChargeAsync(owner.StripeCustomerId!, r.Id, period, monthStart, ct);
+
+                var earlier = await FindEarlierAsync();
                 if (earlier is null && noNewCharge)
                 {
                     skipped++;
                     continue;
                 }
-                if (earlier is not null) fee = ChargedAmounts(earlier);
-                result = earlier ?? await gateway.ChargeOffSessionAsync(new CreateOffSessionChargeRequest(
+                result = earlier ?? await ChargeAsync(new CreateOffSessionChargeRequest(
                     owner.StripeCustomerId!,
                     r.VaultedPaymentMethodId!,
                     amountCents,
@@ -178,7 +187,8 @@ public sealed class RecurringDraftService(
                         ["grossAmount"] = fee.Gross.ToString(CultureInfo.InvariantCulture),
                         ["feeAmount"] = fee.Fee.ToString(CultureInfo.InvariantCulture),
                     },
-                    IdempotencyKey: periodKey), ct);
+                    IdempotencyKey: periodKey), FindEarlierAsync, ct);
+                fee = ChargedAmounts(result);
             }
             catch (ChargeRefusedException) when (noNewCharge)
             {
@@ -268,6 +278,10 @@ public sealed class RecurringDraftService(
             "us_bank_account" => PaymentMethod.Ach,
             _ => r.Method,
         };
+        // The schedule's own card or account only describes the charge if that is what was charged.
+        var (brand, last4, funding) = method == r.Method
+            ? (result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, result.CardFunding ?? r.MethodFunding)
+            : (result.CardBrand, result.Last4, result.CardFunding);
         var methodLabel = method == PaymentMethod.Card ? "Card" : "ACH";
         var txnId = Guid.NewGuid();
 
@@ -303,7 +317,7 @@ public sealed class RecurringDraftService(
                     Currency = result.Currency,
                     Status = txnStatus,
                     PaymentMethod = method,
-                    CardFunding = result.CardFunding ?? r.MethodFunding,
+                    CardFunding = funding,
                     FailureCode = result.FailureCode,
                     FailureMessage = result.FailureMessage,
                     IsRecurring = true,
@@ -328,8 +342,7 @@ public sealed class RecurringDraftService(
 
                 if (txnStatus == TransactionStatus.Succeeded)
                 {
-                    await alerts.IssueReceiptAsync(
-                        txn, result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, draftDate, ct);
+                    await alerts.IssueReceiptAsync(txn, brand, last4, draftDate, ct);
                     await ledger.AddPaymentAsync(r.PropertyId, txnId, fee.Gross,
                         $"Auto-Pay – {methodLabel} – {txn.StripeChargeId}",
                         entryDate: draftDate, ct: ct);
@@ -345,7 +358,31 @@ public sealed class RecurringDraftService(
         return txnStatus;
     }
 
-    private static string PeriodKey(Guid recurringId, string period) => $"draft:{recurringId:N}:{period}";
+    private const int MaxChargeKeys = 10;
+
+    /// <summary>
+    /// Charges under the month's idempotency key. Stripe answers a used key with what it stored, an error
+    /// included, for a day or more. So when a key is spent and no charge came of it, the next one in a
+    /// fixed sequence is tried: two runs at once walk the same sequence, so they still can't both charge.
+    /// </summary>
+    private async Task<StripePaymentIntentResult> ChargeAsync(
+        CreateOffSessionChargeRequest request, Func<Task<StripePaymentIntentResult?>> findEarlier, CancellationToken ct)
+    {
+        for (var n = 1; ; n++)
+        {
+            try
+            {
+                return await gateway.ChargeOffSessionAsync(
+                    n == 1 ? request : request with { IdempotencyKey = $"{request.IdempotencyKey}:{n}" }, ct);
+            }
+            catch (IdempotencyKeySpentException) when (n < MaxChargeKeys)
+            {
+                if (await findEarlier() is { } charge) return charge;
+            }
+        }
+    }
+
+    internal static string PeriodKey(Guid recurringId, string period) => $"draft:{recurringId:N}:{period}";
 
     /// <summary>The amounts stamped on a charge when it was made.</summary>
     private static FeeResult ChargedAmounts(StripePaymentIntentResult charge)
