@@ -42,7 +42,7 @@ import { RATE_LIMITED_MESSAGE, refusalCodeOf } from '../../shared/refusal-messag
           <button type="submit" class="btn btn--primary btn--block csi__submit" [disabled]="busy()">
             {{ busy() ? 'Signing in…' : 'Sign in' }}
           </button>
-          <span class="muted">Forgot password?</span>
+          <a class="link" routerLink="/forgot-password" [queryParams]="{ from: 'company' }">Forgot password</a>
         </form>
       </main>
       <p class="csi__usual">Not company staff? <a class="link" routerLink="/login">Use the usual sign-in page.</a></p>
