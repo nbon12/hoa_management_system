@@ -48,14 +48,15 @@ The unit provisioned per qualifying pull request. Identified by the PR number.
 | Pages branch deploy | branch `pr-<n>` on `nekohoa-dev` project | Cloudflare Pages | Own URL `pr-<n>.nekohoa-dev.pages.dev` |
 | DB-connection secret | `pr-<n>-db-connection` | GCP Secret Manager | Per-PR; never logged; deleted on teardown (FR-010) |
 | Stripe webhook secret | `pr-<n>-stripe-webhook` | GCP Secret Manager | Per-PR signing secret for the PR's webhook endpoint |
+| Scheduler secret | `pr-<n>-scheduler-secret` | GCP Secret Manager | This PR's own scheduler shared secret, regenerated on every `pr-env` run *(added 2026-12-31 by PR #427, 021 FR-E4; was `dev-scheduler-secret`)* |
 | Stripe webhook endpoint | one per PR (test mode) | Stripe API | Routes test events to this PR's API (FR-013) |
 | OpenTofu state | object at `state/pr/<n>` | GCS (versioned) | Per-PR state lineage; deleted on teardown |
 
 ## Referenced shared primitives (never recreated per PR)
 
 GCP project · Neon **project** `super-water-18090867` · WIF pool/provider `github-pool-dev` ·
-runtime + deployer service accounts · 7 shared operator secrets (jwt, sentry, **Stripe test**
-secret key, storage service-url/access/secret keys, scheduler) · `Stripe:PublishableKey` (test) ·
+runtime + deployer service accounts · 6 shared operator secrets (jwt, sentry, **Stripe test**
+secret key, storage service-url/access/secret keys) · `Stripe:PublishableKey` (test) ·
 (no email or SMS credentials yet: per-PR Cloud Run gets neither Amazon SES, which replaced SendGrid per specs/026-ses-email-provider, nor Twilio; see FR-013) · the `nekohoa-dev` Pages project · the `pr-base` Neon
 branch · the state bucket `nekohoa-dev-tfstate`.
 
@@ -67,6 +68,7 @@ Per-environment secrets, scoped and revocable (FR-010).
 |-------|------|-------|
 | `db_connection` | secret | Pooled Neon connection string for the PR branch (per-PR) |
 | `stripe_webhook_secret` | secret | Signing secret for the PR's Stripe test webhook (per-PR) |
+| `scheduler_secret` | secret | Authorizes the scheduled-job, settlement-review and e2e support endpoints on this PR's API only (per-PR) |
 | `shared_operator_secrets` | secret refs | Reused from Dev (test mode); not duplicated per PR |
 
 **Rules**: never emitted to logs or to fork-PR contexts; created during provisioning; deleted

@@ -29,9 +29,9 @@ Stage 2 introduces **no database entities and no schema migrations**. The "entit
 | `ApiKeySecret` | string | "" | existing |
 | **`AuthToken`** | **string** | **""** | **NEW** — test-credential Auth Token; enables basic-auth `Init(AccountSid, AuthToken)` when `ApiKeySid` is empty |
 | `FromNumber` | string | "" | existing — must be magic `+15005550006` under test creds |
-| `IsConfigured` | bool (computed) | — | AccountSid + FromNumber non-blank **and** either (ApiKeySid + ApiKeySecret) or AuthToken |
+| `IsConfigured` | bool (computed) | — | AccountSid + FromNumber non-blank **and** either (ApiKeySid + ApiKeySecret), or AuthToken with no ApiKeySid |
 
-**Note** *(amended 2026-10-31; commit 53ebab3 / PR #29)*: `IsConfigured` accepts either auth pairing, mirroring the adapter's auth selection, so an Auth-Token-only test credential is not reported as "not configured". Production (API-key) behavior is unchanged, and the 008 `TwilioOptionsValidator` uses the same pairing rule. The Stage 2 harness still checks `AccountSid` + `AuthToken` explicitly in `RequireTwilio()`.
+**Note** *(amended 2026-10-31; commit 53ebab3 / PR #29)*: `IsConfigured` accepts either auth pairing, mirroring the adapter's auth selection, so an Auth-Token-only test credential is not reported as "not configured". Production (API-key) behavior is unchanged, and the 008 `TwilioOptionsValidator` uses the same pairing rule. The Stage 2 harness still checks `AccountSid` + `AuthToken` explicitly in `RequireTwilio()`. *(Amended 2027-01-01 by PR #461: with `ApiKeySid` set, only `ApiKeySecret` completes the pair. `AuthToken` may then be set as well, to verify inbound SMS replies; see 006 FR-031.)*
 
 ### `StripeOptions` (unchanged)
 

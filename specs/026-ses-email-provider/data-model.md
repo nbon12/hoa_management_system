@@ -58,7 +58,8 @@ the exception type name and HTTP status, never `ex.Message`.
 
 - `AlertMessage(Target, Subject?, Body)`: input.
 - `AlertSendResult(Success, ProviderMessageId?, Error?)`. On success, `ProviderMessageId` is set to
-  SES's `MessageId` (SendGrid set none).
+  SES's `MessageId` (SendGrid set none). *(Amended 2027-01-01 by PR #461: a fourth member,
+  `RecipientOptedOut`, defaults to false. Only the SMS provider sets it.)*
 - `IAlertProvider` with `Channel = "email"`.
 
 ## Removed
