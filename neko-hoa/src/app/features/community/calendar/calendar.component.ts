@@ -71,14 +71,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
         <section class="card" aria-labelledby="cal-list">
           <h2 class="section-title" id="cal-list">In {{ monthLabel() }}</h2>
           @if (monthEvents().length) {
-            <ul class="cal__list">@for (ev of monthEvents(); track ev.id) { <li><app-event-item [event]="ev" /></li> }</ul>
+            <ul class="cal__list">@for (ev of monthEvents(); track ev.id) { <li><app-event-item [event]="ev" (changed)="replace($event)" /></li> }</ul>
           } @else { <p class="muted">No events this month.</p> }
         </section>
       } @else {
         @for (month of timeline(); track month.key) {
           <section class="card" [attr.aria-labelledby]="'cal-' + month.key">
             <h2 class="section-title" [id]="'cal-' + month.key">{{ month.label }}</h2>
-            <ul class="cal__list">@for (ev of month.events; track ev.id) { <li><app-event-item [event]="ev" /></li> }</ul>
+            <ul class="cal__list">@for (ev of month.events; track ev.id) { <li><app-event-item [event]="ev" (changed)="replace($event)" /></li> }</ul>
           </section>
         } @empty {
           <div class="card"><app-state-panel kind="empty" noun="events" heading="No events are coming up." detail="Events your community adds show here." /></div>
@@ -122,6 +122,11 @@ export class CalendarComponent implements OnInit {
   private readonly visible = computed(() => this.events().filter(e => this.activeCategories().has(e.category)));
   private readonly timeZoneId = computed(() => this.events()[0]?.timeZoneId ?? null);
   readonly zone = computed(() => { const id = this.timeZoneId(); return id ? zoneLabel(id) : ''; });
+
+  /** An answer changes one event, and nothing has to load again. */
+  replace(event: CalendarEvent): void {
+    this.events.update(all => all.map(e => (e.id === event.id ? event : e)));
+  }
 
   ngOnInit(): void {
     void this.load();

@@ -22,7 +22,7 @@ public class OutboxMessage
     /// architectural review emails <c>arc_owner_approved</c>, <c>arc_owner_revisions_requested</c>,
     /// <c>arc_owner_denied</c>, <c>arc_board_reminder</c>, <c>arc_board_lapsed</c> (027), and the resident
     /// submission confirmation <c>arc_owner_submitted</c> (029), and mail about announcements and events
-    /// <c>post_announcement</c>, <c>post_event</c> (040).
+    /// <c>post_announcement</c>, <c>post_event</c>, <c>post_event_changed</c>, <c>post_event_removed</c> (040).
     /// </summary>
     public string Kind { get; set; } = string.Empty;
 

@@ -40,6 +40,18 @@ describe('PostMailService (040 US3, FR-010)', () => {
     expect(svc.state()).toBeNull();
   });
 
+  it('US4-AS5: sends the emails to people who are going without a message, until none remain or nothing moves', async () => {
+    sendEmails.and.returnValues(turn(100), turn(131));
+    await svc.sendQuietly('c-1', 'e1');
+    expect(sendEmails).toHaveBeenCalledTimes(2);
+    sendEmails.and.returnValue(turn(100));
+    await svc.sendQuietly('c-1', 'e1');
+    expect(sendEmails).toHaveBeenCalledTimes(4);
+    sendEmails.and.rejectWith(new Error('offline'));
+    await svc.sendQuietly('c-1', 'e1');
+    expect(svc.state()).toBeNull();
+  });
+
   it('a newer post takes over the message', async () => {
     let finish!: (v: unknown) => void;
     sendEmails.and.returnValues(new Promise(ok => { finish = ok; }), turn(131));

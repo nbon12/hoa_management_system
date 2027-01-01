@@ -97,7 +97,7 @@ public class AnnouncementEditEndpoint(PostService posts, ICommunityScopeResolver
     }
 }
 
-public class AnnouncementRemoveEndpoint(PostService posts, ICommunityScopeResolver scope) : Endpoint<PostRoute>
+public class AnnouncementRemoveEndpoint(PostService posts, ICommunityScopeResolver scope) : Endpoint<PostRoute, PostRemovedDto>
 {
     public override void Configure()
     {
@@ -110,8 +110,7 @@ public class AnnouncementRemoveEndpoint(PostService posts, ICommunityScopeResolv
         BoardHttp.NoStore(HttpContext);
         if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ManagePosts, ScopeOperation.Write, ct), ct))
             return;
-        await posts.RemoveAnnouncementAsync(User, req.CommunityId, req.PostId, ct);
-        await SendNoContentAsync(ct);
+        await SendOkAsync(await posts.RemoveAnnouncementAsync(User, req.CommunityId, req.PostId, ct), ct);
     }
 }
 
@@ -166,7 +165,7 @@ public class EventEditEndpoint(PostService posts, ICommunityScopeResolver scope)
     }
 }
 
-public class EventRemoveEndpoint(PostService posts, ICommunityScopeResolver scope) : Endpoint<PostRoute>
+public class EventRemoveEndpoint(PostService posts, ICommunityScopeResolver scope) : Endpoint<PostRoute, PostRemovedDto>
 {
     public override void Configure()
     {
@@ -179,8 +178,7 @@ public class EventRemoveEndpoint(PostService posts, ICommunityScopeResolver scop
         BoardHttp.NoStore(HttpContext);
         if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ManagePosts, ScopeOperation.Write, ct), ct))
             return;
-        await posts.RemoveEventAsync(User, req.CommunityId, req.PostId, ct);
-        await SendNoContentAsync(ct);
+        await SendOkAsync(await posts.RemoveEventAsync(User, req.CommunityId, req.PostId, ct), ct);
     }
 }
 
@@ -199,5 +197,34 @@ public class PostMailEndpoint(PostService posts, ICommunityScopeResolver scope) 
         if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ManagePosts, ScopeOperation.Write, ct), ct))
             return;
         await SendOkAsync(await posts.SendMailAsync(req.CommunityId, req.PostId, ct), ct);
+    }
+}
+
+public sealed class GoingQuery
+{
+    public Guid CommunityId { get; set; }
+    public Guid PostId { get; set; }
+    public int? Limit { get; set; }
+    public int? Offset { get; set; }
+}
+
+/// <summary>GET /communities/{communityId}/posts/events/{postId}/going — who is coming, by name and home.</summary>
+public class EventGoingEndpoint(PostService posts, ICommunityScopeResolver scope, TimeProvider clock, ILogger<EventGoingEndpoint> logger)
+    : Endpoint<GoingQuery, GoingResponse>
+{
+    public override void Configure()
+    {
+        Get("/communities/{communityId}/posts/events/{postId}/going");
+        Description(x => x.WithName("EventGoing").WithTags("Community posts"));
+    }
+
+    public override async Task HandleAsync(GoingQuery req, CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ManagePosts, ScopeOperation.Read, ct), ct))
+            return;
+        var page = await posts.GoingAsync(req.CommunityId, req.PostId, req.Limit, req.Offset, ct);
+        CompanyLog.AssociationDataAccess(logger, HomeService.Actor(User), req.CommunityId, "communities/posts/going", clock.GetUtcNow());
+        await SendOkAsync(page, ct);
     }
 }

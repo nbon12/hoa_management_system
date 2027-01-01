@@ -155,11 +155,19 @@ describe('CommunityService', () => {
   it('040 US2-AS4: puts an event on its community day, and announcements in community time', async () => {
     const events = svc.getCalendarEvents();
     http.expectOne(r => r.url.endsWith('/community/events')).flush({ totalCount: 1, items: [{
-      id: 'e1', title: 'Night owls', description: null, eventDate: '2027-02-01T04:30:00Z', location: null, category: 'Social', rsvpEnabled: true, rsvpCount: 0, timeZoneId: 'America/New_York',
+      id: 'e1', title: 'Night owls', description: null, eventDate: '2027-02-01T04:30:00Z', location: null, category: 'Social', rsvpEnabled: true, rsvpCount: 4, attending: true, timeZoneId: 'America/New_York',
     }] });
     expect(await events).toEqual([{
-      id: 'e1', title: 'Night owls', description: '', startsAt: '2027-02-01T04:30:00Z', date: '2027-01-31', location: '', category: 'Social', rsvpEnabled: true, timeZoneId: 'America/New_York',
+      id: 'e1', title: 'Night owls', description: '', startsAt: '2027-02-01T04:30:00Z', date: '2027-01-31', location: '', category: 'Social', rsvpEnabled: true, going: 4, attending: true, timeZoneId: 'America/New_York',
     }]);
+  });
+
+  it('040 US4-AS1: sends an answer to an event', async () => {
+    const sent = svc.answerEvent('e1', false);
+    const req = http.expectOne(`${BASE}/community/events/e1/rsvp`);
+    expect([req.request.method, req.request.body]).toEqual(['POST', { attending: false }]);
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await sent;
   });
 
   // Review on #102: documents are capped at 100 per call, so the service follows offset to the end.

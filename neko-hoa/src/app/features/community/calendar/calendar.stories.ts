@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/angular';
-import { within, userEvent } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import { CalendarEvent } from '../../../core/models';
 import { CommunityService } from '../../../core/services/community.service';
 import { dayInZone } from '../../../shared/date-format';
@@ -17,16 +17,25 @@ const inDays = (days: number, title: string, over: Partial<CalendarEvent> = {}):
   return calendarEvent(title, title, at, dayInZone(at, 'America/New_York'), over);
 };
 const EVENTS = [
-  inDays(0, 'Annual meeting', { description: 'We vote on the 2027 budget.' }),
-  inDays(1, 'Tree trimming', { category: 'Maintenance', location: 'Lantern Way' }),
-  inDays(70, 'Spring cleanup day', { category: 'Social', location: 'Main entrance' }),
+  inDays(1, 'Annual meeting', { description: 'We vote on the 2027 budget.', rsvpEnabled: true, going: 33, attending: true }),
+  inDays(2, 'Book club', { category: 'Social', rsvpEnabled: true, going: 4, attending: false }),
+  inDays(2, 'Tree trimming', { category: 'Maintenance', location: 'Lantern Way' }),
+  inDays(70, 'Spring cleanup day', { category: 'Social', location: 'Main entrance', rsvpEnabled: true }),
 ];
 const calendar = (answer: () => Promise<unknown>): Story =>
-  ({ decorators: [withServices({ extra: [{ provide: CommunityService, useValue: { getCalendarEvents: answer } }] })] });
+  ({ decorators: [withServices({ extra: [{ provide: CommunityService, useValue: { getCalendarEvents: answer, answerEvent: () => Promise.reject(new Error('offline')) } }] })] });
 const timeline: Story['play'] = async ({ canvasElement }) => userEvent.click(await within(canvasElement).findByRole('button', { name: 'Timeline' }));
 
 export const Month: Story = calendar(() => Promise.resolve(EVENTS));
 export const Timeline: Story = { ...calendar(() => Promise.resolve(EVENTS)), play: timeline };
+export const AnswerNotSaved: Story = {
+  ...calendar(() => Promise.resolve(EVENTS)),
+  play: async ctx => {
+    await timeline!(ctx);
+    await userEvent.click(await within(ctx.canvasElement).findByRole('button', { name: 'Going to Spring cleanup day' }));
+    await expect(await within(ctx.canvasElement).findByText(/wasn't saved/)).toBeVisible();
+  },
+};
 export const NothingYet: Story = { ...calendar(() => Promise.resolve([])), play: timeline };
 export const Loading: Story = calendar(() => new Promise(() => undefined));
 export const CouldntLoad: Story = calendar(() => Promise.reject(new Error('offline')));

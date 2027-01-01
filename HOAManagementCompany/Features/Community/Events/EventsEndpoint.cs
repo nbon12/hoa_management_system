@@ -18,6 +18,6 @@ public class EventsEndpoint(ResidentAccess access, CommunityService communitySer
         // 030 FR-024g: re-check the resident link and the community status on every request.
         var home = await access.RequireAsync(User, ResidentOperation.Read, ct);
         var communityId = home.CommunityId;
-        await SendOkAsync(await communityService.GetEventsAsync(communityId, req, ct), ct);
+        await SendOkAsync(await communityService.GetEventsAsync(communityId, home.UserId, req, ct), ct);
     }
 }

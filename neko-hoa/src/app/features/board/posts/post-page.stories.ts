@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/angular';
 import { expect, userEvent, within } from 'storybook/test';
 import { PostKind } from '../../../core/services/posts.service';
 import { refused, withServices } from '../../../../storybook/company-fixtures';
-import { MORGAN, announcementDetail, postRoute, postsServiceStub } from '../../../../storybook/posts-fixtures';
+import { MORGAN, announcementDetail, eventDetail, postRoute, postsServiceStub } from '../../../../storybook/posts-fixtures';
 import { PostPageComponent } from './post-page.component';
 
 // 040: writing and changing an announcement or an event. The design checks open every one.
@@ -18,6 +18,17 @@ export const WriteAnAnnouncement: Story = page('announcement');
 export const AddAnEvent: Story = page('event');
 export const ChangeAnAnnouncement: Story = page('announcement', 'p-pool');
 export const ChangeAnEvent: Story = page('event', 'p-meeting');
+const meeting = { get: () => Promise.resolve(eventDetail({ eventDate: new Date(Date.now() + 864e5).toISOString() })) };
+export const WhoIsComing: Story = page('event', 'p-meeting', meeting);
+export const MoveAnEvent: Story = {
+  ...page('event', 'p-meeting', meeting),
+  play: async ctx => {
+    await userEvent.type(await within(ctx.canvasElement).findByLabelText('Place'), ' garden');
+    await press('Save changes')!(ctx);
+    await expect(await within(ctx.canvasElement).findByRole('dialog')).toBeVisible();
+  },
+};
+export const NobodyIsComingYet: Story = page('event', 'p-meeting', { going: () => Promise.resolve({ items: [], total: 0, limit: 25, offset: 0 }) });
 export const ChangeAScheduledOne: Story = page('announcement', 'p-gate', {
   get: () => Promise.resolve(announcementDetail({ title: 'Gate code change', status: 'scheduled', publishAt: '2027-01-02T08:00', publishedAt: '2027-01-02T13:00:00Z', pinned: false })),
 });

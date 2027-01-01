@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { BOARD_EMAIL, BOARD_PASSWORD, establishSession } from './helpers/auth';
 
 /**
- * 040 SC-001: what an editor publishes in the app, a resident of the community reads. It removes what it
+ * 040 SC-001: what an editor publishes in the app, a resident of the community reads and answers. It removes what it
  * added, so the seeded community stays as it was.
  */
 const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -28,7 +28,7 @@ async function remove(page: Page, title: string, kind: 'announcement' | 'event')
   await expect(page.getByText(`“${title}” is removed.`)).toBeVisible();
 }
 
-test('a board member publishes an announcement and an event, and a resident reads them', async ({ browser }) => {
+test('a board member publishes an announcement and an event, and a resident reads and answers them', async ({ browser }) => {
   test.setTimeout(120_000);
   const editor = await (await browser.newContext()).newPage();
   const resident = await (await browser.newContext()).newPage();
@@ -46,6 +46,7 @@ test('a board member publishes an announcement and an event, and a resident read
   await editor.getByLabel('Title').fill(MEETING);
   await editor.getByLabel('Starts').fill(inTenDays());
   await editor.getByLabel('Place').fill('Clubhouse');
+  await editor.getByRole('checkbox', { name: /Ask residents/ }).check();
   await editor.getByRole('button', { name: 'Publish' }).click();
   await expect(editor.getByText(`“${MEETING}” is published.`)).toBeVisible();
 
@@ -55,7 +56,16 @@ test('a board member publishes an announcement and an event, and a resident read
 
     await resident.goto('/app/community/calendar');
     await resident.getByRole('button', { name: 'Timeline' }).click();
-    await expect(resident.getByRole('heading', { name: new RegExp(MEETING) })).toBeVisible();
+    await resident.getByRole('button', { name: `Going to ${MEETING}`, exact: true }).click();
+    await expect(resident.getByRole('button', { name: `Going to ${MEETING}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await resident.reload();
+    await resident.getByRole('button', { name: 'Timeline' }).click();
+    await expect(resident.getByRole('button', { name: `Going to ${MEETING}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    await openPosts(editor);
+    await editor.getByRole('searchbox', { name: 'Search posts' }).fill(MEETING);
+    await editor.getByRole('link', { name: MEETING }).click();
+    await expect(editor.getByRole('region', { name: 'Who is coming' })).toContainText('1 going');
   } finally {
     await remove(editor, NEWS, 'announcement');
     await remove(editor, MEETING, 'event');

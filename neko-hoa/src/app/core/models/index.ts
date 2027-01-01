@@ -167,7 +167,11 @@ export interface CalendarEvent {
   location: string;
   description: string;
   category: EventCategory;
+  /** Whether it asks residents if they're coming. */
   rsvpEnabled: boolean;
+  going: number;
+  /** This person's answer. Null when they haven't given one. */
+  attending: boolean | null;
 }
 
 export type DocumentCategory = 'Forms' | 'Insurance' | 'Budgets' | 'Rules' | 'Minutes' | 'Governing' | 'Financials' | 'Contracts' | 'Pinned';

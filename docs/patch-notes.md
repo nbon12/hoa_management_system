@@ -22,6 +22,23 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 4. Finishes 
 
 ---
 
+## 2027-01-01 · Announcements and events, part 4: who is coming (040) · [#NNN](https://github.com/nbon12/hoa_management_system/pull/NNN)
+
+Spec: [040](../specs/040-community-publishing/spec.md), user story 4. Finishes [#436](https://github.com/nbon12/hoa_management_system/issues/436).
+
+**Behavior and contract changes**
+
+- Residents answer "Going" or "Not going" on the calendar, and can see how many are going. An event that doesn't ask, or has started, refuses with `RSVP_CLOSED`.
+- Editors see who is going, by name and home. People who are going are emailed when the time or place changes, or the event is removed.
+- `GET /community/events` gains `attending`. `rsvpCount` is counted from the answers of people who are still residents. **`CalendarEvent.RsvpCount` is unused.** Drop the column once no older revision runs.
+
+**Shared pieces to reuse**
+
+- `db.Going()` in `PostVisibility`: the answers that count.
+- `neko-hoa/e2e/posts.spec.ts` publishes as a board member and reads as a resident. M13 can start from it.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 4: invite the owners (038) · [#474](https://github.com/nbon12/hoa_management_system/pull/474)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433); settles [#271](https://github.com/nbon12/hoa_management_system/issues/271).

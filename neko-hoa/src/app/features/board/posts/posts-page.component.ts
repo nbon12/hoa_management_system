@@ -59,7 +59,7 @@ import { RemovePostDialogComponent } from './remove-post-dialog.component';
       <a list-empty class="btn" routerLink="/app/board/posts/events/new">Add an event</a>
     </app-list-table>
     @if (removing(); as row) {
-      <app-remove-post-dialog [communityId]="ctx.communityId()!" [post]="row" (removed)="removed()" (dismissed)="dismissed()" />
+      <app-remove-post-dialog [communityId]="ctx.communityId()!" [post]="{ id: row.id, kind: row.kind, title: row.title, status: row.status, going: row.going, startsAt: row.kind === 'event' ? row.date : null }" (removed)="removed()" (dismissed)="dismissed()" />
     }
   `,
   styles: [':host { display: flex; flex-direction: column; gap: 14px; }', '.posts__pin { margin-left: 8px; }', 'a.btn { text-decoration: none; }'],

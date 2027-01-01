@@ -75,12 +75,20 @@ public sealed class PostRoute
 
 /// <param name="Kind"><c>announcement</c> or <c>event</c>.</param>
 /// <param name="Date">An event's start, an announcement's publishing time, or a draft announcement's last change.</param>
-/// <param name="Going">Null unless the event asks for answers.</param>
+/// <param name="Going">Null unless the event asks for answers, or did and has some.</param>
 public sealed record PostRowDto(Guid Id, string Kind, string Title, string Status, DateTimeOffset Date, DateTimeOffset? PublishAt, bool Pinned, int? Going);
 
 public sealed record PostCounts(int All, int Published, int Scheduled, int Draft);
 
 public sealed record PostsResponse(IReadOnlyList<PostRowDto> Items, int Total, int Limit, int Offset, PostCounts Counts, string TimeZoneId);
+
+/// <summary>Someone who is going, as editors see them.</summary>
+public sealed record GoingDto(string Name, string Address);
+
+public sealed record GoingResponse(IReadOnlyList<GoingDto> Items, int Total, int Limit, int Offset);
+
+/// <param name="Notified">How many people who were going get an email that the event won't take place.</param>
+public sealed record PostRemovedDto(int Notified);
 
 /// <summary>The zone to type times in, and how many residents an email of each kind would go to now.</summary>
 public sealed record PostOptionsDto(string TimeZoneId, int AnnouncementRecipients, int EventRecipients);
@@ -93,6 +101,8 @@ public sealed record AnnouncementDetailDto(Guid Id, string Status, int Version, 
     string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount,
     PostMailProgressDto? Emails = null);
 
-public sealed record EventDetailDto(Guid Id, string Status, int Version, string Title, string StartsAt, string Category, string Location,
+/// <param name="EventDate">The moment of <paramref name="StartsAt"/>.</param>
+/// <param name="Notified">After a change: how many people who are going get an email about it.</param>
+public sealed record EventDetailDto(Guid Id, string Status, int Version, string Title, string StartsAt, DateTimeOffset EventDate, string Category, string Location,
     string Description, bool RsvpEnabled, int Going, string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount,
-    PostMailProgressDto? Emails = null);
+    PostMailProgressDto? Emails = null, int Notified = 0);

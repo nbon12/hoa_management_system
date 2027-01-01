@@ -15,6 +15,10 @@ public static class PostMailKinds
 {
     public const string Announcement = "post_announcement";
     public const string Event = "post_event";
+
+    // To the people who are going. They always get these (FR-013), so IPostMailPreferences isn't asked.
+    public const string EventChanged = "post_event_changed";
+    public const string EventRemoved = "post_event_removed";
 }
 
 /// <summary>
@@ -23,7 +27,7 @@ public static class PostMailKinds
 /// </summary>
 public interface IPostMailPreferences
 {
-    /// <param name="kind">One of <see cref="PostMailKinds"/>.</param>
+    /// <param name="kind"><see cref="PostMailKinds.Announcement"/> or <see cref="PostMailKinds.Event"/>.</param>
     IQueryable<ApplicationUser> WhoWant(IQueryable<ApplicationUser> residents, Guid communityId, string kind);
 }
 
@@ -91,6 +95,39 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
                 && db.CalendarEvents.Any(e => e.Id == m.PostId && e.EventDate <= now))
             .ExecuteUpdateAsync(u => u.SetProperty(m => m.Status, OutboxStatus.Failed).SetProperty(m => m.LastError, "The event had started."), ct);
 
+    /// <summary>
+    /// Queues an email to the people who are going to a published event that hasn't started: it moved, or it won't take
+    /// place. The caller saves, under the community lock. Returns how many get one.
+    /// </summary>
+    /// <param name="changed">Names of the fields that changed. Null when the event was removed.</param>
+    public async Task<int> QueueForGoingAsync(CalendarEvent e, IReadOnlyCollection<string>? changed, CommunityTime time, DateTimeOffset now, CancellationToken ct)
+    {
+        var moved = changed?.Where(f => f is "startsAt" or "location").ToArray();
+        if (moved is { Length: 0 } || !(e.PublishedAt <= now) || e.EventDate <= now)
+            return 0;
+        var people = await db.Users.Where(u => u.Email != null && u.Email != "" && db.Going().Any(r => r.EventId == e.Id && r.UserId == u.Id))
+            .Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        if (people.Count == 0)
+            return 0;
+        var community = await CommunityNameAsync(e.CommunityId, ct);
+        var when = LocalTimeText.Format(e.EventDate, time.ZoneId);
+        string Mark(string field) => moved!.Contains(field) ? " (changed)" : string.Empty;
+        var (kind, subject, body) = moved is null
+            ? (PostMailKinds.EventRemoved, $"{community}: {e.Title} won't take place",
+                $"{community}\n\n{e.Title} won't take place. It was planned for {when}, at {e.Location}.\n\n"
+                + "You get this email because you said you were going.\n")
+            : (PostMailKinds.EventChanged, $"{community}: {e.Title} has changed",
+                $"{community}\n\n{e.Title} has changed.\n\nWhen: {when}{Mark("startsAt")}\nWhere: {e.Location}{Mark("location")}\n\n"
+                + $"You said you are going. If you can't come now, change your answer on the calendar: {links.Link("/app/community/calendar")}\n");
+        foreach (var person in people)
+            db.OutboxMessages.Add(new OutboxMessage
+            {
+                Kind = kind, RecipientUserId = person.Id, PostId = e.Id, DedupKey = $"post:{e.Id}:v{e.Version}:{person.Id}",
+                PayloadJson = JsonSerializer.Serialize(new AlertMessage(person.Email!, subject, body)),
+            });
+        return people.Count;
+    }
+
     /// <summary>Refuses an eleventh emailed post in any 24 hours that include this one's publishing time (FR-012).</summary>
     public async Task RequireWithinLimitAsync(IPost post, CancellationToken ct)
     {
@@ -124,7 +161,8 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
     /// <summary>How far the email to all residents is. Null if there was none.</summary>
     public async Task<PostMailProgressDto?> ProgressAsync(Guid postId, CancellationToken ct)
     {
-        var counts = await db.OutboxMessages.Where(m => m.PostId == postId).GroupBy(m => m.Status)
+        var counts = await db.OutboxMessages
+            .Where(m => m.PostId == postId && (m.Kind == PostMailKinds.Announcement || m.Kind == PostMailKinds.Event)).GroupBy(m => m.Status)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         return counts.Count == 0 ? null : new PostMailProgressDto(counts.Values.Sum(), counts.GetValueOrDefault(OutboxStatus.Sent),
             counts.GetValueOrDefault(OutboxStatus.Failed), counts.GetValueOrDefault(OutboxStatus.Pending));

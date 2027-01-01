@@ -213,7 +213,7 @@ public class AnnouncementPostsTests(TestDatabaseFixture fixture) : PostsTestBase
 
         var res = await s.Manager.DeleteAsync(Posts(s.CommunityId, $"/{kind}/{id}"));
 
-        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Empty(kind == "events" ? await CalendarAsync(s.Resident) : await FeedAsync(s.Resident));
         Assert.Empty(await TitlesAsync(s.Manager, Posts(s.CommunityId)));
         var dashboard = await GetJsonAsync(s.Resident, "/api/v1/dashboard");
