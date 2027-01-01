@@ -59,9 +59,9 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M03 | Homes and owners | `…/settings/homes` | [Add homes](./flows.md#add-homes) | [homes](../../038-properties-and-owners/design/artboards/homes.html) |
 | M03 | Add or edit a home | `…/settings/homes/new`, `…/settings/homes/:homeId` | [Add homes](./flows.md#add-homes) | [home-form](../../038-properties-and-owners/design/artboards/home-form.html) |
 | M03 | Import homes | `…/settings/homes/import` | [Add homes](./flows.md#add-homes) | [homes-import](../../038-properties-and-owners/design/artboards/homes-import.html) |
-| M04 | Balances | `/app/board/balances` | [Charge dues](./flows.md#charge-dues) | [balances](./artboards/balances.html) |
-| M04 | A home's ledger | `/app/board/balances/:homeId` | [Charge dues](./flows.md#charge-dues) | [home-ledger](./artboards/home-ledger.html) |
-| M04 | Dues and late fees | `…/settings/dues` | [Charge dues](./flows.md#charge-dues) | [dues-settings](./artboards/dues-settings.html) |
+| M04 | Balances | `/app/board/balances` | [Charge dues](./flows.md#charge-dues) | [balances](../../039-assessments-and-charges/design/artboards/balances.html) |
+| M04 | A home's ledger | `/app/board/balances/:homeId` | [Charge dues](./flows.md#charge-dues) | [home-ledger](../../039-assessments-and-charges/design/artboards/home-ledger.html) |
+| M04 | Dues and late fees | `…/settings/dues` | [Charge dues](./flows.md#charge-dues) | [dues-settings](../../039-assessments-and-charges/design/artboards/dues-settings.html) |
 | M06 | Announcements and events | `/app/board/posts` | [Post news and events](./flows.md#post-news-and-events) | [posts](../../040-community-publishing/design/artboards/posts.html) |
 | M06 | Write an announcement | `/app/board/posts/announcements/new` | [Post news and events](./flows.md#post-news-and-events) | [announcement-form](../../040-community-publishing/design/artboards/announcement-form.html) |
 | M06 | Add an event | `/app/board/posts/events/new` | [Post news and events](./flows.md#post-news-and-events) | [event-form](../../040-community-publishing/design/artboards/event-form.html) |

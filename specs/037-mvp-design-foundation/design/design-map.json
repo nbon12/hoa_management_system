@@ -109,13 +109,16 @@
             "Accountant"
           ],
           "flow": "charge-dues",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/balances.html",
+          "artboard": "specs/039-assessments-and-charges/design/artboards/balances.html",
           "states": [
             "default",
             "loading",
             "error",
-            "denied",
             "empty",
+            "denied",
+            "credit",
+            "empty-look-only",
+            "none-owe",
             "no-match"
           ]
         },
@@ -130,17 +133,24 @@
             "Accountant"
           ],
           "flow": "charge-dues",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/home-ledger.html",
+          "artboard": "specs/039-assessments-and-charges/design/artboards/home-ledger.html",
           "states": [
             "default",
+            "look-only",
+            "confirm",
+            "invalid",
+            "credit",
+            "record-check",
+            "undo",
+            "undo-dues",
+            "undo-check",
+            "saved",
+            "refused",
+            "retired",
             "loading",
             "error",
-            "denied",
             "empty",
-            "confirm",
-            "record-check",
-            "refused",
-            "saved"
+            "denied"
           ]
         },
         {
@@ -154,14 +164,18 @@
             "Company Administrator"
           ],
           "flow": "charge-dues",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/dues-settings.html",
+          "artboard": "specs/039-assessments-and-charges/design/artboards/dues-settings.html",
           "states": [
             "default",
+            "off",
+            "saved",
+            "invalid",
+            "refused",
+            "no-homes",
+            "archived",
             "loading",
             "error",
-            "denied",
-            "saved",
-            "invalid"
+            "denied"
           ]
         }
       ]

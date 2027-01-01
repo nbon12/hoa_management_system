@@ -70,14 +70,17 @@ flowchart LR
   B --> L
   L --> C[Add a charge or credit]
   L --> K[Record a check]
+  L --> U[Undo an entry]
   C --> Z([The resident's statement shows it])
   K --> Z
+  U --> Z
   C -.no reason given.-> C
 ```
 
 | What can go wrong | What the person sees | Where they end up |
 |---|---|---|
-| A charge was wrong | Entries can't be edited. "To correct one, add a credit" | On the ledger |
+| An entry was wrong | Entries can't be edited. "To correct one, undo it" | On the ledger |
+| The check is already recorded | The reason, and only "Close" | On the ledger |
 | No reason given | "Enter a reason" under the field | In the dialog |
 | The home was retired meanwhile | The reason, and only "Close" | On the ledger, up to date |
 
