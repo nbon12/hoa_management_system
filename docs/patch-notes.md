@@ -6,6 +6,21 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Account recovery, part 2: the pages to get back in (042) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [042](../specs/042-account-recovery/spec.md), user story 1. Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438).
+
+**Behavior and contract changes**
+
+- "Forgot password" on both sign-in pages works. New public pages: `/forgot-password` and `/reset-password#t=…`.
+
+**Shared pieces to reuse**
+
+- `app-auth-card` in `neko-hoa/src/app/features/auth/auth-card.component.ts`: the frame of a page for someone who is signed out (M11).
+- `app-new-password` and `newPasswordErrors` in `neko-hoa/src/app/shared/new-password.component.ts`: a new password typed twice, with "Show passwords" and the password rules.
+
+---
+
 ## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#492](https://github.com/nbon12/hoa_management_system/pull/492)
 
 Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438). Contract: [account-recovery.md](../specs/042-account-recovery/contracts/account-recovery.md).
