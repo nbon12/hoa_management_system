@@ -61,7 +61,7 @@ public sealed class VariableNoticeService(
             if (await db.PaymentTransactions.AnyAsync(t => t.IdempotencyKey == periodKey, ct))
                 continue;
 
-            var preview = await draftService.PreviewAsync(r, asOf, ct);
+            var preview = await draftService.PreviewAsync(r, asOf.AddDays(1), ct);
             if (preview.Gross <= 0m)   // Not Total: a flat fee alone is never drafted.
                 continue; // Nothing will be drafted (paid-up / in credit) — no notice required.
 

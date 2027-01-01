@@ -53,7 +53,7 @@ A signed-in resident opens the home screen of the portal and sees a consolidated
 
 **Acceptance Scenarios**:
 
-1. **Given** an authenticated resident with a seeded account, **When** `GET /dashboard` is called, **Then** the response contains `currentBalance`, `balanceDueDate` (null for a retired home, 038 FR-010), `openViolations`, `documentCount`, `newDocumentsThisMonth`, `thisWeekEvents`, `recentActivity` (up to 5 entries), and `communityExpenses`.
+1. **Given** an authenticated resident with a seeded account, **When** `GET /dashboard` is called, **Then** the response contains `currentBalance`, `balanceDueDate` (since when the balance is owed, or the next due day when nothing is, 039 US1; null for a retired home, 038 FR-010), `openViolations`, `documentCount`, `newDocumentsThisMonth`, `thisWeekEvents`, `recentActivity` (up to 5 entries), and `communityExpenses`.
 2. **Given** a pinned announcement exists in the community, **When** `GET /dashboard` is called, **Then** `pinnedAnnouncement` is populated with the announcement details.
 3. **Given** no upcoming event exists this week, **When** `GET /dashboard` is called, **Then** `nextEvent` is `null` and `thisWeekEvents` is an empty array.
 4. **Given** an unauthenticated request, **When** `GET /dashboard` is called, **Then** the system returns HTTP 401.

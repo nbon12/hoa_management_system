@@ -21,6 +21,11 @@ public class Property
     public decimal MonthlyAssessment { get; set; }
     public decimal AnnualAssessment { get; set; }
     public int AssessmentDueDay { get; set; }
+    /// <summary>
+    /// Dues that fall due before this day are never charged (039 FR-002). The database fills in the current date
+    /// when it isn't set.
+    /// </summary>
+    public DateOnly DuesFrom { get; set; }
     public decimal LateFeeAmount { get; set; }
     public int LateFeeGraceDays { get; set; }
     public decimal FinanceChargeRate { get; set; }

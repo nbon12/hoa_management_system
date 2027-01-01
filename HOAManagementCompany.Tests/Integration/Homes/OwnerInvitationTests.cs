@@ -186,7 +186,7 @@ public class OwnerInvitationTests(TestDatabaseFixture fixture) : HomesTestBase(f
             db.Properties.AddRange(Enumerable.Range(1, HomeService.InviteBatch + 5).Select(n => HomeRules.NewHome(s.CommunityId, new HomeFields
             {
                 Address = $"{n} Elm St", City = "Cary", State = "NC", Zip = "27513", OwnerName = "Maya Ortiz", OwnerEmail = $"owner{n}@example.com", MonthlyDues = 1m, DueDay = 1,
-            }, Clock.UtcNow)));
+            }, Clock.UtcNow, Today)));
             await db.SaveChangesAsync();
         });
 
