@@ -16,7 +16,7 @@ describe('HomesSectionComponent (038 US1)', () => {
   afterEach(() => TestBed.inject(ToastService).clear());
 
   async function open(result: HomesPage | Error | object, mode: SettingsMode = 'company') {
-    svc = jasmine.createSpyObj<HomesService>('HomesService', ['list', 'ownerInvitations']);
+    svc = jasmine.createSpyObj<HomesService>('HomesService', ['list', 'ownerInvitations', 'bringBack']);
     settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident']);
     if ('items' in result) svc.list.and.resolveTo(result as HomesPage);
     else svc.list.and.rejectWith(result);
@@ -133,6 +133,19 @@ describe('HomesSectionComponent (038 US1)', () => {
   it('marks a retired home, whatever its access', async () => {
     await open(homesPage([RETIRED]));
     expect(within(rowOf('20 Lantern Way')).getByText('Retired')).toBeTruthy();
+  });
+
+  it('US4-AS5: brings a retired home back once confirmed, and refreshes', async () => {
+    const r = await open(homesPage([RETIRED]));
+    svc.bringBack.and.resolveTo(HOMES[2]);
+    fireEvent.click(screen.getByRole('button', { name: 'Bring back 20 Lantern Way' }));
+    r.fixture.detectChanges();
+    expect(svc.bringBack).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Bring back 20 Lantern Way?' })).getByRole('button', { name: 'Bring back' }));
+    await settle(r);
+    expect(svc.bringBack).toHaveBeenCalledOnceWith('c-sh', 'h20');
+    expect(TestBed.inject(ToastService).toasts().map(t => t.message)).toEqual(['20 Lantern Way is a current home again.']);
+    expect(svc.list).toHaveBeenCalledTimes(2);
   });
 
   it('US1-AS9: says plainly that the list isn\'t theirs to see', async () => {

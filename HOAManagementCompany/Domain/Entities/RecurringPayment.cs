@@ -52,4 +52,5 @@ public static class RecurringCancellationReasons
     public const string OwnerCancelled = "owner_cancelled";
     public const string CommunityArchived = "community_archived";
     public const string ResidentRemoved = "resident_removed";
+    public const string HomeRetired = "home_retired"; // 038 FR-010
 }

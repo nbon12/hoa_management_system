@@ -8,7 +8,7 @@ import { DashboardSummary, Announcement, CalendarEvent, LedgerEntry } from '../m
 // Shapes returned by the API (camelCase from .NET System.Text.Json)
 interface ApiDashboard {
   currentBalance:       number;
-  balanceDueDate:       string;
+  balanceDueDate:       string | null;
   openViolations:       number;
   documentCount:        number;
   newDocumentsThisMonth: number;

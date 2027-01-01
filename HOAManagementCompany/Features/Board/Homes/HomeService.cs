@@ -5,6 +5,7 @@ using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Invitations;
+using HOAManagementCompany.Features.Payments;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -43,7 +44,8 @@ public sealed record OwnerInvitationsResult(int Invited, IReadOnlyList<OwnerLeft
 // (FR-004), so two requests can't both add an address. Every query is scoped by CommunityId.
 // <!-- REPOWISE:END -->
 public sealed class HomeService(
-    ApplicationDbContext db, ICommunityScopeResolver scope, LedgerService ledger, InvitationService invitations, TimeProvider clock, ILogger<HomeService> logger)
+    ApplicationDbContext db, ICommunityScopeResolver scope, LedgerService ledger, InvitationService invitations,
+    PaymentService payments, CompanyEmailRenderer emails, TimeProvider clock, ILogger<HomeService> logger)
 {
     public const int InviteBatch = 50;
 
@@ -233,6 +235,47 @@ public sealed class HomeService(
             await db.SaveChangesAsync(ct);
             CompanyLog.HomesImported(logger, Actor(user), communityId, homes.Count, now);
             return homes.Count;
+        }, ct);
+
+    /// <summary>
+    /// Retires a home (FR-010): its autopay and open invitations end with it, in one transaction. Its
+    /// ledger, owner and residents stay. The caller dispatches the emails.
+    /// </summary>
+    public async Task<HomeDto> RetireAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, CancellationToken ct)
+    {
+        await SetStatusAsync(user, communityId, homeId, PropertyStatuses.Retired, "Retired", async (home, now) =>
+        {
+            await invitations.RevokeForHomeAsync(homeId, email: null, InvitationRevokeReason.HomeRetired, Actor(user), ct);
+            if (await payments.CancelRecurringForAsync(homeId, RecurringCancellationReasons.HomeRetired, ct) is not { } autopay)
+                return;
+            var residents = await db.UserProperties.Where(up => up.PropertyId == homeId && up.User.Email != null && up.User.Email != "")
+                .Select(up => new { up.UserId, up.User.Email }).ToListAsync(ct);
+            db.OutboxMessages.AddRange(residents.Select(r => emails.AutopayEnded(r.UserId, r.Email!, autopay.Id, home.Address, now, homeRetired: true)));
+            CompanyLog.AutopayCancelled(logger, Actor(user), homeId, autopay.Id, RecurringCancellationReasons.HomeRetired, "HomeRetired", now);
+        }, ct);
+        return Map(await Rows(communityId).FirstAsync(r => r.Home.Id == homeId, ct));
+    }
+
+    /// <summary>Makes a retired home current again. Autopay and invitations stay ended.</summary>
+    public async Task<HomeDto> RestoreAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, CancellationToken ct)
+    {
+        await SetStatusAsync(user, communityId, homeId, PropertyStatuses.Active, "BroughtBack", (_, _) => Task.CompletedTask, ct);
+        return Map(await Rows(communityId).FirstAsync(r => r.Home.Id == homeId, ct));
+    }
+
+    private Task<bool> SetStatusAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, string status, string change,
+        Func<Domain.Entities.Property, DateTimeOffset, Task> also, CancellationToken ct) =>
+        WriteAsync(user, communityId, async now =>
+        {
+            var home = await db.Properties.FirstOrDefaultAsync(p => p.Id == homeId && p.CommunityId == communityId, ct)
+                       ?? throw CompanyErrors.Forbidden();
+            if (home.Status == status)
+                return false;
+            home.Status = status;
+            await also(home, now);
+            await db.SaveChangesAsync(ct);
+            CompanyLog.HomeChange(logger, Actor(user), communityId, homeId, change, null, now);
+            return true;
         }, ct);
 
     /// <summary>Applies the fields that were sent and differ. Returns their names.</summary>

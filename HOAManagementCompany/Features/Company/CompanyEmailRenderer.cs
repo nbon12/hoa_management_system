@@ -62,12 +62,15 @@ public sealed class CompanyEmailRenderer(AppLinks links)
                 + "\nContact your community manager if this is a mistake.\n"));
 
     public OutboxMessage AutopayEnded(string recipientUserId, string recipientEmail, Guid recurringId,
-        string propertyAddress, DateTimeOffset at) =>
+        string propertyAddress, DateTimeOffset at, bool homeRetired = false) =>
         Row(CompanyEmailKinds.AutopayEnded, recipientUserId,
             $"co:autopay-ended:{recurringId}:{recipientUserId}:{at:yyyyMMddHHmmss}",
             new AlertMessage(recipientEmail, $"Autopay for {propertyAddress} has ended",
-                $"Autopay for {propertyAddress} has ended. You can set it up again from Payments if you want it.\n"
-                + $"{links.Link("/app/payments/recurring")}\n"));
+                homeRetired
+                    ? $"Autopay for {propertyAddress} has ended, because your community retired this home. No more dues are charged to it. You can still see its history and pay what it owes.\n"
+                        + $"{links.Link("/app/payments/statement")}\n"
+                    : $"Autopay for {propertyAddress} has ended. You can set it up again from Payments if you want it.\n"
+                        + $"{links.Link("/app/payments/recurring")}\n"));
 
     public OutboxMessage AdminRecovery(string recipientUserId, string recipientEmail, Guid grantOrInvitationId,
         string grantedNameOrEmail, DateTimeOffset at) =>

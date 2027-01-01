@@ -65,6 +65,19 @@ describe('OneTimeComponent', () => {
     expect(screen.getByText('Next due')).toBeTruthy();
   });
 
+  it('says when the next dues are due', async () => {
+    const { fixture } = await renderComponent();
+    expect(fixture.componentInstance.presets().find(p => p.id === 'next')!.sub).toBe('due Jul 1, 2026');
+  });
+
+  it('038 FR-010: offers a retired home only what it owes', async () => {
+    const { fixture } = await renderComponent();
+    fixture.componentInstance.options.set({ ...OPTIONS, nextAssessment: 0, nextAssessmentDueDate: null });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.presets().map(p => p.id)).toEqual(['current']);
+    expect(screen.queryByText('Next due')).toBeNull();
+  });
+
   it('has NO raw card or bank inputs (SC-001 regression guard)', async () => {
     await renderComponent();
     // The legacy mock collected PAN/CVC/routing/account in plain inputs — those must be gone.

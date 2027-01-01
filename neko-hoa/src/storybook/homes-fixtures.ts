@@ -35,7 +35,7 @@ export function homeDetail(of: Home = HOMES[2], over: Partial<HomeDetail> = {}):
 export function homesServiceStub(over: Partial<Record<keyof HomesService, unknown>> = {}): Provider {
   const ok = <T>(value: T) => () => Promise.resolve(value);
   return { provide: HomesService, useValue: { list: ok(homesPage()), get: ok(homeDetail()), add: ok(HOMES[3]), edit: ok(HOMES[2]), checkFile: ok(CHECKED), importFile: ok({ added: 142 }),
-    ownerInvitations: ok({ ready: 7, noEmail: 2, sendsNow: true }), inviteOwners: ok({ invited: 7, leftOut: [], next: null }), ...over } };
+    retire: ok(RETIRED), bringBack: ok(HOMES[2]), ownerInvitations: ok({ ready: 7, noEmail: 2, sendsNow: true }), inviteOwners: ok({ invited: 7, leftOut: [], next: null }), ...over } };
 }
 
 export const CHECKED: ImportCheck = {

@@ -1,3 +1,4 @@
+using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
@@ -88,10 +89,19 @@ public class PaymentService(
         return await CommunityLocks.RunAsync(db, communityId, async () =>
         {
             await ResidentAccess.RecheckAsync(db, userId, propertyId, ResidentOperation.Write, ct);
+            // 038 US4-AS4: read under the lock that retiring takes, so the two can't cross.
+            await RequireCurrentHomeAsync(db, propertyId, ct);
             // Set again in here: a retried attempt starts from a cleared tracker.
             (await db.Owners.FirstAsync(o => o.Id == owner.Id, ct)).StripeCustomerId = customerId;
             return await SaveRecurringAsync(propertyId, userId, req, acceptedIp, userAgent, vaulted, method, ct);
         }, ct);
+    }
+
+    /// <summary>038 US4-AS4: a retired home takes no autopay.</summary>
+    public static async Task RequireCurrentHomeAsync(ApplicationDbContext db, Guid propertyId, CancellationToken ct)
+    {
+        if (await db.Properties.AnyAsync(p => p.Id == propertyId && p.Status == PropertyStatuses.Retired, ct))
+            throw CompanyErrors.HomeRetired("This home was retired, so autopay can't be turned on. You can still pay what it owes.");
     }
 
     private async Task<RecurringPaymentDto> SaveRecurringAsync(Guid propertyId, string userId, RecurringPaymentRequest req,

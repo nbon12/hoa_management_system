@@ -29,6 +29,8 @@ public class SetupIntentEndpoint(ResidentAccess access,
         // 030 FR-024g: re-check the resident link and the community status on every request.
         var home = await access.RequireAsync(User, ResidentOperation.Write, ct);
         var propertyId = home.PropertyId;
+        // Before the person types in a card that couldn't be used.
+        await PaymentService.RequireCurrentHomeAsync(db, propertyId, ct);
         var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == propertyId, ct);
         if (owner is null) { await SendNotFoundAsync(ct); return; }
 

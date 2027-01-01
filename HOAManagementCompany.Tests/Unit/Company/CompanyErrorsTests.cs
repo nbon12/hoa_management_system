@@ -27,6 +27,7 @@ public class CompanyErrorsTests
         [CompanyErrors.InvitationPending(Guid.NewGuid(), "x"), "INVITATION_PENDING", 409],
         [CompanyErrors.AlreadyMember("x"), "ALREADY_MEMBER", 409],
         [CompanyErrors.AlreadyResident("x"), "ALREADY_RESIDENT", 409],
+        [CompanyErrors.HomeRetired("x"), "HOME_RETIRED", 409],
         [CompanyErrors.SelfGrantNotAllowed(), "SELF_GRANT_NOT_ALLOWED", 422],
         [CompanyErrors.LastManager("x"), "LAST_MANAGER", 422],
         [CompanyErrors.LastCompanyAdmin(), "LAST_COMPANY_ADMIN", 422],

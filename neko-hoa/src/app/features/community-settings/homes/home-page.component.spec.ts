@@ -5,7 +5,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { CommunitySettingsService } from '../../../core/services/community-settings.service';
 import { Home, HomeDetail, HomesService } from '../../../core/services/homes.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { JORDAN, authServiceStub, refused } from '../../../../storybook/company-fixtures';
+import { JORDAN, RESIDENT_PROPERTY, authServiceStub, refused } from '../../../../storybook/company-fixtures';
 import { HOMES, RETIRED, homeDetail, homesRoute } from '../../../../storybook/homes-fixtures';
 import { HomePageComponent, parseDay, parseDues } from './home-page.component';
 
@@ -16,9 +16,10 @@ describe('HomePageComponent (038 US1)', () => {
   const LIST = ['/app/company/communities', 'c-sh', 'settings', 'homes'];
 
   async function open(params: Record<string, string> = {}, detail: HomeDetail | object = homeDetail(), mode: 'company' | 'board' = 'company', user = JORDAN, route = homesRoute(params, mode)) {
-    svc = jasmine.createSpyObj<HomesService>('HomesService', ['get', 'add', 'edit']);
+    svc = jasmine.createSpyObj<HomesService>('HomesService', ['get', 'add', 'edit', 'retire', 'bringBack']);
     if ('home' in detail) svc.get.and.resolveTo(detail as HomeDetail); else svc.get.and.rejectWith(detail);
-    settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident']);
+    settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident', 'getResidentProperty']);
+    settings.getResidentProperty.and.resolveTo({ ...RESIDENT_PROPERTY, address: '20 Lantern Way', residents: [RESIDENT_PROPERTY.residents[0]] });
     settings.inviteResident.and.resolveTo({ invitationId: 'i', state: 'Pending', expiresAt: null });
     svc.add.and.resolveTo(HOMES[3]);
     svc.edit.and.resolveTo(HOMES[2]);
@@ -193,10 +194,50 @@ describe('HomePageComponent (038 US1)', () => {
     expect(screen.getByText("Changing it doesn't change who can see the home in the app.")).toBeTruthy();
   });
 
+  it('US4-AS1: retires the home only once confirmed', async () => {
+    const r = await open({ homeId: 'h16' });
+    svc.retire.and.resolveTo(RETIRED);
+    press('Retire home');
+    r.fixture.detectChanges();
+    expect(screen.getByRole('dialog', { name: 'Retire 16 Lantern Way?' })).toBeTruthy();
+    expect(svc.retire).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retire home' }).at(-1)!);
+    await settle(r);
+    expect(svc.retire).toHaveBeenCalledOnceWith('c-sh', 'h16');
+    expect(toasts()).toEqual(['16 Lantern Way was retired.']);
+    expect(svc.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('US4-AS1: retiring waits until edits are saved, because it reloads the home', async () => {
+    const r = await open({ homeId: 'h16' });
+    type(/Monthly dues/, '200');
+    r.fixture.detectChanges();
+    const button = screen.getByRole('button', { name: 'Retire home' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    r.fixture.detectChanges();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(box(/Monthly dues/).value).toBe('200');
+  });
+
+  it('US4-AS3: a retired home is shown without the form, and can be brought back', async () => {
+    const r = await open({ homeId: 'h20' }, homeDetail(RETIRED));
+    await settle(r);
+    // US4-AS7: who still has access.
+    expect(settings.getResidentProperty).toHaveBeenCalledOnceWith('c-sh', 'h20');
+    expect(screen.getByRole('button', { name: 'Remove Jane Alvarez from 20 Lantern Way' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'This home is retired' })).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
+    expect(screen.getByText('Lee Novak')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Bring back' })).toBeTruthy();
+  });
+
   it('US1-AS10: shows the home without a form, or a balance, to someone who may only look', async () => {
     await open({ homeId: 'h20' }, homeDetail({ ...RETIRED, secondOwner: 'Kim Novak' }, { canWrite: false, balance: null }));
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText('Balance')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Bring back|Retire/ })).toBeNull();
     for (const text of ['Lee Novak', 'Kim Novak', 'lee@example.com', '$185.00', 'Fairmont, NC 27513']) expect(screen.getByText(text)).toBeTruthy();
   });
 

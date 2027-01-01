@@ -29,6 +29,7 @@ export function invitationStatusDetail(inv: InvitationLike, timeZoneId: string |
     case 'Revoked':
       if (inv.revokeReason === 'SenderLostAuthority') return "Sender's role ended";
       if (inv.revokeReason === 'Superseded') return 'Replaced by a newer invitation';
+      if (inv.revokeReason === 'HomeRetired') return 'The home was retired';
       if (inv.revokeReason === 'OwnerEmailChanged') return "The owner's email changed";
       return null;
     default: return null;

@@ -90,5 +90,7 @@ describe('PropertyInfoComponent', () => {
 
     expect(el.querySelector('.page-header')?.textContent).toContain('Retired');
     expect(el.textContent).not.toContain('✓ Active');
+    expect(el.textContent).toContain('no more dues are charged to it');
+    expect(el.textContent).not.toMatch(/of each month|Assessment rules|Late fee|Annual assessment/);
   });
 });

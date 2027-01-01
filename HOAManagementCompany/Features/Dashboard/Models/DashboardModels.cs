@@ -2,7 +2,7 @@ namespace HOAManagementCompany.Features.Dashboard.Models;
 
 public record DashboardResponse(
     decimal CurrentBalance,
-    string BalanceDueDate,
+    string? BalanceDueDate, // null for a retired home, which has no more dues (038 FR-010)
     int OpenViolations,
     int DocumentCount,
     int NewDocumentsThisMonth,

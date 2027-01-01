@@ -7,6 +7,7 @@ import { refusalCodeOf } from '../../../shared/refusal-messages';
 import { ListCellDirective, ListColumn, ListFilter, ListSort, ListTableComponent } from '../../../shared/patterns/list-table.component';
 import { CommunitySettingsContext } from '../community-settings-context';
 import { HomeAccessPillComponent } from './home-access-pill.component';
+import { HomeStatusDialogComponent } from './home-status-dialog.component';
 import { InviteOwnerDialogComponent, canInviteOwner } from './invite-owner-dialog.component';
 import { InviteOwnersComponent } from './invite-owners.component';
 
@@ -14,7 +15,7 @@ import { InviteOwnersComponent } from './invite-owners.component';
 @Component({
   selector: 'app-homes-section',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, ListTableComponent, ListCellDirective, HomeAccessPillComponent, InviteOwnerDialogComponent, InviteOwnersComponent],
+  imports: [CurrencyPipe, RouterLink, ListTableComponent, ListCellDirective, HomeAccessPillComponent, HomeStatusDialogComponent, InviteOwnerDialogComponent, InviteOwnersComponent],
   template: `
     <app-invite-owners [communityId]="communityId()" [communityName]="name()" (changed)="load()" #owners />
     <app-list-table heading="Homes" noun="homes" [columns]="columns()" [rows]="rows()" [rowKey]="rowKey" [state]="state()"
@@ -33,6 +34,9 @@ import { InviteOwnersComponent } from './invite-owners.component';
       <ng-template appListCell="dueDay" let-row>{{ row.dueDay }}</ng-template>
       <ng-template appListCell="access" let-row><app-home-access-pill [home]="row" /></ng-template>
       <ng-template appListCell="actions" let-row>
+        @if (row.retired) {
+          <button type="button" class="btn" [attr.aria-label]="'Bring back ' + row.address" (click)="bringingBack.set(row)">Bring back</button>
+        }
         @if (canInvite(row)) {
           @if (row.ownerEmail) {
             <button type="button" class="btn" [attr.aria-label]="inviteLabel(row) + ', ' + row.address" (click)="inviting.set(row)">{{ inviteLabel(row) }}</button>
@@ -44,9 +48,12 @@ import { InviteOwnersComponent } from './invite-owners.component';
       @if (canWrite()) { <a list-empty class="btn btn--primary" [routerLink]="to('import')">Import homes</a> }
       @if (canWrite()) { <a list-empty class="btn" [routerLink]="to('new')">Add a home</a> }
     </app-list-table>
+    @if (bringingBack(); as home) {
+      <app-home-status-dialog [communityId]="communityId()" [home]="home" (done)="onDone($event)" (dismissed)="bringingBack.set(null)" />
+    }
     @if (inviting(); as home) {
       <app-invite-owner-dialog [communityId]="communityId()" [communityName]="name()" [home]="home" [sendsNow]="sendsNow()"
-                               (invited)="onInvited($event)" (dismissed)="inviting.set(null)" />
+                               (invited)="onDone($event)" (dismissed)="inviting.set(null)" />
     }
   `,
   styles: [`:host { display: flex; flex-direction: column; gap: 12px; }`],
@@ -66,6 +73,7 @@ export class HomesSectionComponent {
   readonly communityId = computed(() => this.ctx.communityId() ?? '');
   readonly sendsNow = computed(() => this.ctx.settings()?.status === 'Active');
   readonly inviting = signal<Home | null>(null);
+  readonly bringingBack = signal<Home | null>(null);
   readonly canInvite = canInviteOwner;
   readonly name = computed(() => this.ctx.settings()?.communityName ?? '');
   readonly page = signal<HomesPage | null>(null);
@@ -108,8 +116,9 @@ export class HomesSectionComponent {
     return home.access === 'InvitationExpired' ? 'Invite again' : 'Invite owner';
   }
 
-  onInvited(message: string): void {
+  onDone(message: string): void {
     this.inviting.set(null);
+    this.bringingBack.set(null);
     this.toasts.show(message);
     void this.load();
   }

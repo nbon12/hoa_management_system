@@ -7,13 +7,13 @@ import {
 // 030 T034 / FR-042: every refusal is plain language from design/00-conventions.md §6, and the
 // denials that must not reveal a community, property, account or invitation never name one.
 
-/** The codes in contracts/invitations-and-auth.md § Error codes, plus NOT_FOUND from the other contracts. */
+/** The codes in contracts/invitations-and-auth.md § Error codes, plus NOT_FOUND and HOME_RETIRED (038) from the other contracts. */
 const CONTRACT_CODES = [
   'FORBIDDEN', 'COMMUNITY_NAME_TAKEN', 'NO_ACTIVE_MANAGER', 'OPEN_WORK', 'INVALID_TRANSITION',
   'COMMUNITY_ARCHIVED', 'COMMUNITY_NOT_ACTIVE', 'PARENT_ARCHIVED', 'PARENT_CYCLE', 'INVITATION_INVALID',
   'INVITATION_EXPIRED', 'INVITATION_EMAIL_MISMATCH', 'INVITATION_PENDING', 'ALREADY_MEMBER', 'ALREADY_RESIDENT',
   'SELF_GRANT_NOT_ALLOWED', 'LAST_MANAGER', 'LAST_COMPANY_ADMIN', 'PROPERTY_ACCESS_DENIED', 'REGISTRATION_FAILED',
-  'RATE_LIMITED', 'VALIDATION_ERROR', 'NOT_FOUND',
+  'RATE_LIMITED', 'VALIDATION_ERROR', 'NOT_FOUND', 'HOME_RETIRED',
 ];
 
 /** A context full of names, addresses and emails from the request: none may leak for a non-disclosing code. */
@@ -118,6 +118,13 @@ describe('refusalMessage (030 FR-042)', () => {
     // Without a company name the sentence still reads.
     expect(refusalMessage('COMMUNITY_ARCHIVED', { communityName: 'Old Mill Commons' }))
       .toBe("The management company no longer manages Old Mill Commons, so it can't be changed.");
+  });
+
+  it('words HOME_RETIRED for a manager and for a resident', () => {
+    expect(refusalMessage('HOME_RETIRED', { audience: 'staff', propertyAddress: '16 Lantern Way' }))
+      .toBe('16 Lantern Way is retired, so nobody can be invited to it. Bring it back first.');
+    expect(refusalMessage('HOME_RETIRED', { audience: 'resident' }))
+      .toBe("This home was retired, so autopay can't be turned on. You can still pay what it owes.");
   });
 
   it('words COMMUNITY_NOT_ACTIVE for a resend, a claim code and a resident', () => {

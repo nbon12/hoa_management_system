@@ -84,6 +84,8 @@ export class ResidentChangeDialogComponent implements OnInit {
   @Input({ required: true }) communityId = '';
   @Input({ required: true }) communityName = '';
   @Input() onboarding = false;
+  /** 038: a retired home isn't listed as one without a resident. */
+  @Input() retired = false;
   @Input({ required: true }) change!: ResidentChange;
   @Output() readonly done = new EventEmitter<ResidentChangeDone>();
   @Output() readonly cancelled = new EventEmitter<void>();
@@ -132,7 +134,7 @@ export class ResidentChangeDialogComponent implements OnInit {
         ? `The other resident, ${others[0]}, is emailed that autopay ended.`
         : `The ${p.otherResidentsEmailed} other residents are emailed that autopay ended.`);
     }
-    if (c.property.residents.length === 1) lines.push(`${address} will have no resident and shows “No resident”.`);
+    if (c.property.residents.length === 1 && !this.retired) lines.push(`${address} will have no resident and shows “No resident”.`);
     return lines;
   });
 

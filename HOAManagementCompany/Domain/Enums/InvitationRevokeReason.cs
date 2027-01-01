@@ -9,5 +9,7 @@ public enum InvitationRevokeReason
     // A new invitation for the same target replaced this expired one (research R6).
     Superseded,
     // 038 FR-009a: a manager changed the owner email it was sent to.
-    OwnerEmailChanged
+    OwnerEmailChanged,
+    // 038 FR-010.
+    HomeRetired
 }

@@ -185,7 +185,8 @@ export interface HOADocument {
 // ─── Dashboard summary ───────────────────────────────────────────────────────
 export interface DashboardSummary {
   currentBalance: number;
-  balanceDueDate: ISODate;
+  /** Null for a retired home, which has no more dues (038). */
+  balanceDueDate: ISODate | null;
   openViolations: number;
   nextEvent: { title: string; date: ISODate } | null;
   documentCount: number;

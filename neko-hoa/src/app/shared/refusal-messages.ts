@@ -32,6 +32,7 @@ export const REFUSAL_CODES = [
   'RATE_LIMITED',
   'VALIDATION_ERROR',
   'NOT_FOUND',
+  'HOME_RETIRED', // 038
 ] as const;
 
 export type RefusalCode = typeof REFUSAL_CODES[number];
@@ -265,6 +266,10 @@ export function refusal(code: string | null | undefined, ctx: RefusalContext = {
       const base = `${name} is the only Community Manager of ${where} with no end date. A community must always have one. Appoint another manager first.`;
       return plain(ctx.audience === 'companyAdmin' ? `${base} Or use Replace manager.` : base);
     }
+
+    case 'HOME_RETIRED':
+      if (ctx.audience === 'resident') return plain("This home was retired, so autopay can't be turned on. You can still pay what it owes.");
+      return plain(`${ctx.propertyAddress || 'This home'} is retired, so nobody can be invited to it. Bring it back first.`);
 
     case 'PROPERTY_ACCESS_DENIED':
       // Says "that home", never the address of the home that was lost.

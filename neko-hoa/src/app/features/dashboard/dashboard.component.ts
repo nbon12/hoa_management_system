@@ -39,9 +39,11 @@ import { DashboardSummary } from '../../core/models';
         <div class="field-label">Balance</div>
         <div class="mono" style="font-size:22px;">{{ summary()?.currentBalance | currency }}</div>
         @if ((summary()?.currentBalance ?? 0) > 0) {
-          <span class="pill pill--warn" style="margin-top:6px;">
-            due {{ summary()?.balanceDueDate | date:'M/d' }}
-          </span>
+          @if (summary()?.balanceDueDate) {
+            <span class="pill pill--warn" style="margin-top:6px;">
+              due {{ summary()?.balanceDueDate | date:'M/d' }}
+            </span>
+          }
         } @else {
           <span class="pill pill--ok" style="margin-top:6px;">paid up</span>
         }
@@ -132,10 +134,12 @@ import { DashboardSummary } from '../../core/models';
       <div class="card card--rose" style="max-width:480px;">
         <div style="display:flex;align-items:center;gap:8px;">
           <span style="color:var(--warn);">⚠</span>
-          <span style="font-weight:600;">Payment due</span>
-          <span class="pill pill--warn" style="margin-left:auto;">
-            due {{ summary()?.balanceDueDate | date:'M/d' }}
-          </span>
+          <span style="font-weight:600;">{{ summary()?.balanceDueDate ? 'Payment due' : 'Balance owed' }}</span>
+          @if (summary()?.balanceDueDate) {
+            <span class="pill pill--warn" style="margin-left:auto;">
+              due {{ summary()?.balanceDueDate | date:'M/d' }}
+            </span>
+          }
         </div>
         <div class="mono" style="font-size:34px;margin:10px 0 12px;">
           {{ summary()?.currentBalance | currency }}

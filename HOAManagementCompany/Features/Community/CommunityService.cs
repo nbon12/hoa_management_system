@@ -1,3 +1,4 @@
+using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Board.Posts;
@@ -158,12 +159,12 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
 
     public async Task<CommunityDirectoryResponse> GetCommunityDirectoryAsync(Guid communityId, Guid currentPropertyId, CancellationToken ct = default)
     {
-        var totalHouseholds = await db.Properties.CountAsync(p => p.CommunityId == communityId, ct);
+        var totalHouseholds = await db.Properties.CountAsync(p => p.CommunityId == communityId && p.Status != PropertyStatuses.Retired, ct);
 
         // Find all properties in the community (excluding the current user's property)
         // and whose owners have at least one field marked as Shared
         var propertiesWithShared = await db.Properties
-            .Where(p => p.CommunityId == communityId && p.Id != currentPropertyId)
+            .Where(p => p.CommunityId == communityId && p.Id != currentPropertyId && p.Status != PropertyStatuses.Retired)
             .Join(db.Owners, p => p.Id, o => o.PropertyId, (p, o) => new { Property = p, Owner = o })
             .ToListAsync(ct);
 

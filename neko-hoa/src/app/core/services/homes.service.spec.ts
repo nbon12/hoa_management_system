@@ -45,6 +45,14 @@ describe('HomesService (038)', () => {
     await edited;
   });
 
+  it('retires a home and brings it back', async () => {
+    for (const [send, path] of [[() => svc.retire('c/1', 'h2'), 'retire'], [() => svc.bringBack('c/1', 'h2'), 'restore']] as const) {
+      const sent = send();
+      http.expectOne({ method: 'POST', url: `${url}/h2/${path}` }).flush(HOMES[0]);
+      expect((await sent).homeId).toBe('h12');
+    }
+  });
+
   it('asks who would be invited, and invites the next batch', async () => {
     const preview = svc.ownerInvitations('c/1');
     http.expectOne({ method: 'GET', url: `${url}/owner-invitations` }).flush({ ready: 1, noEmail: 0, sendsNow: true });

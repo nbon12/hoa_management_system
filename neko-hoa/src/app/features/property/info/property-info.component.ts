@@ -12,7 +12,7 @@ import { ordinal } from '../../../shared/date-format';
     <div class="page-header">
       <h1 class="page-title">Property <span class="hand">info</span></h1>
       @if (prop(); as p) {
-        @if (p.status === 'retired') { <span class="pill" style="margin-left:10px;">Retired</span> }
+        @if (retired()) { <span class="pill" style="margin-left:10px;">Retired</span> }
         @else { <span class="pill pill--ok" style="margin-left:10px;">✓ Active</span> }
       }
       <div class="page-header__actions">
@@ -25,11 +25,13 @@ import { ordinal } from '../../../shared/date-format';
         <div class="field-label">Account number</div>
         <div class="mono" style="font-size:14px;font-weight:600;margin-top:4px;">{{ prop()?.accountNumber }}</div>
       </div>
-      <div class="card">
-        <div class="field-label">Annual assessment</div>
-        <div class="mono" style="font-size:18px;margin-top:4px;">{{ prop()?.annualAssessment | currency }}</div>
-        <div class="muted">due {{ dueDay() }} of each month</div>
-      </div>
+      @if (!retired()) {
+        <div class="card">
+          <div class="field-label">Annual assessment</div>
+          <div class="mono" style="font-size:18px;margin-top:4px;">{{ prop()?.annualAssessment | currency }}</div>
+          <div class="muted">due {{ dueDay() }} of each month</div>
+        </div>
+      }
     </div>
 
     <!-- Property details -->
@@ -45,6 +47,12 @@ import { ordinal } from '../../../shared/date-format';
       </div>
     </div>
 
+    @if (retired()) {
+    <div class="card">
+      <div class="section-title">This home is retired</div>
+      <p>Your community retired this home, so no more dues are charged to it. You can still see its history and pay what it owes.</p>
+    </div>
+    } @else {
     <!-- Assessment rules -->
     <div class="card">
       <div class="section-title">📑 Assessment rules · {{ prop()?.fiscalYear }}</div>
@@ -88,11 +96,15 @@ import { ordinal } from '../../../shared/date-format';
       </div>
       <p class="muted" style="font-size:11px;">+{{ prop()?.lateFeeAmount | currency }} added each month past 30 days late.</p>
     </div>
+    }
   `
 })
 export class PropertyInfoComponent implements OnInit {
   private svc = inject(PropertyService);
   prop = signal<Property | null>(null);
+
+  /** No more dues are charged to a retired home (038 FR-010). */
+  retired = computed(() => this.prop()?.status === 'retired');
 
   /** "the 1st", "the 15th". */
   dueDay = computed(() => {

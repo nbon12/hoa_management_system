@@ -87,7 +87,8 @@ public class ResidentsListEndpoint(
         var (limit, offset) = Paging.Normalize(req.Limit, req.Offset);
         var now = clock.GetUtcNow();
 
-        var properties = db.Properties.AsNoTracking().Where(p => p.CommunityId == req.CommunityId);
+        // 038 FR-010: a retired home isn't one that lacks a resident.
+        var properties = db.Properties.AsNoTracking().Where(p => p.CommunityId == req.CommunityId && p.Status != PropertyStatuses.Retired);
         var residency = db.Invitations.Where(i => i.Kind == InvitationKind.Residency && i.CommunityId == req.CommunityId);
 
         // The counts ignore the search and the filter, so the filter chips always show the whole community.
@@ -138,7 +139,8 @@ public class ResidentsListEndpoint(
         var items = rows.Select(r => new ResidentRow(r.Id, r.Address, r.Residents.Select(x => x.Name).ToList(),
             search is null ? null : r.Residents.Select(x => x.Email).FirstOrDefault(e => e != null && e.ToLowerInvariant().Contains(search)),
             new InvitationSummary(r.Scheduled, r.Pending, r.Expired))).ToList();
-        await SendOkAsync(new ResidentsListResponse(items, total, limit, offset, counts, counts.All > 0), ct);
+        await SendOkAsync(new ResidentsListResponse(items, total, limit, offset, counts,
+            counts.All > 0 || await db.Properties.AnyAsync(p => p.CommunityId == req.CommunityId, ct)), ct);
     }
 }
 

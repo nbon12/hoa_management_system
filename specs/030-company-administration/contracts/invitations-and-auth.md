@@ -156,6 +156,7 @@ These are the codes this feature adds or reuses, with their HTTP statuses. The s
 | `INVITATION_PENDING` | 409 | FR-022 duplicates; the body adds `invitationId` |
 | `ALREADY_MEMBER` | 409 | FR-022 |
 | `ALREADY_RESIDENT` | 409 | FR-024 |
+| `HOME_RETIRED` | 409 | FR-024, for a home that was retired (spec 038) |
 | `SELF_GRANT_NOT_ALLOWED` | 422 | FR-003a |
 | `LAST_MANAGER` | 422 | FR-020 (025 code and status, unchanged) |
 | `LAST_COMPANY_ADMIN` | 422 | FR-037 |
