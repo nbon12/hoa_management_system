@@ -440,6 +440,15 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       expect(errorFor(field)).toBe("You can't give yourself a role or a home. Ask another Company Administrator or this community's Community Manager.");
     });
 
+    it('says that the home was retired meanwhile (HOME_RETIRED, 038 US4-AS4)', async () => {
+      const r = await setup();
+      const dlg = await openInvite(r);
+      svc.inviteResident.and.rejectWith(httpError(409, { code: 'HOME_RETIRED', message: 'Retired.' }));
+      await send(r, dlg, 'kim@example.com');
+      expect(within(dlg).getByText('711 Keystone Park Dr #29 is retired, so nobody can be invited to it. Bring it back first.')).toBeTruthy();
+      expect(within(dlg).queryByText(/Check your connection/)).toBeNull();
+    });
+
     it('says when it is rate limited, next to the button (8.06.k)', async () => {
       const r = await setup();
       const dlg = await openInvite(r);

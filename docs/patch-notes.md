@@ -13,8 +13,8 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 4. Finishes 
 **Behavior and contract changes**
 
 - `POST /communities/{id}/homes/{homeId}/retire` and `/restore`. Retiring sets `Property.Status` to `retired`, cancels autopay (reason `home_retired`) and revokes open invitations, in one transaction. The ledger, owner and residents stay, and residents keep access.
-- A retired home isn't in the Residents area or the neighbor directory, and isn't counted there. Inviting someone to it, saving a payment method or turning on autopay is refused with `HOME_RETIRED`.
-- `GET /payments/options` has a next assessment of 0 and no due date for a retired home, and the page then offers only the balance and a custom amount.
+- A retired home isn't in the Residents area or the neighbor directory, and isn't counted there. Its own page lists who still has access, and removes them. Inviting someone to it, saving a payment method or turning on autopay is refused with `HOME_RETIRED`.
+- `GET /payments/options` has a next assessment of 0 and no due date for a retired home, and the page then offers only the balance and a custom amount. `GET /dashboard` has a null `balanceDueDate`, and the property page shows no assessment rules.
 
 **Overturned assumptions**
 

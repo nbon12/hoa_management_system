@@ -5,7 +5,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { CommunitySettingsService } from '../../../core/services/community-settings.service';
 import { Home, HomeDetail, HomesService } from '../../../core/services/homes.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { JORDAN, authServiceStub, refused } from '../../../../storybook/company-fixtures';
+import { JORDAN, RESIDENT_PROPERTY, authServiceStub, refused } from '../../../../storybook/company-fixtures';
 import { HOMES, RETIRED, homeDetail, homesRoute } from '../../../../storybook/homes-fixtures';
 import { HomePageComponent, parseDay, parseDues } from './home-page.component';
 
@@ -18,7 +18,8 @@ describe('HomePageComponent (038 US1)', () => {
   async function open(params: Record<string, string> = {}, detail: HomeDetail | object = homeDetail(), mode: 'company' | 'board' = 'company', user = JORDAN, route = homesRoute(params, mode)) {
     svc = jasmine.createSpyObj<HomesService>('HomesService', ['get', 'add', 'edit', 'retire', 'bringBack']);
     if ('home' in detail) svc.get.and.resolveTo(detail as HomeDetail); else svc.get.and.rejectWith(detail);
-    settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident']);
+    settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident', 'getResidentProperty']);
+    settings.getResidentProperty.and.resolveTo({ ...RESIDENT_PROPERTY, address: '20 Lantern Way', residents: [RESIDENT_PROPERTY.residents[0]] });
     settings.inviteResident.and.resolveTo({ invitationId: 'i', state: 'Pending', expiresAt: null });
     svc.add.and.resolveTo(HOMES[3]);
     svc.edit.and.resolveTo(HOMES[2]);
@@ -220,7 +221,11 @@ describe('HomePageComponent (038 US1)', () => {
   });
 
   it('US4-AS3: a retired home is shown without the form, and can be brought back', async () => {
-    await open({ homeId: 'h20' }, homeDetail(RETIRED));
+    const r = await open({ homeId: 'h20' }, homeDetail(RETIRED));
+    await settle(r);
+    // US4-AS7: who still has access.
+    expect(settings.getResidentProperty).toHaveBeenCalledOnceWith('c-sh', 'h20');
+    expect(screen.getByRole('button', { name: 'Remove Jane Alvarez from 20 Lantern Way' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'This home is retired' })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();

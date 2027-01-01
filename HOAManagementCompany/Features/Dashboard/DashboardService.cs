@@ -1,3 +1,4 @@
+using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Board.Posts;
 using HOAManagementCompany.Features.Dashboard.Models;
@@ -24,7 +25,7 @@ public class DashboardService(ApplicationDbContext db, TimeProvider clock)
             .OrderByDescending(e => e.Sequence)
             .Select(e => e.RunningBalance)
             .FirstOrDefaultAsync(ct);
-        var balanceDueDate = CalculateDueDate(property.AssessmentDueDay);
+        var balanceDueDate = property.Status == PropertyStatuses.Retired ? null : CalculateDueDate(property.AssessmentDueDay);
 
         var openViolations = await db.Violations
             .CountAsync(v => v.PropertyId == propertyId && v.Status == ViolationStatus.Open, ct);

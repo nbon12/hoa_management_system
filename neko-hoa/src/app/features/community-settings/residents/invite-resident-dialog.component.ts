@@ -227,7 +227,7 @@ export class InviteResidentDialogComponent implements OnInit {
         this.topError.set(SAVE_FAILED_MESSAGE);
         break;
       default:
-        this.topError.set(refusalMessage(code, { communityName: this.communityName, audience: this.ctx.audience(), surface: 'action' }));
+        this.topError.set(refusalMessage(code, { communityName: this.communityName, propertyAddress, audience: this.ctx.audience(), surface: 'action' }));
         this.refused.set(true);
     }
     this.dialog?.focus('.dlg-refusal');

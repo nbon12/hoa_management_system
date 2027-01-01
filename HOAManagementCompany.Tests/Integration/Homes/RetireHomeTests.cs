@@ -127,9 +127,31 @@ public class RetireHomeTests(TestDatabaseFixture fixture) : HomesTestBase(fixtur
         (await RetireAsync(s.Manager, s.CommunityId, home)).EnsureSuccessStatusCode();
 
         var after = await JsonAsync(await resident.GetAsync("/api/v1/payments/options"));
+        var dashboard = await JsonAsync(await resident.GetAsync("/api/v1/dashboard"));
 
         Assert.Equal((20m, 250m), (before.GetProperty("currentBalance").GetDecimal(), before.GetProperty("nextAssessment").GetDecimal()));
         Assert.Equal((20m, 0m, JsonValueKind.Null), (after.GetProperty("currentBalance").GetDecimal(), after.GetProperty("nextAssessment").GetDecimal(), after.GetProperty("nextAssessmentDueDate").ValueKind));
+        Assert.Equal((20m, JsonValueKind.Null), (dashboard.GetProperty("currentBalance").GetDecimal(), dashboard.GetProperty("balanceDueDate").ValueKind));
+    }
+
+    // US4-AS7
+    [Fact]
+    public async Task AResidentOfARetiredHome_CanStillBeRemoved()
+    {
+        var s = await SetupAsync();
+        var home = await CreatePropertyAsync(s.CommunityId, "16 Lantern Way");
+        var (janeId, janeEmail) = await CreateResidentAsync(home);
+        using var jane = await ClientForAsync(janeEmail);
+        (await RetireAsync(s.Manager, s.CommunityId, home)).EnsureSuccessStatusCode();
+        var url = $"/api/v1/communities/{s.CommunityId}/residents/{home}";
+
+        var before = await JsonAsync(await s.Manager.GetAsync(url));
+        var removed = await s.Manager.DeleteAsync($"{url}/{janeId}");
+
+        Assert.Equal(janeId, Assert.Single(before.GetProperty("residents").EnumerateArray()).GetProperty("userId").GetString());
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Equal(0, (await JsonAsync(await s.Manager.GetAsync(url))).GetProperty("residents").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Forbidden, (await jane.GetAsync("/api/v1/property")).StatusCode);
     }
 
     // US4-AS2 while the community is being set up: nobody may be emailed a link at activation.

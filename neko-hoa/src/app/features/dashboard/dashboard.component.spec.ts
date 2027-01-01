@@ -133,6 +133,16 @@ describe('DashboardComponent', () => {
 
   it('shows payment due card when balance > 0', () => {
     expect(el.textContent).toContain('Payment due');
+    expect(Array.from(el.querySelectorAll('.pill')).filter(p => p.textContent?.trim() === 'due 6/1').length).toBe(2);
+  });
+
+  it('038 FR-010: shows what a retired home owes, with no due date', async () => {
+    TestBed.resetTestingModule();
+    const { el: retired } = await createDashboardFixture({ ...MOCK_SUMMARY, balanceDueDate: null });
+    expect(retired.textContent).toContain('Balance owed');
+    expect(retired.textContent).toContain('$500.00');
+    expect(Array.from(retired.querySelectorAll('.pill')).filter(p => /^due/.test(p.textContent!.trim()))).toEqual([]);
+    expect(retired.textContent).not.toContain('Payment due');
   });
 
   describe('categoryColor()', () => {

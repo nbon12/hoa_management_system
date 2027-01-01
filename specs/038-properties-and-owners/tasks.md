@@ -87,6 +87,7 @@ Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integ
 | US4-AS4 | `RetireHomeTests.ARetiredHome_TakesNoInvitationAndNoAutopay` |
 | US4-AS5 | `RetireHomeTests.BringingAHomeBack_KeepsEverythingButAutopayAndInvitations` |
 | US4-AS6 | `RetireHomeTests.OnlyAManagerOfTheCommunity_MayRetireOrBringBack` |
+| US4-AS7 | `RetireHomeTests.AResidentOfARetiredHome_CanStillBeRemoved`; `neko-hoa/src/app/features/community-settings/homes/home-residents.component.spec.ts` |
 | US1, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-section.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/home-page.component.spec.ts`, by scenario number; US1-AS11 also in `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
 | US2, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-import.component.spec.ts`, by scenario number |
 | US3, on screen | `neko-hoa/src/app/features/community-settings/homes/invite-owners.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/invite-owner-dialog.component.spec.ts`; the buttons in the specs of US1 |

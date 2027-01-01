@@ -10,6 +10,7 @@ import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 import { injectSettingsAddress } from '../settings-address';
 import { HomeAccessPillComponent } from './home-access-pill.component';
+import { HomeResidentsComponent } from './home-residents.component';
 import { HomeStatusDialogComponent } from './home-status-dialog.component';
 import { InviteOwnerDialogComponent, canInviteOwner } from './invite-owner-dialog.component';
 
@@ -45,7 +46,7 @@ export function parseDay(text: string): number {
 @Component({
   selector: 'app-home-page',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, StatePanelComponent, DisabledReasonDirective, HomeAccessPillComponent, HomeStatusDialogComponent, InviteOwnerDialogComponent],
+  imports: [CurrencyPipe, RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, StatePanelComponent, DisabledReasonDirective, HomeAccessPillComponent, HomeResidentsComponent, HomeStatusDialogComponent, InviteOwnerDialogComponent],
   template: `
     <nav aria-label="Breadcrumb">
       <ol class="hp__crumbs">
@@ -93,12 +94,13 @@ export function parseDay(text: string): number {
               <p class="muted">No dues are charged to it, and nobody can be invited to it.</p>
               @if (canWrite()) { <button type="button" class="btn hp__action" (click)="changingStatus.set(true)">Bring back</button> }
             </section>
+            <app-home-residents [communityId]="address.communityId() ?? ''" [homeId]="d.home.homeId" [mode]="address.mode" [canWrite]="canWrite()" />
           }
           <section class="card" aria-labelledby="hp-about">
             <h2 class="section-title" id="hp-about">About this home</h2>
             <dl class="hp__facts">
               <div><dt>Account number</dt><dd>{{ d.home.accountNumber }}</dd></div>
-              <div><dt>Resident access</dt><dd><app-home-access-pill [home]="d.home" /></dd></div>
+              @if (!d.home.retired) { <div><dt>Resident access</dt><dd><app-home-access-pill [home]="d.home" /></dd></div> }
               @if (d.balance !== null) { <div><dt>Balance</dt><dd>{{ d.balance | currency }}</dd></div> }
               @if (!canEdit()) {
                 <div><dt>City, state and ZIP code</dt><dd>{{ d.home.city }}, {{ d.home.state }} {{ d.home.zip }}</dd></div>

@@ -30,7 +30,7 @@ All routes start with `/api/v1/communities/{communityId}`. They need a signed-in
 
 `ImportCheck`: `{ fileName, count, columns, preview: [{ row, values }], errors: [{ row, column, value, message }] }`. `row` is the number a spreadsheet shows. With any error, `count` is 0 and `preview` is empty. A file that can't be read at all is a 422 `VALIDATION_ERROR` on `file`.
 
-Inviting one owner uses spec 030's `POST /residents/invitations`. It, saving a payment method and turning on autopay refuse a retired home with 409 `HOME_RETIRED`. `GET /payments/options` then has a `nextAssessment` of 0 and no `nextAssessmentDueDate`.
+Inviting one owner uses spec 030's `POST /residents/invitations`. It, saving a payment method and turning on autopay refuse a retired home with 409 `HOME_RETIRED`. `GET /payments/options` then has a `nextAssessment` of 0 and no `nextAssessmentDueDate`, and `GET /dashboard` has a null `balanceDueDate`.
 
 ## The file
 
