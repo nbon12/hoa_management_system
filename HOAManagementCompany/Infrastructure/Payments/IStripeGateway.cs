@@ -105,6 +105,7 @@ public interface IStripeGateway
     /// <summary>
     /// The charge already made for this schedule and period, or null. An attempt can reach Stripe and lose
     /// its answer; Stripe forgets idempotency keys after a day, so the draft job asks before it charges.
+    /// Throws <see cref="ChargeRefusedException"/> when Stripe doesn't know the customer.
     /// </summary>
     Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
         string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default);

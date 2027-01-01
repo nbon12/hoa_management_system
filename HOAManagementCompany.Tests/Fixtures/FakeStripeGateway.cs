@@ -139,6 +139,7 @@ public sealed class FakeStripeGateway : IStripeGateway
 
         Task<StripePaymentIntentResult> Answer(StripePaymentIntentResult result)
         {
+            _outcomes[result.Id] = result;
             _recurringCharges[(request.Metadata!["recurringId"], request.Metadata["period"])] = result;
             if (LoseAnswer.Remove(request.PaymentMethodId)) throw new StripeException("The connection was closed");
             return Task.FromResult(result);

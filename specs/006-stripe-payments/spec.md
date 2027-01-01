@@ -122,14 +122,15 @@ and simulate a scheduled draft producing a recurring transaction record.
    webhook or in the reconciliation sweep, **Then** the transaction and the draft become "Failed",
    no ledger payment is written, and an opted-in resident is alerted once.
 7. **Given** a deployed environment, **When** nobody does anything, **Then** a scheduler calls the
-   draft job twice a day (the second time shortly before the UTC day ends, for residents who enrolled
-   on their draft day after the first run) and the reconciliation job once an hour, each with the operator secret, and
+   draft job twice a day (the second time for residents who enrolled on their draft day after the
+   first run) and the reconciliation job once an hour, each with the operator secret, and
    both jobs refuse a call without it.
 8. **Given** two schedules due today and a processor that can't be reached for one of them, **When**
    the draft job runs, **Then** the other is drafted and the run reports failure; **When** the
    scheduler retries, **Then** the missed one is drafted and the first is not charged again.
 9. **Given** a draft whose charge went through but whose answer was lost, **When** the job runs again,
-   **Then** that charge is recorded at its own amount and no second charge is made.
+   **Then** that charge is recorded at its own amount and no second charge is made. It is recorded
+   too, from the success webhook, when no later run looks for it because auto-pay was turned off.
 10. **Given** a saved payment method the processor no longer accepts at all, **When** the draft runs,
    **Then** a "Failed" transaction and draft are recorded and an opted-in resident is alerted.
 

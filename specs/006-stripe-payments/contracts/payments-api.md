@@ -441,10 +441,11 @@ the same database transaction (FR-015). The job sends the queued notices and ale
 nothing was recorded for them. Cloud Scheduler retries the run up to 3 times that day, and a retry
 attempts only those. If every retry fails, run the job by hand with `?date=` set to the missed day, at
 any time: before it charges, the job looks in Stripe for a charge already made for that schedule and
-period, and records that one instead. An outright refusal (the saved method is gone) isn't an error: it
-is recorded as a failed draft, with its alert.
+period, and records that one instead. An outright refusal (the customer or saved method is gone,
+or the amount is impossible) isn't an error: it is recorded as a failed draft, with its alert. A problem on
+our side, such as a wrong key, always is one.
 
-**Schedule**: `nekohoa-payments-run-drafts-<env>`, daily at 14:41 and 23:41 UTC.
+**Schedule**: `nekohoa-payments-run-drafts-<env>`, daily at 14:41 and 22:41 UTC.
 
 ---
 

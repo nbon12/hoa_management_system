@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments;
 using Microsoft.Extensions.Options;
@@ -122,12 +121,35 @@ public sealed class StripeGateway : IStripeGateway
             Customer = customerId, Limit = 100, Expand = ["data.latest_charge"],
             Created = new DateRangeOptions { GreaterThanOrEqual = notBefore.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) },
         };
-        await foreach (var pi in new PaymentIntentService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
-            if (pi.Metadata is not null
-                && pi.Metadata.GetValueOrDefault("recurringId") == recurringId.ToString()
-                && pi.Metadata.GetValueOrDefault("period") == period)
-                return Map(pi);
-        return null;
+        try
+        {
+            await foreach (var pi in new PaymentIntentService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
+                if (pi.Metadata is not null
+                    && pi.Metadata.GetValueOrDefault("recurringId") == recurringId.ToString()
+                    && pi.Metadata.GetValueOrDefault("period") == period)
+                    return Map(pi);
+            return null;
+        }
+        catch (StripeException ex) when (StripeRefusals.IsFinal(ex))
+        {
+            throw Refused(ex);
+        }
+    }
+
+    private static ChargeRefusedException Refused(StripeException ex) =>
+        new(ex.StripeError?.Code, ex.StripeError?.Message ?? ex.Message, ex);
+
+    /// <summary>False when the saved method is gone or no longer belongs to the customer.</summary>
+    private async Task<bool> IsAttachedAsync(string paymentMethodId, string customerId, CancellationToken ct)
+    {
+        try
+        {
+            return (await new PaymentMethodService(Client).GetAsync(paymentMethodId, cancellationToken: ct)).CustomerId == customerId;
+        }
+        catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+        {
+            return false;
+        }
     }
 
     public async Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
@@ -157,11 +179,11 @@ public sealed class StripeGateway : IStripeGateway
             // Off-session authentication/charge failure surfaces the PaymentIntent on the error.
             return Map(ex.StripeError.PaymentIntent);
         }
-        // An idempotency error isn't a refusal: an earlier attempt with other details may have charged.
-        catch (StripeException ex) when (ex.HttpStatusCode is HttpStatusCode.BadRequest or HttpStatusCode.PaymentRequired or HttpStatusCode.NotFound
-            && ex.StripeError is { Type: not "idempotency_error" })
+        catch (StripeException ex) when (StripeRefusals.IsFinal(ex) || StripeRefusals.MayBeTheMethod(ex))
         {
-            throw new ChargeRefusedException(ex.StripeError.Code, ex.StripeError.Message ?? "Stripe refused the charge.", ex);
+            if (StripeRefusals.IsFinal(ex) || !await IsAttachedAsync(request.PaymentMethodId, request.CustomerId, ct))
+                throw Refused(ex);
+            throw;
         }
     }
 

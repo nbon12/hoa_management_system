@@ -28,7 +28,7 @@ Per environment the module provisions:
 - **Cloud Scheduler** — four `POST`s to the API. Hourly: `nekohoa-arc-sweep-${env_name}` (spec 027) calls
   `/api/v1/architectural/jobs/sweep`, and `nekohoa-document-conversion-${env_name}` (spec 033) calls
   `/api/v1/documents/jobs/convert`, and `nekohoa-payments-reconcile-${env_name}` (spec 006) calls
-  `/api/v1/payments/jobs/reconcile`. Daily at 14:41 and 23:41 UTC: `nekohoa-payments-run-drafts-${env_name}` (spec 006)
+  `/api/v1/payments/jobs/reconcile`. Daily at 14:41 and 22:41 UTC: `nekohoa-payments-run-drafts-${env_name}` (spec 006)
   calls `/api/v1/payments/jobs/run-drafts`. All are authenticated by the `X-Scheduler-Secret` header. The header takes
   the operator `scheduler-secret` value from tfvars / `TF_VAR_OPERATOR_SECRETS`, so rotate it there and
   not out-of-band. PR environments get none of them.

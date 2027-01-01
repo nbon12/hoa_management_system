@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using HOAManagementCompany.Features.Payments.Recurring;
 using HOAManagementCompany.Tests.Fixtures;
 using Xunit;
 
@@ -33,8 +34,21 @@ public class SchedulerJobsTests(TestDatabaseFixture fixture) : PaymentTestBase(f
             });
     }
 
+    // The auto-pay page says when the next draft is, so it must know when the day's last run was.
+    [Fact]
+    public void LastDraftRun_IsTheTimeTheAppTellsResidentsBy()
+    {
+        var fields = DeclaredJobs()["payments_run_drafts"].Schedule.Split(' ');
+        var last = new TimeOnly(int.Parse(fields[1].Split(',')[^1]), int.Parse(fields[0]));
+        Assert.Equal(last, RecurringDraftService.LastRunUtc);
+
+        var day = new DateTimeOffset(2026, 7, 15, 0, 0, 0, TimeSpan.Zero);
+        Assert.Equal(new DateOnly(2026, 7, 15), RecurringDraftService.FirstDraftDate(day + last.ToTimeSpan() - TimeSpan.FromMinutes(1)));
+        Assert.Equal(new DateOnly(2026, 7, 16), RecurringDraftService.FirstDraftDate(day + last.ToTimeSpan()));
+    }
+
     [Theory]
-    [InlineData("payments_run_drafts", "^\\d+ 1[4-9],23 \\* \\* \\*$")]   // US morning, and before the UTC day ends
+    [InlineData("payments_run_drafts", "^\\d+ 1[4-9],22 \\* \\* \\*$")]   // US morning and evening
     [InlineData("payments_reconcile", "^\\d+ \\* \\* \\* \\*$")]        // once an hour
     public async Task PaymentJob_IsScheduled_AndItsRequestIsAccepted(string resource, string cadence)
     {

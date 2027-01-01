@@ -83,22 +83,27 @@ public sealed class ReconciliationService(
         var pending = await db.WebhookEventInbox
             .Where(w => w.Status == WebhookProcessingStatus.Received
                      && w.ReceivedAt <= DateTimeOffset.UtcNow - WebhookRequestLimit)
+            .OrderBy(w => w.ReceivedAt)   // A refund after the payment it takes back.
             .ToListAsync(ct);
 
         var processed = 0;
         foreach (var inbox in pending)
         {
+            // Saved first: a rollback while processing would take the count with it, and the event would be
+            // retried for ever instead of being dead-lettered.
             inbox.Attempts++;
+            await db.SaveChangesAsync(ct);
             try
             {
                 var evt = EventUtility.ParseEvent(inbox.Payload);
-                await processor.ProcessAsync(evt, ct);
+                await processor.ProcessAsync(evt, ct, isRetry: true);
                 inbox.Status = WebhookProcessingStatus.Processed;
                 inbox.ProcessedAt = DateTimeOffset.UtcNow;
                 processed++;
             }
             catch (Exception ex)
             {
+                logger.LogWarning(ex, "Webhook {EventId} failed on attempt {Attempts}", inbox.StripeEventId, inbox.Attempts);
                 inbox.LastError = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
                 if (inbox.Attempts >= MaxWebhookAttempts)
                 {

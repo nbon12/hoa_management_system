@@ -82,6 +82,7 @@ public class StripeWebhookEndpoint(
         }
 
         inbox.Attempts++;
+        await db.SaveChangesAsync(ct);   // Saved first: a rollback while processing would take the count with it.
         var processed = false;
         try
         {
@@ -93,6 +94,7 @@ public class StripeWebhookEndpoint(
         catch (Exception ex)
         {
             // Leave Received for the reconciliation sweep to retry; still ack so Stripe doesn't hammer us.
+            logger.LogWarning(ex, "Webhook {EventId} ({EventType}) failed; the sweep will retry it", evt.Id, evt.Type);
             inbox.LastError = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
         }
         await db.SaveChangesAsync(ct);

@@ -84,11 +84,11 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
     }
 
     /// <summary>Makes the next draft against <paramref name="vaultedId"/> end in <paramref name="status"/>.</summary>
-    private string SetCharge(string vaultedId, string status, string? failureCode = null)
+    private string SetCharge(string vaultedId, string status, string? failureCode = null, string? methodType = null)
     {
         var intentId = $"pi_test_{Guid.NewGuid():N}";
         Stripe.SetOffSessionOutcome(vaultedId, new StripePaymentIntentResult(
-            intentId, "secret", status, 0, "usd", null, status == "processing" ? $"ch_{intentId}" : null,
+            intentId, "secret", status, 0, "usd", methodType, status is "processing" or "succeeded" ? $"ch_{intentId}" : null,
             null, null, null, failureCode, failureCode is null ? null : "declined"));
         return intentId;
     }
@@ -282,6 +282,9 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(DraftStatus.Paid, untouched.Draft.Status);
         Assert.Single(untouched.Ledger);
         Assert.Empty(untouched.Alerts);
+        using (var scope = Services.CreateScope())   // the attempt counts although its work was rolled back
+            Assert.Equal(1, (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .WebhookEventInbox.SingleAsync(w => w.Status == WebhookProcessingStatus.Received)).Attempts);
 
         await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = now() - interval '1 hour' WHERE \"Status\" = 'Received'");
         await RunJobAsync("reconcile");   // retries the webhook it kept
@@ -325,6 +328,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
     public async Task RunDrafts_LostAnswer_NextRunRecordsTheChargeThatWentThrough()
     {
         await SeedMandateAsync(PaymentMethod.Card, "pm_lost", optedIn: true);
+        SetCharge("pm_lost", "succeeded", methodType: "us_bank_account");   // what was charged
         Stripe.LoseAnswer.Add("pm_lost");
 
         var first = await RunJobAsync($"run-drafts?date={DraftDate}", HttpStatusCode.ServiceUnavailable);
@@ -339,8 +343,64 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         var recorded = await ReadAsync();
         Assert.Equal(TransactionStatus.Succeeded, recorded.Transaction.Status);
         Assert.Equal(100m, recorded.Transaction.Total);
+        Assert.Equal(PaymentMethod.Ach, recorded.Transaction.PaymentMethod);   // not the schedule's method now
         Assert.Equal(100m, Assert.Single(recorded.Ledger).PaymentAmount);
         Assert.Contains("Total charged: $100.00", Assert.Single(Email.Sent).Body);
+    }
+
+    // Nobody looks for the lost charge again, because auto-pay was turned off or the balance was paid by
+    // hand. Stripe's success event still gets it recorded, by the sweep and only once.
+    [Fact]
+    public async Task LostAnswer_ThenAutoPayTurnedOff_TheSweepRecordsTheCharge()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_lost_off", optedIn: false);
+        var intentId = SetCharge("pm_lost_off", "succeeded");
+        Stripe.LoseAnswer.Add("pm_lost_off");
+        await RunJobAsync($"run-drafts?date={DraftDate}", HttpStatusCode.ServiceUnavailable);
+        await ExecuteSqlAsync("UPDATE \"RecurringPayments\" SET \"Status\" = 'inactive' WHERE \"VaultedPaymentMethodId\" = 'pm_lost_off'");
+
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+            created = new DateTimeOffset(2026, 7, 23, 14, 41, 5, TimeSpan.Zero).ToUnixTimeSeconds(),
+            metadata = Stripe.OffSessionCharges[^1].Metadata,
+        });
+        // The resident noticed first, and the manager refunded part of it in Stripe.
+        await PostWebhookAsync("charge.refunded", new
+        {
+            id = $"ch_{intentId}", @object = "charge", amount_refunded = 3000L, metadata = Stripe.OffSessionCharges[^1].Metadata,
+        });
+        Assert.False(await HasTransactionAsync(PropertyId));   // the draft job could still be saving it
+        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = now() - interval '1 hour' WHERE \"Status\" = 'Received'");
+
+        await RunJobAsync("reconcile");
+        await RunJobAsync("reconcile");
+
+        var recorded = await ReadAsync();
+        Assert.Equal(TransactionStatus.PartiallyRefunded, recorded.Transaction.Status);
+        Assert.Equal(30m, recorded.Transaction.CumulativeRefundedAmount);
+        Assert.Equal(intentId, recorded.Transaction.StripePaymentIntentId);
+        Assert.Equal(DraftStatus.Paid, recorded.Draft.Status);
+        Assert.Equal([LedgerEntryType.Payment, LedgerEntryType.Refund], recorded.Ledger.Select(e => e.EntryType));
+        Assert.Equal(new DateOnly(2026, 7, 23), recorded.Ledger[0].EntryDate);
+        Assert.Single(Email.Sent);
+        using var scope = Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .WebhookEventInbox.AnyAsync(w => w.Status == WebhookProcessingStatus.Received));
+    }
+
+    [Fact]
+    public async Task LostAnswer_ThenBalancePaidByHand_NextRunStillRecordsTheCharge()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_lost_paid", optedIn: false);
+        Stripe.LoseAnswer.Add("pm_lost_paid");
+        await RunJobAsync($"run-drafts?date={DraftDate}", HttpStatusCode.ServiceUnavailable);
+        await ExecuteSqlAsync("UPDATE \"RecurringPayments\" SET \"FixedAmount\" = 0 WHERE \"VaultedPaymentMethodId\" = 'pm_lost_paid'");
+
+        await RunJobAsync($"run-drafts?date={DraftDate}");
+
+        Assert.Equal(100m, (await ReadAsync()).Transaction.Total);
+        Assert.Single(Stripe.OffSessionCharges);
     }
 
     // The saved method is gone at Stripe: that's an answer, so it's recorded and alerted, not retried.

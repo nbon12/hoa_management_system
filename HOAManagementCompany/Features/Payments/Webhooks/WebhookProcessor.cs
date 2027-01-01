@@ -3,6 +3,7 @@ using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Ledger;
+using HOAManagementCompany.Features.Payments.Recurring;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Features.Payments.Settlement;
 using HOAManagementCompany.Infrastructure.Observability;
@@ -43,15 +44,20 @@ public sealed class WebhookProcessor(
     PaymentConfigService config,
     IStripeGateway gateway,
     AlertService alerts,
+    RecurringDraftService drafts,
     PaymentMetrics metrics,
     ILogger<WebhookProcessor> logger)
 {
-    public async Task ProcessAsync(Event evt, CancellationToken ct = default)
+    /// <param name="isRetry">
+    /// True from the reconcile sweep, at least 10 minutes after the event. By then a charge that still has
+    /// no transaction was never recorded, rather than being recorded right now.
+    /// </param>
+    public async Task ProcessAsync(Event evt, CancellationToken ct = default, bool isRetry = false)
     {
         switch (evt.Type)
         {
             case "payment_intent.succeeded":
-                await HandleSucceededAsync((PaymentIntent)evt.Data.Object, ct);
+                await HandleSucceededAsync((PaymentIntent)evt.Data.Object, isRetry, ct);
                 break;
             case "payment_intent.payment_failed":
                 await HandleFailedAsync((PaymentIntent)evt.Data.Object, ct);
@@ -73,9 +79,18 @@ public sealed class WebhookProcessor(
         }
     }
 
-    private async Task HandleSucceededAsync(PaymentIntent pi, CancellationToken ct)
+    private async Task HandleSucceededAsync(PaymentIntent pi, bool isRetry, CancellationToken ct)
     {
         var txn = await FindByIntentAsync(pi.Id, ct);
+        if (txn is null && Guid.TryParse(pi.Metadata?.GetValueOrDefault("recurringId"), out var recurringId)
+            && pi.Metadata.TryGetValue("period", out var period))
+        {
+            // Usually the draft job is still saving it. Failing keeps the event for the sweep, which then
+            // finds the transaction, or records the charge if its answer was lost.
+            if (!isRetry) throw new InvalidOperationException("Auto-pay charge not recorded yet; the sweep will retry.");
+            await drafts.RecordLostChargeAsync(pi.Id, recurringId, period, DateOnly.FromDateTime(pi.Created), ct);
+            return;
+        }
         if (txn is null) { LogUnknown("payment_intent.succeeded", pi.Id); return; }
         await SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
     }
@@ -525,6 +540,9 @@ public sealed class WebhookProcessor(
     private async Task HandleRefundAsync(Charge charge, CancellationToken ct)
     {
         var txn = await FindByChargeAsync(charge.Id, ct);
+        // A refund of an auto-pay charge that isn't recorded yet waits, like its success, for the sweep.
+        if (txn is null && charge.Metadata?.ContainsKey("recurringId") == true)
+            throw new InvalidOperationException("Refund of an auto-pay charge that isn't recorded yet; the sweep will retry.");
         if (txn is null) { LogUnknown("charge.refunded", charge.Id); return; }
 
         await ChangeLockedAsync(txn, async () =>
