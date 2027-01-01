@@ -24,16 +24,14 @@ public sealed class OutboxDispatcher(
 {
     private const int BatchSize = 100;
 
-    /// <summary>042: the notice that an account's password was replaced.</summary>
+    /// <summary>How often mail about a post is tried while the provider doesn't take it. It goes to hundreds, so an outage must not lose it.</summary>
+    private const int PostAttempts = 5;
+
+    /// <summary>042: the notice that an account's password was replaced, which tells an owner of a break-in.</summary>
     public const string PasswordChanged = "password_changed";
 
-    /// <summary>
-    /// How often mail is tried while the provider doesn't take it, for what an outage must not lose: mail about a
-    /// post, which goes to hundreds, and the notice about a password, which tells an owner of a break-in.
-    /// </summary>
-    private const int Tries = 5;
-
-    private static bool IsTriedAgain(OutboxMessage msg) => msg.PostId is not null || msg.Kind == PasswordChanged;
+    /// <summary>Once when the password changes, and then once an hour. See <see cref="DispatchPasswordNoticesAsync"/>.</summary>
+    private const int NoticeAttempts = 24;
 
     /// <summary>
     /// Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered. Leaves out mail about
@@ -42,7 +40,7 @@ public sealed class OutboxDispatcher(
     public async Task<int> DispatchPendingAsync(CancellationToken ct = default)
     {
         var pending = await db.OutboxMessages
-            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null)
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null && m.Kind != PasswordChanged)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
             .Select(m => m.Id)
@@ -57,6 +55,23 @@ public sealed class OutboxDispatcher(
                 delivered++;
         }
 
+        return delivered;
+    }
+
+    /// <summary>
+    /// 042 FR-011: tries the password notices that haven't gone out. Only the hourly sweep calls this, so that an
+    /// outage is waited out for a day, and not for as long as it takes a few webhooks to use up the tries.
+    /// </summary>
+    public async Task<int> DispatchPasswordNoticesAsync(CancellationToken ct = default)
+    {
+        var waiting = await db.OutboxMessages.Where(m => m.Status == OutboxStatus.Pending && m.Kind == PasswordChanged)
+            .OrderBy(m => m.CreatedAt).Take(BatchSize).Select(m => m.Id).ToListAsync(ct);
+        var delivered = 0;
+        foreach (var id in waiting)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (await DispatchOneAsync(id) is { Success: true }) delivered++;
+        }
         return delivered;
     }
 
@@ -142,7 +157,9 @@ public sealed class OutboxDispatcher(
             msg.SentAt = DateTimeOffset.UtcNow;
             msg.LastError = null;
         }
-        else if (result.NotAccepted && IsTriedAgain(msg) && msg.Attempts < Tries)
+        else if (result.NotAccepted && msg.PostId is not null && msg.Attempts < PostAttempts
+                 // Also when it may have arrived after all: a second copy does no harm, and none might.
+                 || msg.Kind == PasswordChanged && msg.Attempts < NoticeAttempts)
         {
             msg.LastError = Truncate(result.Error ?? "not accepted");   // Stays Pending.
         }
@@ -186,7 +203,7 @@ public sealed class OutboxDispatcher(
 
         try
         {
-            return await provider.SendAsync(payload with { SingleAttempt = IsTriedAgain(msg) }, ct);
+            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null || msg.Kind == PasswordChanged }, ct);
         }
         catch (Exception ex)
         {
