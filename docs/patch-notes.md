@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · MVP design foundation, part 3: shared form, confirmation and file import (037) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · MVP design foundation, part 3: shared form, confirmation and file import (037) · [#455](https://github.com/nbon12/hoa_management_system/pull/455)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user stories 3 to 5. Finishes [#432](https://github.com/nbon12/hoa_management_system/issues/432).
 
