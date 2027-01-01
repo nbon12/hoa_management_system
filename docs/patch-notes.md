@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Board home, part 1: API for the community's numbers and overview (044) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Board home, part 1: API for the community's numbers and overview (044) · [#495](https://github.com/nbon12/hoa_management_system/pull/495)
 
 Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Contract: [board-home.md](../specs/044-board-overview/contracts/board-home.md).
 
