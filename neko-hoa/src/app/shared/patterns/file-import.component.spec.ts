@@ -27,6 +27,8 @@ describe('FileImportComponent (037 US5)', () => {
     const { events } = await setup();
     const template = screen.getByRole('link', { name: 'Download the template (CSV)' });
     expect(template.getAttribute('download')).toBe('homes-template.csv');
+    expect(template.getAttribute('href')).toBe('data:text/csv,Address');
+    expect(screen.getByLabelText('CSV file').tabIndex).toBe(0);
     const input = screen.getByLabelText('CSV file');
     input.focus();
     expect(document.activeElement).toBe(input);
@@ -69,6 +71,8 @@ describe('FileImportComponent (037 US5)', () => {
     const rows = within(screen.getByRole('region', { name: 'Preview of the file' })).getAllByRole('row').slice(1);
     expect(rows.map(r => within(r).getByRole('rowheader').textContent)).toEqual(['Row 2', 'Row 3']);
     expect(text(rows[0])).toContain('12 Lantern Way');
+    expect(screen.getAllByRole('columnheader').map(text)).toEqual(['Row', 'Address', 'Owner']);
+    expect(rows.map(r => within(r).getAllByRole('cell').map(c => text(c.lastElementChild!)))).toEqual([['12 Lantern Way', 'Maya Ortiz'], ['14 Lantern Way', 'Theo Lindqvist']]);
     expect(screen.getByText('And 1 more.')).toBeTruthy();
     expect(events).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Add 3 homes' }));
@@ -84,6 +88,22 @@ describe('FileImportComponent (037 US5)', () => {
     expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Choose another file']);
     fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }));
     expect(events).toEqual([['reset']]);
+  });
+
+  it('takes one file with a bad row, and then the corrected one, from choosing to saving', async () => {
+    const { view, events } = await setup();
+    const go = (inputs: Record<string, unknown>) => view.rerender({ inputs: inputs as never, partialUpdate: true });
+    pick(csv());
+    await go({ step: 'checking' });
+    await go({ step: 'review', check: BAD });
+    expect(screen.queryByRole('button', { name: /^Add/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }));
+    await go({ step: 'choose', check: null });
+    pick(csv());
+    await go({ step: 'checking' });
+    await go({ step: 'review', check: GOOD });
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3 homes' }));
+    expect(events).toEqual([['file', 'homes.csv'], ['reset'], ['file', 'homes.csv'], ['saved']]);
   });
 
   it('lists the first 50 problems and counts the rest', async () => {

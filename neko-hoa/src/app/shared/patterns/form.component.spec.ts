@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { ChoiceGroupComponent, EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from './form.component';
 
 const TEMPLATE = `
@@ -33,6 +33,7 @@ describe('EditFormComponent and FormFieldComponent (037 US3)', () => {
     await setup();
     const street = screen.getByLabelText('Street address');
     expect(describedBy(street)).toEqual(['As the post office writes it.']);
+    expect(screen.getByText('Street address').checkVisibility()).toBeTrue();
     expect(street.getAttribute('aria-required')).toBe('true');
     const unit = screen.getByLabelText('Unit (optional)');
     expect(unit.hasAttribute('aria-required')).toBeFalse();
@@ -52,6 +53,12 @@ describe('EditFormComponent and FormFieldComponent (037 US3)', () => {
     expect(describedBy(street)).toEqual(['As the post office writes it.', 'Enter the street address.']);
     fireEvent.click(screen.getByRole('link', { name: 'Enter the street address.' }));
     expect(document.activeElement).toBe(street);
+    const unit = screen.getByLabelText('Unit (optional)');
+    expect(unit.getAttribute('aria-invalid')).toBe('true');
+    expect(describedBy(unit)).toEqual(['Too long.']);
+    expect(within(summary).getAllByRole('link').map(a => a.textContent)).toEqual(['Enter the street address.', 'Too long.']);
+    fireEvent.click(within(summary).getByRole('link', { name: 'Too long.' }));
+    expect(document.activeElement).toBe(unit);
   });
 
   it('AS3: sends once while it is saving, and says so', async () => {
@@ -73,6 +80,7 @@ describe('EditFormComponent and FormFieldComponent (037 US3)', () => {
     await set({ saving: false, refusal: '18 Lantern Way is already a home.' });
     const refusal = screen.getByRole('alert');
     expect(refusal.textContent).toBe('18 Lantern Way is already a home.');
+    expect(screen.getByRole('button', { name: 'Add home' }).closest('form')!.firstElementChild).toBe(refusal);
     await focused(() => document.activeElement === refusal);
     expect(document.activeElement).toBe(refusal);
     expect((screen.getByLabelText('Street address') as HTMLInputElement).value).toBe('18 Lantern Way');
