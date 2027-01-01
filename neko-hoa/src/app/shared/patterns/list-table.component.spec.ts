@@ -14,7 +14,7 @@ const COLUMNS: ListColumn[] = [
 ];
 const TEMPLATE = `
   <div [style.width]="width">
-    <app-list-table heading="Homes" noun="homes" [columns]="columns" [rows]="rows" [rowKey]="key" [state]="state" [total]="total" [sort]="sort"
+    <app-list-table heading="Homes" noun="homes" [columns]="columns" [rows]="rows" [rowKey]="key" [state]="state" [total]="total" [offset]="offset" [sort]="sort"
       [filters]="filters" [filter]="filter" searchPlaceholder="Address or owner" [search]="search" emptyHeading="Willow Bend has no homes yet."
       (sortChange)="on('sort', $event)" (filterChange)="on('filter', $event)" (searchChange)="on('search', $event)"
       (pageChange)="on('page', $event)" (retry)="on('retry')" (cleared)="on('cleared')">
@@ -26,10 +26,12 @@ const TEMPLATE = `
     </app-list-table>
   </div>`;
 
+const NONE = [{ key: 'all', label: 'All', count: 0 }, { key: 'invited', label: 'Invited', count: 0 }];
+
 async function setup(over: Record<string, unknown> = {}) {
   const on = jasmine.createSpy('on');
   const componentProperties = {
-    width: '1000px', columns: COLUMNS, rows: HOMES, key: (h: Home) => h.id, state: 'ready', total: 120, sort: null, search: '', filter: 'all',
+    width: '1000px', columns: COLUMNS, rows: HOMES, key: (h: Home) => h.id, state: 'ready', total: 120, offset: 0, sort: null, search: '', filter: 'all',
     filters: [{ key: 'all', label: 'All', count: 120 }, { key: 'invited', label: 'Invited', count: 21 }], on, ...over,
   };
   const view = await render(TEMPLATE, { imports: [ListTableComponent, ListCellDirective], providers: [provideRouter([])], componentProperties });
@@ -116,10 +118,11 @@ describe('ListTableComponent (037 US2)', () => {
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load homes.");
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(on.calls.allArgs()).toEqual([['retry']]);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Homes' }));
   });
 
   it('AS5: nothing yet offers the first step', async () => {
-    await setup({ rows: [], total: 0 });
+    await setup({ rows: [], total: 0, filters: NONE });
     expect(screen.getByText('Willow Bend has no homes yet.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add a home' })).toBeTruthy();
   });
@@ -143,6 +146,47 @@ describe('ListTableComponent (037 US2)', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Import homes' })).toBeNull();
+  });
+
+  it('AS5: a list that opens on a filter says "nothing yet" only when there is nothing at all', async () => {
+    const { view } = await setup({ rows: [], total: 0, filter: 'invited', filters: NONE });
+    expect(screen.getByText('Willow Bend has no homes yet.')).toBeTruthy();
+    await view.rerender({ componentProperties: { filters: [{ ...NONE[0], count: 7 }, NONE[1]] }, partialUpdate: true } as never);
+    expect(screen.getByText('No homes match your search and filters.')).toBeTruthy();
+  });
+
+  it('AS5: a failed sort moves the focus from the header button that goes away to the heading', async () => {
+    const { view } = await setup();
+    within(screen.getByRole('columnheader', { name: /Address/ })).getByRole('button').focus();
+    await view.rerender({ componentProperties: { state: 'error' }, partialUpdate: true } as never);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Homes' }));
+  });
+
+  it('goes to the last page when removing a row leaves the person past the end', async () => {
+    const { on } = await setup({ rows: [], total: 25, offset: 25 });
+    await Promise.resolve();
+    expect(on.calls.allArgs()).toEqual([['page', 0]]);
+    expect(screen.getByText('Loading homes…')).toBeTruthy();
+    expect(screen.queryByText('Willow Bend has no homes yet.')).toBeNull();
+  });
+
+  it('shows all the rows on one page when the page gives no total', async () => {
+    await setup({ total: null, rows: Array.from({ length: 40 }, (_, i) => ({ ...HOMES[0], id: i })) });
+    expect(screen.getAllByRole('status').pop()!.textContent!.replace(/\s+/g, ' ')).toContain('Showing 1–40 of 40');
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+  });
+
+  it("doesn't overwrite what is being typed with what the page sends back", async () => {
+    const { view } = await setup();
+    const box = screen.getByRole('searchbox') as HTMLInputElement;
+    box.focus();
+    fireEvent.input(box, { target: { value: '12 ' } });
+    await view.rerender({ componentProperties: { search: '12' }, partialUpdate: true } as never);
+    expect(box.value).toBe('12 ');
+    box.blur();
+    await view.rerender({ componentProperties: { search: '14' }, partialUpdate: true } as never);
+    expect(box.value).toBe('14');
   });
 
   it('AS6: in a narrow space each row is a block with column names, still a table, and nothing scrolls sideways', async () => {
