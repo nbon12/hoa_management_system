@@ -43,6 +43,22 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 
 ---
 
+## 2027-01-01 · Violations, part 4: the residents' screens (041) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [041](../specs/041-violations-management/spec.md), user story 2. Finishes [#437](https://github.com/nbon12/hoa_management_system/issues/437), apart from fines.
+
+**Behavior and contract changes**
+
+- A resident opens a violation at `/app/community/violations/:violationId` and replies there with a message or photos. The address works for any home of theirs, selected or not.
+- The residents' Violations page lost controls that did nothing: "Filter", "Export", "Rules", "Appeal a notice" and the summary cards.
+- `CommunityService.getViolations` and the `Violation` model are gone. Use `ViolationsService`.
+
+**Open follow-ups**
+
+- Fines wait for the charge service of spec 039 (M04, [#434](https://github.com/nbon12/hoa_management_system/issues/434)). `Violation.FineAmount` is only set by seed code and isn't shown.
+
+---
+
 ## 2027-01-01 · Violations, part 3: the managers' screens (041) · [#487](https://github.com/nbon12/hoa_management_system/pull/487)
 
 Spec: [041](../specs/041-violations-management/spec.md), user stories 1 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437).

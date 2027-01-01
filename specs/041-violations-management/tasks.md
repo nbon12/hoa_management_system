@@ -32,14 +32,14 @@
 
 ## Slice 5: residents' screens (US2)
 
-- [ ] T017 The list without dead controls, with rows that open (FR-014)
-- [ ] T018 A violation with the reply form
-- [ ] T019 End-to-end test from recording to closing (SC-001)
+- [x] T017 The list without dead controls, with rows that open (FR-014)
+- [x] T018 A violation with the reply form
+- [x] T019 End-to-end test from recording to closing (SC-001)
 - [ ] T020 Note on the MVP board for M04, M10 and M13
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`. `Follow` is `HOAManagementCompany.Tests/Integration/Violations/ViolationFollowThroughTests.cs`, and `Reply` is `HOAManagementCompany.Tests/Integration/Violations/ViolationReplyTests.cs`. On the managers' screens, `List`, `Form` and `Page` are `neko-hoa/src/app/features/board/violations/violations-page.component.spec.ts`, `record-violation.component.spec.ts` and `violation-page.component.spec.ts` next to it. Their tests name the scenario.
+Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`. `Follow` is `HOAManagementCompany.Tests/Integration/Violations/ViolationFollowThroughTests.cs`, and `Reply` is `HOAManagementCompany.Tests/Integration/Violations/ViolationReplyTests.cs`. On the managers' screens, `List`, `Form` and `Page` are `neko-hoa/src/app/features/board/violations/violations-page.component.spec.ts`, `record-violation.component.spec.ts` and `violation-page.component.spec.ts` next to it. On the residents' screens, `MyList` and `MyPage` are `neko-hoa/src/app/features/community/violations/violations.component.spec.ts` and `my-violation.component.spec.ts` next to it. Their tests name the scenario. SC-001 is `neko-hoa/e2e/violations.spec.ts`.
 
 | Scenario | Test |
 |---|---|
@@ -52,14 +52,14 @@ Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integrati
 | US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` and `Follow.OnlyAManagerOfTheCommunity_ChangesAnything`; `List` and `Page` |
 | US1-AS8 | `Record.NobodyElse_MayListReadRecordOrOpenAPhoto` and `Record.AnotherCommunitysViolationOrPhoto_UnderMyOwnAddress_IsRefusedTheSameWay`; for changes, `Follow.OnlyAManagerOfTheCommunity_ChangesAnything` and `Follow.AnotherCommunitysViolation_CantBeChangedFromMine`; `Form` |
 | US1-AS9 | `Record.ARetiredHome_OrACommunityThatIsntActive_TakesNoViolation`; `ArchivedCommunityWritesTheoryTests`, "violation record"; `Form` |
-| US2-AS1 | `Mine.IReadMyHomesViolations_OpenOnesFirst_WithPhotosAndHistory` |
-| US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist` and `Reply.ANeighbor_CantReply_AndIsToldTheSameAsForOneThatDoesntExist` |
-| US2-AS3 | `Mine.ALinkAboutMyOtherHome_Opens` |
-| US2-AS4 | `Reply.AReply_IsInTheHistoryWithMyName_AndEachManagerGetsOneEmail` and `Reply.ARetry_IsToldItWasSent_WhateverHappenedSince` |
-| US2-AS5 | `Reply.SayingItIsFixed_ShowsToTheManager_AndLeavesItOpen_UntilALaterNotYet` |
-| US2-AS6 | `Reply.AClosedViolation_TakesNoReply` |
-| US2-AS7 | `Reply.AnEmptyTooLongOrWrongReply_IsNamed_AndNotSaved` |
-| US2-AS8 | `Mine.OnceIAmNoLongerAResident_MyNextRequestIsRefused` and `Reply.SomeoneRemovedWhileReplying_IsRefused` |
+| US2-AS1 | `Mine.IReadMyHomesViolations_OpenOnesFirst_WithPhotosAndHistory`; `MyList` and `MyPage` |
+| US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist` and `Reply.ANeighbor_CantReply_AndIsToldTheSameAsForOneThatDoesntExist`; `MyPage` |
+| US2-AS3 | `Mine.ALinkAboutMyOtherHome_Opens`; `MyPage` |
+| US2-AS4 | `Reply.AReply_IsInTheHistoryWithMyName_AndEachManagerGetsOneEmail` and `Reply.ARetry_IsToldItWasSent_WhateverHappenedSince`; `MyPage` |
+| US2-AS5 | `Reply.SayingItIsFixed_ShowsToTheManager_AndLeavesItOpen_UntilALaterNotYet`; `MyPage` |
+| US2-AS6 | `Reply.AClosedViolation_TakesNoReply`; `MyPage` |
+| US2-AS7 | `Reply.AnEmptyTooLongOrWrongReply_IsNamed_AndNotSaved`; `MyPage` |
+| US2-AS8 | `Mine.OnceIAmNoLongerAResident_MyNextRequestIsRefused` and `Reply.SomeoneRemovedWhileReplying_IsRefused`; `MyPage` |
 | US3-AS1 | `Follow.AMessage_IsInTheHistory_AndEmailedToTheOwnerOnce`; `Page` |
 | US3-AS2 | `Follow.AnotherDate_ShowsTheOldAndTheNewOne`; `Page` |
 | US3-AS3 | `Follow.Closing_SetsTodaysDate_AndEmailsTheNote`; `Page` |

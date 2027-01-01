@@ -72,48 +72,14 @@ test.describe('Announcements', () => {
 // ─── Violations ───────────────────────────────────────────────────────────────
 
 test.describe('Violations', () => {
-  test.beforeEach(async ({ page }) => {
+  test('READ: lists the open ones first, and the closed ones on request', async ({ page }) => {
     await establishSession(page);
     await page.goto('/app/community/violations');
-    await page.waitForFunction(
-      () => document.querySelectorAll('.spinner').length === 0,
-      { timeout: 15_000 },
-    );
-  });
-
-  test('READ: page title is "Violations"', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Violations', level: 1 })).toBeVisible();
-  });
-
-  test('READ: summary cards — Open, Closed, Most common — are visible', async ({ page }) => {
-    // Summary cards use .field-label for labels
-    await expect(page.locator('.field-label').filter({ hasText: /^Open$/ })).toBeVisible();
-    await expect(page.locator('.field-label, .card').filter({ hasText: /Closed/i }).first()).toBeVisible();
-    await expect(page.locator('.field-label, .card').filter({ hasText: /Most common/i }).first()).toBeVisible();
-  });
-
-  test('READ: "Open" tab is active by default', async ({ page }) => {
-    await expect(page.locator('.tab--active').filter({ hasText: /Open/i })).toBeVisible();
-  });
-
-  test('READ: open violations are listed in the table', async ({ page }) => {
-    const rows = page.locator('.data-table tbody tr');
-    await expect(rows.first()).toBeVisible({ timeout: 10_000 });
-  });
-
-  test('READ: clicking "Closed" tab shows closed violations', async ({ page }) => {
-    await page.locator('.tab').filter({ hasText: /Closed/i }).first().click();
-    await page.waitForTimeout(400);
-    const rows = page.locator('.data-table tbody tr');
-    await expect(rows.first()).toBeVisible({ timeout: 10_000 });
-  });
-
-  test('READ: "Rules" tab is visible', async ({ page }) => {
-    await expect(page.locator('.tab').filter({ hasText: /Rules/i }).first()).toBeVisible();
-  });
-
-  test('READ: "Appeal a notice" tab is visible', async ({ page }) => {
-    await expect(page.locator('.tab').filter({ hasText: /Appeal/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Open ·/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('row').nth(1)).toContainText('Open');
+    await page.getByRole('button', { name: /^Closed ·/ }).click();
+    await expect(page.getByRole('row').nth(1)).toContainText('Closed');
   });
 });
 
