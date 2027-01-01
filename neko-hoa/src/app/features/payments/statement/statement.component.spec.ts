@@ -2,16 +2,20 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { StatementComponent } from './statement.component';
 import { PaymentsService, TransactionSummary } from '../../../core/services/payments.service';
-import { LedgerEntry } from '../../../core/models';
+import { LedgerEntry, Statement } from '../../../core/models';
 
+// Newest first, as the service returns them.
 const MOCK_LEDGER: LedgerEntry[] = [
-  { id: '1', date: '2026-01-01', description: 'Regular Assessment – January 2026', type: 'Regular Assessment', charge: 250, payment: 0,   balance: 250, docNumber: 'RA202601' },
-  { id: '2', date: '2026-01-05', description: 'Online Payment – Thank You',         type: 'Payment',           charge: 0,   payment: 250, balance: 0,   docNumber: 'PMT202601' },
-  { id: '3', date: '2026-02-01', description: 'Regular Assessment – February 2026', type: 'Regular Assessment', charge: 250, payment: 0,   balance: 250, docNumber: 'RA202602' },
-  { id: '4', date: '2026-03-01', description: 'Late Fee',                            type: 'Late Fee',          charge: 50,  payment: 0,   balance: 300, docNumber: 'LF202603' },
   // 018: a won dispute's restored funds arrive as a Credit entry carrying a payment amount.
-  { id: '5', date: '2026-03-10', description: 'Dispute won – funds restored – dp_1',  type: 'Credit' as any,     charge: 0,   payment: 175, balance: 125, docNumber: '' },
+  { id: '5', date: '2026-03-10', description: 'Dispute won – funds restored – dp_1', type: 'Other',              charge: null, payment: 175,  balance: 125, docNumber: '' },
+  { id: '4', date: '2026-03-01', description: 'Late Fee',                            type: 'Late Fee',           charge: 50,   payment: null, balance: 300, docNumber: 'LF202603' },
+  { id: '3', date: '2026-02-01', description: 'Regular Assessment – February 2026', type: 'Regular Assessment', charge: 250,  payment: null, balance: 250, docNumber: 'RA202602' },
+  { id: '2', date: '2026-01-05', description: 'Online Payment – Thank You',         type: 'Payment',            charge: null, payment: 250,  balance: 0,   docNumber: 'PMT202601' },
+  { id: '1', date: '2026-01-01', description: 'Regular Assessment – January 2026', type: 'Regular Assessment', charge: 250,  payment: null, balance: 250, docNumber: 'RA202601' },
 ];
+const MOCK_STATEMENT: Statement = {
+  startDate: '2025-03-15', endDate: '2026-03-15', openingBalance: 0, totalCharges: 550, totalPayments: 425, closingBalance: 125, entries: MOCK_LEDGER,
+};
 
 // Masked methods only — TransactionDto never carries raw card/bank data (SC-001).
 const MOCK_TRANSACTIONS: TransactionSummary[] = [
@@ -21,7 +25,7 @@ const MOCK_TRANSACTIONS: TransactionSummary[] = [
 
 function makeMockPaymentsService(): Partial<PaymentsService> {
   return {
-    getLedger:       jasmine.createSpy().and.returnValue(Promise.resolve(MOCK_LEDGER)),
+    getStatement:    jasmine.createSpy().and.returnValue(Promise.resolve(MOCK_STATEMENT)),
     getDrafts:       jasmine.createSpy().and.returnValue(Promise.resolve([])),
     getTransactions: jasmine.createSpy('getTransactions').and.returnValue(Promise.resolve(MOCK_TRANSACTIONS)),
   } as any;
@@ -109,8 +113,49 @@ describe('StatementComponent', () => {
     expect(comp.totalPayments).toBeGreaterThan(0);
   });
 
-  it('balance = totalCharges - totalPayments', () => {
-    expect(comp.balance).toBe(comp.totalCharges - comp.totalPayments);
+  const statements = () => (TestBed.inject(PaymentsService) as unknown as { getStatement: jasmine.Spy }).getStatement;
+  async function settle() {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+  const button = (text: string) => Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes(text))!;
+
+  // 039 US1-AS4: it used to show the balance after the oldest entry.
+  it('shows the balance after the newest entry, and the totals of the period', () => {
+    expect(el.querySelector('[data-testid="statement-balance"]')?.textContent).toContain('Balance on Mar 15, 2026');
+    expect(el.querySelector('[data-testid="statement-balance"]')?.textContent).toContain('$125.00');
+    expect([comp.totalCharges, comp.totalPayments]).toEqual([550, 425]);
+    expect(el.querySelector('tbody tr')?.textContent).toContain('Dispute won');
+  });
+
+  it('opens on the last 12 months, then asks for the dates that are chosen', async () => {
+    expect(statements()).toHaveBeenCalledOnceWith('', '');
+    expect([comp.startDate, comp.endDate]).toEqual(['2025-03-15', '2026-03-15']);
+
+    statements().and.resolveTo({ ...MOCK_STATEMENT, startDate: '2026-02-01', endDate: '2026-02-28', openingBalance: 75, closingBalance: 325, entries: [MOCK_LEDGER[2]] });
+    comp.startDate = '2026-02-01';
+    comp.endDate = '2026-02-28';
+    button('Show these dates').click();
+    await settle();
+
+    expect(statements().calls.mostRecent().args).toEqual(['2026-02-01', '2026-02-28']);
+    expect(el.querySelector('[data-testid="opening-balance"]')?.textContent).toContain('$75.00');
+    expect(el.querySelector('[data-testid="statement-balance"]')?.textContent).toContain('$325.00');
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+  });
+
+  it('offers to try again when the statement couldn\'t be loaded, and shows no balance meanwhile', async () => {
+    statements().and.rejectWith(new Error('offline'));
+    comp.statement.set(null);
+    button('Show these dates').click();
+    await settle();
+    expect(el.textContent).toContain("Couldn't load your statement.");
+    expect(el.querySelector('[data-testid="statement-balance"]')).toBeNull();
+
+    statements().and.resolveTo(MOCK_STATEMENT);
+    button('Try again').click();
+    await settle();
+    expect(comp.filteredEntries().length).toBe(5);
   });
 
   it('shows Make payment button', () => {

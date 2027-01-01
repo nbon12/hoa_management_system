@@ -12,7 +12,7 @@ namespace HOAManagementCompany.Features.Board.Violations;
 /// <summary>Reads violations for both sides (041). The caller has checked that this person may see them.</summary>
 public sealed class ViolationQueries(ApplicationDbContext db, ViolationMail mail, TimeProvider clock)
 {
-    public async Task<ViolationsResponse> ListAsync(ViolationsQuery q, CancellationToken ct)
+    public async Task<ViolationsResponse> ListAsync(ViolationsQuery q, bool canManage, CancellationToken ct)
     {
         var time = await CommunityTime.ForAsync(db, q.CommunityId, ct);
         var overdue = ViolationRules.IsOverdue(time.Day(clock.GetUtcNow()));
@@ -62,7 +62,7 @@ public sealed class ViolationQueries(ApplicationDbContext db, ViolationMail mail
 
         return new ViolationsResponse(page.Select(v => new ViolationRowDto(v.Id, v.Title, v.Category.ToString(), v.Address, HomeRules.OwnerName(v.First ?? "", v.Last ?? ""),
             ViolationRules.Name(v.Status), late.Contains(v.Id), saidFixed.Contains(v.Id), v.DueDate, v.IssuedDate,
-            v.Entry is null ? null : new LastEntryDto(ViolationRules.Name(v.Entry.Kind), v.Entry.CreatedAt))).ToList(), total, limit, offset, counts, time.ZoneId);
+            v.Entry is null ? null : new LastEntryDto(ViolationRules.Name(v.Entry.Kind), v.Entry.CreatedAt))).ToList(), total, limit, offset, counts, canManage, time.ZoneId);
 
         IOrderedQueryable<Violation> By<TKey>(Expression<Func<Violation, TKey>> key) => descending ? matches.OrderByDescending(key) : matches.OrderBy(key);
     }

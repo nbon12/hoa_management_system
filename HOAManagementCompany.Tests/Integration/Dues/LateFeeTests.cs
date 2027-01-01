@@ -421,8 +421,10 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
     }
 
     // US2-AS6: the card payment for January was partly refunded, and then disputed in full.
-    [Fact]
-    public async Task ADisputeAfterAPartialRefund_TakesNothingFromOtherPayments()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]     // The community won, and got the $185.00 back: only the $50.00 is missing, and January stays unpaid in part.
+    public async Task ADisputeAfterAPartialRefund_CountsAgainstItsOwnPaymentOnly(bool won)
     {
         var (_, home) = await ChargedAsync();
         var payment = await WithDbAsync(async db =>
@@ -437,17 +439,28 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
             return txn.Id;
         });
         await AddAsync(home, LedgerEntryType.Payment, payment: 185m, transaction: payment);
-        await AddAsync(home, LedgerEntryType.Refund, charge: 50m, transaction: payment);
+        if (won)
+        {
+            await DisputedAsync();
+            await AddAsync(home, LedgerEntryType.Credit, payment: 185m, transaction: payment);
+        }
         SetDay(2, 1);
         await RunAsync();
+        Assert.Equal(won ? ["Late fee for January 2024 dues"] : [], await FeesAsync(home));
         await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
         SetDay(2, 10);
-        await AddAsync(home, LedgerEntryType.Chargeback, charge: 185m, transaction: payment);
+        if (!won) await DisputedAsync();
 
         SetDay(2, 16);
         await RunAsync();
 
         Assert.Equal(["Late fee for January 2024 dues"], await FeesAsync(home));
+
+        async Task DisputedAsync()
+        {
+            await AddAsync(home, LedgerEntryType.Refund, charge: 50m, transaction: payment);
+            await AddAsync(home, LedgerEntryType.Chargeback, charge: 185m, transaction: payment);
+        }
     }
 
     // FR-006: a bank payment made in time stays in time when it settles after the deadline.

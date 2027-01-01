@@ -48,7 +48,7 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of
 
 - Community settings has a new section, **Dues and late fees** (`…/settings/dues`), for Community Managers and Company Administrators. `GET` and `PUT /communities/{id}/dues`. New capability `ManageDues`.
 - The dues job adds one flat late fee for each month of dues that is still unpaid, in whole or in part, the chosen number of days after it was charged. A payment counts on the day it was made, also while it is clearing, and goes first to dues it is in time for, so one missed month never makes the later ones late. Statements still apply payments to the oldest charge first. It is off until someone turns it on.
-- An autopay draft of the full balance never takes more than its notice announced (`RecurringPayments.NoticePeriod`, `NoticeGross`). What is added after the notice waits for the next draft, and the notice says so. Dues that were held back this way get no late fee before the next draft (`LimitedOn`).
+- An autopay draft of the full balance never takes more than its notice announced (`RecurringPayments.NoticePeriod`, `NoticeGross`). What is added after the notice waits for the next draft, and the notice says so. A draft is announced at most 27 days ahead. Dues that were held back this way get no late fee before the next draft (`LimitedOn`, `LimitedTo`).
 - Turning it on, raising the fee or cutting the days never reaches back to dues that were already charged.
 - `GET /property`: `lateFeeAmount` and `lateFeeGraceDays` are the community's rule, 0 when there is none. The property page says when there is no late fee. It lost the finance charge row and the "late fee timeline", which described charges nobody makes.
 
@@ -59,6 +59,17 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of
 **Shared pieces to reuse**
 
 - `parseAmount` in `neko-hoa/src/app/shared/amount.ts` reads dollars as people type them.
+
+---
+
+## 2027-01-01 · The resident's statement shows the right balance, for the dates you choose · [#483](https://github.com/nbon12/hoa_management_system/pull/483)
+
+Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
+
+**Behavior and contract changes**
+
+- The Statement page (`/app/payments/statement`) showed the balance after the home's **oldest** entry, and its dates did nothing. It now reads `GET /payments/statements`, which already existed: the balance is the one at the end of the period, the dates work, and it opens on the last 12 months. Entries beyond the newest 100 are no longer missing.
+- `PaymentsService.getLedger()` is gone from the app. Use `getStatement(from, to)`. `GET /payments/ledger` is unchanged, and the app no longer calls it.
 
 ---
 
@@ -85,6 +96,21 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 **Open**
 
 - The migration already has the columns and table of the next parts: who entered an entry, why, what it undoes, and the late fee rule. Nothing uses them yet.
+
+---
+
+## 2027-01-01 · Violations, part 2: API to write, change the date, close, reopen and reply (041) · [#482](https://github.com/nbon12/hoa_management_system/pull/482)
+
+Spec: [041](../specs/041-violations-management/spec.md), user stories 2 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).
+
+**Behavior and contract changes**
+
+- Managers: `POST /communities/{id}/violations/{violationId}/messages`, `/fix-by`, `/close` and `/reopen`. Residents of the home: `POST /community/violations/{id}/replies`, with photos. Each adds one history entry with its author and emails the other side. Nothing in the app links to them yet.
+- Changing the date, closing and reopening need the `version` that was opened, and answer `VIOLATION_CHANGED` if the owner replied since.
+
+**Shared pieces to reuse**
+
+- Change a violation only through `ViolationService`. It takes the next `Version` and writes the history entry together, and the database refuses a second entry for the same step.
 
 ---
 

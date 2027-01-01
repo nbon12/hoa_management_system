@@ -74,10 +74,11 @@ public static class LateFees
         foreach (var returned in lines.Where(e => e.Charge > 0m && OpenCharges.MoneyReturned.Contains(e.Type)))
         {
             var left = returned.Charge;
-            // From the payment it belongs to, or the latest ones when that isn't known. What is beyond that payment, as
+            // From the payment it belongs to, with what a won dispute gave back, or the latest ones when that isn't known. What is beyond that payment, as
             // when a partly refunded one is disputed in full, touches no other.
-            var own = returned.Transaction is null ? -1 : payments.FindIndex(p => p.Transaction == returned.Transaction);
-            foreach (var i in own >= 0 ? [own] : Enumerable.Range(0, payments.Count).Reverse().ToList())
+            var latestFirst = Enumerable.Range(0, payments.Count).Reverse().ToList();
+            var own = latestFirst.Where(i => returned.Transaction is not null && payments[i].Transaction == returned.Transaction).ToList();
+            foreach (var i in own.Count > 0 ? own : latestFirst)
             {
                 var part = Math.Min(left, payments[i].Payment);
                 payments[i] = payments[i] with { Payment = payments[i].Payment - part };
@@ -94,11 +95,12 @@ public static class LateFees
     public static async Task<HeldBack?> HeldBackAsync(this ApplicationDbContext db, Guid homeId, CancellationToken ct)
     {
         var schedule = await db.RecurringPayments.Where(r => r.PropertyId == homeId && r.Status == "active" && r.LimitedOn != null)
-            .Select(r => new { r.Id, r.DraftDay, On = r.LimitedOn!.Value }).FirstOrDefaultAsync(ct);
+            .Select(r => new { r.Id, r.DraftDay, On = r.LimitedOn!.Value, r.LimitedTo }).FirstOrDefaultAsync(ct);
         if (schedule is null) return null;
         var key = RecurringDraftService.PeriodKey(schedule.Id, schedule.On.ToString("yyyy-MM"));
         var draft = await db.PaymentTransactions.Where(t => t.IdempotencyKey == key).Select(t => (TransactionStatus?)t.Status).FirstOrDefaultAsync(ct);
-        if (draft is not (null or TransactionStatus.Pending or TransactionStatus.Succeeded or TransactionStatus.PartiallyRefunded)) return null;
+        // No payment: it was limited to $0.00, or it couldn't be charged.
+        if (draft is null ? schedule.LimitedTo > 0m : draft is not (TransactionStatus.Pending or TransactionStatus.Succeeded or TransactionStatus.PartiallyRefunded)) return null;
         // A month drafts once, so a draft day moved later in the same month starts with the next one.
         var from = draft is null ? schedule.On.AddDays(1) : DuesSchedule.MonthOf(schedule.On).AddMonths(1);
         return new HeldBack(schedule.On, RecurringDraftService.NextDraftDate(schedule.DraftDay, from));

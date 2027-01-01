@@ -230,6 +230,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.CancellationReason).HasMaxLength(30);
             e.Property(x => x.NoticePeriod).HasMaxLength(7);
             e.Property(x => x.NoticeGross).HasColumnType("decimal(10,2)");
+            e.Property(x => x.LimitedTo).HasColumnType("decimal(10,2)");
             e.HasOne<ApplicationUser>().WithMany()
                 .HasForeignKey(x => x.EnrolledByUserId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable("RecurringPayments");
