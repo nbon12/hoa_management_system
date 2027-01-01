@@ -191,7 +191,9 @@ flowchart LR
 | What can go wrong | What the person sees | Where they end up |
 |---|---|---|
 | No account has that email | The same answer as for one that does | Checking their email, or trying again |
-| The link was used or is too old | "This link doesn't work any more" | Asking for a new one |
+| The link was used or is too old | "This link doesn't work any more", and why | Asking for a new one |
+| The new password breaks a rule, or the two don't match | The problem under the field | On the form, and the link still works |
+| The current password is wrong too often | To wait 30 minutes, or get a link by email | On the form |
 | Too many tries | "Too many requests. Wait a few minutes, then try again." | On the form |
 
-**Ends:** they can sign in, and every other session is signed out.
+**Ends:** they can sign in, every other session is signed out, and connected AI apps are disconnected.

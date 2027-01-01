@@ -71,9 +71,9 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M07 | A violation | `/app/board/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [violation-detail](../../041-violations-management/design/artboards/violation-detail.html) |
 | M07 | Violations at my home | `/app/community/violations` | [Handle a violation](./flows.md#handle-a-violation) | [my-violations](../../041-violations-management/design/artboards/my-violations.html) |
 | M07 | A violation, as the home's owner | `/app/community/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [my-violation](../../041-violations-management/design/artboards/my-violation.html) |
-| M08 | Forgot your password | `/forgot-password` | [Recover an account](./flows.md#recover-an-account) | [forgot-password](./artboards/forgot-password.html) |
-| M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](./artboards/reset-password.html) |
-| M08 | Change your password | `/app/account/password`, `/app/company/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](./artboards/change-password.html) |
+| M08 | Forgot your password | `/forgot-password` | [Recover an account](./flows.md#recover-an-account) | [forgot-password](../../042-account-recovery/design/artboards/forgot-password.html) |
+| M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](../../042-account-recovery/design/artboards/reset-password.html) |
+| M08 | Change your password | `/app/account/password`, `/app/company/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](../../042-account-recovery/design/artboards/change-password.html) |
 | M09 | Notification settings | `/app/account/notifications`, `/app/company/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
 | M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](./artboards/board-home.html) |
 | M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](./artboards/portfolio.html) |
