@@ -196,6 +196,24 @@ describe('ListTableComponent (037 US2)', () => {
     expect(getComputedStyle(cell.querySelector('.list__cell-label')!).display).not.toBe('none');
     expect(cell.querySelector('.list__cell-label')!.textContent).toBe('Monthly dues');
     expect(screen.getAllByRole('columnheader').length).toBe(3);
+    const table = view.container.querySelector('table')!;
+    expect(table.getAttribute('role')).toBe('table');
+    const groups = Array.from(table.querySelectorAll('thead, tbody'));
+    expect(groups.length).toBe(2);
+    for (const g of groups) expect(g.getAttribute('role')).toBe('rowgroup');
+    const rows = Array.from(table.querySelectorAll('tr'));
+    expect(rows.length).toBeGreaterThan(1);
+    for (const r of rows) expect(r.getAttribute('role')).toBe('row');
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    expect(headers.length).toBe(3);
+    for (const h of headers) expect(h.getAttribute('role')).toBe('columnheader');
+    const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+    for (const r of bodyRows) {
+      expect(r.querySelector('th')!.getAttribute('role')).toBe('rowheader');
+      const tds = Array.from(r.querySelectorAll('td'));
+      expect(tds.length).toBe(2);
+      for (const td of tds) expect(td.getAttribute('role')).toBe('cell');
+    }
     const list = view.container.querySelector('.list')!;
     expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
   });
