@@ -220,7 +220,8 @@
             "edit",
             "invalid",
             "refused",
-            "limit"
+            "limit",
+            "scheduled"
           ]
         },
         {
@@ -245,7 +246,11 @@
             "confirm",
             "nobody",
             "invalid",
-            "refused"
+            "refused",
+            "schedule",
+            "confirm-email",
+            "stop-asking",
+            "limit"
           ]
         },
         {
@@ -266,7 +271,8 @@
             "empty",
             "not-answered",
             "answer-failed",
-            "closed"
+            "closed",
+            "not-going"
           ]
         }
       ]
