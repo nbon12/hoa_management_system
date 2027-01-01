@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Dues and charges, part 4: screens for balances and a home's ledger (039) · [#SCREENPR](https://github.com/nbon12/hoa_management_system/pull/SCREENPR)
+## 2027-01-01 · Dues and charges, part 4: screens for balances and a home's ledger (039) · [#489](https://github.com/nbon12/hoa_management_system/pull/489)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Design: [screens.mjs](../specs/039-assessments-and-charges/design/screens.mjs).
 

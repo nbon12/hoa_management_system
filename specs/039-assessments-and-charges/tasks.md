@@ -36,7 +36,7 @@
 - [x] T018 Balances page and menu entry, with tests and stories
 - [x] T019 A home's ledger and its dialogs, with tests and stories
 - [x] T020 End-to-end test from a manager's charge to the resident's statement
-- [ ] T021 Note on the MVP board for M07, M10 and M13
+- [x] T021 Note on the MVP board for M07, M10 and M13
 
 ## Tests per scenario
 
