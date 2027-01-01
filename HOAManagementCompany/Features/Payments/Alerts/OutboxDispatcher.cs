@@ -27,10 +27,10 @@ public sealed class OutboxDispatcher(
     /// <summary>How often mail about a post is tried while the provider doesn't take it. It goes to hundreds, so an outage must not lose it.</summary>
     private const int PostAttempts = 5;
 
-    /// <summary>042: the notice that an account's password was replaced, which tells an owner of a break-in.</summary>
-    public const string PasswordChanged = "password_changed";
+    /// <summary>042: the notice that an account's password or sign-in address was changed, which tells an owner of a break-in.</summary>
+    public const string AccountNotice = "account_notice";
 
-    /// <summary>Once when the password changes, and then once an hour. See <see cref="DispatchPasswordNoticesAsync"/>.</summary>
+    /// <summary>Once when it happens, and then once an hour. See <see cref="DispatchAccountNoticesAsync"/>.</summary>
     private const int NoticeAttempts = 24;
 
     /// <summary>
@@ -40,7 +40,7 @@ public sealed class OutboxDispatcher(
     public async Task<int> DispatchPendingAsync(CancellationToken ct = default)
     {
         var pending = await db.OutboxMessages
-            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null && m.Kind != PasswordChanged)
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null && m.Kind != AccountNotice)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
             .Select(m => m.Id)
@@ -59,12 +59,12 @@ public sealed class OutboxDispatcher(
     }
 
     /// <summary>
-    /// 042 FR-011: tries the password notices that haven't gone out. Only the hourly sweep calls this, so that an
+    /// 042 FR-011: tries the account notices that haven't gone out. Only the hourly sweep calls this, so that an
     /// outage is waited out for a day, and not for as long as it takes a few webhooks to use up the tries.
     /// </summary>
-    public async Task<int> DispatchPasswordNoticesAsync(CancellationToken ct = default)
+    public async Task<int> DispatchAccountNoticesAsync(CancellationToken ct = default)
     {
-        var waiting = await db.OutboxMessages.Where(m => m.Status == OutboxStatus.Pending && m.Kind == PasswordChanged)
+        var waiting = await db.OutboxMessages.Where(m => m.Status == OutboxStatus.Pending && m.Kind == AccountNotice)
             .OrderBy(m => m.CreatedAt).Take(BatchSize).Select(m => m.Id).ToListAsync(ct);
         var delivered = 0;
         foreach (var id in waiting)
@@ -159,7 +159,7 @@ public sealed class OutboxDispatcher(
         }
         else if (result.NotAccepted && msg.PostId is not null && msg.Attempts < PostAttempts
                  // Also when it may have arrived after all: a second copy does no harm, and none might.
-                 || msg.Kind == PasswordChanged && msg.Attempts < NoticeAttempts)
+                 || msg.Kind == AccountNotice && msg.Attempts < NoticeAttempts)
         {
             msg.LastError = Truncate(result.Error ?? "not accepted");   // Stays Pending.
         }
@@ -203,7 +203,7 @@ public sealed class OutboxDispatcher(
 
         try
         {
-            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null || msg.Kind == PasswordChanged }, ct);
+            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null || msg.Kind == AccountNotice }, ct);
         }
         catch (Exception ex)
         {

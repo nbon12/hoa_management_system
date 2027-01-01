@@ -16,6 +16,8 @@ public class PropertyService(
     ApplicationDbContext db,
     EmailVerificationService emailVerification,
     UserManager<ApplicationUser> userManager,
+    PasswordService passwords,
+    AccountNotices notices,
     ILogger<PropertyService> logger)
 {
     public async Task<PropertyDto> GetPropertyAsync(Guid propertyId, CancellationToken ct = default)
@@ -95,6 +97,9 @@ public class PropertyService(
     /// </summary>
     public async Task<OwnerDto> ConfirmOwnerEmailAsync(Guid propertyId, string userId, OwnerEmailConfirmRequest req, CancellationToken ct = default)
     {
+        // 042 FR-015: the sign-in email may move with this, and a link sent to it replaces the password.
+        await passwords.RequireCurrentAsync(userId, req.CurrentPassword, ct);
+
         var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == propertyId, ct)
             ?? throw new DomainException("NOT_FOUND", "Owner not found.", 404);
         var property = await db.Properties.Include(x => x.Community).FirstOrDefaultAsync(x => x.Id == propertyId, ct)
@@ -112,6 +117,7 @@ public class PropertyService(
         // together: Identity's user store shares this scoped DbContext, so UpdateAsync saves all
         // pending changes in one implicit transaction (a bare transaction is not allowed under the
         // retrying execution strategy).
+        Guid? notice = null;
         var oldOwnerEmail = owner.Email;
         owner.Email = newEmail;
         owner.UpdatedAt = DateTimeOffset.UtcNow;
@@ -127,6 +133,7 @@ public class PropertyService(
                 db.ChangeTracker.Clear();
                 throw new DomainException("EMAIL_IN_USE", "Another account already signs in with that email address.", 409);
             }
+            notice = notices.QueueSignInMoved(user, user.Email!);
             // Keep the login identity in step with the verified address (UserName mirrors Email).
             user.Email = newEmail;
             user.NormalizedEmail = userManager.NormalizeEmail(newEmail);
@@ -148,6 +155,8 @@ public class PropertyService(
             await db.SaveChangesAsync(ct);
         }
 
+        if (notice is { } saved)
+            await notices.SendAsync(saved);
         logger.LogInformation("Owner email change verified and applied for property {PropertyId}", propertyId);
         return MapOwner(owner, property, null);
     }

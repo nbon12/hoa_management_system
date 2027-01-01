@@ -102,10 +102,10 @@ describe('PropertyService', () => {
     });
 
     it('confirmOwnerEmail() posts the address and code and returns the applied email', async () => {
-      const promise = svc.confirmOwnerEmail('new@nekohoa.dev', '123456');
+      const promise = svc.confirmOwnerEmail('new@nekohoa.dev', '123456', 'Password1!');
       const req = http.expectOne(`${BASE}/property/owner/email/confirm`);
       expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual({ email: 'new@nekohoa.dev', code: '123456' });
+      expect(req.request.body).toEqual({ email: 'new@nekohoa.dev', code: '123456', currentPassword: 'Password1!' });
       req.flush({ ...owner, email: 'new@nekohoa.dev', pendingEmail: null });
       const confirmed = await promise;
       expect(confirmed.email).toBe('new@nekohoa.dev');

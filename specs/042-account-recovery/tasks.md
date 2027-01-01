@@ -65,3 +65,4 @@ Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integratio
 | US4-AS2 | `Reset.TheSixthLinkInAnHour_IsNotSent_AndTheAnswerIsTheSame` |
 | US4-AS3 | `Reset.NoLinkPasswordOrAddress_IsLoggedOrStored` |
 | US4 Independent Test | The tests of US4-AS1 and AS2 |
+| FR-015 | `EmailChange_WithoutTheCurrentPassword_IsRefused_AndKeepsTheCodeUsable` and `VerifiedEmailChange_AppliesOnConfirm_AndSyncsTheLoginIdentity` in `HOAManagementCompany.Tests/Integration/Security/OwnerProfileTests.cs` |

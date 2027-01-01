@@ -45,6 +45,7 @@ Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://githu
 
 - `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 3 seconds. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
 - Changing or resetting a password ends every other session at its next request, disconnects AI apps and voids open links.
+- The Owner page asks for the current password to change the email address, and the old address is told when the sign-in moves. `POST /property/owner/email/confirm` takes `currentPassword`.
 - The app renews an ended session for the signed-in routes under `/auth` too, such as switching homes. `POST /auth/logout` works without a live access token.
 
 **Overturned assumptions**
@@ -54,7 +55,8 @@ Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://githu
 
 **Shared pieces to reuse**
 
-- Replace a password only through `PasswordService`, which ends the sessions in the same transaction.
+- Replace a password only through `PasswordService`, which ends the sessions in the same transaction. `RequireCurrentAsync` asks for the current one, with the sign-in lock.
+- `AccountNotices` queues a security email that is tried every hour for a day.
 - End-to-end tests read the newest link as `resetLink` from `GET /e2e/auth-codes`.
 
 **Migration**
