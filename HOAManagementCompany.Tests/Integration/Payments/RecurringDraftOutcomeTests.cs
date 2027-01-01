@@ -389,7 +389,13 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.All(failed.Alerts, a => Assert.Equal(OutboxStatus.Sent, a.Status));
         Assert.Equal("+19195550276", Assert.Single(Sms.Sent).Target);
         Assert.Contains("on Jul 23, 2026", Sms.Sent[0].Body);
+        // US3 scenarios 1 and 2: both alerts carry the failed amount, the date and the auto-pay link.
+        Assert.Contains("$100.00", Sms.Sent[0].Body);
+        Assert.Contains("/app/payments/recurring", Sms.Sent[0].Body);
         Assert.Equal("draft-outcome@nekohoa.dev", Assert.Single(Email.Sent).Target);
+        Assert.Contains("$100.00", Email.Sent[0].Body);
+        Assert.Contains("on Jul 23, 2026", Email.Sent[0].Body);
+        Assert.Contains("/app/payments/recurring", Email.Sent[0].Body);
 
         // Stripe also reports the decline by webhook; the owner isn't told twice.
         await PostFailedAsync(intentId, "card_declined");
