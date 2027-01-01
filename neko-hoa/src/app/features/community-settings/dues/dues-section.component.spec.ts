@@ -122,6 +122,25 @@ describe('DuesSectionComponent (039 US2)', () => {
     expect(screen.getByRole('button', { name: 'Save late fee' })).toBeTruthy();
   });
 
+  it('forgets a refusal when it reads the rule again', async () => {
+    const ctx = contextFor(SAKURA);
+    svc = jasmine.createSpyObj<DuesService>('DuesService', ['get', 'save']);
+    svc.get.and.resolveTo(duesSettings(FEE));
+    const archived = "This community is archived, so it can't be changed.";
+    svc.save.and.rejectWith({ error: { code: 'COMMUNITY_ARCHIVED', message: archived } });
+    const r = await render(DuesSectionComponent, { providers: [provideRouter([]), { provide: DuesService, useValue: svc }, { provide: CommunitySettingsContext, useValue: ctx }] });
+    await settle(r);
+    screen.getByRole('button', { name: 'Save late fee' }).click();
+    await settle(r);
+    expect(screen.getByText(archived)).toBeTruthy();
+
+    ctx.settings.set({ ...SAKURA, status: 'Onboarding' });
+    r.fixture.detectChanges();
+    await settle(r);
+    expect(screen.getByRole('button', { name: 'Save late fee' })).toBeTruthy();
+    expect(screen.queryByText(archived)).toBeNull();
+  });
+
   it('US2-AS9: says so when the server refuses', async () => {
     await open(refused(403, 'FORBIDDEN'));
     expect(screen.getByText("You don't have access to this.")).toBeTruthy();

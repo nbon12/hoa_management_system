@@ -102,8 +102,8 @@ public sealed class DuesSettingsService(ApplicationDbContext db, ICommunityScope
         var lastMonth = DuesSchedule.MonthOf(today).AddMonths(-1);
         // A fee can come up to 60 days after the dues, so this looks back further than the months to be charged.
         var since = today.AddDays(-rule.Days) < lastMonth ? today.AddDays(-rule.Days) : lastMonth;
-        // After a restore the days count from that day, however old the dues are.
-        if (rule.Restored is { } restored && restored.AddDays(rule.Days) >= today) since = DateOnly.MinValue;
+        // After a restore the days count from the day it opened again, however old the dues are.
+        if (rule.Open > DateOnly.MinValue && rule.Open.AddDays(rule.Days) >= today) since = DateOnly.MinValue;
         var dues = await db.LedgerEntries.Where(e => e.Property.CommunityId == communityId && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null
                 && (e.DuesMonth >= lastMonth || e.EntryDate >= since))
             .Select(e => new

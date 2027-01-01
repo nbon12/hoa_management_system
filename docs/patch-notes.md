@@ -31,7 +31,7 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of
 **Behavior and contract changes**
 
 - Community settings has a new section, **Dues and late fees** (`…/settings/dues`), for Community Managers and Company Administrators. `GET` and `PUT /communities/{id}/dues`. New capability `ManageDues`.
-- The dues job adds one flat late fee for each month of dues that is still unpaid, in whole or in part, the chosen number of days after it was charged. Payments that are still clearing count as paid. It is off until someone turns it on.
+- The dues job adds one flat late fee for each month of dues that is still unpaid, in whole or in part, the chosen number of days after it was charged. A payment counts on the day it was made, also while it is clearing, and goes first to dues it is in time for, so one missed month never makes the later ones late. Statements still apply payments to the oldest charge first. It is off until someone turns it on.
 - Turning it on, raising the fee or cutting the days never reaches back to dues that were already charged.
 - `GET /property`: `lateFeeAmount` and `lateFeeGraceDays` are the community's rule, 0 when there is none. The property page says when there is no late fee. It lost the finance charge row and the "late fee timeline", which described charges nobody makes.
 
