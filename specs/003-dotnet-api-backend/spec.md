@@ -113,7 +113,7 @@ A resident browses community content: they read announcements filtered by catego
 
 **Acceptance Scenarios**:
 
-1. **Given** an authenticated resident, **When** `GET /community/announcements` is called, **Then** announcements are returned in reverse chronological order with pagination metadata.
+1. **Given** an authenticated resident, **When** `GET /community/announcements` is called, **Then** published announcements are returned with pagination metadata, pinned ones first and then newest first *(pinned first, and published only, since [040](../040-community-publishing/spec.md))*.
 2. **Given** a `category=Board` query parameter, **When** `GET /community/announcements` is called, **Then** only Board-category announcements are returned.
 3. **Given** a `pinned=true` query parameter, **When** `GET /community/announcements` is called, **Then** only pinned announcements are returned.
 4. **Given** a valid announcement id, **When** `GET /community/announcements/{id}` is called, **Then** the full announcement object is returned.
@@ -220,7 +220,7 @@ A developer clones the repository, starts the local environment, and runs a sing
 - **FR-028**: The system MUST return HTTP 404 when an unknown directory field key is patched.
 
 **Community — Announcements**
-- **FR-029**: The system MUST return announcements in reverse chronological order with pagination, supporting optional filters for `category` and `pinned`.
+- **FR-029**: The system MUST return published announcements with pagination, pinned ones first and then in reverse chronological order *(amended by 040)*, supporting optional filters for `category` and `pinned`.
 - **FR-030**: The system MUST return a single announcement by id, returning HTTP 404 for unknown ids.
 
 **Community — Polls**
@@ -231,7 +231,7 @@ A developer clones the repository, starts the local environment, and runs a sing
 - **FR-033**: The system MUST return violations for the authenticated resident's property, newest first, with optional filters for `status` and `category`, and pagination support.
 
 **Community — Events**
-- **FR-034**: The system MUST return community calendar events sorted by date ascending, with optional filters for `category` (repeatable), `startDate`, and `endDate`.
+- **FR-034**: The system MUST return published community calendar events *(040)* sorted by date ascending, with optional filters for `category` (repeatable), `startDate`, and `endDate`.
 - **FR-035**: The system MUST record an RSVP (attending true/false) for an event via `POST /community/events/{id}/rsvp`, returning HTTP 204 on success and HTTP 404 for unknown event ids.
 
 **Community — Documents**

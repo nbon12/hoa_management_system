@@ -254,8 +254,8 @@ public class TestDataSeeder(ApplicationDbContext db)
             new Violation { Id = Guid.NewGuid(), PropertyId = primaryProperty.Id, CommunityId = SakuraCommunityId, Title = "Parking violation", Category = ViolationCategory.Parking, Status = ViolationStatus.Closed, IssuedDate = DateOnly.FromDateTime(DateTime.Today.AddDays(-60)), ResolvedDate = DateOnly.FromDateTime(DateTime.Today.AddDays(-55)) });
 
         db.CalendarEvents.AddRange(
-            new CalendarEvent { Id = Guid.NewGuid(), CommunityId = SakuraCommunityId, Title = "Board Meeting", EventDate = DateTimeOffset.UtcNow.AddDays(3), Location = "Clubhouse", Category = EventCategory.Board, RsvpEnabled = true },
-            new CalendarEvent { Id = Guid.NewGuid(), CommunityId = SakuraCommunityId, Title = "Pool Opening", EventDate = DateTimeOffset.UtcNow.AddDays(7), Location = "Pool", Category = EventCategory.Amenity, RsvpEnabled = false });
+            new CalendarEvent { Id = Guid.NewGuid(), PublishedAt = DateTimeOffset.UtcNow.AddDays(-1), CommunityId = SakuraCommunityId, Title = "Board Meeting", EventDate = DateTimeOffset.UtcNow.AddDays(3), Location = "Clubhouse", Category = EventCategory.Board, RsvpEnabled = true },
+            new CalendarEvent { Id = Guid.NewGuid(), PublishedAt = DateTimeOffset.UtcNow.AddDays(-1), CommunityId = SakuraCommunityId, Title = "Pool Opening", EventDate = DateTimeOffset.UtcNow.AddDays(7), Location = "Pool", Category = EventCategory.Amenity, RsvpEnabled = false });
 
         db.CommunityExpenses.AddRange(
             new CommunityExpense { Id = Guid.NewGuid(), CommunityId = SakuraCommunityId, Label = "Landscaping", Color = "#4CAF50", Amount = 28500m, FiscalYear = 2026 },

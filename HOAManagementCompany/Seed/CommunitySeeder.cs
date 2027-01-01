@@ -166,18 +166,18 @@ public class CommunitySeeder(ApplicationDbContext db, SeedResult result, ILogger
 
         // ── Calendar Events ───────────────────────────────────────────────
         db.CalendarEvents.AddRange(
-            new CalendarEvent { CommunityId = communityId, Title = "Board Meeting",          EventDate = now.AddDays(3),   Location = "Clubhouse Room A",   Category = EventCategory.Board,       RsvpEnabled = true },
-            new CalendarEvent { CommunityId = communityId, Title = "Pool Opens for Season",  EventDate = now.AddDays(7),   Location = "Community Pool",     Category = EventCategory.Amenity,     RsvpEnabled = false },
-            new CalendarEvent { CommunityId = communityId, Title = "4th of July BBQ",        EventDate = now.AddDays(40),  Location = "Community Park",     Category = EventCategory.Social,      RsvpEnabled = true },
-            new CalendarEvent { CommunityId = communityId, Title = "Landscaping Day",        EventDate = now.AddDays(-7),  Location = "Common Areas",       Category = EventCategory.Maintenance, RsvpEnabled = false },
-            new CalendarEvent { CommunityId = communityId, Title = "Tennis Tournament",      EventDate = now.AddDays(14),  Location = "Tennis Courts",      Category = EventCategory.Amenity,     RsvpEnabled = true,  RsvpCount = 12 },
-            new CalendarEvent { CommunityId = communityId, Title = "HOA Annual Meeting",     EventDate = now.AddDays(60),  Location = "Clubhouse Ballroom", Category = EventCategory.Board,       RsvpEnabled = true },
-            new CalendarEvent { CommunityId = communityId, Title = "Movie Night",            EventDate = now.AddDays(-14), Location = "Amphitheater",       Category = EventCategory.Social,      RsvpEnabled = false },
-            new CalendarEvent { CommunityId = communityId, Title = "Pool Aerobics – Weekly", EventDate = now.AddDays(9),   Location = "Community Pool",     Category = EventCategory.Amenity,     RsvpEnabled = false },
-            new CalendarEvent { CommunityId = communityId, Title = "Architectural Review Committee", EventDate = now.AddDays(21), Location = "Clubhouse Room B", Category = EventCategory.Board, RsvpEnabled = false },
-            new CalendarEvent { CommunityId = communityId, Title = "Garage Sale Day",        EventDate = now.AddDays(28),  Location = "Community-wide",     Category = EventCategory.Social,      RsvpEnabled = true,  RsvpCount = 31 },
-            new CalendarEvent { CommunityId = communityId, Title = "Tennis Courts Resurface",EventDate = now.AddDays(45),  Location = "Tennis Courts",      Category = EventCategory.Maintenance, RsvpEnabled = false },
-            new CalendarEvent { CommunityId = communityId, Title = "Halloween Parade",       EventDate = now.AddDays(155), Location = "Sakura Drive",       Category = EventCategory.Social,      RsvpEnabled = true });
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Board Meeting",          EventDate = now.AddDays(3),   Location = "Clubhouse Room A",   Category = EventCategory.Board,       RsvpEnabled = true },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Pool Opens for Season",  EventDate = now.AddDays(7),   Location = "Community Pool",     Category = EventCategory.Amenity,     RsvpEnabled = false },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "4th of July BBQ",        EventDate = now.AddDays(40),  Location = "Community Park",     Category = EventCategory.Social,      RsvpEnabled = true },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Landscaping Day",        EventDate = now.AddDays(-7),  Location = "Common Areas",       Category = EventCategory.Maintenance, RsvpEnabled = false },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Tennis Tournament",      EventDate = now.AddDays(14),  Location = "Tennis Courts",      Category = EventCategory.Amenity,     RsvpEnabled = true },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "HOA Annual Meeting",     EventDate = now.AddDays(60),  Location = "Clubhouse Ballroom", Category = EventCategory.Board,       RsvpEnabled = true },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Movie Night",            EventDate = now.AddDays(-14), Location = "Amphitheater",       Category = EventCategory.Social,      RsvpEnabled = false },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Pool Aerobics – Weekly", EventDate = now.AddDays(9),   Location = "Community Pool",     Category = EventCategory.Amenity,     RsvpEnabled = false },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Architectural Review Committee", EventDate = now.AddDays(21), Location = "Clubhouse Room B", Category = EventCategory.Board, RsvpEnabled = false },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Garage Sale Day",        EventDate = now.AddDays(28),  Location = "Community-wide",     Category = EventCategory.Social,      RsvpEnabled = true },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Tennis Courts Resurface",EventDate = now.AddDays(45),  Location = "Tennis Courts",      Category = EventCategory.Maintenance, RsvpEnabled = false },
+            new CalendarEvent { CommunityId = communityId, PublishedAt = now, Title = "Halloween Parade",       EventDate = now.AddDays(155), Location = "Sakura Drive",       Category = EventCategory.Social,      RsvpEnabled = true });
 
         // ── Community Expenses ────────────────────────────────────────────
         db.CommunityExpenses.AddRange(

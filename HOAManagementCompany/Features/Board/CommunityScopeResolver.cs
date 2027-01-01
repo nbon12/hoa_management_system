@@ -138,7 +138,7 @@ public class CommunityScopeResolver(ApplicationDbContext db) : ICommunityScopeRe
             role is CommunityRole.BoardMember,
         CommunityCapability.ViewArcSettings =>
             role is CommunityRole.BoardMember or CommunityRole.CommunityManager,
-        CommunityCapability.ViewDocuments or CommunityCapability.ManageDocuments =>
+        CommunityCapability.ViewDocuments or CommunityCapability.ManageDocuments or CommunityCapability.ManagePosts =>
             role is CommunityRole.BoardMember or CommunityRole.CommunityManager,
         CommunityCapability.ManageMemberships
             or CommunityCapability.ManageArchitecturalReview

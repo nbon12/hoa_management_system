@@ -6,6 +6,28 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Announcements and events, part 1: API to write, schedule, publish and remove (040) · [#NNN](https://github.com/nbon12/hoa_management_system/pull/NNN)
+
+Spec: [040](../specs/040-community-publishing/spec.md), user stories 1 and 2. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436). Contract: [posts.md](../specs/040-community-publishing/contracts/posts.md).
+
+**Behavior and contract changes**
+
+- Announcements and events no longer come only from seed code. `/communities/{id}/posts` lists, adds, changes and removes them, for Community Managers and Board Members (new capability `ManagePosts`). Nothing in the app links to it yet.
+- `PublishedAt` decides what residents see: null is a draft, later than now is scheduled. Nothing has to run for a scheduled post to appear. **A test or seed that adds an event must set `PublishedAt`,** or residents don't see it.
+- Residents get pinned announcements first. Resident and dashboard events carry `timeZoneId`, and the dashboard's "this week" starts at midnight in the community instead of in UTC.
+- Removed posts stay in the table with `RemovedAt`.
+
+**Shared pieces to reuse**
+
+- `VisibleToResidents(now)`: every query that shows announcements or events to residents must use it.
+- `CommunityTime.ForAsync(db, communityId)` reads and writes what a clock in the community shows, and knows when its day began.
+
+**Migration**
+
+- `AddPostPublishing`: additive columns on `Announcements`, `CalendarEvents` and `OutboxMessages` (`PostId`). Existing events become published from when they were created.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 3: import homes from a CSV (038) · [#468](https://github.com/nbon12/hoa_management_system/pull/468)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 2. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433).

@@ -62,7 +62,11 @@ public enum CommunityCapability
     ConfirmResponsibilities,
 
     // 038: the Homes section — list, add, edit, import, invite owners and retire.
-    ManageHomes
+    ManageHomes,
+
+    // 040: the Announcements and events page — list, write, schedule, publish, change and remove
+    // (board members and community managers).
+    ManagePosts
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

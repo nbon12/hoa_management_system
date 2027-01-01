@@ -33,6 +33,12 @@ public class OutboxMessage
     public Guid? TransactionId { get; set; }
 
     /// <summary>
+    /// The announcement or event it is about (040). Mail to a whole community is sent by its own job, so
+    /// it never holds up receipts and alerts. Not a foreign key, because there are two kinds of post.
+    /// </summary>
+    public Guid? PostId { get; set; }
+
+    /// <summary>
     /// Deterministic per-message dedup token (filtered-unique) so a re-run of a producing job
     /// cannot enqueue the same notice twice (FR-011c/FR-011d). Null for one-off rows that carry
     /// no natural period key (failure alerts, receipts).

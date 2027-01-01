@@ -143,7 +143,7 @@ public class ResidentAccessTheoryTests(TestDatabaseFixture fixture) : CompanyTes
             db.Announcements.Add(new Announcement
             {
                 Id = Guid.NewGuid(), CommunityId = active, Title = title, Body = "Saturday.",
-                PublishedAt = DateTimeOffset.UtcNow, Category = AnnouncementCategory.Events, AuthorName = "Board",
+                PublishedAt = Clock.UtcNow, Category = AnnouncementCategory.Events, AuthorName = "Board",
             });
             await db.SaveChangesAsync();
         });

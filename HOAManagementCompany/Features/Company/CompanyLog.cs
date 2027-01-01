@@ -74,6 +74,13 @@ internal static class CompanyLog
             "CompanyAdminChange: Actor={ActorId} Company={CompanyId} TargetUser={TargetUserId} Invitation={InvitationId} Change={Change} At={UtcNow:o}",
             actorId, companyId, targetUserId, invitationId, change, at));
 
+    // 040: field names only, never what was written.
+    public static void PostChange(ILogger logger, string actorId, Guid communityId, Guid postId, string kind, string change,
+        string? fields, string status, DateTimeOffset at) =>
+        PendingEvents.Write(() => logger.LogInformation(
+            "PostChange: Actor={ActorId} Community={CommunityId} Post={PostId} Kind={Kind} Change={Change} Fields={Fields} Status={Status} At={UtcNow:o}",
+            actorId, communityId, postId, kind, change, fields, status, at));
+
     public static void AssociationDataAccess(ILogger logger, string actorId, Guid communityId, string resource,
         DateTimeOffset at) =>
         logger.LogInformation(
