@@ -1,4 +1,5 @@
 import { Router, provideRouter } from '@angular/router';
+import { SAVE_FAILED_MESSAGE } from '../../../shared/refusal-messages';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { AuthService } from '../../../core/services/auth.service';
 import { BalancesService, HomeLedger } from '../../../core/services/balances.service';
@@ -184,6 +185,29 @@ describe('HomeLedgerPageComponent (039 US3, US4)', () => {
     expect(said()).toContain('“Lost gate key” was undone. 14 Lantern Way now owes $210.00.');
   });
 
+  it('US4-AS8: keeps the keyboard focus on the page when the Undo button is gone', async () => {
+    const r = await open();
+    const undo = screen.getByRole('button', { name: /^Undo Lost gate key/ });
+    undo.focus();
+    undo.click();
+    await settle(r);
+    svc.undo.and.resolveTo({ entryId: 'e9', balance: 210 });
+    svc.ledger.and.resolveTo(homeLedger({ items: homeLedger().items.map(e => ({ ...e, canUndo: false })) }));
+    type(/^Reason/, 'Wrong home');
+    press('Undo entry');
+    await settle(r);
+    await settle(r);
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
+  it('US4-AS8: says that undoing a credit can make dues late', async () => {
+    const r = await open(homeLedger({ items: [entry('c1', 'Pool closed', '2026-12-03', -20, 215, { canUndo: true })], total: 1 }));
+    press(/^Undo Pool closed/);
+    await settle(r);
+    expect(dialog().textContent).toContain('Dues this credit paid count as unpaid again, and can get a late fee.');
+  });
+
   it('US4-AS8: says what undoing dues or a check means', async () => {
     const r = await open();
     press(/^Undo December 2026 dues/);
@@ -201,6 +225,7 @@ describe('HomeLedgerPageComponent (039 US3, US4)', () => {
     ['undid it first', { error: { code: 'CANT_UNDO', message: 'Someone already undid this entry.' } }, 'Someone already undid this entry.', ['Close']],
     ['lost the right to', refused(403, 'FORBIDDEN'), "You can't change this ledger any more.", ['Close']],
     ['went too fast', refused(429, 'RATE_LIMITED'), 'Too many', ['Undo entry', 'Cancel']],
+    ['got a server error', refused(500, 'INTERNAL_ERROR'), SAVE_FAILED_MESSAGE, ['Undo entry', 'Cancel']],
   ] as const) {
     it(`US4-AS9: says why an entry wasn't undone when somebody ${what}`, async () => {
       const r = await open();

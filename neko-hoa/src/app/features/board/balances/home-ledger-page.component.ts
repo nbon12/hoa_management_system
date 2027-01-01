@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BalancesService, HomeLedger, LedgerEntry } from '../../../core/services/balances.service';
 import { formatPlainDate } from '../../../shared/date-format';
@@ -22,7 +22,7 @@ import { UndoEntryDialogComponent } from './undo-entry-dialog.component';
       </ol>
     </nav>
     <div class="page-header">
-      <h1 class="page-title">{{ title() }}</h1>
+      <h1 class="page-title" tabindex="-1" #heading>{{ title() }}</h1>
       @if (home()?.canWrite) {
         <div class="page-header__actions">
           <button type="button" class="btn" (click)="adding.set('check')">Record a check</button>
@@ -70,6 +70,7 @@ export class HomeLedgerPageComponent {
   readonly ctx = libraryContext();
   private balances = inject(BalancesService);
   private router = inject(Router);
+  private injector = inject(Injector);
 
   readonly money = money;
   readonly date = formatPlainDate;
@@ -98,6 +99,7 @@ export class HomeLedgerPageComponent {
     const next = this.home()?.nextDues;
     return next ? `The first dues are ${money(next.amount)} on ${formatPlainDate(next.date)}.` : '';
   });
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private seq = 0;
 
   constructor() {
@@ -127,14 +129,24 @@ export class HomeLedgerPageComponent {
     this.adding.set(null);
     this.undoing.set(null);
     this.done.set(message);
-    this.goTo(0);
+    this.offset.set(0);
+    void this.reload();
   }
 
   /** A refusal usually means the ledger is out of date, so show it as it is now. */
   close(): void {
     this.adding.set(null);
     this.undoing.set(null);
-    void this.load();
+    void this.reload();
+  }
+
+  /** The button that opened the dialog can be gone now. Then the heading takes the focus, so that nobody starts again at the top of the page. */
+  private async reload(): Promise<void> {
+    await this.load();
+    // After the new rows are shown, and after the closing dialog has given the focus back.
+    afterNextRender(() => setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) this.heading().nativeElement.focus();
+    }), { injector: this.injector });
   }
 
   async load(): Promise<void> {

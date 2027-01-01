@@ -31,7 +31,7 @@ export class UndoEntryDialogComponent {
     return [
       `A new entry of ${money(change)} is added, so the home ${balanceInWords(this.home().balance + change)}.`,
       'The owner sees both entries on their statement.',
-      ...(type === 'Payment' ? ['Dues this check paid count as unpaid again, and can get a late fee.'] : []),
+      ...(payment > 0 ? [`Dues this ${type === 'Payment' ? 'check' : 'credit'} paid count as unpaid again, and can get a late fee.`] : []),
     ];
   });
   readonly unchanged = computed(() => [
