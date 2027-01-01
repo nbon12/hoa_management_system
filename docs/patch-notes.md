@@ -6,6 +6,25 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Homes and owners, part 4: invite the owners (038) · [#474](https://github.com/nbon12/hoa_management_system/pull/474)
+
+Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433); settles [#271](https://github.com/nbon12/hoa_management_system/issues/271).
+
+**Behavior and contract changes**
+
+- Managers invite one owner, or every owner who needs it, from the Homes list. These are 030's resident invitations, so they wait until the community is Active. `POST /communities/{id}/homes/owner-invitations` takes 50 homes at a time and reports each owner it left out.
+- Changing an owner's email revokes the open invitation to the old address (revoke reason `OwnerEmailChanged`).
+
+**Overturned assumptions**
+
+- Claim codes are for seed and development only. The production way to join a home is the resident invitation. Spec 017 FR-A1a and FR-A1b say so, and a test fails if other code issues one.
+
+**Shared pieces to reuse**
+
+- `InvitationService.RevokeForHomeAsync`, and the `confirm` argument of `CreateAsync`, which runs under the lock.
+
+---
+
 ## 2027-01-01 · Announcements and events, part 3: emailing residents (040) · [#469](https://github.com/nbon12/hoa_management_system/pull/469)
 
 Spec: [040](../specs/040-community-publishing/spec.md), user story 3. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436).
@@ -25,25 +44,6 @@ Spec: [040](../specs/040-community-publishing/spec.md), user story 3. Part of [#
 **Assumptions**
 
 - Dev delivers no email yet (#463). The messages are recorded as failed, and the list says so.
-
----
-
-## 2027-01-01 · Homes and owners, part 4: invite the owners (038) · [#474](https://github.com/nbon12/hoa_management_system/pull/474)
-
-Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433); settles [#271](https://github.com/nbon12/hoa_management_system/issues/271).
-
-**Behavior and contract changes**
-
-- Managers invite one owner, or every owner who needs it, from the Homes list. These are 030's resident invitations, so they wait until the community is Active. `POST /communities/{id}/homes/owner-invitations` takes 50 homes at a time and reports each owner it left out.
-- Changing an owner's email revokes the open invitation to the old address (revoke reason `OwnerEmailChanged`).
-
-**Overturned assumptions**
-
-- Claim codes are for seed and development only. The production way to join a home is the resident invitation. Spec 017 FR-A1a and FR-A1b say so, and a test fails if other code issues one.
-
-**Shared pieces to reuse**
-
-- `InvitationService.RevokeForHomeAsync`, and the `confirm` argument of `CreateAsync`, which runs under the lock.
 
 ---
 
