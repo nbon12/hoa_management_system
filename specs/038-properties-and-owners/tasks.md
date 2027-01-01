@@ -10,11 +10,11 @@
 
 ## Slice 2: API to list, read, add and edit (US1)
 
-- [ ] T004 `ManageHomes` capability (FR-001)
-- [ ] T005 Field rules, owner name split and address key, with unit theories (FR-002, FR-004)
-- [ ] T006 `HomeService`: list, read, add, edit under the community lock (FR-001 to FR-005)
-- [ ] T007 Endpoints, rate limits and change events
-- [ ] T008 Integration tests for US1
+- [x] T004 `ManageHomes` capability (FR-001)
+- [x] T005 Field rules, owner name split and address key, with unit theories (FR-002, FR-004)
+- [x] T006 `HomeService`: list, read, add, edit under the community lock (FR-001 to FR-005)
+- [x] T007 Endpoints, rate limits and change events
+- [x] T008 Integration tests for US1
 
 ## Slice 3: screens to list, add and edit (US1)
 
@@ -44,4 +44,18 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands.
+Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integration/Homes/HomesTests.cs`.
+
+| Scenario | Test |
+|---|---|
+| US1-AS1 | `HomesTests.ANewCommunity_HasNoHomes` |
+| US1-AS2 | `HomesTests.AddingAHome_SavesItAndItsOwner_InThatCommunityOnly` |
+| US1-AS3 | `HomesTests.TheList_IsPaged_InNaturalAddressOrder_WithAccessAndCounts` |
+| US1-AS4 | `HomesTests.Search_FindsByAddressOwnerAndEmail_AndLeavesTheCountsAlone` |
+| US1-AS5 | `HomesTests.AnEdit_ChangesOnlyWhatWasSent_AndResidentsSeeIt` |
+| US1-AS6 | `HomesTests.AWrongField_IsNamed_AndNothingIsSaved`; every rule in `HomeRulesTests` |
+| US1-AS7 | `HomesTests.AnAddressThatIsAlreadyAHome_IsRefused_WhenAddingAndWhenEditing` and `HomesTests.TheSameAddressTwiceAtOnce_IsAddedOnce` |
+| US1-AS8 | `HomesTests.AManagerOfAnotherCommunity_GetsTheSame403_AsForOneThatDoesntExist` |
+| US1-AS9 | `HomesTests.OnlyManagers_MaySeeOrChangeHomes` |
+| US1-AS10 | `HomesTests.InAnArchivedCommunity_ACompanyAdministratorSeesTheHomes_ReadOnly`; `ArchivedCommunityWritesTheoryTests`, "home add" and "home edit" |
+| US1-AS11 | `HomesTests.ANewHomesResident_CanUseEveryPageThatShowsTheHome` |

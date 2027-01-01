@@ -102,7 +102,7 @@ public sealed class StripeGateway : IStripeGateway
     {
         if (!string.IsNullOrWhiteSpace(existingCustomerId)) return existingCustomerId;
         var service = new CustomerService(Client);
-        var customer = await service.CreateAsync(new CustomerCreateOptions { Email = email, Name = name }, cancellationToken: ct);
+        var customer = await service.CreateAsync(new CustomerCreateOptions { Email = string.IsNullOrWhiteSpace(email) ? null : email, Name = name }, cancellationToken: ct);
         return customer.Id;
     }
 

@@ -82,6 +82,15 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
             a => new { propertyId = a.HomeId, email = $"kim-{Guid.NewGuid():N}@example.com" }, Caller.Manager),
         ["resident remove"] = new(HttpMethod.Delete, "/communities/{communityId}/residents/{homeId}/{residentId}",
             _ => new { }, Caller.Manager),
+        // 038 US1-AS10
+        ["home add"] = new(HttpMethod.Post, "/communities/{communityId}/homes",
+            _ => new
+            {
+                address = $"{Guid.NewGuid():N} Lantern Way", city = "Cary", state = "NC", zip = "27513", ownerName = "Maya Ortiz",
+                monthlyDues = 185m, dueDay = 1,
+            }, Caller.Manager),
+        ["home edit"] = new(HttpMethod.Patch, "/communities/{communityId}/homes/{homeId}",
+            _ => new { monthlyDues = 999m }, Caller.Manager),
     };
 
     public static IEnumerable<object[]> ArchivedWriteEndpoints => Rows.Keys.Select(k => new object[] { k });
@@ -217,8 +226,10 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
         var residents = await db.UserProperties.AsNoTracking().CountAsync(up => up.Property.CommunityId == communityId);
         var arc = await db.CommunityArcSettings.AsNoTracking().Where(a => a.CommunityId == communityId)
             .Select(a => $"{a.ReviewPeriodDays}:{a.LapseRule}:{a.UpdatedAt}").SingleAsync();
+        var homes = await db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId)
+            .OrderBy(p => p.Id).Select(p => $"{p.Id}:{p.Address}:{p.MonthlyAssessment}:{p.Status}").ToListAsync();
         var outbox = await db.OutboxMessages.AsNoTracking().CountAsync();
         return string.Join("|", community.CommunityName, community.County, community.ParentCommunityId, community.Status,
-            string.Join(",", memberships), string.Join(",", apps), votes, infoRequests, string.Join(",", invitations), residents, arc, outbox);
+            string.Join(",", memberships), string.Join(",", apps), votes, infoRequests, string.Join(",", invitations), residents, arc, string.Join(",", homes), outbox);
     });
 }
