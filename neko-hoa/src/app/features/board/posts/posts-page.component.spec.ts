@@ -6,6 +6,7 @@ import { PostsPage, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { authServiceStub, refused } from '../../../../storybook/company-fixtures';
 import { MORGAN, NO_POSTS, postRoute, postsPage } from '../../../../storybook/posts-fixtures';
+import { SEARCH_PAUSE_MS } from '../../../shared/patterns/list-table.component';
 import { PostsPageComponent } from './posts-page.component';
 
 describe('PostsPageComponent (040 US1)', () => {
@@ -61,6 +62,17 @@ describe('PostsPageComponent (040 US1)', () => {
     expect(svc.list.calls.mostRecent().args[1]).toEqual({ filter: 'draft', search: '', sort: 'title', dir: 'asc', offset: 0 });
     r.fixture.componentInstance.ask({ search: 'pool' });
     expect(svc.list.calls.mostRecent().args[1]?.search).toBe('pool');
+  });
+
+  it('US1-AS10: searches by title from the search box, from the first page', async () => {
+    const r = await open(postsPage(undefined, { total: 60 }));
+    fireEvent.click(screen.getByRole('button', { name: /^Next/ }));
+    await settle(r);
+    const box = screen.getByRole('searchbox', { name: 'Search posts' }) as HTMLInputElement;
+    expect(box.placeholder).toBe('Title');
+    fireEvent.input(box, { target: { value: 'pool' } });
+    await new Promise(done => setTimeout(done, SEARCH_PAUSE_MS + 50));
+    expect(svc.list.calls.mostRecent().args).toEqual(['c-sh', { filter: 'all', search: 'pool', sort: 'date', dir: 'desc', offset: 0 }]);
   });
 
   it('offers both kinds when nothing has been posted', async () => {
