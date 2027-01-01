@@ -53,6 +53,7 @@ flowchart LR
 | Wrong file type, empty, or too large | Which rule the file breaks | Choosing a file again |
 | One bad row or more | Row, column, value and problem. Nothing is saved | Choosing the corrected file |
 | The address is already a home | The reason at the top of the form | On the form |
+| One owner can't be invited | Which home, and why. The others are still invited | On the list |
 | An owner has no email | "No resident" beside the home | On the list, filtered to those homes |
 
 **Ends:** the homes are listed, and each owner is invited or shown as "No resident". In a community that isn't Active, invitations wait until it is.
