@@ -7,7 +7,8 @@ namespace HOAManagementCompany.Features.Auth;
 
 public class LogoutEndpoint(
     AuthService authService,
-    IOptions<RefreshCookieOptions> cookieOptions) : EndpointWithoutRequest
+    IOptions<RefreshCookieOptions> cookieOptions,
+    CorsOriginSettings corsOrigins) : EndpointWithoutRequest
 {
     public override void Configure()
     {
@@ -24,8 +25,9 @@ public class LogoutEndpoint(
             ?? string.Empty;
 
         if (userId.Length > 0)
-            await authService.LogoutAsync(userId, ct);
-        else if (HttpContext.Request.Cookies[RefreshCookieOptions.CookieName] is { Length: > 0 } rawToken)
+            await authService.LogoutAsync(userId, User.FindFirst(SessionStamp.Claim)?.Value, ct);
+        else if (HttpContext.Request.Cookies[RefreshCookieOptions.CookieName] is { Length: > 0 } rawToken
+                 && RefreshCookie.IsFromAllowedOrigin(HttpContext, corsOrigins))
             await authService.EndSessionAsync(rawToken, ct);
         // 020-D FR-D1: clear the HttpOnly refresh cookie alongside server-side revocation.
         RefreshCookie.Clear(HttpContext, cookieOptions.Value);

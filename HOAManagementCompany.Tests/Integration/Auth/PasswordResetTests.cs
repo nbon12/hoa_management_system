@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using HOAManagementCompany.Features.Auth;
+using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Auth;
@@ -188,6 +190,19 @@ public class PasswordResetTests(TestDatabaseFixture fixture) : AccountRecoveryTe
         await NewLinkAsync(user);
     }
 
+    // FR-012: the limit is against floods of email, so what was never sent doesn't count.
+    [Fact]
+    public async Task LinksThatCouldntBeSent_DontUseUpTheLimit()
+    {
+        var user = await NewAccountAsync();
+        Email.RejectSends = true;
+        for (var i = 0; i < 6; i++) await Client.PostAsJsonAsync(Requests, new { email = EmailOf(user) });
+
+        Email.RejectSends = false;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ResetAsync(await NewLinkAsync(user))).StatusCode);
+    }
+
     // US4-AS3, FR-014
     [Fact]
     public async Task NoLinkPasswordOrAddress_IsLoggedOrStored()
@@ -257,5 +272,21 @@ public class PasswordLinkAnswerTests(TestDatabaseFixture fixture) : AccountRecov
 
         Assert.InRange(watch.Elapsed.TotalSeconds, 0, 10);
         await AssertSignedInAsync(renewed);
+    }
+
+    // FR-011: an outage of the mail service can't lose the notice. The hourly sweep sends it.
+    [Fact]
+    public async Task TheNotice_IsSentLater_WhenTheMailServiceDoesntTakeIt()
+    {
+        var user = await NewAccountAsync();
+        Email.Unavailable = true;
+        Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(await SignInAsync(user))).StatusCode);
+        Assert.Empty(MailTo(EmailOf(user)));
+
+        Email.Unavailable = false;
+        using (var scope = NewScope())
+            await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync();
+
+        Assert.Equal("Your NekoHOA password was changed", Assert.Single(MailTo(EmailOf(user))).Subject);
     }
 }

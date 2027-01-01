@@ -23,7 +23,7 @@ public class OutboxMessage
     /// <c>arc_owner_denied</c>, <c>arc_board_reminder</c>, <c>arc_board_lapsed</c> (027), and the resident
     /// submission confirmation <c>arc_owner_submitted</c> (029), mail about announcements and events
     /// <c>post_announcement</c>, <c>post_event</c>, <c>post_event_changed</c>, <c>post_event_removed</c> (040),
-    /// or a violation email, <c>violation_*</c> (041).
+    /// a violation email, <c>violation_*</c> (041), or the notice about a new password, <c>password_changed</c> (042).
     /// </summary>
     public string Kind { get; set; } = string.Empty;
 

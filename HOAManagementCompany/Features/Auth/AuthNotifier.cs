@@ -7,10 +7,8 @@ public interface IAuthNotifier
 {
     Task SendVerificationCodeAsync(string email, string code, CancellationToken ct = default);
     Task SendClaimCodeAsync(string contact, string code, CancellationToken ct = default);
-    /// <summary>042: a link that lets its holder choose a new password.</summary>
-    Task SendPasswordLinkAsync(string email, string link, CancellationToken ct = default);
-    /// <summary>042 FR-011: tells the account that its password was replaced.</summary>
-    Task SendPasswordChangedAsync(string email, string recoveryLink, CancellationToken ct = default);
+    /// <summary>042: a link that lets its holder choose a new password. False when it certainly wasn't sent.</summary>
+    Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default);
 }
 
 // Email delivery via the SES alert provider. Delivery failures are logged (code withheld)
@@ -31,23 +29,18 @@ public sealed class EmailAuthNotifier(
             "Use it during registration to claim your property. It is single-use and expires in 90 days. " +
             "If you did not request this, contact your HOA office.", ct);
 
-    public Task SendPasswordLinkAsync(string email, string link, CancellationToken ct = default) =>
+    public Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default) =>
         SendAsync(email, "Choose a new NekoHOA password",
             $"Someone asked to choose a new password for your NekoHOA account. If it was you, open this link:\n\n{link}\n\n" +
             "It works once, for 1 hour. If it wasn't you, you can ignore this email. Your password stays as it is.", ct);
 
-    public Task SendPasswordChangedAsync(string email, string recoveryLink, CancellationToken ct = default) =>
-        SendAsync(email, "Your NekoHOA password was changed",
-            "The password of your NekoHOA account was just changed. Other devices were signed out, and any AI app you " +
-            "connected was disconnected.\n\n" +
-            $"If it wasn't you, choose a new password now:\n\n{recoveryLink}", ct);
-
-    private async Task SendAsync(string target, string subject, string body, CancellationToken ct)
+    private async Task<bool> SendAsync(string target, string subject, string body, CancellationToken ct)
     {
         var result = await emailProvider.SendAsync(
             new Infrastructure.Payments.Alerts.AlertMessage(target, subject, body), ct);
         if (!result.Success)
             logger.LogError("Auth code email delivery failed: {Error} (code withheld from logs).", result.Error);
+        return result.Success;
     }
 }
 
@@ -68,15 +61,9 @@ public sealed class LoggingAuthNotifier(ILogger<LoggingAuthNotifier> logger) : I
         return Task.CompletedTask;
     }
 
-    public Task SendPasswordLinkAsync(string email, string link, CancellationToken ct = default)
+    public Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default)
     {
         logger.LogWarning("Password link not delivered: email isn't set up (link withheld from logs).");
-        return Task.CompletedTask;
-    }
-
-    public Task SendPasswordChangedAsync(string email, string recoveryLink, CancellationToken ct = default)
-    {
-        logger.LogWarning("Password change notice not delivered: email isn't set up.");
-        return Task.CompletedTask;
+        return Task.FromResult(false);
     }
 }

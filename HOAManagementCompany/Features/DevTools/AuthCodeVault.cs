@@ -55,12 +55,9 @@ public sealed class VaultingAuthNotifier(IAuthNotifier inner, AuthCodeVault vaul
         await inner.SendClaimCodeAsync(contact, code, ct);
     }
 
-    public async Task SendPasswordLinkAsync(string email, string link, CancellationToken ct = default)
+    public async Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default)
     {
         vault.StoreResetLink(email, link);
-        await inner.SendPasswordLinkAsync(email, link, ct);
+        return await inner.SendPasswordLinkAsync(email, link, ct);
     }
-
-    public Task SendPasswordChangedAsync(string email, string recoveryLink, CancellationToken ct = default) =>
-        inner.SendPasswordChangedAsync(email, recoveryLink, ct);
 }
