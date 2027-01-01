@@ -1,0 +1,47 @@
+# Contract: Posts
+
+## For editors
+
+All routes start with `/api/v1/communities/{communityId}/posts`. They need a signed-in user with `ManagePosts` in the community. Responses are `no-store`. Errors use `{ code, message, errors? }`.
+
+| Refusal | Status |
+|---|---|
+| Not permitted, unknown community, or a post that isn't in it or was removed: `FORBIDDEN` | 403 |
+| Writing in an archived community: `COMMUNITY_ARCHIVED` | 409 |
+| Changed since it was opened: `POST_CHANGED` | 409 |
+| The eleventh emailed post in 24 hours: `POST_EMAIL_LIMIT` | 409 |
+| A field is wrong: `VALIDATION_ERROR` with `errors[].field` and `.message` | 422 |
+| Too many writes: `RATE_LIMITED` | 429 |
+
+| Route | Body and query | Answer |
+|---|---|---|
+| `GET /` | `search` (100 characters); `filter` = `all` (default), `published`, `scheduled`, `draft`; `sort` = `date` (default) or `title`; `dir` = `desc` (default) or `asc`; `limit` (default 25, at most 100); `offset` | `{ items: PostRow[], total, limit, offset, counts: { all, published, scheduled, draft }, timeZoneId }` |
+| `GET /options` | | `{ timeZoneId, emailRecipients }`. `emailRecipients` is how many residents an email would go to now |
+| `POST /announcements` | `AnnouncementInput` | 201 `Announcement` |
+| `GET /announcements/{id}` | | `Announcement` |
+| `PUT /announcements/{id}` | `AnnouncementInput` with `version` | `Announcement` |
+| `DELETE /announcements/{id}` | | 204. Repeating it answers 403, like any removed post |
+| `POST /events`, `GET`, `PUT`, `DELETE /events/{id}` | `EventInput` | The same with `Event` |
+| `GET /events/{id}/going` | `limit` (default 25, at most 100), `offset` | `{ items: [{ name, address }], total, limit, offset }` |
+| `POST /emails/send` | | `{ sent, remaining }`. Sends waiting post emails of this community for a few seconds. The open app repeats it until `remaining` is 0 |
+
+- `PostRow`: `{ id, kind, title, status, date, publishAt, pinned, going }`. `kind` is `announcement` or `event`. `status` is `draft`, `scheduled` or `published`. `date` is an event's start, an announcement's publishing time, or for a draft announcement its last change. `going` is null unless the event asks for answers.
+- `AnnouncementInput`: `{ title, body, category, pinned, publish, publishAt?, emailResidents, version?, id? }`. `id` is a GUID the app makes when the form opens: sending the same new post twice adds it once.
+- `EventInput`: `{ title, startsAt, category, location, description?, rsvpEnabled, publish, publishAt?, emailResidents, version?, id? }`.
+- `publish` is `draft`, `now` or `at`. `publishAt` is needed for `at`. Both, and `emailResidents`, are ignored for a post that is already published.
+- `startsAt` and `publishAt` are community-local, `yyyy-MM-ddTHH:mm`.
+- `Announcement` and `Event`: the same fields, with `id`, `status`, `version`, `authorName`, `publishAt` and `startsAt` in community-local form, `publishedAt` as a moment, `timeZoneId`, and `emailedCount` (how many were emailed, null if nobody was asked to be).
+
+## For residents
+
+| Route | Change |
+|---|---|
+| `GET /api/v1/community/announcements` | Published only. Pinned first, then newest |
+| `GET /api/v1/community/announcements/{id}` | 404 unless published |
+| `GET /api/v1/community/events` | Published only. Each event gains `timeZoneId` and `attending` (true, false, or null for no answer). `rsvpCount` is counted from answers |
+| `POST /api/v1/community/events/{id}/rsvp` | `{ attending }`. 404 unless published; 409 `RSVP_CLOSED` if it doesn't ask for answers or has started |
+| `GET /api/v1/dashboard` | Published only. Its events gain `timeZoneId` |
+
+## The job
+
+`POST /api/v1/community/jobs/send-posts` with `X-Scheduler-Secret` (401 without it). Queues the emails of scheduled posts whose time has come, then sends waiting post emails for up to two minutes. Answers `{ posts, sent, remaining }`. Safe to repeat.

@@ -31,25 +31,6 @@ export default kit => {
     ],
   };
 
-  // ── M06 announcements and events ───────────────────────────────────────────
-  const posts = {
-    title: 'Posts', noun: 'posts', search: 'Title', total: 4,
-    filters: [['All', 4, true], ['Published', 2], ['Scheduled', 1], ['Drafts', 1]],
-    actions: [button('Add an event'), primary('Write an announcement')],
-    columns: [{ label: 'Title', sort: 'none' }, { label: 'Type' }, { label: 'Status' }, { label: 'Date', sort: 'descending' }, { label: 'Going', num: true }, { label: 'Actions' }],
-    rows: [
-      [`${link('Pool opens Saturday')} ${pill('Pinned', 'rose')}`, 'Announcement', pill('Published', 'ok'), 'Dec 28, 2026', '–', button('Actions', { name: 'Actions for Pool opens Saturday' })],
-      [link('Annual meeting'), 'Event', pill('Published', 'ok'), 'Jan 14, 2027, 7:00 PM EST', '32', button('Actions', { name: 'Actions for Annual meeting' })],
-      [link('Gate code change'), 'Announcement', pill('Scheduled'), 'Jan 2, 2027, 8:00 AM EST', '–', button('Actions', { name: 'Actions for Gate code change' })],
-      [link('Landscaping schedule'), 'Announcement', pill('Draft', 'warn'), 'Edited Dec 20, 2026', '–', button('Actions', { name: 'Actions for Landscaping schedule' })],
-    ],
-  };
-  const publishChoices = choices('When should residents see it?', [['Now', true], ['At a date and time', false, "Until then, residents can't see it."]]);
-
-  const eventFields = () => [
-    field('Title', { value: 'Annual meeting', wide: true }), field('Starts', { type: 'datetime-local', value: '2027-01-14T19:00', help: 'Eastern time.' }),
-    field('Category', { type: 'select', value: 'Board', options: ['Board', 'Amenity', 'Social', 'Maintenance'], help: 'Residents can filter by it.' }), field('Place', { value: 'Clubhouse', wide: true }), field('Details', { type: 'textarea', optional: true, wide: true })];
-
   // ── M07 violations ─────────────────────────────────────────────────────────
   const violations = {
     title: 'Violations', noun: 'violations', search: 'Address, owner or rule', total: 4,
@@ -118,32 +99,7 @@ export default kit => {
         ['invalid', 'Something to fix', form({ submit: 'Save', cancel: '', errors: ['Days must be 1 to 60.'], fields: [field('Days after the due day', { type: 'number', value: '90', error: 'Days must be 1 to 60.' })] })],
         ...loads('dues and late fees')] }),
 
-    // M06
-    () => ({ file: 'posts', title: 'Announcements and events', area: 'board', nav: 'Announcements and events', role: 'Community Manager, Board Member',
-      main: `${header('Announcements and events', { intro: 'What residents see under Announcements and Calendar.' })}${list(posts)}`,
-      states: [
-        ...loads('posts', empty('Nothing has been posted yet.', 'Residents see announcements on their dashboard and events in the calendar.', [primary('Write an announcement'), button('Add an event')])),
-        ['no-match', 'Nothing matches', noMatch('posts')],
-        ['confirm', 'Remove a post', dialog({ title: 'Remove “Pool opens Saturday”?', confirm: 'Remove announcement', danger: true, happens: ['Residents can no longer see it.'], unchanged: ["Emails already sent can't be called back."] })],
-      ] }),
-    () => ({ file: 'announcement-form', title: 'Write an announcement', area: 'board', nav: 'Announcements and events', role: 'Community Manager, Board Member',
-      main: `${header('Write an announcement', { crumbs: ['Announcements and events', 'Write an announcement'] })}${form({ submit: 'Publish', extra: [button('Save as draft')], fields: [
-        field('Title', { value: 'Pool opens Saturday', wide: true }), field('Message', { type: 'textarea', value: 'The pool opens at 9:00 AM. Bring your key card.', wide: true, help: 'Up to 5,000 characters.' }),
-        field('Category', { type: 'select', value: 'Events', options: ['Board', 'Maintenance', 'Events', 'Emergencies'], help: 'Residents can filter by it.' }),
-        publishChoices, choices('Options', [['Pin it to the top', true], ['Also email it to residents', false, 'Goes to 131 residents who get announcement emails.']], { type: 'checkbox' })] })}`,
-      states: [['invalid', 'Something to fix', form({ submit: 'Publish', errors: ['Enter a title.'], fields: [field('Title', { error: 'Enter a title.', wide: true })] })],
-        ['schedule', 'At a date and time', form({ submit: 'Schedule', extra: [button('Save as draft')], fields: [choices('When should residents see it?', [['Now', false], ['At a date and time', true, "Until then, residents can't see it."]]), field('Date and time', { type: 'datetime-local', value: '2027-01-02T08:00', help: 'Eastern time.' })] })],
-        ['confirm', 'Publish with email', dialog({ title: 'Publish “Pool opens Saturday”?', confirm: 'Publish announcement', happens: ['131 residents get an email now.', 'It shows at the top of Announcements.'] })],
-        ['refused', 'The server refuses', alert('Someone else changed this announcement after you opened it. Reload it to see their changes.')],
-        ...loads('this announcement')] }),
-    () => ({ file: 'event-form', title: 'Add an event', area: 'board', nav: 'Announcements and events', role: 'Community Manager, Board Member',
-      main: `${header('Add an event', { crumbs: ['Announcements and events', 'Add an event'] })}${form({ submit: 'Publish', extra: [button('Save as draft')], fields: [...eventFields(), publishChoices,
-        choices('Options', [["Ask residents if they're coming", true], ['Also email it to residents', false, 'Goes to 131 residents who get event emails.']], { type: 'checkbox' })] })}`,
-      states: [['edit', 'Change an event', cols(`<div>${form({ submit: 'Save changes', fields: eventFields() })}${muted('People who said they are going get an email if the time or place changes.')}<p style="margin-top:14px">${button('Remove event', { kind: 'danger' })}</p></div>`,
-        card('Who is coming', `${facts([['Going', '32']])}<p style="margin-top:10px">${link('See names')}</p>`))],
-        ['confirm', 'Remove it', dialog({ title: 'Remove “Annual meeting”?', confirm: 'Remove event', danger: true, happens: ["It leaves the residents' calendar.", 'The 32 people who said they are going get an email.'] })],
-        ['invalid', 'Something to fix', form({ submit: 'Publish', errors: ['The event must start in the future.'], fields: [field('Starts', { type: 'datetime-local', value: '2026-01-14T19:00', error: 'The event must start in the future.' })] })],
-        ...loads('this event', empty('Nobody has answered yet.', 'Residents answer from the calendar.'))] }),
+    // M06: drawn in specs/040-community-publishing/design/screens.mjs
 
     // M07
     () => ({ file: 'violations', title: 'Violations', area: 'board', nav: 'Violations', role: 'Community Manager; Board Member can look but not change',

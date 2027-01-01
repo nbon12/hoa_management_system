@@ -15,7 +15,7 @@ Where each MVP screen lives and who sees it. The machine-readable version, with 
 | – | Dashboard |
 | Payments | Statement · One-time · Recurring |
 | Property | Info · Owner · Directory · Architectural requests |
-| Community | Announcements · Calendar · Violations (**a violation opens on its own page**, M07) · Documents · Ask your documents · Connect your AI |
+| Community | Announcements · Calendar (**answers to events**, M06) · Violations (**a violation opens on its own page**, M07) · Documents · Ask your documents · Connect your AI |
 
 ### Board mode
 
@@ -62,9 +62,10 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M04 | Balances | `/app/board/balances` | [Charge dues](./flows.md#charge-dues) | [balances](./artboards/balances.html) |
 | M04 | A home's ledger | `/app/board/balances/:homeId` | [Charge dues](./flows.md#charge-dues) | [home-ledger](./artboards/home-ledger.html) |
 | M04 | Dues and late fees | `…/settings/dues` | [Charge dues](./flows.md#charge-dues) | [dues-settings](./artboards/dues-settings.html) |
-| M06 | Announcements and events | `/app/board/posts` | [Post news and events](./flows.md#post-news-and-events) | [posts](./artboards/posts.html) |
-| M06 | Write an announcement | `/app/board/posts/announcements/new` | [Post news and events](./flows.md#post-news-and-events) | [announcement-form](./artboards/announcement-form.html) |
-| M06 | Add an event | `/app/board/posts/events/new` | [Post news and events](./flows.md#post-news-and-events) | [event-form](./artboards/event-form.html) |
+| M06 | Announcements and events | `/app/board/posts` | [Post news and events](./flows.md#post-news-and-events) | [posts](../../040-community-publishing/design/artboards/posts.html) |
+| M06 | Write an announcement | `/app/board/posts/announcements/new` | [Post news and events](./flows.md#post-news-and-events) | [announcement-form](../../040-community-publishing/design/artboards/announcement-form.html) |
+| M06 | Add an event | `/app/board/posts/events/new` | [Post news and events](./flows.md#post-news-and-events) | [event-form](../../040-community-publishing/design/artboards/event-form.html) |
+| M06 | Calendar | `/app/community/calendar` | [Post news and events](./flows.md#post-news-and-events) | [resident-calendar](../../040-community-publishing/design/artboards/resident-calendar.html) |
 | M07 | Violations | `/app/board/violations` | [Handle a violation](./flows.md#handle-a-violation) | [violations](./artboards/violations.html) |
 | M07 | Record a violation | `/app/board/violations/new` | [Handle a violation](./flows.md#handle-a-violation) | [violation-form](./artboards/violation-form.html) |
 | M07 | A violation | `/app/board/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [violation-detail](./artboards/violation-detail.html) |
