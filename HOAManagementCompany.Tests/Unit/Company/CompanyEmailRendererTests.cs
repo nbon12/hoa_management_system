@@ -87,6 +87,17 @@ public class CompanyEmailRendererTests
         Assert.Contains("set it up again from Payments", msg.Body);
     }
 
+    // 038 US4-AS2
+    [Fact]
+    public void AutopayEnded_ForARetiredHome_SaysWhy_AndDoesntSuggestSettingItUpAgain()
+    {
+        var msg = Payload(Renderer.AutopayEnded("u4", "sam@example.com", Guid.NewGuid(), "16 Lantern Way", At, homeRetired: true));
+
+        Assert.Contains("your community retired this home", msg.Body);
+        Assert.Contains("/app/payments/statement", msg.Body);
+        Assert.DoesNotContain("set it up again", msg.Body);
+    }
+
     [Fact]
     public void AdminRecovery_SaysItWasTheOperator()
     {

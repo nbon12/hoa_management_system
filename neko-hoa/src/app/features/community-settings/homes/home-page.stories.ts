@@ -28,6 +28,14 @@ export const Refused: Story = {
 };
 export const Saving: Story = { ...page({}, { add: () => new Promise(() => undefined) }), play: pressAdd };
 export const Edit: Story = page({ homeId: 'h16' });
+export const Retired: Story = page({ homeId: 'h20' }, { get: () => Promise.resolve(homeDetail(RETIRED)) });
+export const RetireIt: Story = {
+  ...page({ homeId: 'h16' }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Retire home' }));
+    await expect(await within(canvasElement).findByText('No more dues are charged to it.')).toBeVisible();
+  },
+};
 export const ReadOnly: Story = page({ homeId: 'h20' }, { get: () => Promise.resolve(homeDetail(RETIRED, { canWrite: false, balance: null })) });
 export const Loading: Story = page({ homeId: 'h16' }, { get: () => new Promise(() => undefined) });
 export const CouldntLoad: Story = page({ homeId: 'h16' }, { get: () => Promise.reject(new Error('offline')) });

@@ -88,6 +88,10 @@ public static class CompanyErrors
     public static DomainException AlreadyResident(string message) =>
         new("ALREADY_RESIDENT", message, StatusCodes.Status409Conflict);
 
+    /// <summary>038 US4-AS4: a retired home takes no invitation and no autopay.</summary>
+    public static DomainException HomeRetired(string message) =>
+        new("HOME_RETIRED", message, StatusCodes.Status409Conflict);
+
     public static DomainException SelfGrantNotAllowed(bool companyAdministratorPage = false) =>
         new("SELF_GRANT_NOT_ALLOWED",
             companyAdministratorPage

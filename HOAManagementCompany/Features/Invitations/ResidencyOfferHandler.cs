@@ -19,11 +19,14 @@ public sealed class ResidencyOfferHandler(ApplicationDbContext db, TimeProvider 
 
     public async Task ValidateCreateAsync(Invitation invitation, CancellationToken ct)
     {
-        var address = await db.Properties
-                          .Where(p => p.Id == invitation.PropertyId && p.CommunityId == invitation.CommunityId)
-                          .Select(p => p.Address)
-                          .FirstOrDefaultAsync(ct)
-                      ?? throw CompanyErrors.Forbidden();
+        var home = await db.Properties
+                       .Where(p => p.Id == invitation.PropertyId && p.CommunityId == invitation.CommunityId)
+                       .Select(p => new { p.Address, p.Status })
+                       .FirstOrDefaultAsync(ct)
+                   ?? throw CompanyErrors.Forbidden();
+        var address = home.Address;
+        if (home.Status == PropertyStatuses.Retired)
+            throw CompanyErrors.HomeRetired($"{address} is retired, so nobody can be invited to it. Bring it back first.");
 
         // US8-S17: nobody gives themself a home, whatever the case of the address.
         var normalized = invitation.NormalizedEmail.ToUpperInvariant();

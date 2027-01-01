@@ -1,4 +1,5 @@
 using FastEndpoints;
+using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Persistence;
@@ -24,7 +25,7 @@ public class PaymentOptionsEndpoint(ResidentAccess access, LedgerService ledger,
         var propertyId = home.PropertyId;
         var property = await db.Properties
             .Where(p => p.Id == propertyId)
-            .Select(p => new { p.MonthlyAssessment, p.AssessmentDueDay })
+            .Select(p => new { p.MonthlyAssessment, p.AssessmentDueDay, Retired = p.Status == PropertyStatuses.Retired })
             .FirstOrDefaultAsync(ct);
         if (property is null) { await SendNotFoundAsync(ct); return; }
 
@@ -34,8 +35,9 @@ public class PaymentOptionsEndpoint(ResidentAccess access, LedgerService ledger,
         await SendOkAsync(new PaymentOptionsResponse(
             CurrentBalance: Math.Max(0m, balance),
             CreditBalance: balance < 0m ? -balance : 0m,
-            NextAssessment: property.MonthlyAssessment,
-            NextAssessmentDueDate: NextDueDate(property.AssessmentDueDay),
+            // 038 FR-010: a retired home is charged no more dues, so there is nothing to pay ahead.
+            NextAssessment: property.Retired ? 0m : property.MonthlyAssessment,
+            NextAssessmentDueDate: property.Retired ? null : NextDueDate(property.AssessmentDueDay),
             CardFeeType: cfg.CardFeeType.ToString(),
             CardFeeValue: cfg.CardFeeValue,
             CardScope: cfg.CardScope.ToString(),

@@ -38,9 +38,9 @@
 
 ## Slice 6: retire and bring back (US4)
 
-- [ ] T020 Retire and restore endpoints; retired homes left out of Residents, directory and inviting; autopay refused (FR-010)
-- [ ] T021 Retire and bring back on the Homes pages
-- [ ] T022 Patch notes, and a note on the MVP board for M04 and M11
+- [x] T020 Retire and restore endpoints; retired homes left out of Residents, directory and inviting; autopay refused (FR-010)
+- [x] T021 Retire and bring back on the Homes pages
+- [x] T022 Patch notes, and a note on the MVP board for M04 and M11
 
 ## Tests per scenario
 
@@ -77,6 +77,16 @@ Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integ
 | US3-AS5 | `OwnerInvitationTests.InvitingOneOwner_MarksTheHomeInvited` |
 | US3-AS7 | `OwnerInvitationTests.ChangingTheOwnersEmail_RevokesTheInvitationToTheOldOne_AndNoOther` |
 | US3-AS8 | `OwnerInvitationTests.OnlyAManager_MayInviteTheOwners` |
+| US4-AS1 | `neko-hoa/src/app/features/community-settings/homes/home-status-dialog.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/home-page.component.spec.ts`, by scenario number |
+| US4-AS2 | `RetireHomeTests.RetiringAHome_EndsItsAutopayAndInvitations_AndKeepsItsHistory` |
+| US4-AS3 | `RetireHomeTests.ARetiredHome_IsOnlyUnderRetired_AndNotCountedElsewhere` |
+| Edge: charge in progress when the home is retired | `ArchivedCommunityProcessorWritesTests.AChargeSubmittedBeforeItsHomeWasRetired_Settles_AndPostsTheLedgerEntry` |
+| Edge: one owner, several homes | `OwnerInvitationTests.AnOwnerOfTwoHomes_GetsAnInvitationForEach` |
+| US3-AS7 and US4-AS2 during set-up | `OwnerInvitationTests.ChangingTheOwnersEmail_RevokesAnInvitationThatIsStillWaiting` and `RetireHomeTests.RetiringAHome_RevokesAnInvitationThatIsStillWaiting` |
+| FR-011 | `OwnerInvitationTests.OnlySeedAndDevelopmentCode_IssuesClaimCodes` |
+| US4-AS4 | `RetireHomeTests.ARetiredHome_TakesNoInvitationAndNoAutopay` |
+| US4-AS5 | `RetireHomeTests.BringingAHomeBack_KeepsEverythingButAutopayAndInvitations` |
+| US4-AS6 | `RetireHomeTests.OnlyAManagerOfTheCommunity_MayRetireOrBringBack` |
 | US1, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-section.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/home-page.component.spec.ts`, by scenario number; US1-AS11 also in `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
 | US2, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-import.component.spec.ts`, by scenario number |
 | US3, on screen | `neko-hoa/src/app/features/community-settings/homes/invite-owners.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/invite-owner-dialog.component.spec.ts`; the buttons in the specs of US1 |

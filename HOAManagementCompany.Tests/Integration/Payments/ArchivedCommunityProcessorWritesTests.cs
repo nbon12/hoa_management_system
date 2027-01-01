@@ -37,6 +37,26 @@ public class ArchivedCommunityProcessorWritesTests(TestDatabaseFixture fixture) 
         AssertNoNewCharge();
     }
 
+    // 038 edge case: "The home is retired while an autopay charge is being processed".
+    [Fact]
+    public async Task AChargeSubmittedBeforeItsHomeWasRetired_Settles_AndPostsTheLedgerEntry()
+    {
+        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var home = await CreatePropertyAsync(community);
+        await CreateAutopayAsync(home, null);
+        var txn = await SeedTransactionAsync(home, TransactionStatus.Pending, PaymentMethod.Card);
+        using var manager = await ClientForAsync((await CreateManagerAsync(community)).Email);
+        (await manager.PostAsync($"/api/v1/communities/{community}/homes/{home}/retire", null)).EnsureSuccessStatusCode();
+
+        var res = await PostWebhookAsync("payment_intent.succeeded",
+            new { id = txn.StripePaymentIntentId, @object = "payment_intent", latest_charge = txn.StripeChargeId, amount_received = 25000L });
+
+        await AssertAcceptedAsync(res);
+        Assert.Equal(TransactionStatus.Succeeded, await StatusAsync(txn.Id));
+        Assert.Equal(1, await LedgerCountAsync(txn.Id, LedgerEntryType.Payment));
+        AssertNoNewCharge();
+    }
+
     [Fact]
     public async Task AFailedCardPayment_StillApplies()
     {

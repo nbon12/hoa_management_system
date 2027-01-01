@@ -112,3 +112,45 @@ public class HomeEditEndpoint(HomeService homes, ICommunityScopeResolver scope) 
         await SendOkAsync(await homes.EditAsync(User, req.CommunityId, req.HomeId, req, ct), ct);
     }
 }
+
+/// <summary>POST …/homes/{homeId}/retire — ends its dues, autopay and open invitations; its history stays (FR-010). Repeating it changes nothing.</summary>
+public class HomeRetireEndpoint(HomeService homes, ICommunityScopeResolver scope, Payments.Alerts.OutboxDispatcher dispatcher)
+    : EndpointWithoutRequest<HomeDto>
+{
+    public override void Configure()
+    {
+        Post("/communities/{communityId:guid}/homes/{homeId:guid}/retire");
+        Description(x => x.WithName("RetireHome").WithTags("Community settings").RequireRateLimiting("board-writes"));
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        var communityId = Route<Guid>("communityId");
+        if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, communityId, CommunityCapability.ManageHomes, ScopeOperation.Write, ct), ct))
+            return;
+        var home = await homes.RetireAsync(User, communityId, Route<Guid>("homeId"), ct);
+        // The emails were committed with the change; send them now (the reconcile sweep is the backstop).
+        await dispatcher.DispatchPendingAsync(ct);
+        await SendOkAsync(home, ct);
+    }
+}
+
+/// <summary>POST …/homes/{homeId}/restore — brings a retired home back. Repeating it changes nothing.</summary>
+public class HomeRestoreEndpoint(HomeService homes, ICommunityScopeResolver scope) : EndpointWithoutRequest<HomeDto>
+{
+    public override void Configure()
+    {
+        Post("/communities/{communityId:guid}/homes/{homeId:guid}/restore");
+        Description(x => x.WithName("RestoreHome").WithTags("Community settings").RequireRateLimiting("board-writes"));
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        var communityId = Route<Guid>("communityId");
+        if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, communityId, CommunityCapability.ManageHomes, ScopeOperation.Write, ct), ct))
+            return;
+        await SendOkAsync(await homes.RestoreAsync(User, communityId, Route<Guid>("homeId"), ct), ct);
+    }
+}

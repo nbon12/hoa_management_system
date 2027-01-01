@@ -325,7 +325,7 @@ As a Company Administrator, I grant the role to another person by email and revo
 
 *(Numbered 8 so US1–US7 keep the issue's numbering; it is P1.)*
 
-As a Community Manager, or a Company Administrator, I open the **Residents** area of a community's Managers and memberships section. I see every property in the community with its residents and any invitations. I invite a resident to a property by email. The person accepts and can then see that home in resident mode. I can remove a resident from a property, for example after a sale or a move-out.
+As a Community Manager, or a Company Administrator, I open the **Residents** area of a community's Managers and memberships section. I see every property in the community (except retired homes, spec 038) with its residents and any invitations. I invite a resident to a property by email. The person accepts and can then see that home in resident mode. I can remove a resident from a property, for example after a sale or a move-out.
 
 **Why this priority**: A new HOA isn't useful until its residents are on it. Today residents can only join with a claim code mailed to the owner's contact on file. That needs owner records the company may not have yet, and it stops working once a home has any resident. Inviting by email is how a manager brings a community's residents on board.
 
@@ -604,6 +604,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
 - **FR-024**: A Community Manager of the community, or a Company Administrator, MUST be able to invite a person by email to be a resident of a property in that community. The invitation follows FR-022 and FR-022a. Accepting it links the accepting account to that property as a resident, the same link a claim code creates.
   - An email already linked to that property MUST be refused with `ALREADY_RESIDENT`.
+  - A home that was retired (spec 038) MUST be refused with `HOME_RETIRED`.
   - A property outside the community MUST be refused with 403 `FORBIDDEN`, without revealing whether it exists.
 
   `[no WFb]`
@@ -615,7 +616,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - if the property's active autopay was enrolled by the removed resident, or has no recorded enroller (enrolled before this spec), it is cancelled in the same action with the reason "resident removed", and logged. Autopay enrolled by another resident is unchanged. A charge already submitted settles normally;
   - the removed resident is emailed that they were removed from the property, and, where autopay was cancelled, that it ended. Every other resident of the property is emailed that its autopay ended;
   - the property's owner of record and balance are unchanged.
-- **FR-024d**: The **Residents** area MUST list every property in the community with these details:
+- **FR-024d**: The **Residents** area MUST list every property in the community, except homes retired by spec 038, with these details:
   - its address;
   - its residents (name, email, resident since);
   - its scheduled, pending, expired and revoked invitations, with who sent them.
@@ -730,7 +731,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   Records are kept, never deleted.
 - **Resident link** *(existing `UserProperty`, modified behavior)*: Links a resident's account to a property. Can now also be created by accepting a resident invitation, and removed by a manager or Company Administrator. A property may have several.
 - **Community Membership** *(spec 025, unchanged shape)*: Gains no fields. Confers nothing while its community is Archived. A former role can be given again (FR-019).
-- **Recurring Payment (autopay)** *(spec 006, modified shape)*: Gains the user who enrolled it, set on every enrollment or re-enrollment, and a cancellation reason ("community archived" or "resident removed").
+- **Recurring Payment (autopay)** *(spec 006, modified shape)*: Gains the user who enrolled it, set on every enrollment or re-enrollment, and a cancellation reason ("community archived", "resident removed", or, since spec 038, "home retired").
 
 ### Constitution Requirements *(mandatory when applicable)*
 

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { CurrencyPipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { injectStripe, StripePaymentElementComponent } from 'ngx-stripe';
+import { formatPlainDate } from '../../../shared/date-format';
 import { environment } from '../../../../environments/environment';
 import {
   PaymentsService, PaymentOptions, PaymentIntentResult, ConfirmResult,
@@ -221,9 +222,12 @@ export class OneTimeComponent implements OnInit {
     const o = this.options();
     const balance = o?.currentBalance ?? 0;
     const assessment = o?.nextAssessment ?? 0;
+    const current = { id: 'current' as AmountPreset, label: 'Current',  amount: balance,              sub: 'as of today' };
+    // A retired home has no next dues (038 FR-010).
+    if (o && !o.nextAssessmentDueDate && !assessment) return [current];
     return [
-      { id: 'current' as AmountPreset, label: 'Current',  amount: balance,              sub: 'as of today' },
-      { id: 'next'    as AmountPreset, label: 'Next due', amount: assessment,           sub: 'due next 1st' },
+      current,
+      { id: 'next'    as AmountPreset, label: 'Next due', amount: assessment,           sub: o?.nextAssessmentDueDate ? `due ${formatPlainDate(o.nextAssessmentDueDate)}` : 'next dues' },
       { id: 'both'    as AmountPreset, label: 'Both',     amount: balance + assessment, sub: 'current + next' },
     ];
   });

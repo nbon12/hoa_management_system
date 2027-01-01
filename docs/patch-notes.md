@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Homes and owners, part 5: retire a home and bring it back (038) · [#477](https://github.com/nbon12/hoa_management_system/pull/477)
+
+Spec: [038](../specs/038-properties-and-owners/spec.md), user story 4. Finishes [#433](https://github.com/nbon12/hoa_management_system/issues/433).
+
+**Behavior and contract changes**
+
+- `POST /communities/{id}/homes/{homeId}/retire` and `/restore`. Retiring sets `Property.Status` to `retired`, cancels autopay (reason `home_retired`) and revokes open invitations, in one transaction. The ledger, owner and residents stay, and residents keep access.
+- A retired home isn't in the Residents area or the neighbor directory, and isn't counted there. Inviting someone to it, saving a payment method or turning on autopay is refused with `HOME_RETIRED`.
+- `GET /payments/options` has a next assessment of 0 and no due date for a retired home, and the page then offers only the balance and a custom amount.
+
+**Overturned assumptions**
+
+- **Code that charges or counts homes must leave out retired ones** (`PropertyStatuses.Retired`). There is no global query filter, because their history must stay reachable.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 4: invite the owners (038) · [#474](https://github.com/nbon12/hoa_management_system/pull/474)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433); settles [#271](https://github.com/nbon12/hoa_management_system/issues/271).

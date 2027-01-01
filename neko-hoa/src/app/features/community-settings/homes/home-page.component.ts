@@ -10,6 +10,7 @@ import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 import { injectSettingsAddress } from '../settings-address';
 import { HomeAccessPillComponent } from './home-access-pill.component';
+import { HomeStatusDialogComponent } from './home-status-dialog.component';
 import { InviteOwnerDialogComponent, canInviteOwner } from './invite-owner-dialog.component';
 
 type Draft = Record<'address' | 'city' | 'state' | 'zip' | 'ownerName' | 'secondOwner' | 'ownerEmail' | 'monthlyDues' | 'dueDay', string>;
@@ -44,7 +45,7 @@ export function parseDay(text: string): number {
 @Component({
   selector: 'app-home-page',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, StatePanelComponent, DisabledReasonDirective, HomeAccessPillComponent, InviteOwnerDialogComponent],
+  imports: [CurrencyPipe, RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, StatePanelComponent, DisabledReasonDirective, HomeAccessPillComponent, HomeStatusDialogComponent, InviteOwnerDialogComponent],
   template: `
     <nav aria-label="Breadcrumb">
       <ol class="hp__crumbs">
@@ -56,7 +57,7 @@ export function parseDay(text: string): number {
     <h1 class="page-title">{{ title() }}</h1>
     @if (state() === 'ready') {
       <div [class.hp__cols]="detail()">
-        @if (canWrite()) {
+        @if (canEdit()) {
           <app-edit-form [label]="title()" [submitLabel]="homeId() ? 'Save changes' : 'Add home'" [saving]="saving()" [errors]="errors()" [refusal]="refusal()"
                          (submitted)="save()" (cancelled)="leave()">
             <div class="edit-form__grid">
@@ -85,13 +86,21 @@ export function parseDay(text: string): number {
           </app-edit-form>
         }
         @if (detail(); as d) {
+          <div class="hp__side">
+          @if (d.home.retired) {
+            <section class="card" aria-labelledby="hp-retired">
+              <h2 class="section-title" id="hp-retired">This home is retired</h2>
+              <p class="muted">No dues are charged to it, and nobody can be invited to it.</p>
+              @if (canWrite()) { <button type="button" class="btn hp__action" (click)="changingStatus.set(true)">Bring back</button> }
+            </section>
+          }
           <section class="card" aria-labelledby="hp-about">
             <h2 class="section-title" id="hp-about">About this home</h2>
             <dl class="hp__facts">
               <div><dt>Account number</dt><dd>{{ d.home.accountNumber }}</dd></div>
               <div><dt>Resident access</dt><dd><app-home-access-pill [home]="d.home" /></dd></div>
               @if (d.balance !== null) { <div><dt>Balance</dt><dd>{{ d.balance | currency }}</dd></div> }
-              @if (!canWrite()) {
+              @if (!canEdit()) {
                 <div><dt>City, state and ZIP code</dt><dd>{{ d.home.city }}, {{ d.home.state }} {{ d.home.zip }}</dd></div>
                 <div><dt>Owner</dt><dd>{{ d.home.ownerName }}</dd></div>
                 @if (d.home.secondOwner) { <div><dt>Second owner</dt><dd>{{ d.home.secondOwner }}</dd></div> }
@@ -106,11 +115,22 @@ export function parseDay(text: string): number {
               } @else { <p class="muted hp__action">Add an owner email to invite them.</p> }
             }
           </section>
+          @if (canEdit()) {
+            <section class="card" aria-labelledby="hp-retire">
+              <h2 class="section-title" id="hp-retire">Retire this home</h2>
+              <p class="muted">For lots that were merged, or a home added by mistake. Its history stays.</p>
+              <button type="button" class="btn btn--danger hp__action" [appDisabledReason]="unsaved()" (click)="changingStatus.set(true)">Retire home</button>
+            </section>
+          }
+          </div>
         }
       </div>
+      @if (changingStatus() && detail(); as d) {
+        <app-home-status-dialog [communityId]="address.communityId() ?? ''" [home]="d.home" [detail]="d" (done)="onDone($event)" (dismissed)="changingStatus.set(false)" />
+      }
       @if (inviting() && detail(); as d) {
         <app-invite-owner-dialog [communityId]="address.communityId() ?? ''" [communityName]="'the community'" [home]="d.home" [sendsNow]="d.sendsNow"
-                                 (invited)="onInvited($event)" (dismissed)="inviting.set(false)" />
+                                 (invited)="onDone($event)" (dismissed)="inviting.set(false)" />
       }
     } @else {
       <app-state-panel [kind]="state() === 'denied' ? 'denied' : state() === 'error' ? 'error' : 'loading'" noun="this home" (retry)="load()" />
@@ -121,6 +141,7 @@ export function parseDay(text: string): number {
     .hp__crumbs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-soft); }
     .hp__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; align-items: start; }
     .hp__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin-top: 10px; }
+    .hp__side { display: flex; flex-direction: column; gap: 14px; }
     .hp__action { margin-top: 12px; }
     .hp__facts dt { font-size: 12px; color: var(--ink-soft); }
     .hp__facts dd { overflow-wrap: anywhere; }
@@ -147,6 +168,7 @@ export class HomePageComponent {
   readonly errors = signal<FormError[]>([]);
   readonly refusal = signal('');
   readonly inviting = signal(false);
+  readonly changingStatus = signal(false);
   readonly canInvite = canInviteOwner;
   /** An action on the home reloads it, and an invitation goes to the saved email, so edits are saved first. */
   readonly unsaved = computed(() => this.detail() && Object.keys(this.changes()).length ? 'Save your changes first.' : null);
@@ -158,6 +180,8 @@ export class HomePageComponent {
         : "Used to invite the owner. They aren't emailed until you invite them.";
   });
   readonly canWrite = computed(() => this.detail()?.canWrite ?? true);
+  /** A retired home is brought back before it is changed. */
+  readonly canEdit = computed(() => this.canWrite() && !this.detail()?.home.retired);
   readonly title = computed(() => this.detail()?.home.address ?? (this.homeId() ? 'Home' : 'Add a home'));
   private seq = 0;
   /** The person went somewhere else while a save was running, so don't pull them back. */
@@ -219,8 +243,9 @@ export class HomePageComponent {
     }
   }
 
-  onInvited(message: string): void {
+  onDone(message: string): void {
     this.inviting.set(false);
+    this.changingStatus.set(false);
     this.toasts.show(message);
     void this.load();
   }

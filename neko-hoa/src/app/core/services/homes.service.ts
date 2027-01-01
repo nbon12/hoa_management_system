@@ -110,6 +110,15 @@ export class HomesService {
     return firstValueFrom(this.http.patch<Home>(this.url(communityId, `/${encodeURIComponent(homeId)}`), fields));
   }
 
+  /** Ends its dues, autopay and open invitations. Its history stays. */
+  retire(communityId: string, homeId: string): Promise<Home> {
+    return firstValueFrom(this.http.post<Home>(this.url(communityId, `/${encodeURIComponent(homeId)}/retire`), {}));
+  }
+
+  bringBack(communityId: string, homeId: string): Promise<Home> {
+    return firstValueFrom(this.http.post<Home>(this.url(communityId, `/${encodeURIComponent(homeId)}/restore`), {}));
+  }
+
   ownerInvitations(communityId: string): Promise<OwnerInvitationsPreview> {
     return firstValueFrom(this.http.get<OwnerInvitationsPreview>(this.url(communityId, '/owner-invitations')));
   }
