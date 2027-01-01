@@ -31,12 +31,20 @@ import { Owner, AddressHistory, Property } from '../../../core/models';
       <div class="alert" data-testid="pending-email">
         <span>📧</span>
         <div style="flex:1;">
-          We sent a 6-digit code to <strong>{{ form.pendingEmail }}</strong>. Your email changes once you enter it.
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
-            <input class="field" name="emailCode" inputmode="numeric" maxlength="6" placeholder="123456"
-                   style="max-width:120px;" [(ngModel)]="emailCode">
+          We sent a 6-digit code to <strong>{{ form.pendingEmail }}</strong>. Your email changes once you enter it with your password.
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end;">
+            <div>
+              <label class="field-label" for="email-code">Code</label>
+              <input class="field" id="email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"
+                     style="max-width:120px;" [(ngModel)]="emailCode">
+            </div>
+            <div>
+              <label class="field-label" for="email-password">Current password</label>
+              <input class="field" id="email-password" name="emailPassword" type="password" autocomplete="current-password"
+                     style="max-width:220px;" [(ngModel)]="emailPassword">
+            </div>
             <button class="btn btn--primary" (click)="confirmEmail()"
-                    [disabled]="confirming() || emailCode.length !== 6">Confirm email</button>
+                    [disabled]="confirming() || emailCode.length !== 6 || !emailPassword">Confirm email</button>
           </div>
           @if (confirmError()) { <div class="muted" role="alert" style="margin-top:6px;">{{ confirmError() }}</div> }
         </div>
@@ -156,6 +164,7 @@ export class OwnerComponent implements OnInit {
   confirming   = signal(false);
   confirmError = signal<string | null>(null);
   emailCode = '';
+  emailPassword = '';
 
   form: Owner = { firstName:'', lastName:'', ownerName2:null, memberSince:null, accountNumber:'',
     communityName:'', propertyAddress:'', votingRights:false, email:'', phone:null,
@@ -234,7 +243,7 @@ export class OwnerComponent implements OnInit {
     this.confirming.set(true);
     this.confirmError.set(null);
     try {
-      const updated = await this.svc.confirmOwnerEmail(this.form.pendingEmail, this.emailCode);
+      const updated = await this.svc.confirmOwnerEmail(this.form.pendingEmail, this.emailCode, this.emailPassword);
       this.form = { ...updated };
       this._original = { ...this.form };
       this.emailCode = '';
@@ -243,6 +252,7 @@ export class OwnerComponent implements OnInit {
     } catch (e: any) {
       this.confirmError.set(e?.error?.message ?? 'That code did not work.');
     } finally {
+      this.emailPassword = '';
       this.confirming.set(false);
     }
   }

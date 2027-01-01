@@ -93,7 +93,10 @@ As an account holder, I am not flooded with emails, and nobody can guess their w
 ### Edge Cases
 
 - **Two links were sent**: both work until one is used. Then neither does.
-- **The email can't be delivered**: the answer stays the same, so that it says nothing about the account. The failure is logged without the address.
+- **The email can't be delivered**: the answer stays the same, so that it says nothing about the account. The failure is logged without the address. An email that takes longer than 2.5 seconds to hand over is given up on, and the person asks again.
+- **A tab's session ends while it signs out**: signing out still ends the session of that browser.
+- **The person's sign-in email changes after a link was sent**: the link stops working, because whoever reads the old mailbox may be somebody else. It is refused with `RESET_LINK_INVALID`.
+- **Somebody finds a signed-in browser**: without the password they can neither change it nor move the sign-in email to get a link.
 - **The account's email isn't the owner record's email**: links only go to the address the person signs in with.
 - **The person has no home or community left**: recovery works for every account.
 - **Somebody is signed in in the browser where they open a link**: the link decides whose password changes, and the browser is signed out after it.
@@ -117,10 +120,11 @@ As an account holder, I am not flooded with emails, and nobody can guess their w
 - **FR-008**: A reset MUST end the sign-in lock.
 - **FR-009**: Changing or resetting a password MUST end every other session at its next request, disconnect every connected AI app, and void every link that is still open, in the same transaction as the new password.
 - **FR-010**: After a change, the browser it was made in MUST stay signed in. After a reset, nobody is.
-- **FR-011**: The account MUST be emailed when its password was changed or reset, with what to do if it wasn't them.
-- **FR-012**: All four requests MUST use the per-client sign-in limit. One account MUST get at most 5 links an hour.
+- **FR-011**: The account MUST be emailed when its password was changed or reset, with what to do if it wasn't them. If that email can't be sent, it MUST be tried again every hour for a day.
+- **FR-012**: All four requests MUST use the per-client sign-in limit. One account MUST get at most 5 links an hour, not counting those that the mail service certainly didn't take.
 - **FR-013**: The initials in the top bar MUST open an account menu with "Password" and "Sign out". It replaces the bell with a made-up number, which signed people out, and the separate "Sign out".
 - **FR-014**: Every request, reset, change and refusal MUST be logged with the account's id where there is one, and never with an email address, a link or a password.
+- **FR-015**: Moving the sign-in email to another address MUST take the current password, because a link sent to it can replace the password. The old address MUST be emailed when it moves, as in FR-011.
 
 ### Key Entities
 
@@ -159,5 +163,5 @@ As an account holder, I am not flooded with emails, and nobody can guess their w
 - **A reset doesn't sign the person in.** They use the new password once, which shows that it works.
 - **Other sessions end at once**, not when their 15-minute access token runs out. This costs one lookup by key for each signed-in request.
 - **Passwords aren't checked against lists of leaked ones**, and old ones aren't remembered.
-- **Changing the sign-in email is left out.** The Owner page changes the owner record's email.
+- **Changing the sign-in email is left out.** The Owner page already changes it, together with the owner record's email (spec 019).
 - **M09 adds "Notification settings" to the account menu.**

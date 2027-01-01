@@ -25,6 +25,7 @@ public sealed class CapturingAuthNotifier : IAuthNotifier
     }
 
     public Task SendClaimCodeAsync(string contact, string code, CancellationToken ct = default) => Task.CompletedTask;
+    public Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default) => Task.FromResult(true);
 }
 
 public abstract class OwnerProfileTestBase(TestDatabaseFixture fixture) : IntegrationTestBase(fixture)
@@ -97,11 +98,31 @@ public class OwnerProfileTests(TestDatabaseFixture fixture) : OwnerProfileTestBa
         var real = Mailbox.CodesByEmail[newEmail];
         var wrong = real == "000000" ? "111111" : "000000";
 
-        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code = wrong });
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code = wrong, currentPassword = Password });
 
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         Assert.Equal("INVALID_OR_EXPIRED", (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
+    }
+
+    // 042 FR-015: whoever moves the sign-in email can have a link sent there, so a session isn't enough.
+    [Theory]
+    [InlineData("Wr0ng!Password")]
+    [InlineData("")]
+    public async Task EmailChange_WithoutTheCurrentPassword_IsRefused_AndKeepsTheCodeUsable(string password)
+    {
+        await SignInAsync(ResidentEmail);
+        var newEmail = $"no-password-{Guid.NewGuid():N}@nekohoa.dev";
+        await PatchAsync(new { email = newEmail });
+        var code = Mailbox.CodesByEmail[newEmail];
+
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code, currentPassword = password });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
+        var problem = Assert.Single((await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").EnumerateArray());
+        Assert.Equal("currentPassword", problem.GetProperty("field").GetString());
+        var owner = await GetOwnerAsync();
+        Assert.Equal((ResidentEmail, newEmail), (owner.GetProperty("email").GetString(), owner.GetProperty("pendingEmail").GetString()));
     }
 
     [Fact]
@@ -120,7 +141,7 @@ public class OwnerProfileTests(TestDatabaseFixture fixture) : OwnerProfileTestBa
         var code = Mailbox.CodesByEmail[newEmail];
 
         await SignInAsync(ResidentEmail);
-        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code, currentPassword = Password });
 
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
@@ -142,7 +163,7 @@ public class OwnerProfileTests(TestDatabaseFixture fixture) : OwnerProfileTestBa
         var code = Mailbox.CodesByEmail[newEmail];
 
         Assert.NotEqual(newEmail, (await GetOwnerAsync()).GetProperty("pendingEmail").ToString());
-        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code, currentPassword = Password });
 
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         Assert.Equal(ResidentEmail, (await GetOwnerAsync()).GetProperty("email").GetString());
@@ -225,12 +246,21 @@ public class OwnerEmailChangeTests(TestDatabaseFixture fixture) : OwnerProfileTe
         await PatchAsync(new { email = newEmail });
         var code = Mailbox.CodesByEmail[newEmail];
 
-        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code, currentPassword = Password });
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(newEmail.ToLowerInvariant(), body.GetProperty("email").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("pendingEmail").ValueKind);
+
+        // 042 FR-015: the old address is told, in case it wasn't its owner.
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HOAManagementCompany.Infrastructure.Persistence.ApplicationDbContext>();
+            var notice = Assert.Single(db.OutboxMessages.Where(m => m.Kind == "account_notice").ToList());
+            Assert.Contains(ResidentEmail, notice.PayloadJson);
+            Assert.Contains("sign-in email was changed", notice.PayloadJson);
+        }
 
         // Sign-in follows the verified address; the old one no longer works.
         Client.DefaultRequestHeaders.Authorization = null;
@@ -239,7 +269,7 @@ public class OwnerEmailChangeTests(TestDatabaseFixture fixture) : OwnerProfileTe
         Assert.Equal(newEmail.ToLowerInvariant(), (await GetOwnerAsync()).GetProperty("email").GetString());
 
         // The code is single-use.
-        var again = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code });
+        var again = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = newEmail, code, currentPassword = Password });
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
     }
 
@@ -253,7 +283,7 @@ public class OwnerEmailChangeTests(TestDatabaseFixture fixture) : OwnerProfileTe
         await PatchAsync(new { email = taken });
         var code = Mailbox.CodesByEmail[taken];
 
-        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = taken, code });
+        var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm", new { email = taken, code, currentPassword = Password });
 
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
         Assert.Equal("EMAIL_IN_USE", (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
@@ -305,7 +335,7 @@ public class OwnerContactEmailTests(TestDatabaseFixture fixture) : OwnerProfileT
         const string spouseLogin = "resident2@nekohoa.dev";
         await PatchAsync(new { email = spouseLogin });
         var res = await Client.PostAsJsonAsync("/api/v1/property/owner/email/confirm",
-            new { email = spouseLogin, code = Mailbox.CodesByEmail[spouseLogin] });
+            new { email = spouseLogin, code = Mailbox.CodesByEmail[spouseLogin], currentPassword = Password });
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal(spouseLogin, (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("email").GetString());

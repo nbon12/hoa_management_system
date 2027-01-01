@@ -120,9 +120,9 @@ export class PropertyService {
   }
 
   /** 019-C FR-C6: applies a pending email change with the code sent to the new address. */
-  async confirmOwnerEmail(email: string, code: string): Promise<Owner> {
+  async confirmOwnerEmail(email: string, code: string, currentPassword: string): Promise<Owner> {
     const o = await firstValueFrom(
-      this.http.post<ApiOwner>(`${this.base}/property/owner/email/confirm`, { email, code })
+      this.http.post<ApiOwner>(`${this.base}/property/owner/email/confirm`, { email, code, currentPassword })
     );
     return {
       firstName: o.firstName, lastName: o.lastName, ownerName2: o.ownerName2 ?? null,
