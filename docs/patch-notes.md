@@ -16,7 +16,7 @@ Spec: [040](../specs/040-community-publishing/spec.md), user story 3. Part of [#
 - **`OutboxDispatcher.DispatchPendingAsync` skips rows with a `PostId`,** so a mail to everyone never holds up a receipt. Those rows are sent by `DispatchPostsAsync`, from the open app in short turns and from a new job.
 - New Cloud Scheduler job `nekohoa-community-send-posts-<env>`, at minutes 1 and 31: `POST /community/jobs/send-posts`. Scheduled posts appear in the app without it.
 
-- Post mail that the provider certainly didn't take (`AlertSendResult.Unavailable`: a limit, a server error or no connection) stays pending for up to five tries. Every other message is still tried once.
+- Post mail that the provider certainly didn't take (`AlertSendResult.Unavailable`: a limit, a 503 or no connection) stays pending for up to five tries. It is sent with the AWS SDK's own retries off (`AlertMessage.SingleAttempt`), because those could deliver it twice. Every other message works as before.
 
 **For M09 (043)**
 

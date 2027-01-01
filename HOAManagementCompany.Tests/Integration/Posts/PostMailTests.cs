@@ -313,6 +313,40 @@ public class PostMailTests(TestDatabaseFixture fixture) : PostsTestBase(fixture)
         Assert.Equal((2, 0, 1, 1), Progress(await SendAsync(s.Manager, s.CommunityId, next)));
     }
 
+    // Emails that wait tell the time as it is when they go out, and not after the event
+    [Fact]
+    public async Task AWaitingEmail_FollowsACorrection()
+    {
+        var s = await SetupAsync();
+        var year = Clock.UtcNow.Year + 1;
+        var post = Id(await AddAsync(s.Manager, s.CommunityId, "events", WithEmail(Event(startsAt: $"{year}-01-14T19:00"))));
+        Email.Unavailable = true;
+        await SendAsync(s.Manager, s.CommunityId, post);
+
+        (await PutAsync(s.Manager, s.CommunityId, "events", post, WithEmail(Event("Yearly meeting", $"{year}-01-14T18:00", version: 1)))).EnsureSuccessStatusCode();
+        Email.Unavailable = false;
+        await SendAsync(s.Manager, s.CommunityId, post);
+
+        var mail = Assert.Single(Email.Sent, m => m.Target == EmailOf(s.ResidentId));
+        Assert.Contains("Yearly meeting", mail.Subject);
+        Assert.Contains($"When: Jan 14, {year}, 6:00 PM EST", mail.Body);
+        Assert.DoesNotContain("7:00 PM", mail.Body);
+    }
+
+    [Fact]
+    public async Task AWaitingEmail_IsDropped_OnceTheEventHasStarted()
+    {
+        var s = await SetupAsync();
+        var starts = In(TimeSpan.FromHours(2));
+        var post = Id(await AddAsync(s.Manager, s.CommunityId, "events", WithEmail(Event(startsAt: Local(starts)))));
+        Clock.UtcNow = starts.AddMinutes(1);
+
+        (await RunJobAsync()).EnsureSuccessStatusCode();
+
+        Assert.Empty(SentTo(s.ResidentId));
+        Assert.Equal((1, 0, 1, 0), Progress((await GetJsonAsync(s.Manager, Posts(s.CommunityId, $"/events/{post}"))).GetProperty("emails")));
+    }
+
     // US3-AS4: archived after the emails were queued
     [Fact]
     public async Task ArchivingACommunity_StopsEmailsThatAreWaiting()

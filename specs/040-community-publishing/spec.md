@@ -104,7 +104,7 @@ As an editor, I ask residents if they're coming, and I see how many and who. As 
 - **An editor stops asking for answers**: residents can't answer any more. The answers are kept, and the people who are going still hear if the event changes.
 - **The community isn't Active yet**: editors can prepare and publish posts. Nobody is emailed, because nobody lives there yet, and posts from that time aren't emailed later.
 - **A resident has no email address, or its delivery fails**: the others still get theirs.
-- **The mail service is down or over its quota**: the emails wait and are tried again, up to five times each. A timeout isn't tried again, because that email may have arrived.
+- **The mail service is down or over its quota**: the emails wait and are tried again, up to five times each. They say what the post says when they go out, and are dropped once the event has started. After a timeout or a dropped connection an email isn't tried again, because it may have arrived.
 - **The email is unticked just after the post came out**: if its emails aren't queued yet, they are called off.
 - **The editor leaves the page while emails are going out**: the job sends the rest.
 - **The editor is a resident too**: they get the email like everyone else.

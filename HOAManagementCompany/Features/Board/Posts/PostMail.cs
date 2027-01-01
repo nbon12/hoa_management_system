@@ -67,6 +67,30 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
         (post.EmailedAt, post.EmailedCount) = (now, people.Count);
     }
 
+    /// <summary>
+    /// Writes the emails that are still waiting again, after the post was changed: they can wait out an outage for
+    /// hours, and must not tell people an old time. The caller saves, under the community lock.
+    /// </summary>
+    public async Task RefreshAsync(IPost post, CommunityTime time, CancellationToken ct)
+    {
+        var waiting = await db.OutboxMessages.Where(m => m.PostId == post.Id && m.Status == OutboxStatus.Pending
+            && (m.Kind == PostMailKinds.Announcement || m.Kind == PostMailKinds.Event)).ToListAsync(ct);
+        if (waiting.Count == 0)
+            return;
+        var (subject, body) = Render(post, await CommunityNameAsync(post.CommunityId, ct), time);
+        foreach (var message in waiting)
+        {
+            var to = JsonSerializer.Deserialize<AlertMessage>(message.PayloadJson)!.Target;
+            message.PayloadJson = JsonSerializer.Serialize(new AlertMessage(to, subject, body));
+        }
+    }
+
+    /// <summary>Gives up on waiting emails about events that have started: nobody can use them any more.</summary>
+    public Task<int> ExpireAsync(DateTimeOffset now, CancellationToken ct) =>
+        db.OutboxMessages.Where(m => m.Status == OutboxStatus.Pending && m.PostId != null
+                && db.CalendarEvents.Any(e => e.Id == m.PostId && e.EventDate <= now))
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.Status, OutboxStatus.Failed).SetProperty(m => m.LastError, "The event had started."), ct);
+
     /// <summary>Refuses an eleventh emailed post in any 24 hours that include this one's publishing time (FR-012).</summary>
     public async Task RequireWithinLimitAsync(IPost post, CancellationToken ct)
     {

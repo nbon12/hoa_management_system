@@ -21,6 +21,7 @@ public sealed class PostMailJob(ApplicationDbContext db, PostMail mail, OutboxDi
     public async Task<PostMailJobResult> RunAsync(CancellationToken ct)
     {
         var posts = await QueueDueAsync(db.Announcements, ct) + await QueueDueAsync(db.CalendarEvents, ct);
+        await mail.ExpireAsync(clock.GetUtcNow(), ct);
         var sent = await dispatcher.DispatchPostsAsync(null, Budget, ct);
         return new PostMailJobResult(posts, sent, await dispatcher.CountPendingPostsAsync(ct));
     }

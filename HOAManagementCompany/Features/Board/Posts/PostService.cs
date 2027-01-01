@@ -225,6 +225,8 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
                 post.Version++;
             (post.UpdatedAt, post.UpdatedByUserId) = (now, actor);
             await mail.RequireWithinLimitAsync(post, ct);
+            if (post.EmailedAt is not null)
+                await mail.RefreshAsync(post, time, ct);
             await mail.QueueAsync(post, time, now, ct);
             await db.SaveChangesAsync(ct);
             CompanyLog.PostChange(logger, actor, p.CommunityId, post.Id, typeof(T).Name, created ? "Added" : "Changed",

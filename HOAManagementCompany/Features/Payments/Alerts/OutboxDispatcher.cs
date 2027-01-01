@@ -175,7 +175,7 @@ public sealed class OutboxDispatcher(
 
         try
         {
-            return await provider.SendAsync(payload, ct);
+            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null }, ct);
         }
         catch (Exception ex)
         {
