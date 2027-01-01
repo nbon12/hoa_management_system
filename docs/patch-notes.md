@@ -6,6 +6,27 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Dues and charges, part 2: a late fee, if the community wants one (039) · [#485](https://github.com/nbon12/hoa_management_system/pull/485)
+
+Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 2. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
+
+**Behavior and contract changes**
+
+- Community settings has a new section, **Dues and late fees** (`…/settings/dues`), for Community Managers and Company Administrators. `GET` and `PUT /communities/{id}/dues`. New capability `ManageDues`.
+- The dues job adds one flat late fee for each month of dues that is still unpaid, in whole or in part, the chosen number of days after it was charged. Payments that are still clearing count as paid. It is off until someone turns it on.
+- Turning it on, raising the fee or cutting the days never reaches back to dues that were already charged.
+- `GET /property`: `lateFeeAmount` and `lateFeeGraceDays` are the community's rule, 0 when there is none. The property page says when there is no late fee. It lost the finance charge row and the "late fee timeline", which described charges nobody makes.
+
+**Overturned assumptions**
+
+- **`Property.LateFeeAmount`, `LateFeeGraceDays` and `FinanceChargeRate` decide nothing.** The rule is in `CommunityDuesSettings`. Drop the columns once no older revision runs.
+
+**Shared pieces to reuse**
+
+- `parseAmount` in `neko-hoa/src/app/shared/amount.ts` reads dollars as people type them.
+
+---
+
 ## 2027-01-01 · Dues and charges, part 1: homes are charged every month (039) · [#481](https://github.com/nbon12/hoa_management_system/pull/481)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
