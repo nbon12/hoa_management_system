@@ -519,14 +519,38 @@
             "Accountant"
           ],
           "flow": "charge-dues",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/board-home.html",
+          "artboard": "specs/044-board-overview/design/artboards/board-home.html",
           "states": [
             "default",
             "loading",
             "error",
             "denied",
             "empty",
-            "partial"
+            "partial",
+            "meaning",
+            "quiet",
+            "accountant",
+            "incomplete"
+          ]
+        },
+        {
+          "title": "My communities",
+          "routes": [
+            "/app/board/communities"
+          ],
+          "roles": [
+            "Community Manager",
+            "Board Member",
+            "Accountant"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/044-board-overview/design/artboards/my-communities.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty"
           ]
         }
       ]

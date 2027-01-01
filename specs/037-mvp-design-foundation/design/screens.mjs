@@ -4,7 +4,7 @@
 
 export default kit => {
   const { alert, button, card, choices, denied, dialog, empty, esc, facts, field, form, header, importPick,
-    importReview, link, list, loadError, loading, muted, noMatch, pill, plainTable, settings } = kit;
+    importReview, link, list, loadError, loading, muted, noMatch, pill, settings } = kit;
 
   const MANAGER = 'Community Manager';
   const brand = '<div class="shell__logo"><span class="logo-mark"></span><span class="hand" style="font-size:22px;font-weight:700">NekoHOA</span></div>';
@@ -19,10 +19,6 @@ export default kit => {
 
   // ── M09 notification settings ──────────────────────────────────────────────
   const toggles = (legend, items) => card(legend, `<div class="dlg-form">${choices(`Email me about`, items, { type: 'checkbox' })}</div>`);
-
-  // ── M10 board home ─────────────────────────────────────────────────────────
-  const tile = (label, value, note, action) => `<div class="card"><p>${esc(label)}</p><b>${esc(value)}</b><p class="muted">${esc(note)}</p>${action ? link(action) : ''}</div>`;
-  const tiles = (...t) => `<div class="ab-tiles">${t.join('')}</div>`;
 
   /** Only a Company Administrator may change the status (030 FR-010). */
   const setupSteps = (canActivate = true) => `<ol class="ab-history ab-steps">
@@ -65,13 +61,7 @@ export default kit => {
         ${card('Text messages', `<p>Payment alerts can also be sent by text.</p>${form({ submit: 'Turn on texts', cancel: '', fields: [field('Mobile number', { type: 'tel', help: 'I agree to receive SMS payment alerts from NekoHOA. Msg & data rates may apply. Reply STOP to opt out.' })] })}`)}`,
       states: [['saved', 'Saved', '<p role="status">✓ Announcements turned off. You won’t get the next one.</p>'], ['refused', "Couldn't save", alert("Couldn't save. New events is still off. Try again.")], ...loads('your settings')] }),
 
-    // M10
-    () => ({ file: 'board-home', title: 'Community home', area: 'board', nav: 'Community Home', role: 'Community Manager, Board Member, Accountant',
-      main: `${header('Willow Bend', { intro: '142 homes · managed since March 2021' })}
-        ${card('Needs attention', tiles(tile('Overdue violations', '1', 'Fix-by date has passed', 'See violations'), tile('Applications to vote on', '2', 'Oldest is due Jan 5, 2027', 'See applications'), tile('Homes that owe money', '3', '$1,025.00 in total', 'See balances')))}
-        ${card('Community numbers', plainTable(['Measure', 'Now', 'Last month'], [['Dues collected', '96%', '94%'], ['Homes with a resident account', '112 of 142', '104 of 142'], ['Open violations', '4', '6']]) + `<p class="muted">Updated Dec 31, 2026, 9:15 AM EST</p>`)}`,
-      states: [...loads('community numbers', empty('Willow Bend has no numbers yet.', 'They appear once homes are added and dues are charged.', [button('Go to homes')])),
-        ['partial', "One number can't be worked out", plainTable(['Measure', 'Now', 'Last month'], [['Dues collected', 'Not available: no dues were charged this month', '94%'], ['Open violations', '4', '6']])]] }),
+    // M10: drawn in specs/044-board-overview/design/screens.mjs
 
     // M11
     () => ({ file: 'portfolio', title: 'Portfolio', area: 'company', nav: 'Portfolio', role: 'Company Administrator',
