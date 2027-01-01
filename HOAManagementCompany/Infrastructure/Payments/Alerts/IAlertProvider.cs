@@ -8,10 +8,14 @@ namespace HOAManagementCompany.Infrastructure.Payments.Alerts;
 public sealed record AlertMessage(string Target, string? Subject, string Body);
 
 /// <summary>Outcome of a single delivery attempt. A rejection is terminal — never retried (FR-019).</summary>
-public sealed record AlertSendResult(bool Success, string? ProviderMessageId = null, string? Error = null)
+public sealed record AlertSendResult(
+    bool Success, string? ProviderMessageId = null, string? Error = null, bool RecipientOptedOut = false)
 {
     public static AlertSendResult Ok(string? providerMessageId = null) => new(true, providerMessageId);
     public static AlertSendResult Fail(string error) => new(false, null, error);
+
+    /// <summary>The recipient told the carrier or provider to stop, so the channel must be turned off (FR-031).</summary>
+    public static AlertSendResult OptedOut(string error) => new(false, null, error, RecipientOptedOut: true);
 }
 
 /// <summary>

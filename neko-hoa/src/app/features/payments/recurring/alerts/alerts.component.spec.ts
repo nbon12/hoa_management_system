@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/angular';
 import { PaymentAlertsComponent } from './alerts.component';
-import { PaymentsService, AlertPreferences } from '../../../../core/services/payments.service';
+import { PaymentsService, AlertPreferences, AlertPreferencesUpdate } from '../../../../core/services/payments.service';
 
 const OFF: AlertPreferences = { smsOptIn: false, emailOptIn: false, alertPhone: null };
 const ENROLLED_SMS: AlertPreferences = { smsOptIn: true, emailOptIn: true, alertPhone: '+19195551234' };
@@ -9,7 +9,7 @@ function mockPaymentsService(prefs: AlertPreferences = OFF): Partial<PaymentsSer
   return {
     getAlertPreferences:  jasmine.createSpy('getAlertPreferences').and.resolveTo(prefs),
     saveAlertPreferences: jasmine.createSpy('saveAlertPreferences')
-      .and.callFake((p: AlertPreferences) => Promise.resolve(p)),
+      .and.callFake((p: AlertPreferencesUpdate) => Promise.resolve({ ...prefs, ...p })),
   };
 }
 
@@ -93,6 +93,26 @@ describe('PaymentAlertsComponent', () => {
 
     const sent = (svc.saveAlertPreferences as jasmine.Spy).calls.mostRecent().args[0];
     expect(sent).toEqual({ smsOptIn: false, emailOptIn: false, alertPhone: null });
+  });
+
+  // A STOP reply can turn SMS off after this page loaded (US3 scenario 9).
+  it('sends only the changed channel, and shows SMS off when it was turned off meanwhile', async () => {
+    const { fixture, svc } = await renderComponent({ ...ENROLLED_SMS, emailOptIn: false });
+    const comp = fixture.componentInstance;
+    (svc.saveAlertPreferences as jasmine.Spy).and.resolveTo({ smsOptIn: false, emailOptIn: true, alertPhone: '+19195551234' });
+    comp.emailOptIn = true;
+
+    await comp.save();
+
+    const sent = (svc.saveAlertPreferences as jasmine.Spy).calls.mostRecent().args[0];
+    expect(sent).toEqual({ emailOptIn: true, alertPhone: '+19195551234' });
+    expect(comp.smsOptIn).toBeFalse();
+  });
+
+  it('tells a resident who replied STOP to text START before turning SMS on', async () => {
+    const { fixture } = await renderComponent(ENROLLED_SMS);
+    const consent = (fixture.nativeElement as HTMLElement).querySelector('#alert-sms-consent');
+    expect(consent?.textContent).toContain('text START');
   });
 
   it('surfaces a server error without throwing', async () => {

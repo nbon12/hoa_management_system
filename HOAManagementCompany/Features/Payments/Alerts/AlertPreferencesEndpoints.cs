@@ -11,8 +11,11 @@ namespace HOAManagementCompany.Features.Payments.Alerts;
 /// <summary>Current alert opt-in matrix for the signed-in owner. Phone is the owner's own (FR-013).</summary>
 public sealed record AlertPreferencesDto(bool SmsOptIn, bool EmailOptIn, string? AlertPhone);
 
-/// <summary>Desired opt-in state. SMS requires a phone (in the request or already on file).</summary>
-public sealed record UpdateAlertPreferencesRequest(bool SmsOptIn, bool EmailOptIn, string? AlertPhone);
+/// <summary>
+/// Desired opt-in state. A channel left out keeps its current state, so a page loaded before a STOP reply
+/// can't turn SMS back on by saving something else. SMS requires a phone (in the request or already on file).
+/// </summary>
+public sealed record UpdateAlertPreferencesRequest(bool? SmsOptIn, bool? EmailOptIn, string? AlertPhone);
 
 /// <summary>
 /// GET /payments/alert-preferences — returns the owner's current opt-in flags + alert phone.
@@ -65,7 +68,9 @@ public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDb
         if (owner is null) { await SendNotFoundAsync(ct); return; }
 
         var phone = string.IsNullOrWhiteSpace(req.AlertPhone) ? owner.AlertPhone : req.AlertPhone.Trim();
-        if (req.SmsOptIn && string.IsNullOrWhiteSpace(phone))
+        var sms = req.SmsOptIn ?? owner.AlertSmsOptIn;
+        var email = req.EmailOptIn ?? owner.AlertEmailOptIn;
+        if (sms && string.IsNullOrWhiteSpace(phone))
         {
             AddError(r => r.AlertPhone, "A phone number is required to enable SMS alerts.");
             await SendErrorsAsync(422, ct);   // matches the global validation status (Program.cs Errors.StatusCode).
@@ -74,13 +79,13 @@ public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDb
 
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
 
-        if (req.SmsOptIn != owner.AlertSmsOptIn)
-            AppendConsent(owner, "sms", req.SmsOptIn, ip);
-        if (req.EmailOptIn != owner.AlertEmailOptIn)
-            AppendConsent(owner, "email", req.EmailOptIn, ip);
+        if (sms != owner.AlertSmsOptIn)
+            AppendConsent(owner, "sms", sms, ip);
+        if (email != owner.AlertEmailOptIn)
+            AppendConsent(owner, "email", email, ip);
 
-        owner.AlertSmsOptIn = req.SmsOptIn;
-        owner.AlertEmailOptIn = req.EmailOptIn;
+        owner.AlertSmsOptIn = sms;
+        owner.AlertEmailOptIn = email;
         owner.AlertPhone = phone;
         owner.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);

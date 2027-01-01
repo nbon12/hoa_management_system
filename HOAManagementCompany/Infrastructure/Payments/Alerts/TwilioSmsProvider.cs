@@ -17,6 +17,7 @@ public sealed class TwilioSmsProvider(IOptions<TwilioOptions> options, ILogger<T
     : IAlertProvider
 {
     private const string OptOutSuffix = " Reply STOP to unsubscribe.";
+    private const int RecipientUnsubscribed = 21610;
     private readonly TwilioOptions _options = options.Value;
 
     public string Channel => "sms";
@@ -46,6 +47,11 @@ public sealed class TwilioSmsProvider(IOptions<TwilioOptions> options, ILogger<T
                 from: new PhoneNumber(_options.FromNumber),
                 body: body);
             return AlertSendResult.Ok(sent.Sid);
+        }
+        catch (Twilio.Exceptions.ApiException ex) when (ex.Code == RecipientUnsubscribed)
+        {
+            logger.LogInformation("Twilio refused an SMS: the recipient has replied STOP");
+            return AlertSendResult.OptedOut("The recipient has replied STOP (Twilio 21610).");
         }
         catch (Exception ex)
         {

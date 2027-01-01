@@ -12,6 +12,8 @@ public sealed class FakeAlertProvider(string channel) : IAlertProvider
     public string Channel { get; } = channel;
     public bool IsConfigured { get; set; } = true;
     public bool RejectSends { get; set; }
+    /// <summary>Refuses sends the way Twilio does once the recipient has replied STOP.</summary>
+    public bool RecipientOptedOut { get; set; }
     /// <summary>How long a send takes, to hold two dispatchers in it at once.</summary>
     public TimeSpan SendDelay { get; set; }
     /// <summary>Sends begun, finished or not.</summary>
@@ -22,6 +24,7 @@ public sealed class FakeAlertProvider(string channel) : IAlertProvider
     {
         if (RejectSends) return AlertSendResult.Fail("forced rejection");
         Started++;
+        if (RecipientOptedOut) return AlertSendResult.OptedOut("recipient replied STOP");
         if (SendDelay > TimeSpan.Zero) await Task.Delay(SendDelay, ct);
         lock (Sent) Sent.Add(message);
         return AlertSendResult.Ok($"fake_{Sent.Count}");

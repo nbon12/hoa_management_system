@@ -19,6 +19,7 @@ public sealed class OutboxDispatcher(
     ApplicationDbContext db,
     IEnumerable<IAlertProvider> providers,
     PaymentMetrics metrics,
+    SmsOptOutService optOuts,
     ILogger<OutboxDispatcher> logger)
 {
     private const int BatchSize = 100;
@@ -101,6 +102,9 @@ public sealed class OutboxDispatcher(
             msg.Status = OutboxStatus.Failed;
             msg.LastError = Truncate(result.Error ?? "send rejected");
             logger.LogWarning("Outbox message {Id} ({Kind}) failed: {Error}", msg.Id, msg.Kind, msg.LastError);
+            // The reply itself may never reach us, so a refused send also turns the channel off (FR-031).
+            if (result.RecipientOptedOut && channel == "sms")
+                await optOuts.OptOutAsync(JsonSerializer.Deserialize<AlertMessage>(msg.PayloadJson)!.Target, result.Error!, ct);
         }
 
         metrics.RecordAlertSent(channel, result.Success);
@@ -110,6 +114,11 @@ public sealed class OutboxDispatcher(
 
     private async Task<AlertSendResult> AttemptAsync(OutboxMessage msg, string channel, CancellationToken ct)
     {
+        // A text queued before a STOP must not go out after it (FR-031: the opt-out is immediate).
+        if (channel == "sms" && msg.OwnerId is not null
+            && !await db.Owners.AnyAsync(o => o.Id == msg.OwnerId && o.AlertSmsOptIn, ct))
+            return AlertSendResult.Fail("The recipient has turned SMS alerts off.");
+
         var provider = providers.FirstOrDefault(p => p.Channel == channel);
         if (provider is null || !provider.IsConfigured)
             return AlertSendResult.Fail($"No configured provider for channel '{channel}'.");

@@ -82,21 +82,34 @@ public sealed class TwilioOptions
     /// <summary>
     /// Test-credential Auth Token (Stage 2 sandbox, 007). When set and <see cref="ApiKeySid"/> is
     /// empty, the adapter authenticates with <c>Init(AccountSid, AuthToken)</c> basic auth so Twilio
-    /// honors magic numbers (test mode). Empty in production, where API-key auth is used.
+    /// honors magic numbers (test mode). In production API-key auth is used for sending, and this token
+    /// is set only to verify inbound replies (<see cref="InboundSmsUrl"/>).
     /// </summary>
     public string AuthToken { get; set; } = string.Empty;
 
     /// <summary>
-    /// Configured when an account + from-number plus a usable auth pair are present. Production uses
-    /// API-key auth (<see cref="ApiKeySid"/> + <see cref="ApiKeySecret"/>); the Stage 2 sandbox uses
-    /// basic auth (<see cref="AuthToken"/>). Either pair satisfies the adapter — mirror its auth
-    /// selection so an Auth-Token-only test credential isn't reported as "not configured".
+    /// The public URL Twilio posts replies to, exactly as entered in the Twilio console: it is part of
+    /// what Twilio signs. Inbound SMS is off until this and <see cref="AuthToken"/> are both set.
     /// </summary>
+    public string InboundSmsUrl { get; set; } = string.Empty;
+
+    public bool InboundSmsEnabled =>
+        !string.IsNullOrWhiteSpace(InboundSmsUrl) && !string.IsNullOrWhiteSpace(AuthToken);
+
+    /// <summary>
+    /// Whether the auth the adapter would send with is complete. Production uses API-key auth
+    /// (<see cref="ApiKeySid"/> + <see cref="ApiKeySecret"/>). The Stage 2 sandbox, with no API key, uses
+    /// basic auth (<see cref="AuthToken"/>). A token that is there for inbound replies doesn't make up for a
+    /// missing API-key secret.
+    /// </summary>
+    public bool HasSendingAuth =>
+        !string.IsNullOrWhiteSpace(string.IsNullOrWhiteSpace(ApiKeySid) ? AuthToken : ApiKeySecret);
+
+    /// <summary>Configured when an account + from-number plus a usable auth pair are present.</summary>
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(AccountSid)
         && !string.IsNullOrWhiteSpace(FromNumber)
-        && ((!string.IsNullOrWhiteSpace(ApiKeySid) && !string.IsNullOrWhiteSpace(ApiKeySecret))
-            || !string.IsNullOrWhiteSpace(AuthToken));
+        && HasSendingAuth;
 }
 
 /// <summary>
