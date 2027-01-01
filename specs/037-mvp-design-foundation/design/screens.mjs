@@ -17,20 +17,6 @@ export default kit => {
     ['denied', 'Not allowed', denied()],
   ];
 
-  // ── M04 dues and charges ───────────────────────────────────────────────────
-  const ledger = {
-    title: 'Ledger', noun: 'entries', total: 6,
-    columns: [{ label: 'Entry' }, { label: 'Date' }, { label: 'Entered by' }, { label: 'Amount', num: true }, { label: 'Balance', num: true }],
-    rows: [
-      ['Late fee', 'Dec 16, 2026', 'Automatic', '$25.00', '$235.00'],
-      ['December dues', 'Dec 1, 2026', 'Automatic', '$185.00', '$210.00'],
-      ['Lost gate key', 'Nov 16, 2026', 'Rosa Valdez', '$25.00', '$25.00'],
-      ['Credit: pool closed', 'Nov 10, 2026', 'Rosa Valdez', '−$20.00', '$0.00'],
-      ['Check 1042', 'Nov 9, 2026', 'Rosa Valdez', '−$165.00', '$20.00'],
-      ['November dues', 'Nov 1, 2026', 'Automatic', '$185.00', '$185.00'],
-    ],
-  };
-
   // ── M09 notification settings ──────────────────────────────────────────────
   const toggles = (legend, items) => card(legend, `<div class="dlg-form">${choices(`Email me about`, items, { type: 'checkbox' })}</div>`);
 
@@ -49,34 +35,7 @@ export default kit => {
   return [
     // M03: drawn in specs/038-properties-and-owners/design/screens.mjs
 
-    // M04
-    () => ({ file: 'balances', title: 'Balances', area: 'board', nav: 'Balances', role: 'Community Manager; Board Member and Accountant can look but not change',
-      main: `${header('Balances', { intro: 'What each home owes today.' })}${list({ title: 'Homes', noun: 'homes', search: 'Address or owner', total: 3,
-        filters: [['Owes money', 3, true], ['Paid up', 135], ['In credit', 4], ['All', 142]],
-        columns: [{ label: 'Home', sort: 'none' }, { label: 'Owner' }, { label: 'Last payment' }, { label: 'Oldest unpaid' }, { label: 'Balance', num: true, sort: 'descending' }],
-        rows: [[link('3 Harbor Court, Unit B'), 'Juniper Holdings LLC', 'Sep 15, 2026', 'Oct 15, 2026', '$770.00'], [link('14 Lantern Way'), 'Theo and Ana Lindqvist', 'Nov 9, 2026', 'Nov 16, 2026', '$235.00'], [link('16 Lantern Way'), 'Priya Raman', 'Dec 2, 2026', 'Dec 1, 2026', '$20.00']] })}`,
-      states: [...loads('balances', empty('No homes to show balances for yet.', 'Add homes first. Each one starts at $0.00.', [button('Go to homes')])),
-        ['no-match', 'Nothing matches', noMatch('homes')]] }),
-    () => ({ file: 'home-ledger', title: "A home's ledger", area: 'board', nav: 'Balances', role: 'Community Manager; Board Member and Accountant can look but not change',
-      main: `${header('14 Lantern Way', { crumbs: ['Balances', '14 Lantern Way'], intro: 'Theo and Ana Lindqvist · owes $235.00', actions: [button('Record a check'), button('Add a credit'), primary('Add a charge')] })}${list(ledger)}`,
-      states: [
-        ['confirm', 'Add a charge', dialog({ title: 'Add a charge to 14 Lantern Way?', confirm: 'Add charge',
-          happens: ['The balance goes up by the amount you enter.', "It shows on the owner's statement with this description."], note: ["Entries can't be edited or deleted. To correct one, add a credit."],
-          body: field('Amount', { value: '75.00', help: 'In dollars.' }) + field('Description', { value: 'Replacement gate key', help: 'The owner sees this.' }) + field('Reason', { type: 'textarea', help: "For the record. The owner doesn't see it.", error: 'Enter a reason.' }) })],
-        ['saved', 'Added', alert('A $75.00 charge was added to 14 Lantern Way. It now owes $310.00.', 'success')],
-        ['record-check', 'Record a check', dialog({ title: 'Record a check for 14 Lantern Way?', confirm: 'Record check', happens: ['The balance goes down by the amount of the check.'],
-          body: field('Amount', { value: '235.00', help: 'In dollars.' }) + field('Check number', { value: '1043' }) + field('Date received', { type: 'date', value: '2026-12-30' }) })],
-        ['refused', 'The server refuses', dialog({ title: 'Add a charge to 14 Lantern Way?', refusal: "This home was retired, so it can't be charged." })],
-        ...loads('this ledger', empty('Nothing has been charged or paid yet.', 'The first dues are charged on January 1, 2027.')),
-      ] }),
-    () => ({ file: 'dues-settings', title: 'Dues and late fees', area: 'board', nav: 'Community settings', role: 'Community Manager, Company Administrator',
-      main: settings('Dues and late fees', card('Late fees', form({ submit: 'Save', cancel: '', fields: [
-        choices('Charge a late fee?', [['No', false], ['Yes', true, "Added to a home that hasn't paid its dues in time."]]),
-        field('Days after the due day', { type: 'number', value: '15', help: '1 to 60 days.' }), field('Late fee', { value: '25.00', help: 'In dollars, once for each missed month.' })] }))
-        + card('Monthly dues', `<p>142 homes are charged $26,765.00 a month in total, each on its own due day.</p><p>${link('Change dues for a home')}</p>`)),
-      states: [['saved', 'Saved', alert('Late fees saved. The next one can be charged on January 16, 2027.', 'success')],
-        ['invalid', 'Something to fix', form({ submit: 'Save', cancel: '', errors: ['Days must be 1 to 60.'], fields: [field('Days after the due day', { type: 'number', value: '90', error: 'Days must be 1 to 60.' })] })],
-        ...loads('dues and late fees')] }),
+    // M04: drawn in specs/039-assessments-and-charges/design/screens.mjs
 
     // M06: drawn in specs/040-community-publishing/design/screens.mjs
 
