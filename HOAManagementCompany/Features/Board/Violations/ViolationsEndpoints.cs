@@ -37,7 +37,8 @@ public class ViolationsListEndpoint(ViolationQueries queries, ICommunityScopeRes
         BoardHttp.NoStore(HttpContext);
         if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ViewViolations, ScopeOperation.Read, ct), ct))
             return;
-        var page = await queries.ListAsync(req, ct);
+        var canManage = await scope.CanAccessAsync(User, req.CommunityId, CommunityCapability.ManageViolations, ct);
+        var page = await queries.ListAsync(req, canManage, ct);
         CompanyLog.AssociationDataAccess(logger, HomeService.Actor(User), req.CommunityId, "communities/violations", clock.GetUtcNow());
         await SendOkAsync(page, ct);
     }

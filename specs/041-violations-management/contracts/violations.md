@@ -20,7 +20,7 @@ All routes start with `/api/v1/communities/{communityId}/violations`. Reading ne
 
 | Route | Body and query | Answer |
 |---|---|---|
-| `GET /` | `search` (100 characters); `filter` = `open` (default), `overdue`, `saysFixed`, `closed`, `all`; `sort` = `fixBy` (default), `title`, `home`; `dir` = `asc` (default) or `desc`; `limit` (default 25, at most 100); `offset` | `{ items: ViolationRow[], total, limit, offset, counts: { open, overdue, saysFixed, closed, all }, timeZoneId }` |
+| `GET /` | `search` (100 characters); `filter` = `open` (default), `overdue`, `saysFixed`, `closed`, `all`; `sort` = `fixBy` (default), `title`, `home`; `dir` = `asc` (default) or `desc`; `limit` (default 25, at most 100); `offset` | `{ items: ViolationRow[], total, limit, offset, counts: { open, overdue, saysFixed, closed, all }, canManage, timeZoneId }` |
 | `POST /` | Form data: `id`, `homeId`, `category`, `title`, `ruleCited`, `description`, `fixBy`, and up to 10 files named `photos` | 201 `Violation` |
 | `GET /{id}` | | `Violation` |
 | `POST /{id}/messages` | `{ id, message }` | `Violation` |

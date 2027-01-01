@@ -297,7 +297,9 @@ public class RecordViolationTests(TestDatabaseFixture fixture) : ViolationsTestB
         var s = await SetupAsync();
         var v = await RecordAsync(s.Manager, s.CommunityId, Violation(s.HomeId), ("front.jpg", Jpeg));
 
-        Assert.Equal(["Fence needs repair"], await TitlesAsync(s.Board, Staff(s.CommunityId)));
+        var list = await GetJsonAsync(s.Board, Staff(s.CommunityId));
+        Assert.Equal(("Fence needs repair", false), (Text(list.GetProperty("items")[0], "title"), list.GetProperty("canManage").GetBoolean()));
+        Assert.True((await GetJsonAsync(s.Manager, Staff(s.CommunityId))).GetProperty("canManage").GetBoolean());
         var seen = await GetJsonAsync(s.Board, Staff(s.CommunityId, $"/{Id(v)}"));
         Assert.Equal((false, "sent"), (seen.GetProperty("canManage").GetBoolean(), Text(Entries(seen)[0], "email")));
         Assert.Equal(HttpStatusCode.OK, (await s.Board.GetAsync(Staff(s.CommunityId, $"/{Id(v)}/photos/{PhotoIds(v)[0]}"))).StatusCode);
