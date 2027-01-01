@@ -18,10 +18,10 @@
 
 ## Slice 3: forms, confirmation, import (adds US3 to US5)
 
-- [ ] T009 Form field and edit form, with tests and stories
-- [ ] T010 Confirm dialog, with tests and stories
-- [ ] T011 File import, with tests and stories
-- [ ] T012 Patch notes, and a note on the MVP board
+- [x] T009 Form field and edit form, with tests and stories
+- [x] T010 Confirm dialog, with tests and stories
+- [x] T011 File import, with tests and stories
+- [x] T012 Patch notes, and a note on the MVP board
 
 ## Tests per scenario
 
@@ -32,3 +32,7 @@
 | US1-AS5 | `neko-hoa/design-tests/artboards.spec.ts`, "a new spec's artboards are found with no change to the checks" |
 | US2-AS1 to AS6 | `neko-hoa/src/app/shared/patterns/list-table.component.spec.ts` and `neko-hoa/src/app/shared/patterns/state-panel.component.spec.ts`, by scenario number |
 | US2, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Patterns/List table …" and "Patterns/State panel …" |
+| US3-AS1 to AS4 | `neko-hoa/src/app/shared/patterns/form.component.spec.ts`, by scenario number |
+| US4-AS1 to AS4 | `neko-hoa/src/app/shared/patterns/confirm-dialog.component.spec.ts`, by scenario number, and for AS3 also `neko-hoa/design-tests/confirm-dialog.spec.ts` with real Esc presses |
+| US5-AS1 to AS5 | `neko-hoa/src/app/shared/patterns/file-import.component.spec.ts`, by scenario number |
+| US3 to US5, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Patterns/Edit form …", "Patterns/Confirm dialog …" and "Patterns/File import …" |
