@@ -89,6 +89,20 @@ public sealed class RecurringDraftService(
     }
 
     /// <summary>
+    /// The preview for a schedule that is being saved. The resident accepts the amount it shows, so a draft so soon
+    /// that no notice may come before it takes no more than that. The caller saves.
+    /// </summary>
+    public async Task<DraftPreview> PreviewSavedAsync(RecurringPayment r, DateOnly today, CancellationToken ct = default)
+    {
+        (r.NoticePeriod, r.NoticeGross) = (null, null);
+        var preview = await PreviewAsync(r, today, ct);
+        var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
+        if (preview.NextDraftDate.DayNumber - today.DayNumber <= config.VariableNoticeLeadDays)
+            (r.NoticePeriod, r.NoticeGross) = (preview.NextDraftDate.ToString("yyyy-MM"), preview.Gross);
+        return preview;
+    }
+
+    /// <summary>
     /// When the last draft run of a UTC day starts (infra/modules/environment/scheduler.tf). After it, a
     /// schedule due today waits for next month, and the resident must be told so.
     /// </summary>
@@ -150,7 +164,10 @@ public sealed class RecurringDraftService(
                 continue;
             }
 
-            var gross = AtMostAnnounced(r, await ResolveGrossAsync(r, ct), period);
+            var owed = await ResolveGrossAsync(r, ct);
+            var gross = AtMostAnnounced(r, owed, period);
+            r.LimitedOn = gross < owed ? asOf : null;
+            await db.SaveChangesAsync(ct);
             // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
             // that resident was told their first draft is next month, so a retry must not charge them today.
             var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;
