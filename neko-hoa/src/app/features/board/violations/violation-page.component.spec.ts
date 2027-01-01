@@ -124,6 +124,34 @@ describe('ViolationPageComponent (041 US1, US3)', () => {
     expect(toasts()[1]).toBe('“Fence needs repair” is open again. The owner was emailed.');
   });
 
+  it('US3-AS3: closes it with a note, and says the owner was emailed', async () => {
+    const r = await open();
+    await press(r, 'Close violation');
+    fireEvent.input(screen.getByLabelText(/^Note to the owner/), { target: { value: 'Thank you.' } });
+    svc.act.and.resolveTo(CLOSED);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close violation' }));
+    await settle(r);
+    expect(sent().slice(2)).toEqual(['close', { version: 3, note: 'Thank you.' }]);
+    expect(toasts()).toEqual(['“Fence needs repair” is closed. The owner was emailed.']);
+    expect(screen.getByText('Jan 9, 2027')).toBeTruthy();
+  });
+
+  it('US3-AS5: names the author and time of every status change, whoever made it', async () => {
+    await open(violationDetail({
+      photos: [],
+      entries: [
+        entry('reopened', '2027-01-12T16:30:00Z', { authorName: 'Ana Ruiz', fixBy: '2027-02-01', text: 'It fell down' }),
+        entry('closed', '2027-01-09T15:00:00Z', { authorName: 'Sam Okafor', text: 'Thank you.' }),
+        { ...RECORDED, authorName: 'Rosa Valdez' },
+      ],
+    }));
+    expect(entries().map(e => e.slice(0, 2))).toEqual([
+      ['Violation reopened, to fix by Feb 1, 2027', 'Ana Ruiz · Jan 12, 2027, 11:30 AM EST · Email sent to the owner'],
+      ['Violation closed', 'Sam Okafor · Jan 9, 2027, 10:00 AM EST · Email sent to the owner'],
+      ['Violation recorded, to fix by Jan 8, 2027', 'Rosa Valdez · Dec 16, 2026, 10:01 AM EST · Email sent to the owner'],
+    ]);
+  });
+
   it('US3-AS6: when it changed meanwhile, shows what is new and keeps what was typed', async () => {
     const r = await open();
     await press(r, 'Change the date');

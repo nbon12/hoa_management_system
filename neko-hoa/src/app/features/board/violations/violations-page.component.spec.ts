@@ -55,6 +55,15 @@ describe('ViolationsPageComponent (041 US1)', () => {
     expect(svc.list.calls.mostRecent().args[1]?.search).toBe('fence');
   });
 
+  it('US1-AS6: sorts by title, and turns the date order around', async () => {
+    const r = await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Fix by' }));
+    expect(svc.list.calls.mostRecent().args[1]).toEqual({ filter: 'open', search: '', sort: 'fixBy', dir: 'desc', offset: 0 });
+    await settle(r);
+    fireEvent.click(screen.getByRole('button', { name: 'Violation' }));
+    expect(svc.list.calls.mostRecent().args[1]).toEqual({ filter: 'open', search: '', sort: 'title', dir: 'asc', offset: 0 });
+  });
+
   it('US1-AS7: offers a manager to record one, and a board member nothing', async () => {
     await open();
     expect(screen.getByRole('link', { name: 'Record a violation' }).getAttribute('href')).toBe('/app/board/violations/new');
