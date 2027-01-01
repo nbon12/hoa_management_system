@@ -25,6 +25,7 @@ produces (FR-007e, FR-012).
 | `OwnerId` | `Guid` | No | FK → `Owners.Id` |
 | `StripePaymentIntentId` | `string` | Yes | `pi_...`; null for setup-only |
 | `StripeChargeId` | `string` | Yes | `ch_...` |
+| `PaidByUserId` | `string` FK → `AspNetUsers` | Yes | Resident who paid, or who enrolled the schedule; gets the receipt. Null on older rows, or once that account is deleted |
 | `GrossAmount` | `decimal(10,2)` | No | Principal before fee (FR-004b) |
 | `FeeAmount` | `decimal(10,2)` | No | Convenience fee / surcharge; 0 for ACH |
 | `Total` | `decimal(10,2)` | No | `GrossAmount + FeeAmount`; amount charged |

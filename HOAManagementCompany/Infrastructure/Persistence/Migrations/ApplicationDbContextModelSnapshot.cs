@@ -2029,6 +2029,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PaidByUserId")
+                        .HasColumnType("text");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2074,6 +2077,8 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("PaidByUserId");
 
                     b.HasIndex("PropertyId");
 
@@ -3506,6 +3511,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("PaidByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("HOAManagementCompany.Domain.Entities.Property", "Property")
                         .WithMany()

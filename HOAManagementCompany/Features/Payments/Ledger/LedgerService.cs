@@ -1,5 +1,6 @@
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -76,15 +77,15 @@ public sealed class LedgerService(ApplicationDbContext db)
     /// credit, guarded by a unique index (018 FR-B2). A later re-credit of the same transaction
     /// (e.g. a won dispute) passes <see cref="LedgerEntryType.Credit"/>.
     /// </remarks>
-    public Task<LedgerEntry> AddPaymentAsync(
+    public async Task<LedgerEntry> AddPaymentAsync(
         Guid propertyId, Guid transactionId, decimal amount, string description,
         DateOnly? entryDate = null, string? documentNumber = null,
         LedgerEntryType entryType = LedgerEntryType.Payment, CancellationToken ct = default) =>
-        AppendAsync(new LedgerEntry
+        await AppendAsync(new LedgerEntry
         {
             PropertyId = propertyId,
             TransactionId = transactionId,
-            EntryDate = entryDate ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            EntryDate = entryDate ?? await db.CommunityDateAsync(propertyId, DateTimeOffset.UtcNow, ct),
             DocumentNumber = documentNumber,
             Description = description,
             PaymentAmount = amount,
@@ -95,14 +96,14 @@ public sealed class LedgerService(ApplicationDbContext db)
     /// Adds a compensating charge entry (refund, reversal, chargeback, returned-payment/NSF fee,
     /// adjustment) — the append-only correction for a reversal of funds (FR-014a/b/c/d).
     /// </summary>
-    public Task<LedgerEntry> AddCompensatingChargeAsync(
+    public async Task<LedgerEntry> AddCompensatingChargeAsync(
         Guid propertyId, Guid? transactionId, decimal amount, LedgerEntryType type, string description,
         string? documentNumber = null, CancellationToken ct = default) =>
-        AppendAsync(new LedgerEntry
+        await AppendAsync(new LedgerEntry
         {
             PropertyId = propertyId,
             TransactionId = transactionId,
-            EntryDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            EntryDate = await db.CommunityDateAsync(propertyId, DateTimeOffset.UtcNow, ct),
             DocumentNumber = documentNumber,
             Description = description,
             ChargeAmount = amount,
