@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Replying STOP turns SMS alerts off · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Replying STOP turns SMS alerts off · [#461](https://github.com/nbon12/hoa_management_system/pull/461)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US3 scenarios 7 and 8, FR-031. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); part 3 of [#277](https://github.com/nbon12/hoa_management_system/issues/277).
 
