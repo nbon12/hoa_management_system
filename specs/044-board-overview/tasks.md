@@ -24,12 +24,12 @@
 
 ## Slice 4: My Communities (US4)
 
-- [ ] T012 The list from the shared table, with roles in words, paging and an error state (FR-011)
-- [ ] T013 End-to-end journey from My Communities to a waiting item (SC-004)
+- [x] T012 The list from the shared table, with roles in words, paging and an error state (FR-011)
+- [x] T013 End-to-end journey from My Communities to a waiting item (SC-004)
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration/Board/Home/BoardHomeTests.cs`. `Page` is `neko-hoa/src/app/features/board/community-home/community-home.component.spec.ts`, whose tests name the scenario.
+Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration/Board/Home/BoardHomeTests.cs`. `Page` is `neko-hoa/src/app/features/board/community-home/community-home.component.spec.ts`, whose tests name the scenario. `Mine` is `neko-hoa/src/app/features/board/communities/communities.component.spec.ts`, and `MyCommunitiesEndpointTests` is in `HOAManagementCompany.Tests/Integration/Board/`.
 
 | Scenario | Test |
 |---|---|
@@ -51,5 +51,12 @@ Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration
 | US3-AS1 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
 | US3-AS2 | `Home.TheOverview_IsTheCommunitysOwnRecord`, its empty fields; `Page` |
 | US3-AS3, US3-AS4 | `Page` |
+| US4-AS1 | `Mine`; `MyCommunitiesEndpointTests.TwoRolesInOneCommunity_AreOneRow_AndOnlyWhatIServeInIsListed`; `neko-hoa/e2e/board-home.spec.ts`, which lands on Community Home |
+| US4-AS2 | `Mine`; `MyCommunitiesEndpointTests.TwoRolesInOneCommunity_AreOneRow_AndOnlyWhatIServeInIsListed` |
+| US4-AS3 | `Mine`; `MyCommunitiesEndpointTests.Pagination_LimitAndOffset_AreHonoured` |
+| US4-AS4 | `Mine` |
+| US4-AS5 | `neko-hoa/src/app/core/services/board-navigation.service.spec.ts`, "omits My Communities at exactly 1 community" |
+
+SC-004 is `neko-hoa/e2e/board-home.spec.ts`.
 
 Edge cases: shares in `HOAManagementCompany.Tests/Unit/CommunityFiguresTests.cs`, the community's clock in `Home.TodayAndThisMonth_FollowTheCommunitysClock`, and an archived community in US1-AS4's test.

@@ -6,6 +6,18 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Board home, part 3: My communities (044) · [#PRNUM3](https://github.com/nbon12/hoa_management_system/pull/PRNUM3)
+
+Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440) and [#180](https://github.com/nbon12/hoa_management_system/issues/180).
+
+**Behavior and contract changes**
+
+- My communities (`/app/board/communities`) lists every community a person serves in, 25 a page. It stopped at the first 25. Roles are in words, and a list that can't be loaded says so, where it used to say that there is no membership.
+- Each community is now a link, `/app/board/home?community=<id>`, not a button.
+- `GET /me/communities` and the count behind the "My Communities" menu entry leave out the Resident role, which gives no access to board mode.
+
+---
+
 ## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#PRNUM2](https://github.com/nbon12/hoa_management_system/pull/PRNUM2)
 
 Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Design: [screens.mjs](../specs/044-board-overview/design/screens.mjs).

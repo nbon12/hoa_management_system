@@ -103,4 +103,33 @@ public class MyCommunitiesEndpointTests(TestDatabaseFixture fixture) : BoardTest
         Assert.Equal(1, body.GetProperty("offset").GetInt32());
         Assert.Single(body.GetProperty("items").EnumerateArray());
     }
+
+    // 044 US4-AS1, US4-AS2: one row per community I serve in, with every role that is in effect.
+    [Fact]
+    public async Task TwoRolesInOneCommunity_AreOneRow_AndOnlyWhatIServeInIsListed()
+    {
+        string email;
+        Guid both, setup;
+        using (var scope = NewScope())
+        {
+            var db = Db(scope);
+            both = await CreateCommunityAsync(db);
+            setup = await CreateCommunityAsync(db, CommunityStatus.Onboarding);
+            var (userId, e, _) = await CreateUserWithPropertyAsync(db, both);
+            email = e;
+            await AddMembershipAsync(db, userId, both, CommunityRole.CommunityManager);
+            await AddMembershipAsync(db, userId, both, CommunityRole.BoardMember);
+            await AddMembershipAsync(db, userId, both, CommunityRole.Accountant, endDate: Today.AddDays(-1));
+            await AddMembershipAsync(db, userId, setup, CommunityRole.Accountant);
+            await AddMembershipAsync(db, userId, await CreateCommunityAsync(db), CommunityRole.Resident);
+            await AddMembershipAsync(db, userId, await CreateCommunityAsync(db, CommunityStatus.Archived), CommunityRole.BoardMember);
+        }
+
+        await LoginAsync(email);
+        var body = await GetAsync();
+
+        Assert.Equal(2, body.GetProperty("total").GetInt32());
+        Assert.Equal(new[] { (both, "BoardMember/CommunityManager", "Active"), (setup, "Accountant", "Onboarding") }.OrderBy(c => c.Item1),
+            body.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("id").GetGuid(), i.GetProperty("role").GetString()!, i.GetProperty("status").GetString()!)).OrderBy(c => c.Item1));
+    }
 }

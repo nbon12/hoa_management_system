@@ -119,9 +119,9 @@ export class BoardNavigationService {
     return BoardNavigationService.buildNav({ roles, communityCount: communityIds.length, anyRoles });
   });
 
-  /** 030 FR-036b: memberships in Archived communities confer nothing and are not counted. */
+  /** 030 FR-036b: memberships in Archived communities, and the Resident role, confer nothing here and are not counted. */
   private memberships(): CommunityMembershipSummary[] {
-    return (this.auth.user()?.memberships ?? []).filter(m => m.communityStatus !== 'Archived');
+    return (this.auth.user()?.memberships ?? []).filter(m => m.communityStatus !== 'Archived' && m.role !== RESIDENT_ROLE);
   }
 
   private distinctCommunityIds(memberships: CommunityMembershipSummary[]): string[] {
