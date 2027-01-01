@@ -56,9 +56,9 @@ The shell picks its side menu from the address, so each of these pages also has 
 
 | Chunk | Screen | Address | Flow | Artboard |
 |---|---|---|---|---|
-| M03 | Homes and owners | `…/settings/homes` | [Add homes](./flows.md#add-homes) | [homes](./artboards/homes.html) |
-| M03 | Add or edit a home | `…/settings/homes/new`, `…/settings/homes/:homeId` | [Add homes](./flows.md#add-homes) | [home-form](./artboards/home-form.html) |
-| M03 | Import homes | `…/settings/homes/import` | [Add homes](./flows.md#add-homes) | [homes-import](./artboards/homes-import.html) |
+| M03 | Homes and owners | `…/settings/homes` | [Add homes](./flows.md#add-homes) | [homes](../../038-properties-and-owners/design/artboards/homes.html) |
+| M03 | Add or edit a home | `…/settings/homes/new`, `…/settings/homes/:homeId` | [Add homes](./flows.md#add-homes) | [home-form](../../038-properties-and-owners/design/artboards/home-form.html) |
+| M03 | Import homes | `…/settings/homes/import` | [Add homes](./flows.md#add-homes) | [homes-import](../../038-properties-and-owners/design/artboards/homes-import.html) |
 | M04 | Balances | `/app/board/balances` | [Charge dues](./flows.md#charge-dues) | [balances](./artboards/balances.html) |
 | M04 | A home's ledger | `/app/board/balances/:homeId` | [Charge dues](./flows.md#charge-dues) | [home-ledger](./artboards/home-ledger.html) |
 | M04 | Dues and late fees | `…/settings/dues` | [Charge dues](./flows.md#charge-dues) | [dues-settings](./artboards/dues-settings.html) |

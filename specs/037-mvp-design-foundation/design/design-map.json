@@ -21,15 +21,22 @@
             "Company Administrator"
           ],
           "flow": "add-homes",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/homes.html",
+          "artboard": "specs/038-properties-and-owners/design/artboards/homes.html",
           "states": [
             "default",
             "loading",
             "error",
-            "denied",
             "empty",
             "no-match",
-            "confirm"
+            "retired",
+            "invite-one",
+            "confirm",
+            "invite-onboarding",
+            "inviting",
+            "invited",
+            "archived",
+            "bring-back",
+            "denied"
           ]
         },
         {
@@ -45,15 +52,21 @@
             "Company Administrator"
           ],
           "flow": "add-homes",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/home-form.html",
+          "artboard": "specs/038-properties-and-owners/design/artboards/home-form.html",
           "states": [
             "default",
-            "loading",
-            "error",
-            "denied",
+            "edit",
+            "saved",
+            "retire",
+            "retire-in-use",
+            "edit-invited",
+            "retired",
             "invalid",
             "refused",
-            "saving"
+            "saving",
+            "loading",
+            "error",
+            "denied"
           ]
         },
         {
@@ -67,15 +80,16 @@
             "Company Administrator"
           ],
           "flow": "add-homes",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/homes-import.html",
+          "artboard": "specs/038-properties-and-owners/design/artboards/homes-import.html",
           "states": [
             "default",
             "checking",
             "review",
             "row-errors",
             "saved",
-            "denied",
-            "error"
+            "refused",
+            "error",
+            "denied"
           ]
         }
       ]

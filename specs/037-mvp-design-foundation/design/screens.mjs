@@ -17,29 +17,6 @@ export default kit => {
     ['denied', 'Not allowed', denied()],
   ];
 
-  // ── M03 homes and owners ───────────────────────────────────────────────────
-  const homeCols = [{ label: 'Address', sort: 'ascending' }, { label: 'Owner', sort: 'none' }, { label: 'Monthly dues', num: true }, { label: 'Due day', num: true }, { label: 'Resident access' }, { label: 'Actions' }];
-  const home = (address, owner, dues, day, access, kind) => [link(address), esc(owner), dues, day, pill(access, kind), button('Actions', { name: `Actions for ${address}` })];
-  const homes = {
-    title: 'Homes', noun: 'homes', search: 'Address, owner or email', columns: homeCols, total: 142,
-    filters: [['All', 142, true], ['No resident', 9], ['Invited', 21], ['Retired', 3]],
-    actions: [button('Import homes'), primary('Add a home')],
-    rows: [
-      home('12 Lantern Way', 'Maya Ortiz', '$185.00', '1', 'Has access', 'ok'),
-      home('14 Lantern Way', 'Theo and Ana Lindqvist', '$185.00', '1', 'Invited'),
-      home('16 Lantern Way', 'Priya Raman', '$185.00', '1', 'No resident', 'warn'),
-      home('3 Harbor Court, Unit B', 'Juniper Holdings LLC', '$240.00', '15', 'Has access', 'ok'),
-    ],
-  };
-  const homeFields = (bad = false) => [
-    field('Street address', { value: bad ? '' : '18 Lantern Way', error: bad ? 'Enter the street address.' : '' }), field('Unit', { optional: true }),
-    field('City', { value: 'Fairmont' }), field('State', { value: 'NC' }), field('ZIP code', { value: '27513' }),
-    field('Owner', { value: 'Samuel Okafor', wide: true, help: 'A person, or a company such as Juniper Holdings LLC.' }), field('Second owner', { optional: true, wide: true }),
-    field('Owner email', { type: 'email', optional: true, value: bad ? 'samuel@' : 'samuel@example.com', help: "Used to invite the owner. They aren't emailed until you invite them.", error: bad ? 'Enter a valid email address.' : '', wide: true }),
-    field('Monthly dues', { value: '185.00', help: 'In dollars.' }),
-    field('Due day', { type: 'number', value: '1', help: 'Day of the month, 1 to 28.' }),
-  ];
-
   // ── M04 dues and charges ───────────────────────────────────────────────────
   const ledger = {
     title: 'Ledger', noun: 'entries', total: 6,
@@ -110,36 +87,7 @@ export default kit => {
       <li><b>Mark the community Active</b> ${pill('To do')}<p>Residents can sign in after this.</p>${canActivate ? button('Mark Active') : '<p class="muted">A Company Administrator must mark it Active.</p>'}</li></ol>`;
 
   return [
-    // M03
-    () => ({ file: 'homes', title: 'Homes and owners', area: 'board', nav: 'Community settings', role: 'Community Manager, Company Administrator',
-      main: settings('Homes', list(homes)),
-      states: [
-        ...loads('homes', empty('Willow Bend has no homes yet.', 'Import them from a spreadsheet, or add them one at a time.', [primary('Import homes'), button('Add a home')])),
-        ['no-match', 'Nothing matches', list({ ...homes, rows: null, searchValue: 'Lantren', actions: [], state: noMatch('homes') })],
-        ['confirm', 'Retire a home', dialog({ title: 'Retire 16 Lantern Way?', confirm: 'Retire home', danger: true,
-          happens: ['No more dues are charged to it.'],
-          unchanged: ['It still owes $20.00.', 'Its ledger and payment history stay.', 'You can bring it back later.'] })],
-      ] }),
-    () => ({ file: 'home-form', title: 'Add or edit a home', area: 'board', nav: 'Community settings', role: 'Community Manager, Company Administrator',
-      main: `${header('Add a home', { crumbs: ['Community settings', 'Homes', 'Add a home'] })}${form({ fields: homeFields(), submit: 'Add home' })}`,
-      states: [
-        ['invalid', 'Something to fix', form({ fields: homeFields(true), submit: 'Add home', errors: ['Enter the street address.', 'Enter a valid email address.'] })],
-        ['refused', 'The server refuses', form({ fields: homeFields(), submit: 'Add home', refusal: '18 Lantern Way is already a home in Willow Bend.' })],
-        ['saving', 'Saving', form({ fields: homeFields(), submit: 'Add home', saving: true })],
-        ...loads('this home'),
-      ] }),
-    () => ({ file: 'homes-import', title: 'Import homes', area: 'board', nav: 'Community settings', role: 'Community Manager, Company Administrator',
-      main: `${header('Import homes', { crumbs: ['Community settings', 'Homes', 'Import homes'] })}${importPick({ noun: 'home' })}<p>${button('Cancel', { kind: 'ghost' })}</p>`,
-      states: [
-        ['checking', 'Checking the file', importPick({ noun: 'home', busy: 'Checking willow-bend-homes.csv…' })],
-        ['review', 'Ready to save', importReview({ file: 'willow-bend-homes.csv', summary: '142 homes are ready to add. Nothing is saved yet.', save: 'Add 142 homes',
-          table: [['Row', 'Address', 'Owner', 'Monthly dues', 'Due day'], [['Row 2', '12 Lantern Way', 'Maya Ortiz', '$185.00', '1'], ['Row 3', '14 Lantern Way', 'Theo Lindqvist', '$185.00', '1'], ['Row 4', '16 Lantern Way', 'Priya Raman', '$185.00', '1']]] })],
-        ['row-errors', 'Rows to fix', importReview({ file: 'willow-bend-homes.csv', errors: true, summary: 'Nothing was saved. Fix 2 problems in your file, then choose it again.',
-          table: [['Row', 'Column', 'Value', 'Problem'], [['Row 17', 'Due day', '31', 'Due day must be 1 to 28.'], ['Row 58', 'Address', '12 Lantern Way', 'This address is also in row 2.']]] })],
-        ['saved', 'Saved', `${alert('142 homes were added to Willow Bend.', 'success')}${primary('Invite owners')}`],
-        ['denied', 'Not allowed', denied()],
-        ['error', "Couldn't check the file", loadError('the preview')],
-      ] }),
+    // M03: drawn in specs/038-properties-and-owners/design/screens.mjs
 
     // M04
     () => ({ file: 'balances', title: 'Balances', area: 'board', nav: 'Balances', role: 'Community Manager; Board Member and Accountant can look but not change',
