@@ -46,6 +46,15 @@ Template, choose, check, preview, save. All or nothing: one bad row saves nothin
 
 Text on `--rose` and `--violet` is `--on-accent` (dark ink), never white. Links are ink with a rose underline. Colour never carries the meaning alone.
 
+## Components
+
+In `neko-hoa/src/app/shared/patterns/`, with a Storybook story per state under "Patterns". None of them calls the server: the page loads and saves, and passes the result in.
+
+| Component | Use it for |
+|---|---|
+| `app-list-table` with `appListCell` | Every list. Give it columns, rows, `state`, filters, sort and page; it asks for a new page of data through its outputs |
+| `app-state-panel` | The five states, in anything that isn't a list |
+
 ## Making artboards for your chunk
 
 1. Write `design/screens.mjs` in your spec's folder. Copy the shape of [this spec's](./screens.mjs). The helpers it receives are in `neko-hoa/scripts/artboards/kit.mjs`.

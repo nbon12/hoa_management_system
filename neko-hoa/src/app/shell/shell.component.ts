@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, OnInit } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -135,6 +135,8 @@ export class ShellComponent implements OnInit {
   private tokens = inject(TokenService);
   private boardNavSvc = inject(BoardNavigationService);
   private router = inject(Router);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
 
   user = this.auth.user;
   property = signal<Property | null>(null);
@@ -158,6 +160,21 @@ export class ShellComponent implements OnInit {
    * no-home user whose landing is board mode (FR-036a), and never inside the company area.
    */
   boardMode = computed(() => isBoardMode(this.auth.user()) && !this.companyArea());
+
+  /** 037: on a phone the menu is a strip that scrolls sideways, so bring the current page's entry into view. */
+  private readonly showCurrentEntry = effect(() => {
+    this.currentPath();
+    this.boardNav();
+    this.boardMode();
+    // After the render, routerLinkActive still needs a turn to mark the entry.
+    afterNextRender(() => setTimeout(() => {
+      const strip = this.host.nativeElement.querySelector<HTMLElement>('.shell__side');
+      const entry = strip?.querySelector<HTMLElement>('.shell__side-item--active');
+      if (strip && entry && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft = entry.offsetLeft - (strip.clientWidth - entry.offsetWidth) / 2;
+      }
+    }), { injector: this.injector });
+  });
 
   readonly navLabel = computed(() =>
     this.companyArea() ? 'Company area navigation' : this.boardMode() ? 'Board navigation' : 'Resident navigation');

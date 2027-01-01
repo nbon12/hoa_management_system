@@ -30,6 +30,22 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 7 and 8. MVP ch
 
 ---
 
+## 2027-01-01 · MVP design foundation, part 2: shared list and states (037) · [#451](https://github.com/nbon12/hoa_management_system/pull/451)
+
+Spec: [037](../specs/037-mvp-design-foundation/spec.md), user story 2. Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).
+
+**Shared pieces to reuse** (`neko-hoa/src/app/shared/patterns/`)
+
+- `app-list-table` with `appListCell`: filters with counts, search, sorting, paging and all five states. The page passes rows and `state` in, and loads what the outputs ask for. In a narrow space the rows stack and a "Sort by" menu shows. Use it for every new list.
+- `app-state-panel`: loading, couldn't load, nothing yet, nothing matches, not allowed. For anything that isn't a list.
+
+**Behavior changes**
+
+- On a phone, the menu strip scrolls to the current page's entry.
+- `npm run test:design` now also checks every Storybook story titled `Patterns/…`.
+
+---
+
 ## 2027-01-01 · Receipts are emailed; failure alerts carry the date and a link · [#452](https://github.com/nbon12/hoa_management_system/pull/452)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 5 and 6, US2 scenario 2. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); parts 1 and 2 of [#277](https://github.com/nbon12/hoa_management_system/issues/277).
@@ -422,6 +438,9 @@ No application code. It adds a blocking pull request check over the Markdown a c
 
 - `csharp`, `sql` and `hcl` blocks are not checked at all — checking them needs a toolchain the gate does not have.
 - External links are checked weekly, not per PR, because they are flaky.
+
+---
+
 ## 2026-11-02 · One "never at-mention Claude" rule in `CLAUDE.md`; sweep finds the newest report by paging · [#313](https://github.com/nbon12/hoa_management_system/pull/313)
 
 Tooling only. These are the review fixes for #312, which merged before they landed.

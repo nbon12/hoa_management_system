@@ -14,7 +14,7 @@ Several sessions build the MVP's screens in parallel. Without a shared starting 
 - **what each screen looks like**, drawn in the app's own styles: [`design/artboards/`](./design/artboards/);
 - **the rules every screen follows**: [`design/patterns.md`](./design/patterns.md).
 
-The shared components (list, form, confirmation, file import) join this spec with the pull requests that build them.
+The remaining shared components (form, confirmation, file import) join this spec with the pull requests that build them.
 
 It extends the look already in `neko-hoa/`. It doesn't replace it, and it adds no page to the product by itself.
 
@@ -38,8 +38,29 @@ As the session that builds an MVP chunk, I look the chunk up and find its screen
 
 ---
 
+### User Story 2 - Show a list the same way everywhere (Priority: P1)
+
+As a manager, every list I open (homes, balances, posts, violations) searches, filters, sorts and pages the same way, and tells me plainly when there is nothing to show or something went wrong.
+
+**Why this priority**: six of the eight chunks with screens start from a list.
+
+**Independent Test**: render the shared list with sample homes in each state, at phone and desktop width.
+
+**Acceptance Scenarios**:
+
+1. **Given** a list with rows, **When** it is shown, **Then** it is a table named by its heading, each column header is a real header cell, and the footer reads "Showing 1–25 of 120".
+2. **Given** filters with counts, **When** I choose one, **Then** it is marked as pressed, the others aren't, and the page is told which filter to load.
+3. **Given** a sortable column, **When** I choose its header twice, **Then** the page is asked for ascending and then descending order, and the header says which order is in use.
+4. **Given** I type in the search box, **When** I pause, **Then** the page is asked once for what I typed, not once per letter.
+5. **Given** a list whose page is loading, failed to load, has nothing in it, has nothing that matches, or isn't mine to see, **When** it is shown, **Then** it says which of the five it is, in words that name the thing listed, and offers the next step: "Try again" after a failure, "Clear search and filters" when nothing matches.
+6. **Given** a phone, **When** the list is shown, **Then** each row becomes a block with the column name beside each value, a "Sort by" menu replaces the header buttons, nothing scrolls sideways, and assistive technology still reads a table.
+
+---
+
 ### Edge Cases
 
+- A filter or search that returns nothing keeps the search box and filters on the page, so the person can undo it.
+- A list that reloads keeps its rows on the page and says it is busy, so the page doesn't jump.
 - A long name, address or email wraps instead of widening the page.
 - The no-permission state never names the community, home or person that was asked for.
 
@@ -51,16 +72,18 @@ As the session that builds an MVP chunk, I look the chunk up and find its screen
 - **FR-002**: The flows MUST cover seven journeys: set up a community, add homes, charge dues, collect a payment, post news and events, handle a violation, and recover an account. Each MUST say where the person comes from, what can go wrong and where they end up.
 - **FR-003**: A machine-readable design map MUST tie each chunk in the MVP plan to its flows, screens, artboards and states, and an automated check MUST fail when any of them is missing.
 - **FR-004**: Each artboard MUST be one self-contained HTML file in the app's own colours, type and classes, produced by a documented command that other chunks can use for theirs.
-- **FR-006**: Every artboard MUST pass an automated WCAG 2.1 AA check at 390 px and 1360 px, with the app's current styles. The checks MUST run on every pull request.
+- **FR-005**: Shared components MUST exist for a list with search, filters, sorting and paging, and for the loading, error, empty, no-match and no-permission states.
+- **FR-006**: Each shared component MUST have unit tests and a Storybook story per state. Every artboard and every such story MUST pass an automated WCAG 2.1 AA check at 390 px and 1360 px, with the app's current styles. The checks MUST run on every pull request.
 - **FR-007**: Text on the app's accent colours and links MUST reach a contrast of 4.5:1. Existing screens get this through the shared styles.
+- **FR-008**: Shared components MUST NOT call the server or decide who may do what. The page that uses them does the first, and the server does the second.
 
 ### Constitution Requirements
 
 - **Tenant boundary, API contract, Database/runtime, File storage, Observability**: Not applicable. No endpoint, stored data or server code changes.
 - **Authorization**: The inventory records the intended roles. Each chunk enforces them on the server. The no-permission state is presentation only.
 - **Security and abuse controls**: Not applicable. Artboards hold invented data only.
-- **Accessibility**: WCAG 2.1 AA, checked by axe at both widths.
-- **Quality gates / Frontend testing**: Playwright for the artboards and the design map.
+- **Accessibility**: WCAG 2.1 AA, checked by axe at both widths, with keyboard and focus behavior covered by unit tests.
+- **Quality gates / Frontend testing**: Karma with Angular Testing Library for components; Playwright for stories and artboards; a Storybook story per state.
 - **Executable & living spec**: Each acceptance scenario names its test in [`tasks.md`](./tasks.md).
 - **Spec independence & parallelism**: This spec depends on no other. Chunks M03, M04 and M06 to M11 depend on it, as the MVP plan documents.
 - **Autonomous delivery (no human steps)**: No step is assigned to a person. The design critique is done by an automated reviewer, and every check runs in CI.
@@ -68,7 +91,7 @@ As the session that builds an MVP chunk, I look the chunk up and find its screen
 ## Success Criteria *(mandatory)*
 
 - **SC-001**: All 13 MVP chunks are in the design map, and every chunk with a screen has at least one flow and one artboard.
-- **SC-002**: No artboard has a WCAG 2.1 AA violation at 390 px or 1360 px.
+- **SC-002**: No artboard or shared-component story has a WCAG 2.1 AA violation at 390 px or 1360 px.
 
 ## Assumptions
 
