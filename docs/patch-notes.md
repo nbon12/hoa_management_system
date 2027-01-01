@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Dues and charges, part 1: homes are charged every month (039) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Dues and charges, part 1: homes are charged every month (039) · [#481](https://github.com/nbon12/hoa_management_system/pull/481)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
 
