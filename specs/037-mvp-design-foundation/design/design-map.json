@@ -426,12 +426,14 @@
             "Signed out"
           ],
           "flow": "recover-an-account",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/forgot-password.html",
+          "artboard": "specs/042-account-recovery/design/artboards/forgot-password.html",
           "states": [
             "default",
             "sent",
+            "saving",
             "invalid",
-            "refused"
+            "refused",
+            "offline"
           ]
         },
         {
@@ -443,12 +445,19 @@
             "Signed out"
           ],
           "flow": "recover-an-account",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/reset-password.html",
+          "artboard": "specs/042-account-recovery/design/artboards/reset-password.html",
           "states": [
             "default",
+            "loading",
             "saved",
+            "saving",
             "invalid",
-            "refused"
+            "used",
+            "expired",
+            "unknown",
+            "refused",
+            "error",
+            "offline"
           ]
         },
         {
@@ -465,11 +474,15 @@
             "Accountant"
           ],
           "flow": "recover-an-account",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/change-password.html",
+          "artboard": "specs/042-account-recovery/design/artboards/change-password.html",
           "states": [
             "default",
+            "menu",
             "saved",
-            "invalid"
+            "saving",
+            "invalid",
+            "refused",
+            "offline"
           ]
         }
       ]
