@@ -363,6 +363,40 @@ describe('ShellComponent — company area (030 T069)', () => {
     expect(el.querySelector('[role="menu"]')).toBeNull();
   });
 
+  // 042 US2-AS1: "Password" opens the page in the area the person is in.
+  it('042: the account menu offers Password and Sign out, and Password opens in the area the person is in', async () => {
+    async function openAccountMenu(): Promise<HTMLElement[]> {
+      el.querySelector<HTMLButtonElement>('app-account-menu button.amenu__btn')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return Array.from(el.querySelectorAll<HTMLElement>('app-account-menu [role="menuitem"]'));
+    }
+    async function choosePassword(): Promise<string> {
+      const items = await openAccountMenu();
+      expect(items.map(i => i.textContent!.trim())).toEqual(['Password', 'Sign out']);
+      items.find(i => i.textContent!.trim() === 'Password')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return TestBed.inject(Router).url;
+    }
+
+    // Company area.
+    signIn(ROBIN);
+    await at('/app/company/portfolio');
+    expect(await choosePassword()).toBe('/app/company/account/password');
+    expect(navLabels('Company area navigation').length).toBe(5);
+
+    // Board mode.
+    signIn(CASEY);
+    await at('/app/board/home');
+    expect(await choosePassword()).toBe('/app/account/password');
+
+    // Resident mode.
+    signIn({});
+    await at('/app/dashboard');
+    expect(await choosePassword()).toBe('/app/account/password');
+  });
+
   it('names the board and resident navigation landmarks', async () => {
     signIn({ memberships: [{ communityId: 'sh', communityName: 'Sakura Heights', role: 'BoardMember', communityStatus: 'Active' }], lastActiveMode: 'Board', landing: 'Board' });
     await at('/app/board/home');
