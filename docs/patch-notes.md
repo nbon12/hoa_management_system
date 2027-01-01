@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Dues and charges, part 3: API for balances, ledgers and manual entries (039) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Dues and charges, part 3: API for balances, ledgers and manual entries (039) · [#486](https://github.com/nbon12/hoa_management_system/pull/486)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Contract: [dues.md](../specs/039-assessments-and-charges/contracts/dues.md).
 
