@@ -44,6 +44,15 @@ describe('BoardNavigationService.buildNav (pure derivation)', () => {
     expect(aging.locked).toBeFalse();
   });
 
+  // 039 US3: managers, board members and accountants look at balances.
+  it('opens Balances to every board role, and to no resident', () => {
+    for (const role of ['CommunityManager', 'BoardMember', 'Accountant']) {
+      const balances = item(BoardNavigationService.buildNav({ roles: [role], communityCount: 1 }), 'Balances')!;
+      expect([balances.route, balances.locked]).toEqual(['/app/board/balances', false]);
+    }
+    expect(item(BoardNavigationService.buildNav({ roles: ['Resident'], communityCount: 1 }), 'Balances')!.locked).toBeTrue();
+  });
+
   it('unlocks Finance items for an accountant', () => {
     const nav = BoardNavigationService.buildNav({ roles: ['Accountant'], communityCount: 1 });
     expect(item(nav, 'AP Ledger')!.locked).toBeFalse();

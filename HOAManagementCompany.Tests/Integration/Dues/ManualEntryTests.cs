@@ -336,6 +336,23 @@ public class ManualEntryTests(TestDatabaseFixture fixture) : DuesTestBase(fixtur
         Assert.Single(await LedgerAsync(home));
     }
 
+    // US4-AS11, US4-AS12: the last word wins when the role is taken away, or the community archived, while the request waits for the lock.
+    [Theory]
+    [InlineData(false, HttpStatusCode.Forbidden, "FORBIDDEN")]
+    [InlineData(true, HttpStatusCode.Conflict, "COMMUNITY_ARCHIVED")]
+    public async Task AManagerWhoLosesTheRight_WhileTheRequestWaits_IsRefused(bool archived, HttpStatusCode status, string code)
+    {
+        var (s, home) = await HomeAsync();
+        _beforeLock.Once = () => WithDbAsync(db => archived
+            ? db.Communities.Where(c => c.Id == s.CommunityId).ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, CommunityStatus.Archived))
+            : db.CommunityMemberships.Where(m => m.CommunityId == s.CommunityId).ExecuteUpdateAsync(u => u.SetProperty(m => m.Status, MembershipStatus.Inactive)));
+
+        await RefusedAsync(await PostAsync(s.Manager, s.CommunityId, home, "charges", Amount()), status, code);
+
+        Assert.Null(_beforeLock.Once);
+        Assert.Empty(await LedgerAsync(home));
+    }
+
     // SC-001: from adding a home to paying its dues, with no seed data
     [Fact]
     public async Task AHomeAddedInTheApp_IsCharged_IsInBalances_AndIsPaidToZero()
