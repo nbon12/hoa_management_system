@@ -97,6 +97,7 @@ h1.page-title {
 }
 
 /* ── links ── */
+a.btn { text-decoration: none; }
 .link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rose); text-decoration-thickness: 2px; text-underline-offset: 2px; cursor: pointer; }
 
 /* ── form fields ── */

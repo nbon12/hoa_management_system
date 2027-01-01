@@ -26,7 +26,7 @@ The page shell: the header, which sections to show, and what the caller may do (
   "parent": null,
   "noManager": true,
   "missingRequiredFields": [],
-  "sections": ["profile", "managers-and-memberships", "architectural-review"],
+  "sections": ["profile", "managers-and-memberships", "homes", "architectural-review"],
   "can": {
     "editProfile": true, "changeParent": true,
     "activate": { "allowed": false, "reasonCode": "NO_ACTIVE_MANAGER" },

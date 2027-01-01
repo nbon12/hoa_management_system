@@ -83,6 +83,9 @@ export const routes: Routes = [
       // 030 FR-029 / R20: one Community settings page per community, addressed by the community in
       // the company area and by the active community in board mode. Each section has its own address.
       { path: 'board/settings', pathMatch: 'full', redirectTo: 'board/settings/profile' },
+      // 038: the pages below Community settings › Homes.
+      { path: 'board/settings/homes/new', canActivate: [boardGuard], data: { requiredRoles: ['CommunityManager'], settingsMode: 'board' }, loadComponent: () => import('./features/community-settings/homes/home-page.component').then(m => m.HomePageComponent) },
+      { path: 'board/settings/homes/:homeId', canActivate: [boardGuard], data: { requiredRoles: ['CommunityManager'], settingsMode: 'board' }, loadComponent: () => import('./features/community-settings/homes/home-page.component').then(m => m.HomePageComponent) },
       { path: 'board/settings/:section', canActivate: [boardGuard], data: { requiredRoles: ['CommunityManager'], settingsMode: 'board' }, loadComponent: () => import('./features/community-settings/community-settings-page.component').then(m => m.CommunitySettingsPageComponent) },
 
       // 030 FR-006, FR-036: a Community Manager adds a community from board mode. The role may be
@@ -102,6 +105,8 @@ export const routes: Routes = [
       { path: 'company/communities/:communityId/documents/responsibilities', canActivate: [companyAdminGuard], loadComponent: () => import('./features/responsibilities/responsibilities-page.component').then(m => m.ResponsibilitiesPageComponent) },
       { path: 'company/communities/:communityId/documents/:documentId', canActivate: [companyAdminGuard], loadComponent: () => import('./features/library/document-review.component').then(m => m.DocumentReviewComponent) },
       { path: 'company/communities/:communityId/settings', pathMatch: 'full', redirectTo: 'company/communities/:communityId/settings/profile' },
+      { path: 'company/communities/:communityId/settings/homes/new', canActivate: [companyAdminGuard], data: { settingsMode: 'company' }, loadComponent: () => import('./features/community-settings/homes/home-page.component').then(m => m.HomePageComponent) },
+      { path: 'company/communities/:communityId/settings/homes/:homeId', canActivate: [companyAdminGuard], data: { settingsMode: 'company' }, loadComponent: () => import('./features/community-settings/homes/home-page.component').then(m => m.HomePageComponent) },
       { path: 'company/communities/:communityId/settings/:section', canActivate: [companyAdminGuard], data: { settingsMode: 'company' }, loadComponent: () => import('./features/community-settings/community-settings-page.component').then(m => m.CommunitySettingsPageComponent) },
     ]
   },

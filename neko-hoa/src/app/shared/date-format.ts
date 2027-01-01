@@ -33,3 +33,9 @@ export function formatPlainDate(isoDate: string): string {
 export function formatTodayUtc(now: Date = new Date()): string {
   return formatPlainDate(now.toISOString());
 }
+
+/** "1st", "2nd", "15th": a day of the month. */
+export function ordinal(day: number): string {
+  const teen = day % 100 >= 11 && day % 100 <= 13;
+  return day + (teen ? 'th' : ['th', 'st', 'nd', 'rd'][day % 10] ?? 'th');
+}

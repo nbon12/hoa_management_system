@@ -18,10 +18,10 @@
 
 ## Slice 3: screens to list, add and edit (US1)
 
-- [ ] T009 `homes` settings section, on the server and in the registry
-- [ ] T010 Homes service, list page and form page, with tests and stories
-- [ ] T011 Resident pages that assumed seed values (due day ending, year built, one-word owner)
-- [ ] T012 030's spec: properties now come from the app
+- [x] T009 `homes` settings section, on the server and in the registry
+- [x] T010 Homes service, list page and form page, with tests and stories
+- [x] T011 Resident pages that assumed seed values (due day ending, year built, one-word owner)
+- [x] T012 030's spec: properties now come from the app
 
 ## Slice 4: import (US2)
 
@@ -48,6 +48,7 @@ Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integ
 
 | Scenario | Test |
 |---|---|
+| US1 Independent Test | `HomesTests.AHome_CanBeAdded_FoundByItsOwnersEmail_AndCorrected` |
 | US1-AS1 | `HomesTests.ANewCommunity_HasNoHomes` |
 | US1-AS2 | `HomesTests.AddingAHome_SavesItAndItsOwner_InThatCommunityOnly` |
 | US1-AS3 | `HomesTests.TheList_IsPaged_InNaturalAddressOrder_WithAccessAndCounts` |
@@ -59,3 +60,5 @@ Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integ
 | US1-AS9 | `HomesTests.OnlyManagers_MaySeeOrChangeHomes` |
 | US1-AS10 | `HomesTests.InAnArchivedCommunity_ACompanyAdministratorSeesTheHomes_ReadOnly`; `ArchivedCommunityWritesTheoryTests`, "home add" and "home edit" |
 | US1-AS11 | `HomesTests.ANewHomesResident_CanUseEveryPageThatShowsTheHome` |
+| US1, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-section.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/home-page.component.spec.ts`, by scenario number; US1-AS11 also in `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
+| Every state, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Screens/Homes …" and "Screens/Home …" |

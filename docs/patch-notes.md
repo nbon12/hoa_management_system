@@ -6,6 +6,25 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Homes and owners, part 2: screens to list, add and edit homes (038) · [#462](https://github.com/nbon12/hoa_management_system/pull/462)
+
+Spec: [038](../specs/038-properties-and-owners/spec.md), user story 1. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433).
+
+**Behavior changes**
+
+- Community settings has a **Homes** section, in board mode and in the company area. Adding and editing a home are pages below it (`…/settings/homes/new`, `…/settings/homes/:homeId`).
+- The Residents area of a community with no homes links to it, instead of saying that properties haven't been loaded.
+- A resident's property page shows any due day ("the 22nd") and leaves the year built empty when it isn't known.
+- A link styled as a button (`a.btn`) is no longer underlined.
+
+**Shared pieces to reuse**
+
+- `injectSettingsAddress()` says which community a settings page or a page below it is about, in board mode and in the company area.
+- Name a screen's stories `Screens/…`, and the design checks open them, as they do `Patterns/…`.
+- `ordinal` in `neko-hoa/src/app/shared/date-format.ts`.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 1: API to list, read, add and edit homes (038) · [#459](https://github.com/nbon12/hoa_management_system/pull/459)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 1. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433). Contract: [homes.md](../specs/038-properties-and-owners/contracts/homes.md).

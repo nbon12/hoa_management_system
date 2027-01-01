@@ -1,0 +1,209 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { AuthService } from '../../../core/services/auth.service';
+import { Home, HomeDetail, HomesService } from '../../../core/services/homes.service';
+import { ToastService } from '../../../core/services/toast.service';
+import { JORDAN, authServiceStub, refused } from '../../../../storybook/company-fixtures';
+import { HOMES, RETIRED, homeDetail, homesRoute } from '../../../../storybook/homes-fixtures';
+import { HomePageComponent, parseDay, parseDues } from './home-page.component';
+
+describe('HomePageComponent (038 US1)', () => {
+  let svc: jasmine.SpyObj<HomesService>;
+  let navigate: jasmine.Spy;
+  const LIST = ['/app/company/communities', 'c-sh', 'settings', 'homes'];
+
+  async function open(params: Record<string, string> = {}, detail: HomeDetail | object = homeDetail(), mode: 'company' | 'board' = 'company', user = JORDAN) {
+    svc = jasmine.createSpyObj<HomesService>('HomesService', ['get', 'add', 'edit']);
+    if ('home' in detail) svc.get.and.resolveTo(detail as HomeDetail); else svc.get.and.rejectWith(detail);
+    svc.add.and.resolveTo(HOMES[3]);
+    svc.edit.and.resolveTo(HOMES[2]);
+    const r = await render(HomePageComponent, {
+      providers: [provideRouter([]), homesRoute(params, mode), { provide: HomesService, useValue: svc }, { provide: AuthService, useValue: authServiceStub(user) }],
+      configureTestBed: bed => { navigate = spyOn(bed.inject(Router), 'navigate').and.resolveTo(true); },
+    });
+    await settle(r);
+    return r;
+  }
+  async function settle(r: { fixture: { whenStable(): Promise<unknown>; detectChanges(): void } }) {
+    await r.fixture.whenStable();
+    r.fixture.detectChanges();
+    await new Promise(done => setTimeout(done));
+  }
+  const box = (name: RegExp) => screen.getByRole<HTMLInputElement>('textbox', { name });
+  const type = (name: RegExp, value: string) => fireEvent.input(box(name), { target: { value } });
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const toasts = () => TestBed.inject(ToastService).toasts().map(t => t.message);
+  afterEach(() => TestBed.inject(ToastService).clear());
+
+  it('US1-AS2: adds a home with what was typed, then goes back to the list', async () => {
+    const r = await open();
+    expect(screen.getByRole('heading', { level: 1, name: 'Add a home' })).toBeTruthy();
+    type(/Street address/, '18 Lantern Way');
+    type(/City/, 'Fairmont');
+    type(/State/, 'NC');
+    type(/ZIP code/, '27513');
+    type(/^Owner$/, 'Samuel Okafor');
+    type(/Monthly dues/, '$1,185.50');
+
+    press('Add home');
+    await settle(r);
+
+    expect(svc.add).toHaveBeenCalledOnceWith('c-sh', {
+      address: '18 Lantern Way', city: 'Fairmont', state: 'NC', zip: '27513', ownerName: 'Samuel Okafor', secondOwner: '', ownerEmail: '', monthlyDues: 1185.5, dueDay: 1,
+    });
+    expect(toasts()).toEqual(['18 Lantern Way was added.']);
+    expect(navigate).toHaveBeenCalledWith(LIST);
+  });
+
+  it('US1-AS5: an edit sends only what changed', async () => {
+    const r = await open({ homeId: 'h16' });
+    expect(screen.getByRole('heading', { level: 1, name: '16 Lantern Way' })).toBeTruthy();
+    expect([box(/^Owner$/).value, box(/Monthly dues/).value, box(/Due day/).value]).toEqual(['Priya Raman', '185.00', '1']);
+    type(/Monthly dues/, '200');
+    type(/Owner email/, '');
+
+    press('Save changes');
+    await settle(r);
+
+    expect(svc.edit).toHaveBeenCalledOnceWith('c-sh', 'h16', { monthlyDues: 200, ownerEmail: '' });
+    expect(toasts()).toEqual(['Changes to 16 Lantern Way were saved.']);
+  });
+
+  it('sends nothing when nothing changed', async () => {
+    await open({ homeId: 'h16' });
+    press('Save changes');
+    expect(svc.edit).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(LIST);
+  });
+
+  it('US1-AS6: shows each problem at its field, and keeps what was typed', async () => {
+    const r = await open();
+    svc.add.and.rejectWith({ error: { code: 'VALIDATION_ERROR', message: 'x', errors: [{ field: 'address', message: 'Enter the street address.' }, { field: 'dueDay', message: 'Due day must be 1 to 28.' }] } });
+    type(/City/, 'Fairmont');
+    type(/Due day/, '29');
+
+    press('Add home');
+    await settle(r);
+
+    expect(screen.getByText('Fix 2 problems to continue')).toBeTruthy();
+    for (const [field, message] of [[/Street address/, 'Enter the street address.'], [/Due day/, 'Due day must be 1 to 28.']] as const) {
+      const input = box(field);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(document.getElementById(input.getAttribute('aria-describedby')!.split(' ').at(-1)!)?.textContent).toBe(message);
+    }
+    expect(box(/City/).value).toBe('Fairmont');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('US1-AS7: shows why the server refused the address', async () => {
+    const r = await open();
+    svc.add.and.rejectWith({ error: { code: 'HOME_EXISTS', message: '18 Lantern Way is already a home in Sakura Heights.' } });
+    press('Add home');
+    await settle(r);
+    expect(screen.getByRole('alert').textContent).toContain('18 Lantern Way is already a home in Sakura Heights.');
+  });
+
+  for (const [what, err, text] of [
+    ['too many requests', refused(429, 'RATE_LIMITED'), 'Too many requests. Wait a few minutes, then try again.'],
+    ['a lost connection', new Error('offline'), "Couldn't save. Check your connection and try again."],
+  ] as const) {
+    it(`explains ${what}`, async () => {
+      const r = await open();
+      svc.add.and.rejectWith(err);
+      press('Add home');
+      await settle(r);
+      expect(screen.getByRole('alert').textContent).toContain(text);
+    });
+  }
+
+  it('sends one request when the button is pressed twice', async () => {
+    const r = await open();
+    let done!: (h: Home) => void;
+    svc.add.and.returnValue(new Promise(resolve => { done = resolve; }));
+    press('Add home');
+    r.fixture.detectChanges();
+    press('Saving…');
+    done(HOMES[3]);
+    await settle(r);
+    expect(svc.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('Cancel goes back without saving', async () => {
+    await open({ homeId: 'h16' });
+    press('Cancel');
+    expect(svc.edit).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(LIST);
+  });
+
+  it('shows the account number, access and balance', async () => {
+    await open({ homeId: 'h16' });
+    for (const text of ['H-7K2MQ9XD', 'No resident', '$20.00']) expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it('US1-AS10: shows the home without a form, or a balance, to someone who may only look', async () => {
+    await open({ homeId: 'h20' }, homeDetail({ ...RETIRED, secondOwner: 'Kim Novak' }, { canWrite: false, balance: null }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('Balance')).toBeNull();
+    for (const text of ['Lee Novak', 'Kim Novak', 'lee@example.com', '$185.00', 'Fairmont, NC 27513']) expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it('US1-AS10: a current home in an archived community has nothing to change either', async () => {
+    await open({ homeId: 'h16' }, homeDetail(HOMES[2], { canWrite: false, balance: null }));
+    expect(screen.getByText('Priya Raman')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('doesn\'t pull the person back if they left while it was saving', async () => {
+    const r = await open();
+    let done!: (h: Home) => void;
+    svc.add.and.returnValue(new Promise(resolve => { done = resolve; }));
+    press('Add home');
+    r.fixture.destroy();
+    done(HOMES[3]);
+    await new Promise(next => setTimeout(next));
+    expect(toasts()).toEqual(['18 Lantern Way was added.']);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('US1-AS8: names nothing about a home of another community', async () => {
+    await open({ homeId: 'h99' }, refused(403, 'FORBIDDEN'));
+    expect(screen.getByText("You don't have access to this.")).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
+  });
+
+  it('a refusal while saving closes the form', async () => {
+    const r = await open();
+    svc.add.and.rejectWith(refused(403, 'FORBIDDEN'));
+    press('Add home');
+    await settle(r);
+    expect(screen.getByText("You don't have access to this.")).toBeTruthy();
+  });
+
+  it('offers to try again when the home couldn\'t load', async () => {
+    const r = await open({ homeId: 'h16' }, new Error('offline'));
+    svc.get.and.resolveTo(homeDetail());
+    press('Try again');
+    await settle(r);
+    expect(screen.getByRole('heading', { level: 1, name: '16 Lantern Way' })).toBeTruthy();
+  });
+
+  it('in board mode, asks which community when several are managed and none is chosen', async () => {
+    await open({}, homeDetail(), 'board');
+    expect(navigate).toHaveBeenCalledWith(['/app/board/communities']);
+  });
+
+  it('in board mode, uses the only community this person manages', async () => {
+    const r = await open({}, homeDetail(), 'board', { ...JORDAN, memberships: [JORDAN.memberships[0]] });
+    press('Add home');
+    await settle(r);
+    expect(svc.add.calls.mostRecent().args[0]).toBe('c-sh');
+    expect(navigate).toHaveBeenCalledWith(['/app/board/settings', 'homes']);
+  });
+
+  it('reads amounts and days as typed, and turns the rest into values the server refuses', () => {
+    expect(['185', '$1,185.00', ' 0.5 ', '1,234,567', '185,00', '1,18', '', 'abc', '-5', '1e3', '1.2.3'].map(parseDues)).toEqual([185, 1185, 0.5, 1234567, -1, -1, -1, -1, -1, -1, -1]);
+    expect(['1', ' 28 ', '', 'x', '1.5', '2026'].map(parseDay)).toEqual([1, 28, 0, 0, 0, 0]);
+  });
+});

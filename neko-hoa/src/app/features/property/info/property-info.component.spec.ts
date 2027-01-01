@@ -71,4 +71,24 @@ describe('PropertyInfoComponent', () => {
   it('shows timeline section', () => {
     expect(el.textContent).toContain('Late fee timeline');
   });
+
+  // 038 US1-AS11: a home added in the app has any due day, and no year built or lot.
+  it('reads well for a home that was added in the app', async () => {
+    (TestBed.inject(PropertyService).getProperty as jasmine.Spy).and.resolveTo({ ...MOCK_PROPERTY, assessmentDueDay: 22, yearBuilt: 0, lot: '', section: '' });
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('due the 22nd of each month');
+    expect(fixture.componentInstance.detailFields.find(f => f.label === 'Year built')?.value).toBe('');
+    expect(el.textContent).toContain('✓ Active');
+  });
+
+  it('says when the home is retired', async () => {
+    (TestBed.inject(PropertyService).getProperty as jasmine.Spy).and.resolveTo({ ...MOCK_PROPERTY, status: 'retired' });
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.page-header')?.textContent).toContain('Retired');
+    expect(el.textContent).not.toContain('✓ Active');
+  });
 });

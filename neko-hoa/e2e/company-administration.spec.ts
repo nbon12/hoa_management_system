@@ -366,7 +366,7 @@ for (const size of WIDTHS) {
         { headers: { Authorization: `Bearer ${token}` } });
       const community = (await list.json()).items[0] as { id: string };
       await signInAsCompanyAdmin(page);
-      for (const section of ['profile', 'managers-and-memberships', 'architectural-review']) {
+      for (const section of ['profile', 'managers-and-memberships', 'homes', 'architectural-review']) {
         await page.goto(settingsUrl(community.id, section));
         await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible();
         await page.waitForLoadState('networkidle');

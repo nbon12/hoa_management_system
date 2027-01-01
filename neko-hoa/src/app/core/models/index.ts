@@ -66,7 +66,7 @@ export interface Property {
   block: string | null;
   fiscalYear: number;
   yearBuilt: number;
-  status: 'active' | 'inactive';
+  status: 'active' | 'inactive' | 'retired';
   monthlyAssessment: number;
   annualAssessment: number;
   assessmentDueDay: number;

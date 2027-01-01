@@ -230,8 +230,8 @@ describe('ResidentsSectionComponent (030 T116)', () => {
 
     it('shows the empty state and no invite action when properties are not loaded (US8-S14, 8.06.u)', async () => {
       await setup({ settings: settings({ communityName: 'Keystone Park', status: 'Onboarding' }), page: page([], { total: 0, propertiesLoaded: false }) });
-      expect(screen.getByText("Properties haven't been loaded for Keystone Park yet.")).toBeTruthy();
-      expect(screen.getByText('Residents can be invited once its properties are loaded.')).toBeTruthy();
+      expect(screen.getByText('Keystone Park has no homes yet.')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Homes' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
       expect(screen.queryByRole('searchbox')).toBeNull();
       expect(screen.queryByRole('group', { name: 'Filter properties' })).toBeNull();

@@ -59,7 +59,7 @@ Verified against `main` at commit `21e2491` (spec 027 merged):
   - The settings are edited at `board/arc-settings` by a Community Manager only.
   - The settings endpoints use the same capabilities as recording outcomes (`ManageArchitecturalReview`) and reading applications (`ViewArchitecturalApplications`).
 - **Autopay is one schedule per property** (spec 006, `RecurringPayment`). The schedule is billed to the owner of record's payment account and does not record which user enrolled it. The scheduled draft job ignores community status. Residents also vote in **community polls**.
-- **No property import exists.** Properties come only from seed code.
+- **No property import exists.** Properties come only from seed code. (Spec 038 has since added one.)
 - **The `board-writes` rate limit** (spec 027) is keyed per signed-in user. Callers who are not signed in share one bucket.
 - **There is no company entity and no company-level role.**
 
@@ -357,7 +357,7 @@ As a Community Manager, or a Company Administrator, I open the **Residents** are
     - **Then** the first page shows 25 of 120 properties, each with its address, its residents (name, email, resident since), and its scheduled, pending or expired invitations with who sent them.
     - **When** I search "keystone park dr #29", **Then** exactly that property is listed.
     - **When** I filter "No resident", **Then** exactly the 7 properties with no resident are listed.
-14. **Given** a community with no properties loaded, **When** I open the Residents area, **Then** it says that properties have not been loaded for this community yet and offers no invite action.
+14. **Given** a community with no properties loaded, **When** I open the Residents area, **Then** it says that the community has no homes yet, links to the Homes section (spec 038) and offers no invite action.
 15. **Given** a resident invitation is pending, **When** I revoke it, **Then** its link is refused with `INVITATION_INVALID` and no link to the property is made.
 16. **Given** I am a Company Administrator with no membership in Active community A, **When** I open A's Residents area from the portfolio, invite "jane@example.com" to #29, and later remove her, **Then** the invitation is emailed and, after removal, she loses #29 on her next request.
 17. **Given** I am A's Community Manager, **When** I invite my own email as a resident of a property in A, **Then** it is refused with `SELF_GRANT_NOT_ALLOWED`.
@@ -627,7 +627,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
   Each property's residents, invitations and actions open in a **property drawer** beside the list (Clarifications 2026-10-14).
 
-  A community with no properties MUST show that properties have not been loaded yet and offer no invite action. Each load and search MUST log the spec 025 FR-017 association-data access event. `[no WFb]`
+  A community with no properties MUST say that it has no homes yet, link to Homes (spec 038) and offer no invite action. Each load and search MUST log the spec 025 FR-017 association-data access event. `[no WFb]`
 - **FR-024e**: Every resident invitation, resend, revoke, acceptance (successful or not) and removal MUST be logged as a sensitive event per change. The event carries actor, community, property ID, the target user ID (or invitation ID), the change and UTC time. Event content follows FR-040.
 - **FR-024f**: Restricting resident rights, such as suspending a resident's poll voting, is NOT built (Clarifications 2026-10-10). Claim codes (spec 016/017) keep working unchanged:
   - A code is redeemed only while registering a new account, and only for a property with no linked resident.
@@ -652,7 +652,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
 ### Community settings page
 
-- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Architectural review and Notifications. Notifications is not shown until the Notification Settings spec lands.
+- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Architectural review and Notifications. Notifications is not shown until the Notification Settings spec lands.
   - The page's API is addressed by community ID, not by the board-mode active community. In the company area the page address also carries the community ID (`/app/company/communities/{id}/settings/…`), so it works for Onboarding and Archived communities that appear in no switcher. In board mode, a Community Manager opens it for the active community (`/app/board/settings/…`).
   - Company Administrators reach it from the portfolio. Community Managers reach it from board mode in the active community.
   - A Community Manager of an Onboarding community sees on the Profile section that a Company Administrator must mark it Active, and that resident invitations are sent then.
@@ -844,7 +844,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **Archived history**: "Readable for history and audit" means the archived community's Community settings sections, read-only, plus residents' own payment history and their home's submitted architectural requests (FR-012a). Other features' records (applications, payments, ledger) are kept unchanged but are not shown through new staff surfaces here. A reporting or audit spec can add that later.
 - **Invitation resend**: Not answered by the owner. This spec lets anyone who could send the invitation resend or revoke it.
 - **Invitations survive only while their sender has authority** (FR-022). The alternative, "invitations belong to the community and outlive their sender", was rejected as less safe. The owner may choose it instead.
-- **Properties for a new community**: No property import exists today. A community added through this spec has no properties until an engineer-run seed loads them, or until a later Properties spec adds an import. Its Residents area says so (FR-024d). This is the one remaining engineer step in onboarding an HOA.
+- **Properties for a new community**: this spec adds none, so a new community starts with no properties and its Residents area says so (FR-024d). Spec 038 lets managers add and import them.
 - **"Resident"** means any person linked to a property, as today (see Terms). This spec does not tell owners and tenants apart, and it does not use the owner of record's `VotingRights` flag.
 - **Emails**: these use the existing transactional email and are plain text until Claude Design delivers templates (briefs in `design/`):
   - manager, board, accountant, resident and Company Administrator invitations;
@@ -872,7 +872,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - Other per-community settings, such as payment policy (`HoaPaymentConfig`), as company defaults. They can be added to the defaults later.
 - Restricting resident rights, such as suspending poll voting (owner decision, 2026-10-10).
 - Bulk-importing residents from a file. Invitations are one at a time in this spec; a bulk import can follow.
-- Adding, editing, importing or removing properties (a later Properties spec).
+- Adding, editing, importing or removing properties (spec 038).
 - Telling owners and tenants apart.
 - Notifying the owner of record when a resident is linked by invitation.
 
