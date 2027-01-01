@@ -119,8 +119,8 @@ As an account holder, I am not flooded with emails, and nobody can guess their w
 - **FR-008**: A reset MUST end the sign-in lock.
 - **FR-009**: Changing or resetting a password MUST end every other session at its next request, disconnect every connected AI app, and void every link that is still open, in the same transaction as the new password.
 - **FR-010**: After a change, the browser it was made in MUST stay signed in. After a reset, nobody is.
-- **FR-011**: The account MUST be emailed when its password was changed or reset, with what to do if it wasn't them.
-- **FR-012**: All four requests MUST use the per-client sign-in limit. One account MUST get at most 5 links an hour, not counting those that couldn't be sent.
+- **FR-011**: The account MUST be emailed when its password was changed or reset, with what to do if it wasn't them. If that email can't be sent, it MUST be tried again every hour for a day.
+- **FR-012**: All four requests MUST use the per-client sign-in limit. One account MUST get at most 5 links an hour, not counting those that the mail service certainly didn't take.
 - **FR-013**: The initials in the top bar MUST open an account menu with "Password" and "Sign out". It replaces the bell with a made-up number, which signed people out, and the separate "Sign out".
 - **FR-014**: Every request, reset, change and refusal MUST be logged with the account's id where there is one, and never with an email address, a link or a password.
 

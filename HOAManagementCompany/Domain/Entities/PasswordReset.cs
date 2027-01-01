@@ -12,7 +12,7 @@ public class PasswordReset
     public DateTimeOffset ExpiresAt { get; set; }
     /// <summary>When it was used, or when another password change voided it.</summary>
     public DateTimeOffset? UsedAt { get; set; }
-    /// <summary>The mail service didn't take it, as far as we know. It works all the same, but doesn't count towards the hourly limit.</summary>
+    /// <summary>The mail service certainly didn't take it. It works all the same, but doesn't count towards the hourly limit.</summary>
     public bool NotSent { get; set; }
 
     public ApplicationUser User { get; set; } = null!;
