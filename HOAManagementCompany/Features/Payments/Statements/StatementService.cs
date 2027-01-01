@@ -63,39 +63,17 @@ public sealed class StatementService(ApplicationDbContext db, PaymentConfigServi
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        var entries = await db.LedgerEntries
-            .Where(e => e.PropertyId == propertyId)
-            .OrderBy(e => e.Sequence)
-            .Select(e => new { e.Id, e.EntryType, e.EntryDate, e.ChargeAmount, e.PaymentAmount })
-            .ToListAsync(ct);
-
-        var charges = entries
-            .Where(e => e.ChargeAmount > 0m)
-            .Select(e => new OpenCharge(e.Id, e.EntryType, e.EntryDate, e.ChargeAmount))
-            .ToList();
-        var totalPayments = entries.Sum(e => e.PaymentAmount);
-
+        var ledger = await db.LedgerEntries.Where(e => e.PropertyId == propertyId).OrderBy(e => e.Sequence).Lines().ToListAsync(ct);
         var config = await configService.GetForPropertyAsync(propertyId, ct);
-        var order = AllocationService.ParseOrder(config);
-        var result = AllocationService.Allocate(charges, totalPayments, order);
+        var (unpaid, creditBalance) = OpenCharges.Of(ledger, AllocationService.ParseOrder(config));
 
-        // Subtract what payments covered from each charge to get the unpaid remainder per charge,
-        // then roll up by category. Surplus payment (overpayment) becomes the credit balance.
-        var appliedByCharge = result.Allocations
-            .GroupBy(a => a.ChargeId)
-            .ToDictionary(g => g.Key, g => g.Sum(a => a.Applied));
-
-        var breakdown = charges
+        var breakdown = unpaid
             .GroupBy(c => c.Category)
-            .Select(g => new UnpaidAssessmentLineDto(
-                g.Key.ToString(),
-                g.Sum(c => c.Amount - (appliedByCharge.TryGetValue(c.Id, out var applied) ? applied : 0m))))
-            .Where(l => l.Amount > 0m)
+            .Select(g => new UnpaidAssessmentLineDto(g.Key.ToString(), g.Sum(c => c.Amount)))
             .OrderBy(l => l.Category)
             .ToList();
 
         var totalDue = breakdown.Sum(l => l.Amount);
-        var creditBalance = result.Surplus;
 
         return new UnpaidAssessmentsResponse(today, totalDue, creditBalance, breakdown);
     }

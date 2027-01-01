@@ -74,6 +74,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<WebhookEventInbox> WebhookEventInbox => Set<WebhookEventInbox>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<HoaPaymentConfig> HoaPaymentConfigs => Set<HoaPaymentConfig>();
+    public DbSet<CommunityDuesSettings> CommunityDuesSettings => Set<CommunityDuesSettings>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
     /// <summary>Postgres's own function, for queries only.</summary>
@@ -143,6 +144,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.AccountNumber).HasMaxLength(50);
             e.Property(x => x.MonthlyAssessment).HasColumnType("decimal(10,2)");
             e.Property(x => x.AnnualAssessment).HasColumnType("decimal(10,2)");
+            // 039 FR-002: homes that existed at the release, and rows an older revision adds, start that day.
+            e.Property(x => x.DuesFrom).HasDefaultValueSql("CURRENT_DATE");
             e.Property(x => x.LateFeeAmount).HasColumnType("decimal(10,2)");
             e.Property(x => x.FinanceChargeRate).HasColumnType("decimal(5,4)");
             e.HasOne(x => x.Community).WithMany(c => c.Properties)
@@ -196,6 +199,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.RunningBalance).HasColumnType("decimal(10,2)");
             e.Property(x => x.EntryType).HasConversion<string>();
             e.Property(x => x.FundCode).HasMaxLength(50);
+            // 039 FR-001, FR-006: one charge of dues, and one late fee, for a home and month.
+            e.HasIndex(x => new { x.PropertyId, x.EntryType, x.DuesMonth }).IsUnique()
+                .HasDatabaseName(PaymentIndexNames.DuesMonth).HasFilter("\"DuesMonth\" IS NOT NULL");
+            // 039 FR-011: an entry is undone once.
+            e.HasIndex(x => x.UndoesEntryId).IsUnique();
+            e.HasOne<LedgerEntry>().WithMany().HasForeignKey(x => x.UndoesEntryId).OnDelete(DeleteBehavior.NoAction);
             e.HasOne(x => x.Property).WithMany(p => p.LedgerEntries)
                 .HasForeignKey(x => x.PropertyId);
             // Audit/ledger rows persist independently of the transaction (no cascade).
@@ -582,6 +591,14 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.AchFeeValue).HasColumnType("decimal(10,4)");
             e.Property(x => x.NsfFeeAmount).HasColumnType("decimal(10,2)");
             e.ToTable("HoaPaymentConfigs");
+        });
+
+        builder.Entity<CommunityDuesSettings>(e =>
+        {
+            e.HasKey(x => x.CommunityId);
+            e.HasOne(x => x.Community).WithOne().HasForeignKey<CommunityDuesSettings>(x => x.CommunityId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.LateFeeAmount).HasColumnType("decimal(10,2)");
+            e.ToTable("CommunityDuesSettings");
         });
 
         builder.Entity<Receipt>(e =>

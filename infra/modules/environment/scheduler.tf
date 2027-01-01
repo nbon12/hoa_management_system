@@ -82,6 +82,35 @@ resource "google_cloud_scheduler_job" "community_send_posts" {
   }
 }
 
+# 039-assessments-and-charges (FR-004): charges each home its monthly dues on its due day, by the community's
+# date. 11:11 UTC is after midnight and the same date in every US time zone, and before the day's first
+# auto-pay run (14:41), so a draft of the full balance includes dues charged that day. The later runs are for
+# homes an earlier one missed. Each home is charged once a month however often this runs.
+resource "google_cloud_scheduler_job" "payments_post_dues" {
+  project          = var.gcp_project_id
+  region           = var.gcp_region
+  name             = "nekohoa-payments-post-dues-${var.env_name}"
+  description      = "Monthly dues, charged on each home's due day."
+  schedule         = "11 11,13,21 * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "300s"
+
+  retry_config {
+    retry_count          = 3
+    min_backoff_duration = "300s"
+    max_backoff_duration = "1800s"
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.api.uri}/api/v1/payments/jobs/post-dues"
+
+    headers = {
+      "X-Scheduler-Secret" = google_secret_manager_secret_version.operator["scheduler-secret"].secret_data
+    }
+  }
+}
+
 # 006-stripe-payments (FR-010, FR-011c): the auto-pay run. It charges the schedules whose draft day is
 # today in UTC, first at mid-morning US time, when the UTC and US dates agree, and again in the
 # US evening, for residents who enrolled on their draft day after the first run. Each schedule is

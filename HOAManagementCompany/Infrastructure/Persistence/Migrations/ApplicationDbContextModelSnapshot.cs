@@ -1009,6 +1009,34 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.ToTable("CommunityArcSettings", (string)null);
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityDuesSettings", b =>
+                {
+                    b.Property<Guid>("CommunityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("LateFeeAmount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("LateFeeDays")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("LateFeeEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly>("LateFeeFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.HasKey("CommunityId");
+
+                    b.ToTable("CommunityDuesSettings", (string)null);
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityExpense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1827,6 +1855,15 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<string>("DocumentNumber")
                         .HasColumnType("text");
 
+                    b.Property<DateOnly?>("DuesMonth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("EnteredByName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EnteredByUserId")
+                        .HasColumnType("text");
+
                     b.Property<DateOnly>("EntryDate")
                         .HasColumnType("date");
 
@@ -1844,6 +1881,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Reason")
+                        .HasColumnType("text");
+
                     b.Property<decimal>("RunningBalance")
                         .HasColumnType("decimal(10,2)");
 
@@ -1853,11 +1893,17 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("TransactionId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("UndoesEntryId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PropertyId");
 
                     b.HasIndex("TransactionId");
+
+                    b.HasIndex("UndoesEntryId")
+                        .IsUnique();
 
                     b.HasIndex("PropertyId", "Sequence")
                         .IsUnique();
@@ -1866,6 +1912,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_LedgerEntries_TransactionId_EntryType")
                         .HasFilter("\"TransactionId\" IS NOT NULL AND \"EntryType\" = 'Payment'");
+
+                    b.HasIndex("PropertyId", "EntryType", "DuesMonth")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LedgerEntries_PropertyId_EntryType_DuesMonth")
+                        .HasFilter("\"DuesMonth\" IS NOT NULL");
 
                     b.ToTable("LedgerEntries", (string)null);
                 });
@@ -2311,6 +2362,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DuesFrom")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("date")
+                        .HasDefaultValueSql("CURRENT_DATE");
 
                     b.Property<decimal>("FinanceChargeRate")
                         .HasColumnType("decimal(5,4)");
@@ -3386,6 +3442,17 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Community");
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityDuesSettings", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.Community", "Community")
+                        .WithOne()
+                        .HasForeignKey("HOAManagementCompany.Domain.Entities.CommunityDuesSettings", "CommunityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Community");
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.CommunityExpense", b =>
                 {
                     b.HasOne("HOAManagementCompany.Domain.Entities.Community", "Community")
@@ -3653,6 +3720,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .WithMany("LedgerEntries")
                         .HasForeignKey("TransactionId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("HOAManagementCompany.Domain.Entities.LedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("UndoesEntryId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Property");
 

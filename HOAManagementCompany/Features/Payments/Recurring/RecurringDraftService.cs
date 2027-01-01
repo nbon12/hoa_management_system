@@ -2,6 +2,7 @@ using System.Globalization;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Alerts;
+using HOAManagementCompany.Features.Payments.Dues;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Models;
 using HOAManagementCompany.Features.Payments.Services;
@@ -37,13 +38,15 @@ public sealed class RecurringDraftService(
     PaymentConfigService configService,
     LedgerService ledger,
     AlertService alerts,
+    DuesCalendar dues,
     ILogger<RecurringDraftService> logger)
 {
     /// <summary>
     /// Resolves the gross amount due for one recurring mandate: a fixed amount, the property's
     /// monthly assessment, or the current statement balance less payments still clearing (never negative — a credit drafts $0).
     /// </summary>
-    public async Task<decimal> ResolveGrossAsync(RecurringPayment r, CancellationToken ct = default)
+    /// <param name="comingThrough">For a preview: also count dues that will be charged through that day (039 FR-015).</param>
+    public async Task<decimal> ResolveGrossAsync(RecurringPayment r, CancellationToken ct = default, DateOnly? comingThrough = null)
     {
         switch (r.AmountType)
         {
@@ -60,7 +63,8 @@ public sealed class RecurringDraftService(
                 var clearing = await db.PaymentTransactions
                     .Where(t => t.PropertyId == r.PropertyId && t.Status == TransactionStatus.Pending)
                     .SumAsync(t => t.GrossAmount, ct);
-                var balance = await ledger.GetCurrentBalanceAsync(r.PropertyId, ct) - clearing;
+                var balance = await ledger.GetCurrentBalanceAsync(r.PropertyId, ct) - clearing
+                    + (comingThrough is { } day ? await dues.UpcomingAsync(r.PropertyId, day, ct) : 0m);
                 return balance > 0m ? balance : 0m;
             default:
                 return 0m;
@@ -70,10 +74,11 @@ public sealed class RecurringDraftService(
     /// <summary>Previews the next draft: amount due, fee, total, and the next draft date.</summary>
     public async Task<DraftPreview> PreviewAsync(RecurringPayment r, DateOnly today, CancellationToken ct = default)
     {
-        var gross = await ResolveGrossAsync(r, ct);
+        var draftDate = NextDraftDate(r.DraftDay, today);
+        var gross = await ResolveGrossAsync(r, ct, comingThrough: draftDate);
         var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
         var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
-        return new DraftPreview(fee.Gross, fee.Fee, fee.Total, NextDraftDate(r.DraftDay, today));
+        return new DraftPreview(fee.Gross, fee.Fee, fee.Total, draftDate);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Board.Posts;
 using HOAManagementCompany.Features.Dashboard.Models;
+using HOAManagementCompany.Features.Payments.Dues;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ namespace HOAManagementCompany.Features.Dashboard;
 // GET /dashboard: balance, recent ledger slice, announcements for active property (propertyId claim).
 // <!-- REPOWISE:END -->
 
-public class DashboardService(ApplicationDbContext db, TimeProvider clock)
+public class DashboardService(ApplicationDbContext db, DuesCalendar dues, TimeProvider clock)
 {
     public async Task<DashboardResponse> GetDashboardAsync(Guid propertyId, Guid communityId, CancellationToken ct = default)
     {
@@ -25,7 +26,10 @@ public class DashboardService(ApplicationDbContext db, TimeProvider clock)
             .OrderByDescending(e => e.Sequence)
             .Select(e => e.RunningBalance)
             .FirstOrDefaultAsync(ct);
-        var balanceDueDate = property.Status == PropertyStatuses.Retired ? null : CalculateDueDate(property.AssessmentDueDay);
+        // 039 US1-AS13: what is owed was due when it was charged. With nothing owed, the next dues are next.
+        var dueDate = property.Status == PropertyStatuses.Retired ? null
+            : currentBalance > 0m ? await dues.OldestUnpaidAsync(propertyId, ct) : (await dues.NextAsync(propertyId, ct))?.Date;
+        var balanceDueDate = dueDate?.ToString("yyyy-MM-dd");
 
         var openViolations = await db.Violations
             .CountAsync(v => v.PropertyId == propertyId && v.Status == ViolationStatus.Open, ct);
@@ -93,13 +97,5 @@ public class DashboardService(ApplicationDbContext db, TimeProvider clock)
             recentActivity,
             communityExpenses,
             new ArchitecturalInfoRequestedSummary(awaitingInfo.Count, awaitingInfo.Count > 0 ? awaitingInfo[0] : null));
-    }
-
-    private static string CalculateDueDate(int assessmentDueDay)
-    {
-        var today = DateTime.Today;
-        var thisMonth = new DateTime(today.Year, today.Month, Math.Min(assessmentDueDay, DateTime.DaysInMonth(today.Year, today.Month)));
-        var dueDate = thisMonth >= today ? thisMonth : thisMonth.AddMonths(1);
-        return dueDate.ToString("yyyy-MM-dd");
     }
 }
