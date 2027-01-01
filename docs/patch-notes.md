@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Account recovery, part 3: the account menu and the Password page (042) · [#PR3NUM](https://github.com/nbon12/hoa_management_system/pull/PR3NUM)
+## 2027-01-01 · Account recovery, part 3: the account menu and the Password page (042) · [#498](https://github.com/nbon12/hoa_management_system/pull/498)
 
 Spec: [042](../specs/042-account-recovery/spec.md), user stories 2 and 3. Finishes [#438](https://github.com/nbon12/hoa_management_system/issues/438).
 
