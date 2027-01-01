@@ -6,6 +6,17 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · The resident's statement shows the right balance, for the dates you choose · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
+
+**Behavior and contract changes**
+
+- The Statement page (`/app/payments/statement`) showed the balance after the home's **oldest** entry, and its dates did nothing. It now reads `GET /payments/statements`, which already existed: the balance is the one at the end of the period, the dates work, and it opens on the last 12 months. Entries beyond the newest 100 are no longer missing.
+- `PaymentsService.getLedger()` is gone from the app. Use `getStatement(from, to)`. `GET /payments/ledger` is unchanged, and the app no longer calls it.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 5: retire a home and bring it back (038) · [#477](https://github.com/nbon12/hoa_management_system/pull/477)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 4. Finishes [#433](https://github.com/nbon12/hoa_management_system/issues/433).

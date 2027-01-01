@@ -3,12 +3,12 @@ import { applicationConfig, moduleMetadata } from '@storybook/angular';
 import { provideRouter } from '@angular/router';
 import { StatementComponent } from './statement.component';
 import { PaymentsService, TransactionSummary } from '../../../core/services/payments.service';
-import { LedgerEntry } from '../../../core/models';
+import { LedgerEntry, Statement as AccountStatement } from '../../../core/models';
 
 const LEDGER: LedgerEntry[] = [
-  { id: '1', date: '2026-01-01', description: 'Regular Assessment – January 2026', type: 'Regular Assessment', charge: 250, payment: 0,   balance: 250, docNumber: 'RA202601' },
-  { id: '2', date: '2026-01-05', description: 'Online Payment – Thank You',         type: 'Payment',           charge: 0,   payment: 250, balance: 0,   docNumber: 'PMT202601' },
-  { id: '3', date: '2026-02-01', description: 'Regular Assessment – February 2026', type: 'Regular Assessment', charge: 250, payment: 0,   balance: 250, docNumber: 'RA202602' },
+  { id: '1', date: '2026-01-01', description: 'Regular Assessment – January 2026', type: 'Regular Assessment', charge: 250, payment: null,   balance: 250, docNumber: 'RA202601' },
+  { id: '2', date: '2026-01-05', description: 'Online Payment – Thank You',         type: 'Payment',           charge: null,   payment: 250, balance: 0,   docNumber: 'PMT202601' },
+  { id: '3', date: '2026-02-01', description: 'Regular Assessment – February 2026', type: 'Regular Assessment', charge: 250, payment: null,   balance: 250, docNumber: 'RA202602' },
 ];
 
 // Masked methods only — the story renders against a stubbed PaymentsService, so no raw instrument
@@ -20,7 +20,9 @@ const TRANSACTIONS: TransactionSummary[] = [
 
 /** PaymentsService stub: ledger renders the statement; getTransactions feeds the Payments tab. */
 class StatementPaymentsService {
-  getLedger(): Promise<LedgerEntry[]> { return Promise.resolve(LEDGER); }
+  getStatement(): Promise<AccountStatement> {
+    return Promise.resolve({ startDate: '2025-02-15', endDate: '2026-02-15', openingBalance: 0, totalCharges: 500, totalPayments: 250, closingBalance: 250, entries: [...LEDGER].reverse() });
+  }
   getDrafts() { return Promise.resolve([]); }
   getTransactions(): Promise<TransactionSummary[]> { return Promise.resolve(TRANSACTIONS); }
 }
