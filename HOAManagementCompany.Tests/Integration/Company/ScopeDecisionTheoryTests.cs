@@ -28,7 +28,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
 
     private static readonly CommunityCapability[] AllCapabilities = Enum.GetValues<CommunityCapability>();
 
-    // R2: capabilities a Company Administrator grant confers. Never ViewAssociationData or the
+    // R2: capabilities a Company Administrator grant confers. Never ViewAssociationData, ManageCharges or the
     // three 027 ARC application capabilities (FR-003).
     private static readonly HashSet<CommunityCapability> AdministratorGrants =
     [
@@ -51,6 +51,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
         CommunityCapability.AskDocuments, CommunityCapability.ManagePosts, // 040 FR-001
         CommunityCapability.ViewViolations, CommunityCapability.ManageViolations, // 041 FR-001
+        CommunityCapability.ManageCharges, // 039: managers only
     ];
 
     private static readonly HashSet<CommunityCapability> BoardMemberGrants =

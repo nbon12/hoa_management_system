@@ -96,6 +96,15 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
         ["home owners invite"] = new(HttpMethod.Post, "/communities/{communityId}/homes/owner-invitations", _ => new { }, Caller.Manager),
         // 039
         ["late fee rule"] = new(HttpMethod.Put, "/communities/{communityId}/dues", _ => new { enabled = true, amount = 25m, days = 15 }, Caller.Manager),
+        // 039 US4-AS12
+        ["ledger charge"] = new(HttpMethod.Post, "/communities/{communityId}/balances/{homeId}/charges",
+            _ => new { id = Guid.NewGuid(), amount = 75m, description = "Gate key", reason = "Lost" }, Caller.Manager),
+        ["ledger credit"] = new(HttpMethod.Post, "/communities/{communityId}/balances/{homeId}/credits",
+            _ => new { id = Guid.NewGuid(), amount = 20m, description = "Pool closed", reason = "Board decision" }, Caller.Manager),
+        ["ledger check"] = new(HttpMethod.Post, "/communities/{communityId}/balances/{homeId}/checks",
+            _ => new { id = Guid.NewGuid(), amount = 75m, checkNumber = "1043", receivedOn = DateTime.UtcNow.AddDays(-2).ToString("yyyy-MM-dd") }, Caller.Manager),
+        ["ledger undo"] = new(HttpMethod.Post, "/communities/{communityId}/balances/{homeId}/entries/{homeId}/undo",
+            _ => new { id = Guid.NewGuid(), reason = "Wrong home" }, Caller.Manager),
         // 040 US1-AS11
         ["announcement add"] = new(HttpMethod.Post, "/communities/{communityId}/posts/announcements",
             _ => new { title = "Pool opens", body = "Saturday.", category = "Events", publish = "now" }, Caller.BoardMember),
@@ -247,8 +256,10 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
         var homes = await db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId)
             .OrderBy(p => p.Id).Select(p => $"{p.Id}:{p.Address}:{p.MonthlyAssessment}:{p.Status}").ToListAsync();
         var posts = await db.Announcements.CountAsync(x => x.CommunityId == communityId) + await db.CalendarEvents.CountAsync(x => x.CommunityId == communityId);
+        var ledger = await db.LedgerEntries.CountAsync(e => e.Property.CommunityId == communityId);
+        var lateFee = await db.CommunityDuesSettings.CountAsync(x => x.CommunityId == communityId);
         var outbox = await db.OutboxMessages.AsNoTracking().CountAsync();
         return string.Join("|", community.CommunityName, community.County, community.ParentCommunityId, community.Status,
-            string.Join(",", memberships), string.Join(",", apps), votes, infoRequests, string.Join(",", invitations), residents, arc, string.Join(",", homes), posts, outbox);
+            string.Join(",", memberships), string.Join(",", apps), votes, infoRequests, string.Join(",", invitations), residents, arc, string.Join(",", homes), posts, ledger, lateFee, outbox);
     });
 }
