@@ -46,3 +46,24 @@ public class MyViolationPhotoEndpoint(ResidentAccess access, ViolationPhotoStore
         await photos.SendAsync(HttpContext, HomeService.Actor(User), req.ViolationId, req.PhotoId, clock.GetUtcNow(), ResidentAccess.ViolationDenied, ct);
     }
 }
+
+/// <summary>POST /community/violations/{violationId}/replies — form data, with up to five files named <c>photos</c> (US2).</summary>
+public class MyViolationReplyEndpoint(ResidentAccess access, ViolationService violations, ViolationQueries queries) : Endpoint<ResidentViolationRoute, ViolationDetailDto>
+{
+    public override void Configure()
+    {
+        Post("/community/violations/{violationId}/replies");
+        AllowFileUploads(dontAutoBindFormData: true);
+        Description(x => x.WithName("ReplyToViolation").WithTags("Community").RequireRateLimiting("resident-writes"));
+    }
+
+    public override async Task HandleAsync(ResidentViolationRoute req, CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        var home = await access.RequireForViolationAsync(User, req.ViolationId, ResidentOperation.Write, ct);
+        var form = await ViolationPhotoStore.ReadFormAsync(HttpContext, ct);
+        await violations.ReplyAsync(home, req.ViolationId, Guid.TryParse(form["id"], out var id) ? id : Guid.Empty, form["message"],
+            bool.TryParse(form["fixed"], out var isFixed) && isFixed, form, ct);
+        await SendAsync(await queries.DetailAsync(req.ViolationId, forStaff: false, canManage: false, ct), StatusCodes.Status201Created, ct);
+    }
+}

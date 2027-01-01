@@ -106,6 +106,14 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
             _ => new { title = "Meeting", startsAt = "2040-01-14T19:00", category = "Board", location = "Clubhouse", publish = "now", version = 1 }, Caller.Manager),
         // 041 US1-AS9
         ["violation record"] = new(HttpMethod.Post, "/communities/{communityId}/violations", _ => new MultipartFormDataContent { { new StringContent("Fence"), "title" } }, Caller.Manager),
+        ["violation message"] = new(HttpMethod.Post, "/communities/{communityId}/violations/{homeId}/messages",
+            _ => new { id = Guid.NewGuid(), message = "Hi", reason = "R", fixBy = "2040-01-14", version = 1 }, Caller.Manager),
+        ["violation date"] = new(HttpMethod.Post, "/communities/{communityId}/violations/{homeId}/fix-by",
+            _ => new { id = Guid.NewGuid(), message = "Hi", reason = "R", fixBy = "2040-01-14", version = 1 }, Caller.Manager),
+        ["violation close"] = new(HttpMethod.Post, "/communities/{communityId}/violations/{homeId}/close",
+            _ => new { id = Guid.NewGuid(), message = "Hi", reason = "R", fixBy = "2040-01-14", version = 1 }, Caller.Manager),
+        ["violation reopen"] = new(HttpMethod.Post, "/communities/{communityId}/violations/{homeId}/reopen",
+            _ => new { id = Guid.NewGuid(), message = "Hi", reason = "R", fixBy = "2040-01-14", version = 1 }, Caller.Manager),
         ["event remove"] = new(HttpMethod.Delete, "/communities/{communityId}/posts/events/{homeId}", _ => new { }, Caller.Manager),
     };
 
