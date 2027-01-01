@@ -5,11 +5,11 @@
 // time the tab is opened. TransactionDto carries masked methods only — there is no raw card/bank data
 // anywhere in the payload or the DOM (SC-001).
 
-const LEDGER_PAGE = {
-  items: [
-    { id: '1', date: '2026-01-01', description: 'Regular Assessment – January 2026', type: 'Regular Assessment', charge: 250, payment: 0, balance: 250, docNumber: 'RA202601' },
+const STATEMENT = {
+  startDate: '2025-01-15', endDate: '2026-01-15', openingBalance: 0, totalCharges: 250, totalPayments: 0, closingBalance: 250,
+  lines: [
+    { entryDate: '2026-01-01', documentNumber: 'RA202601', description: 'January 2026 dues', chargeAmount: 250, paymentAmount: 0, runningBalance: 250, entryType: 'RegularAssessment' },
   ],
-  totalCount: 1, page: 1, pageSize: 100,
 };
 
 const TRANSACTIONS = {
@@ -39,7 +39,7 @@ describe('Payment history (statement Payments tab)', () => {
   beforeEach(() => {
     cy.intercept('POST', '**/auth/refresh', { statusCode: 200, body: REFRESH_SESSION }).as('refresh');
     // Scope intercepts to the API host so they never hijack the SPA navigation URL.
-    cy.intercept('GET', '**/api/*/payments/ledger*', { statusCode: 200, body: LEDGER_PAGE }).as('getLedger');
+    cy.intercept('GET', '**/api/*/payments/statements*', { statusCode: 200, body: STATEMENT }).as('getStatement');
     cy.intercept('POST', '**/telemetry', { statusCode: 200, body: {} });
   });
 
@@ -47,7 +47,7 @@ describe('Payment history (statement Payments tab)', () => {
     cy.intercept('GET', '**/api/*/payments/transactions*', { statusCode: 200, body: TRANSACTIONS }).as('getTxns');
 
     cy.visit('/app/payments/statement', { onBeforeLoad: seedAuth });
-    cy.wait('@getLedger');
+    cy.wait('@getStatement');
 
     // History is not fetched until the tab is opened.
     cy.get('[data-testid="tab-payments"]').click();
@@ -67,7 +67,7 @@ describe('Payment history (statement Payments tab)', () => {
       { statusCode: 200, body: { items: [], totalCount: 0, limit: 20, offset: 0 } }).as('getTxns');
 
     cy.visit('/app/payments/statement', { onBeforeLoad: seedAuth });
-    cy.wait('@getLedger');
+    cy.wait('@getStatement');
 
     cy.get('[data-testid="tab-payments"]').click();
     cy.wait('@getTxns');
@@ -80,7 +80,7 @@ describe('Payment history (statement Payments tab)', () => {
     cy.intercept('GET', '**/api/*/payments/transactions*', { statusCode: 200, body: TRANSACTIONS }).as('getTxns');
 
     cy.visit('/app/payments/statement', { onBeforeLoad: seedAuth });
-    cy.wait('@getLedger');
+    cy.wait('@getStatement');
 
     cy.get('[data-testid="tab-payments"]').click();
     cy.wait('@getTxns');
