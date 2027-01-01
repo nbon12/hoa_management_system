@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Company;
@@ -13,6 +15,14 @@ namespace HOAManagementCompany.Tests.Integration.Company;
 /// </summary>
 public class ManagerConcurrencyTests(TestDatabaseFixture fixture) : CompanyTestBase(fixture)
 {
+    private readonly BeforeTakingTheLock _beforeLock = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        base.ConfigureTestServices(services);
+        services.ConfigureDbContext<ApplicationDbContext>(o => o.AddInterceptors(_beforeLock));
+    }
+
     // US2-S14
     [Fact]
     public async Task TwoManagersEndingEachOther_ExactlyOneWins_EveryTime()
@@ -29,11 +39,13 @@ public class ManagerConcurrencyTests(TestDatabaseFixture fixture) : CompanyTestB
             using var a = ClientWithToken(MintToken(aId));
             using var b = ClientWithToken(MintToken(bId));
 
-            var start = new TaskCompletionSource();
-            var aEndsB = Task.Run(async () => { await start.Task; return await a.PatchAsJsonAsync(Url(community, rows[bId]), new { end = true }); });
-            var bEndsA = Task.Run(async () => { await start.Task; return await b.PatchAsJsonAsync(Url(community, rows[aId]), new { end = true }); });
-            start.SetResult();
-            var results = await Task.WhenAll(aEndsB, bEndsA);
+            // Hold each request at the lock until the other gets there, so that both were let in as managers.
+            // Otherwise, on a busy machine, one can finish before the other is authorized, which is a plain 403.
+            _beforeLock.WaitForBoth();
+            var results = await Task.WhenAll(
+                a.PatchAsJsonAsync(Url(community, rows[bId]), new { end = true }),
+                b.PatchAsJsonAsync(Url(community, rows[aId]), new { end = true }));
+            Assert.True(_beforeLock.BothArrived, $"round {round}: the two requests didn't meet at the lock");
 
             var statuses = results.Select(r => r.StatusCode).OrderBy(s => (int)s).ToList();
             Assert.True(statuses.SequenceEqual([HttpStatusCode.OK, (HttpStatusCode)422]), $"round {round}: {string.Join(", ", statuses)}");
