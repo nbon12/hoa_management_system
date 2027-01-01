@@ -142,7 +142,7 @@ As a manager, when two lots are merged or a home was added by mistake, I retire 
 - **API contract**: [`contracts/homes.md`](./contracts/homes.md).
 - **Database/runtime**: no schema change; the columns exist. Writes that depend on what other homes exist are serialized by the existing community lock. An import is one transaction.
 - **File storage**: none. The uploaded file is read in memory and not kept.
-- **Security and abuse controls**: writes use the `board-writes` rate limit. Files are limited in size and rows before parsing. Adding, editing, importing, retiring, bringing back and inviting are logged with the actor, community and home ids, and the names of changed fields, never their values. Listing logs the association-data access event.
+- **Security and abuse controls**: writes use the `board-writes` rate limit. Files are limited in size and rows before parsing. Adding, editing, retiring, bringing back and inviting are logged with the actor, community and home ids, and the names of changed fields, never their values. An import is one event with the number of homes. Listing logs the association-data access event.
 - **Observability**: existing request traces, which carry the community and capability. No personal data in logs or traces.
 - **Accessibility**: WCAG 2.1 AA with the shared patterns of spec 037; artboards and stories are checked by axe at 390 px and 1360 px.
 - **Quality gates**: xUnit with Testcontainers for every endpoint; theories for field rules, file parsing and roles; 95% coverage of changed files.

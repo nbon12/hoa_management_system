@@ -44,4 +44,15 @@ describe('HomesService (038)', () => {
     patch.flush(HOMES[0]);
     await edited;
   });
+
+  it('sends a file to be checked, and to be saved', async () => {
+    const file = new File(['Address'], 'homes.csv');
+    for (const [send, path, answer] of [[() => svc.checkFile('c/1', file), '/import/check', {}], [() => svc.importFile('c/1', file), '/import', { added: 2 }]] as const) {
+      const sent: Promise<unknown> = send();
+      const req = http.expectOne(`${url}${path}`);
+      expect((req.request.body as FormData).get('file')).toEqual(file);
+      req.flush(answer);
+      expect(await sent).toEqual(answer);
+    }
+  });
 });

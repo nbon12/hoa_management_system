@@ -25,9 +25,9 @@
 
 ## Slice 4: import (US2)
 
-- [ ] T013 CSV reader and `HomeImportService`, with unit theories (FR-006, FR-007)
-- [ ] T014 Check and save endpoints, with integration tests
-- [ ] T015 Import page and template, with tests and stories
+- [x] T013 CSV reader and `HomeImportService`, with unit theories (FR-006, FR-007)
+- [x] T014 Check and save endpoints, with integration tests
+- [x] T015 Import page and template, with tests and stories
 
 ## Slice 5: invite owners (US3)
 
@@ -60,5 +60,16 @@ Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integ
 | US1-AS9 | `HomesTests.OnlyManagers_MaySeeOrChangeHomes` |
 | US1-AS10 | `HomesTests.InAnArchivedCommunity_ACompanyAdministratorSeesTheHomes_ReadOnly`; `ArchivedCommunityWritesTheoryTests`, "home add" and "home edit" |
 | US1-AS11 | `HomesTests.ANewHomesResident_CanUseEveryPageThatShowsTheHome` |
+| US2-AS1 | `HomeImportEndpointTests.TheTemplate_HasExactlyTheImportsColumns_AndPassesOnceARowIsFilledIn` |
+| US2-AS2 | `HomeImportEndpointTests.AGoodFile_IsPreviewedWithoutSaving_ThenSavedWhole` |
+| US2-AS3 | `HomeImportEndpointTests.OneBadRow_SavesNothing_AndIsNamed` |
+| US2-AS4 | `HomeImportTests.ARepeatedAddress_NamesTheRowOrTheHomeItRepeats` and `HomeImportEndpointTests.ARepeatedAddressInTheFile_SavesNothing` |
+| US2-AS5 | `HomeImportTests.AWrongColumn_IsNamed` and `HomeImportEndpointTests.AMisspelledColumn_IsNamed_AndNothingIsSaved` |
+| US2-AS6 | `HomeImportEndpointTests.AFileThatCantBeUsed_IsRefusedWithTheRuleItBreaks` |
+| US2-AS7 | `HomeImportEndpointTests.AFileFromExcel_IsReadAsItLooks` and `HomeImportTests.Csv_ReadsCellsAndNumbersRowsAsASpreadsheetDoes` |
+| US2-AS8 | `HomeImportEndpointTests.AHomeAddedAfterTheCheck_RefusesTheSave_AndNothingFromTheFileIsSaved` |
+| US2-AS9 | `HomeImportEndpointTests.OnlyAManager_MayImport` |
+| SC-002 | `HomeImportEndpointTests.TwoThousandHomes_AreCheckedAndSavedInTime` |
 | US1, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-section.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/home-page.component.spec.ts`, by scenario number; US1-AS11 also in `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
-| Every state, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Screens/Homes …" and "Screens/Home …" |
+| US2, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-import.component.spec.ts`, by scenario number |
+| Every state, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Screens/Homes …", "Screens/Home …" and "Screens/Import homes …" |

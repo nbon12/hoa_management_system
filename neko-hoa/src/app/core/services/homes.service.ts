@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { ImportCheck } from '../../shared/patterns/file-import.component';
 import { Paged } from './board.service';
 
 // 038: data layer for a community's homes (specs/038-properties-and-owners/contracts/homes.md).
@@ -52,6 +53,12 @@ export interface HomeDetail {
 export type HomeFields = Partial<Record<'address' | 'city' | 'state' | 'zip' | 'ownerName' | 'secondOwner' | 'ownerEmail', string>
   & Record<'monthlyDues' | 'dueDay', number | null>>;
 
+function formWith(file: File): FormData {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return form;
+}
+
 @Injectable({ providedIn: 'root' })
 export class HomesService {
   private http = inject(HttpClient);
@@ -79,5 +86,15 @@ export class HomesService {
 
   edit(communityId: string, homeId: string, fields: HomeFields): Promise<Home> {
     return firstValueFrom(this.http.patch<Home>(this.url(communityId, `/${encodeURIComponent(homeId)}`), fields));
+  }
+
+  /** What the file would add, or what is wrong with it. Saves nothing. */
+  checkFile(communityId: string, file: File): Promise<ImportCheck> {
+    return firstValueFrom(this.http.post<ImportCheck>(this.url(communityId, '/import/check'), formWith(file)));
+  }
+
+  /** Saves every home in the file. With any problem, a 422 `IMPORT_HAS_ERRORS` carries the new `check`, and nothing is saved. */
+  importFile(communityId: string, file: File): Promise<{ added: number }> {
+    return firstValueFrom(this.http.post<{ added: number }>(this.url(communityId, '/import'), formWith(file)));
   }
 }

@@ -58,6 +58,10 @@ internal static class CompanyLog
             "HomeChange: Actor={ActorId} Community={CommunityId} Property={PropertyId} Change={Change} Fields={Fields} At={UtcNow:o}",
             actorId, communityId, homeId, change, fields, at));
 
+    public static void HomesImported(ILogger logger, string actorId, Guid communityId, int count, DateTimeOffset at) =>
+        PendingEvents.Write(() => logger.LogInformation(
+            "HomesImported: Actor={ActorId} Community={CommunityId} Count={Count} At={UtcNow:o}", actorId, communityId, count, at));
+
     public static void AutopayCancelled(ILogger logger, string actorId, Guid propertyId, Guid recurringId,
         string reason, string? cause, DateTimeOffset at) =>
         PendingEvents.Write(() => logger.LogInformation(

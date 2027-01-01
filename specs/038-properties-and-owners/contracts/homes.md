@@ -34,4 +34,4 @@ Inviting one owner uses spec 030's `POST /residents/invitations`. It, and turnin
 
 ## The file
 
-The first row holds the column names, in any order and letter case: `Address`, `City`, `State`, `ZIP`, `Owner`, `Second owner`, `Owner email`, `Monthly dues`, `Due day`. `Second owner` and `Owner email` may be left out. Any other column is an error, so nothing is dropped silently. Blank rows are skipped but counted in row numbers. `Monthly dues` may have a dollar sign and thousands commas.
+The first row holds the column names, in any order and letter case: `Address`, `City`, `State`, `ZIP`, `Owner`, `Second owner`, `Owner email`, `Monthly dues`, `Due day`. `Second owner` and `Owner email` may be left out. Any other column is an error, so nothing is dropped silently. Blank rows are skipped but counted in row numbers. `Monthly dues` may have a dollar sign, and commas between thousands. `185,00` is an error, not 18,500. A ZIP code of 4 or 8 digits gets its first zero back, because spreadsheets drop it.
