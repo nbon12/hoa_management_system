@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -136,7 +137,7 @@ describe('PasswordPageComponent (042)', () => {
     expect(screen.getByRole('alert').textContent).toContain('Too many wrong passwords. Wait 30 minutes');
     fireEvent.click(screen.getByRole('link', { name: 'Forgot your current password?' }));
     await until(() => TestBed.inject(Router).url === '/forgot-password?from=account');
-    expect(TestBed.inject(Router).currentNavigation()?.extras.state ?? { email: 'maya@example.com' }).toEqual(jasmine.objectContaining({ email: 'maya@example.com' }));
+    expect(TestBed.inject(Location).getState()).toEqual(jasmine.objectContaining({ email: 'maya@example.com' }));
   });
 
   it('US2-AS1: from the company area, the way back leads to the company area', async () => {
