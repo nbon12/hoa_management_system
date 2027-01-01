@@ -44,6 +44,19 @@ public sealed class ResidentAccess(ApplicationDbContext db)
     }
 
     /// <summary>
+    /// The same check on a violation's own home, which needn't be the selected one: an email can be about another
+    /// home of the caller (041 US2-AS3). One at somebody else's home is refused like one that doesn't exist.
+    /// </summary>
+    public async Task<ResidentContext> RequireForViolationAsync(ClaimsPrincipal user, Guid violationId, ResidentOperation operation, CancellationToken ct)
+    {
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
+        var home = await db.Violations.Where(v => v.Id == violationId).Select(v => (Guid?)v.PropertyId).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrEmpty(userId) || home is null)
+            throw CompanyErrors.PropertyAccessDenied();
+        return await RecheckAsync(db, userId, home.Value, operation, ct);
+    }
+
+    /// <summary>
     /// The same check for a known user and home, for a write that must check again under a lock
     /// (for example after slow processor calls), so a removal or archive in between wins.
     /// </summary>

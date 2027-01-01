@@ -12,6 +12,7 @@ Responses are `no-store`. Errors use `{ code, message, errors? }`.
 | Changed since it was opened, or reopening one that is open: `VIOLATION_CHANGED` | 409 |
 | A field or file is wrong: `VALIDATION_ERROR` with `errors[].field` and `.message` | 422 |
 | Too many writes: `RATE_LIMITED` | 429 |
+| Storage has no such photo any more: `PHOTO_UNAVAILABLE` | 404 |
 | Photos can't be stored now: `STORAGE_UNAVAILABLE` | 503 |
 
 ## For managers and board members

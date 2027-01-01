@@ -28,6 +28,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<PollOption> PollOptions => Set<PollOption>();
     public DbSet<PollVote> PollVotes => Set<PollVote>();
     public DbSet<Violation> Violations => Set<Violation>();
+    public DbSet<ViolationEvent> ViolationEvents => Set<ViolationEvent>();
+    public DbSet<ViolationPhoto> ViolationPhotos => Set<ViolationPhoto>();
     public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
     public DbSet<EventRsvp> EventRsvps => Set<EventRsvp>();
     public DbSet<HoaDocument> HoaDocuments => Set<HoaDocument>();
@@ -277,7 +279,29 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => x.CommunityId);
             e.HasOne(x => x.Community).WithMany()
                 .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.RuleCited).HasMaxLength(300);
             e.ToTable("Violations");
+        });
+
+        // 041: history and photos are kept for good, so nothing cascades into them.
+        builder.Entity<ViolationEvent>(e =>
+        {
+            e.HasIndex(x => new { x.ViolationId, x.Number }).IsUnique();
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.AuthorName).HasMaxLength(200);
+            e.Property(x => x.Text).HasMaxLength(2000);
+            e.HasOne(x => x.Violation).WithMany(v => v.Events).HasForeignKey(x => x.ViolationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("ViolationEvents");
+        });
+
+        builder.Entity<ViolationPhoto>(e =>
+        {
+            e.Property(x => x.ContentType).HasMaxLength(50);
+            e.Property(x => x.StorageKey).HasMaxLength(200);
+            e.HasOne(x => x.Violation).WithMany(v => v.Photos).HasForeignKey(x => x.ViolationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Event).WithMany(v => v.Photos).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("ViolationPhotos");
         });
 
         builder.Entity<CalendarEvent>(e =>
