@@ -16,6 +16,7 @@ import { SettingsSideNavComponent, SettingChoice } from './settings-side-nav.com
 import { ManagersMembershipsSectionComponent } from './managers-memberships.component';
 import { ProfileSectionComponent } from './profile-section.component';
 import { ResidentsSectionComponent } from './residents/residents-section.component';
+import { DuesSectionComponent } from './dues/dues-section.component';
 import { HomesSectionComponent } from './homes/homes-section.component';
 import { ArchitecturalReviewSectionComponent } from './architectural-review-section.component';
 import { LifecycleDialogsComponent } from './lifecycle-dialogs.component';
@@ -50,7 +51,7 @@ interface StatusAction {
   selector: 'app-community-settings-page',
   standalone: true,
   imports: [RouterLink, DisabledReasonDirective, SettingsSideNavComponent, ManagersMembershipsSectionComponent,
-    ProfileSectionComponent, LifecycleDialogsComponent, ResidentsSectionComponent, HomesSectionComponent, ArchitecturalReviewSectionComponent],
+    ProfileSectionComponent, LifecycleDialogsComponent, ResidentsSectionComponent, HomesSectionComponent, DuesSectionComponent, ArchitecturalReviewSectionComponent],
   providers: [CommunitySettingsContext],
   template: `
     @switch (state()) {
@@ -111,6 +112,7 @@ interface StatusAction {
                     <app-managers-memberships-section><app-residents-section residents /></app-managers-memberships-section>
                   }
                   @case ('homes') { <app-homes-section /> }
+                  @case ('dues') { <app-dues-section /> }
                   @case ('architectural-review') { <app-architectural-review-section /> }
                 }
               }

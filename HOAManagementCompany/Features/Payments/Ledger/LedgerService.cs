@@ -118,6 +118,12 @@ public sealed class LedgerService(ApplicationDbContext db)
             .Select(e => e.RunningBalance)
             .FirstOrDefaultAsync(ct);
 
+    /// <summary>
+    /// Holds this home's ledger still until the caller's transaction ends, for a decision that reads the ledger
+    /// before adding to it. <see cref="AppendAsync"/> may be called while holding it.
+    /// </summary>
+    public Task LockAsync(Guid propertyId, CancellationToken ct) => AcquirePropertyLockAsync(propertyId, ct);
+
     private Task AcquirePropertyLockAsync(Guid propertyId, CancellationToken ct)
     {
         // Stable 64-bit key from the property id; xact lock auto-releases at commit/rollback.

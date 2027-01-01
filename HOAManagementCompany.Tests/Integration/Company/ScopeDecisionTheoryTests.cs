@@ -34,7 +34,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
     [
         CommunityCapability.ManageMemberships, CommunityCapability.ManageCommunityManagers,
         CommunityCapability.ReplaceLastManager, CommunityCapability.EditCommunityProfile,
-        CommunityCapability.ManageResidents, CommunityCapability.ManageHomes, CommunityCapability.ViewArcSettings,
+        CommunityCapability.ManageResidents, CommunityCapability.ManageHomes, CommunityCapability.ManageDues, CommunityCapability.ViewArcSettings,
         CommunityCapability.ManageArcSettings, CommunityCapability.ManageCommunityLifecycle,
         CommunityCapability.ViewCommunitySettings,
         CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments, // 033 FR-009
@@ -46,7 +46,7 @@ public class ScopeDecisionTheoryTests(TestDatabaseFixture fixture) : CompanyTest
         CommunityCapability.ViewAssociationData, CommunityCapability.ManageMemberships,
         CommunityCapability.ViewArchitecturalApplications, CommunityCapability.ManageArchitecturalReview,
         CommunityCapability.ManageCommunityManagers, CommunityCapability.EditCommunityProfile,
-        CommunityCapability.ManageResidents, CommunityCapability.ManageHomes, CommunityCapability.ViewArcSettings,
+        CommunityCapability.ManageResidents, CommunityCapability.ManageHomes, CommunityCapability.ManageDues, CommunityCapability.ViewArcSettings,
         CommunityCapability.ManageArcSettings, CommunityCapability.ViewCommunitySettings,
         CommunityCapability.ViewDocuments, CommunityCapability.ManageDocuments,
         CommunityCapability.AskDocuments, CommunityCapability.ManagePosts, // 040 FR-001

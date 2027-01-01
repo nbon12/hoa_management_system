@@ -46,6 +46,8 @@ export const SETTINGS_REGISTRY: readonly SectionDef[] = [
   },
   // 038: a list, so it has no single settings to search for.
   { id: 'homes', label: 'Homes', settings: [] },
+  // 039
+  { id: 'dues', label: 'Dues and late fees', settings: [{ id: 'late-fee', label: 'Late fee' }, { id: 'monthly-dues', label: 'Monthly dues' }] },
   {
     id: 'architectural-review',
     label: 'Architectural review',

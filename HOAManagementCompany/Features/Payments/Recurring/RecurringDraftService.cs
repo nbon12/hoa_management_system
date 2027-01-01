@@ -71,14 +71,46 @@ public sealed class RecurringDraftService(
         }
     }
 
+    /// <summary>
+    /// A balance can grow after the notice, for example by a charge a manager adds. Then the draft takes what was
+    /// announced, and the rest waits for the next one, which is announced too (039 FR-015a).
+    /// </summary>
+    private static decimal AtMostAnnounced(RecurringPayment r, decimal gross, string period) =>
+        r.AmountType == RecurringAmountType.Balance && r.NoticePeriod == period && r.NoticeGross < gross ? r.NoticeGross.Value : gross;
+
     /// <summary>Previews the next draft: amount due, fee, total, and the next draft date.</summary>
     public async Task<DraftPreview> PreviewAsync(RecurringPayment r, DateOnly today, CancellationToken ct = default)
     {
         var draftDate = NextDraftDate(r.DraftDay, today);
-        var gross = await ResolveGrossAsync(r, ct, comingThrough: draftDate);
+        var gross = AtMostAnnounced(r, await ResolveGrossAsync(r, ct, comingThrough: draftDate), draftDate.ToString("yyyy-MM"));
         var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
         var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
         return new DraftPreview(fee.Gross, fee.Fee, fee.Total, draftDate);
+    }
+
+    /// <summary>
+    /// How many days ahead a draft is announced. Less than a month, whatever is configured: a schedule keeps one
+    /// limit, so the next draft must not be announced before this one is taken. At least a day: a draft is never a surprise.
+    /// </summary>
+    internal static int LeadDays(HoaPaymentConfig config) => Math.Clamp(config.VariableNoticeLeadDays, 1, 27);
+
+    /// <summary>
+    /// The preview for a schedule that is being saved. The resident accepts the amount it shows, so a draft so soon
+    /// that no notice may come before it takes no more than that. The caller saves.
+    /// </summary>
+    public async Task<DraftPreview> PreviewSavedAsync(RecurringPayment r, DateOnly today, CancellationToken ct = default)
+    {
+        var draftDate = NextDraftDate(r.DraftDay, today);
+        // Changing the card, say, doesn't lift what the notice for this draft said: no new one goes out.
+        if (r.NoticePeriod == draftDate.ToString("yyyy-MM") && await VariableNoticeService.IsAnnouncedAsync(db, r, draftDate, ct))
+            return await PreviewAsync(r, today, ct);
+
+        (r.NoticePeriod, r.NoticeGross) = (null, null);
+        var preview = await PreviewAsync(r, today, ct);
+        var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
+        if (draftDate.DayNumber - today.DayNumber <= LeadDays(config))
+            (r.NoticePeriod, r.NoticeGross) = (draftDate.ToString("yyyy-MM"), preview.Gross);
+        return preview;
     }
 
     /// <summary>
@@ -143,7 +175,12 @@ public sealed class RecurringDraftService(
                 continue;
             }
 
-            var gross = await ResolveGrossAsync(r, ct);
+            var owed = await ResolveGrossAsync(r, ct);
+            var gross = AtMostAnnounced(r, owed, period);
+            // Saved before the charge, so that it also holds for one whose answer is lost and that the sweep records.
+            var limited = gross < owed;
+            (r.LimitedOn, r.LimitedTo) = (limited ? asOf : null, limited ? gross : null);
+            await db.SaveChangesAsync(ct);
             // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
             // that resident was told their first draft is next month, so a retry must not charge them today.
             var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;

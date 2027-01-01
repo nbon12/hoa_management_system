@@ -653,7 +653,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
 ### Community settings page
 
-- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Architectural review and Notifications. Notifications is not shown until the Notification Settings spec lands.
+- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Dues and late fees (spec 039), Architectural review and Notifications. Notifications is not shown until the Notification Settings spec lands.
   - The page's API is addressed by community ID, not by the board-mode active community. In the company area the page address also carries the community ID (`/app/company/communities/{id}/settings/…`), so it works for Onboarding and Archived communities that appear in no switcher. In board mode, a Community Manager opens it for the active community (`/app/board/settings/…`).
   - Company Administrators reach it from the portfolio. Community Managers reach it from board mode in the active community.
   - A Community Manager of an Onboarding community sees on the Profile section that a Company Administrator must mark it Active, and that resident invitations are sent then.

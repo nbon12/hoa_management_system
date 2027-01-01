@@ -71,7 +71,7 @@ public static class AlertContent
             $"This is advance notice of an upcoming automatic payment.\n\n"
             + $"Amount: {money}\nScheduled draft date: {when}\n\n"
             + "Because your auto-pay is set to your current balance, the amount can change each cycle, "
-            + "so we notify you ahead of every draft. If you'd like to review or cancel this payment, "
+            + "so we notify you ahead of every draft. Anything added to your balance after this notice waits for the next draft. If you'd like to review or cancel this payment, "
             + "please sign in to your NekoHOA account before the draft date.";
 
         return new FailureCopy(sms, subject, body);

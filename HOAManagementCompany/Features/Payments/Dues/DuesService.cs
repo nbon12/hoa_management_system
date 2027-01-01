@@ -13,32 +13,40 @@ namespace HOAManagementCompany.Features.Payments.Dues;
 public sealed record DuesRunResult(int Charged, int LateFees, int Errors);
 
 // <!-- REPOWISE:START domain=payments-jobs -->
-// Posts each home's monthly dues (039 US1). It reads every Active community on purpose: a job has no user,
+// Posts each home's monthly dues, and the late fee where the community has one (039 US1, US2). It reads every Active community on purpose: a job has no user,
 // and it returns only counts. Each home is charged in its own transaction, so one failure stops no other.
 // <!-- REPOWISE:END -->
 public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, TimeProvider clock, ILogger<DuesService> logger)
 {
     public async Task<DuesRunResult> RunAsync(CancellationToken ct)
     {
-        int charged = 0, errors = 0;
+        int charged = 0, lateFees = 0, errors = 0;
         var communities = await db.Communities.Where(c => c.Status == CommunityStatus.Active).OrderBy(c => c.Id).Select(c => c.Id).ToListAsync(ct);
         foreach (var communityId in communities)
         {
-            foreach (var homeId in await HomesDueAsync(communityId, ct))
+            charged += await EachAsync(await HomesDueAsync(communityId, ct), home => ChargeAsync(communityId, home, ct));
+            lateFees += await EachAsync(await HomesLateAsync(communityId, ct), home => ChargeLateFeesAsync(communityId, home, ct));
+        }
+        return new DuesRunResult(charged, lateFees, errors);
+
+        async Task<int> EachAsync(List<Guid> homes, Func<Guid, Task<int>> charge)
+        {
+            var added = 0;
+            foreach (var homeId in homes)
             {
                 try
                 {
-                    charged += await ChargeAsync(communityId, homeId, ct);
+                    added += await charge(homeId);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger.LogError(ex, "Charging the dues of home {PropertyId} failed; the next run tries again", homeId);
+                    logger.LogError(ex, "Charging home {PropertyId} failed; the next run tries again", homeId);
                     errors++;
                 }
                 db.ChangeTracker.Clear();   // Nothing of one home, charged or failed, may ride on the next one's save.
             }
+            return added;
         }
-        return new DuesRunResult(charged, 0, errors);
     }
 
     /// <summary>
@@ -97,4 +105,40 @@ public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, T
                 .Select(month => (h.Id, h.MonthlyAssessment, month, today)))
             .ToList();
     }
+
+    private async Task<List<Guid>> HomesLateAsync(Guid communityId, CancellationToken ct)
+    {
+        var (rule, today, _) = await RuleAsync(communityId, ct);
+        return rule is null ? [] : await db.HomesPastDeadlineAsync(communityId, rule, today, ct);
+    }
+
+    private async Task<(LateFeeRule? Rule, DateOnly Today, TimeZoneInfo Zone)> RuleAsync(Guid communityId, CancellationToken ct)
+    {
+        var zone = await db.CommunityZoneAsync(communityId, ct);
+        return (await db.LateFeeRuleAsync(communityId, zone, ct), zone.DateAt(clock.GetUtcNow()), zone);
+    }
+
+    /// <summary>Adds the late fee for each month that is late and still unpaid, in whole or in part (FR-006).</summary>
+    private Task<int> ChargeLateFeesAsync(Guid communityId, Guid homeId, CancellationToken ct) =>
+        CommunityLocks.RunAsync(db, communityId, async () =>
+        {
+            db.ChangeTracker.Clear();
+            var (rule, today, zone) = await RuleAsync(communityId, ct);
+            if (rule is null || await db.Properties.AnyAsync(p => p.Id == homeId && p.Status == PropertyStatuses.Retired, ct)) return 0;
+            // A payment that settles now is either counted below, or waits until the fee is decided.
+            await ledger.LockAsync(homeId, ct);
+            var late = LateFees.MonthsLate(rule, await db.LedgerWithClearingAsync(homeId, zone, ct), today, await db.HeldBackAsync(homeId, ct));
+            foreach (var month in late)
+                await ledger.AppendAsync(new LedgerEntry
+                {
+                    PropertyId = homeId,
+                    EntryType = LedgerEntryType.LateFee,
+                    EntryDate = today,
+                    CreatedAt = clock.GetUtcNow(),
+                    DuesMonth = month,
+                    Description = $"Late fee for {MonthName(month)} dues",
+                    ChargeAmount = rule.Amount,
+                }, ct);
+            return late.Count;
+        }, ct);
 }

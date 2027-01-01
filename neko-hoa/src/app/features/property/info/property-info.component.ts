@@ -67,34 +67,14 @@ import { ordinal } from '../../../shared/date-format';
           </tr>
           <tr>
             <td>Late fee</td>
-            <td><b>{{ prop()?.lateFeeAmount | currency }}</b> per missed period, applied {{ prop()?.lateFeeGraceDays }} days after the due date.</td>
-          </tr>
-          <tr>
-            <td>Finance charge</td>
-            <td>{{ prop()?.financeChargeRate }}% per annum, simple compounding, 365-day year.</td>
+            @if (prop()?.lateFeeAmount) {
+            <td><b>{{ prop()?.lateFeeAmount | currency }}</b> for each month whose dues aren't paid {{ lateAfter() }} after they're charged.</td>
+            } @else if (prop()) {
+            <td>None. Your community doesn't charge one.</td>
+            } @else { <td></td> }
           </tr>
         </tbody>
       </table>
-    </div>
-
-    <!-- Late fee timeline -->
-    <div class="card card--dashed">
-      <div class="section-title">Late fee timeline · {{ prop()?.fiscalYear }}</div>
-      <div style="position:relative;padding:24px 0 36px;">
-        <div style="height:2px;background:var(--line);position:relative;">
-          @for (m of months; track m; let i = $index) {
-            <div style="position:absolute;transform:translateX(-50%);"
-                 [style.left]="(i / 11 * 100) + '%'"
-                 [style.top]="'-4px'">
-              <div style="width:10px;height:10px;border-radius:50%;background:var(--rose);border:1.5px solid var(--ink);"></div>
-              <div style="position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--ink-soft);white-space:nowrap;">
-                {{ m }}
-              </div>
-            </div>
-          }
-        </div>
-      </div>
-      <p class="muted" style="font-size:11px;">+{{ prop()?.lateFeeAmount | currency }} added each month past 30 days late.</p>
     </div>
     }
   `
@@ -112,7 +92,7 @@ export class PropertyInfoComponent implements OnInit {
     return day ? `the ${ordinal(day)}` : '';
   });
 
-  months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  lateAfter = computed(() => this.prop()?.lateFeeGraceDays === 1 ? '1 day' : `${this.prop()?.lateFeeGraceDays} days`);
 
   async ngOnInit() {
     this.prop.set(await this.svc.getProperty());

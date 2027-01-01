@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Home, HomeDetail, HomeFields, HomesService } from '../../../core/services/homes.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
+import { parseAmount } from '../../../shared/amount';
 import { DisabledReasonDirective } from '../../../shared/disabled-reason.directive';
 import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from '../../../shared/patterns/form.component';
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
@@ -23,15 +24,6 @@ function draftOf(home: Home): Draft {
     address: home.address, city: home.city, state: home.state, zip: home.zip, ownerName: home.ownerName, secondOwner: home.secondOwner ?? '',
     ownerEmail: home.ownerEmail ?? '', monthlyDues: home.monthlyDues.toFixed(2), dueDay: String(home.dueDay),
   };
-}
-
-/**
- * The amount as typed, such as "$1,185.00". A comma counts only between thousands, so "185,00" isn't read as 18500.
- * What isn't an amount becomes -1, which the server refuses in its own words.
- */
-export function parseDues(text: string): number {
-  const plain = text.replace(/[$\s]/g, '');
-  return /^(\d{1,9}|\d{1,3}(,\d{3}){1,2})(\.\d{1,4})?$/.test(plain) ? Number(plain.replace(/,/g, '')) : -1;
 }
 
 /** The same idea: 0 isn't a day. */
@@ -264,7 +256,7 @@ export class HomePageComponent {
     const fields: HomeFields = {};
     for (const key of Object.keys(now) as (keyof Draft)[]) {
       if (before && before[key] === now[key]) continue;
-      if (key === 'monthlyDues') fields.monthlyDues = now.monthlyDues.trim() || before ? parseDues(now.monthlyDues) : null;
+      if (key === 'monthlyDues') fields.monthlyDues = now.monthlyDues.trim() || before ? parseAmount(now.monthlyDues) : null;
       else if (key === 'dueDay') fields.dueDay = parseDay(now.dueDay);
       else fields[key] = now[key];
     }

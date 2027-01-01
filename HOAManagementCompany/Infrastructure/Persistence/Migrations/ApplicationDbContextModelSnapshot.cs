@@ -2536,6 +2536,12 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("FixedAmount")
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<DateOnly?>("LimitedOn")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("LimitedTo")
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2550,6 +2556,13 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<string>("MethodLast4")
                         .HasMaxLength(4)
                         .HasColumnType("character varying(4)");
+
+                    b.Property<decimal?>("NoticeGross")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("NoticePeriod")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
 
                     b.Property<decimal>("ProcessingFee")
                         .HasColumnType("decimal(10,2)");

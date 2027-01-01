@@ -347,7 +347,7 @@ masked content; confirm no alert is sent when the resident has not opted in.
   notice-of-variable-amount requirement. A schedule that enrolls inside the lead time, or whose notice
   day was missed, gets the notice on the next run before its draft; the draft isn't held back, because
   the resident accepted the mandate with the amount shown and a late draft could cost a late fee. The
-  announced amount includes dues that will be charged before the draft (039 FR-015). Fixed-amount and standard-assessment schedules do
+  announced amount includes dues and late fees that will be charged before the draft (039 FR-015). Fixed-amount and standard-assessment schedules do
   not require this notice unless the amount changes.
 - **FR-011d**: Each scheduled draft MUST use a deterministic idempotency key derived from
   the schedule and the billing period so that an overlapping or re-run draft job cannot draft
