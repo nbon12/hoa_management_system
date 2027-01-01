@@ -67,20 +67,6 @@ Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration
 | US2-AS9 | `Fees.OnlyManagersAndTheCompanysAdministrators_MayReadOrChangeTheRule`; `Rule` |
 | US2-AS10 | `Fees.ARetiredHome_GetsNoFee` |
 | FR-015, late fee | `Fees.AnAutopayNotice_IncludesTheLateFeeChargedBeforeTheDraft` |
-| US3-AS1 | `Balances.Balances_ShowsWhoOwes_HighestFirst_WithSinceWhen` and `Balances.AnUndonePayment_DoesntCount` |
-| US3-AS2 | `Balances.Balances_FiltersSearchesSortsAndPages` and `Balances.TwoThousandHomes_OpenInUnderTwoSeconds_25AtATime` |
-| US3-AS3 | `Balances.Balances_ShowsWhoOwes_HighestFirst_WithSinceWhen` |
-| US3-AS4, SC-005 | `Balances.ALedger_ShowsEveryEntry_NewestFirst_AndWhoMadeIt` |
-| US3-AS5 | `Balances.OthersAreRefused_AndSoIsAnotherCommunitysHome` and `Balances.TheBoardAndAccountants_CanLook_ButNotChange` |
-| US4-AS1, US4-AS2 | `Entries.ACharge_RecordsWhoAndWhy_AndTheResidentSeesAndPaysIt` |
-| US4-AS3 | `Entries.ACredit_LowersTheBalance_AndMayPutTheHomeInCredit` |
-| US4-AS4, US4-AS7 | `Entries.ACheck_IsRecordedOnce_UnlessTheFirstWasUndone` |
-| US4-AS5 | `Entries.AWrongEntry_IsRefusedAtItsField_AndNothingIsAdded` |
-| US4-AS6 | `Entries.TheSameEntrySentTwice_IsAddedOnce` |
-| US4-AS8 | `Entries.UndoingAnEntry_AddsItsOpposite_AndLeavesItAsItWas` |
-| US4-AS9 | `Entries.OnlinePayments_Undos_AndUndoneEntries_CantBeUndone` and `Entries.TwoPeopleUndoingTheSameEntry_UndoItOnce` |
-| US4-AS10 | `Entries.ARetiredHome_CantBeCharged_ButTakesCreditsChecksAndUndos` |
-| US4-AS11 | `Entries.OnlyTheCommunitysManagers_MayAddOrUndo` and `Balances.TheBoardAndAccountants_CanLook_ButNotChange` |
 | US3-AS1 | `Balances.Balances_ShowsWhoOwes_HighestFirst_WithSinceWhen` and `Balances.AnUndonePayment_DoesntCount`; `List` |
 | US3-AS2 | `Balances.Balances_FiltersSearchesSortsAndPages` and `Balances.TwoThousandHomes_OpenInUnderTwoSeconds_25AtATime`; `List` |
 | US3-AS3 | `Balances.Balances_ShowsWhoOwes_HighestFirst_WithSinceWhen`; `List` |
@@ -95,7 +81,8 @@ Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration
 | US4-AS9 | `Entries.OnlinePayments_Undos_AndUndoneEntries_CantBeUndone` and `Entries.TwoPeopleUndoingTheSameEntry_UndoItOnce`; `Ledger` |
 | US4-AS10 | `Entries.ARetiredHome_CantBeCharged_ButTakesCreditsChecksAndUndos`; `Ledger` |
 | US4-AS11 | `Entries.OnlyTheCommunitysManagers_MayAddOrUndo` and `Balances.TheBoardAndAccountants_CanLook_ButNotChange`; `Ledger` |
-| US4-AS12 | `ArchivedCommunityWritesTheoryTests`, the "ledger" rows |
+| US4-AS12 | `ArchivedCommunityWritesTheoryTests`, the "ledger" rows, and `Entries.AManagerWhoLosesTheRight_WhileTheRequestWaits_IsRefused`; `Ledger` |
+| FR-015a | `HOAManagementCompany.Tests/Integration/Dues/AutopayLimitTests.cs` |
 | FR-010 | `Entries.WhoMadeAnEntry_IsKept_WhenTheAccountIsDeleted` |
 | SC-001 | `Entries.AHomeAddedInTheApp_IsCharged_IsInBalances_AndIsPaidToZero` |
 | SC-004 | `Balances.TwoThousandHomes_OpenInUnderTwoSeconds_25AtATime` |

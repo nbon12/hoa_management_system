@@ -91,9 +91,11 @@ describe('HomeLedgerPageComponent (039 US3, US4)', () => {
     press('Add a credit');
     await settle(r);
     type(/^Amount/, '20');
+    type(/^Description/, 'Pool closed');
+    type(/^Reason/, 'Board decision');
     press('Add credit');
     await settle(r);
-    expect(svc.add.calls.mostRecent().args[2].kind).toBe('credit');
+    expect(svc.add.calls.mostRecent().args[2]).toEqual(jasmine.objectContaining({ kind: 'credit', amount: 20, description: 'Pool closed', reason: 'Board decision' }));
     expect(said()).toContain('A $20.00 credit was added to 14 Lantern Way. It now is $20.00 in credit.');
 
     svc.add.and.resolveTo({ entryId: 'e9', balance: 0 });
@@ -124,6 +126,64 @@ describe('HomeLedgerPageComponent (039 US3, US4)', () => {
     expect((within(dialog()).getByLabelText(/^Description/) as HTMLInputElement).value).toBe('Gate key');
     fireEvent.click(within(dialog()).getByRole('link', { name: 'Enter a reason.' }));
     expect(document.activeElement).toBe(within(dialog()).getByLabelText(/^Reason/));
+  });
+
+  for (const [button, submit, problems] of [
+    ['Add a charge', 'Add charge', { amount: /^Amount/, description: /^Description/, reason: /^Reason/ }],
+    ['Add a credit', 'Add credit', { amount: /^Amount/, description: /^Description/, reason: /^Reason/ }],
+    ['Record a check', 'Record check', { amount: /^Amount/, checkNumber: /^Check number/, receivedOn: /^Date received/ }],
+  ] as [string, string, Record<string, RegExp>][]) {
+    it(`US4-AS5: names every problem at its field in "${button}"`, async () => {
+      const r = await open();
+      svc.add.and.rejectWith({ error: { code: 'VALIDATION_ERROR', message: 'x', errors: Object.keys(problems).map(field => ({ field, message: `Wrong ${field}.` })) } });
+      press(button);
+      await settle(r);
+      press(submit);
+      await settle(r);
+      for (const [field, label] of Object.entries(problems)) {
+        const control = within(dialog()).getByLabelText(label);
+        expect(control.getAttribute('aria-invalid')).withContext(field).toBe('true');
+        const described = control.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)!.textContent).join(' ');
+        expect(described).withContext(field).toContain(`Wrong ${field}.`);
+      }
+      expect(said()).not.toMatch(/was (added|recorded)/);
+    });
+  }
+
+  it('US4-AS12: an archived community refuses the entry, and leaves only Close', async () => {
+    const r = await open();
+    svc.add.and.rejectWith({ error: { code: 'COMMUNITY_ARCHIVED', message: "This community is archived, so it can't be changed." } });
+    press('Add a charge');
+    await settle(r);
+    press('Add charge');
+    await settle(r);
+    expect(within(dialog()).getByRole('alert').textContent).toContain("This community is archived, so it can't be changed.");
+    expect(within(dialog()).getAllByRole('button').map(b => b.textContent)).toEqual(['Close']);
+  });
+
+  it('US4-AS6: pressing the button twice sends one entry', async () => {
+    const r = await open();
+    svc.add.and.returnValue(new Promise(() => undefined));
+    press('Add a charge');
+    await settle(r);
+    press('Add charge');
+    r.fixture.detectChanges();
+    fireEvent.click(within(dialog()).getByRole('button', { name: /^Add charge|Saving|Adding/ }));
+    expect(svc.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('US4-AS6: undoing again after a lost answer sends the same id', async () => {
+    const r = await open();
+    svc.undo.and.rejectWith(refused(500, 'INTERNAL_ERROR'));
+    press(/^Undo Lost gate key/);
+    await settle(r);
+    type(/^Reason/, 'Wrong home');
+    press('Undo entry');
+    await settle(r);
+    press('Undo entry');
+    await settle(r);
+    const [first, second] = svc.undo.calls.allArgs().map(a => a[3].id);
+    expect(second).toBe(first);
   });
 
   it('US4-AS6, US4-AS7: trying again from the same dialog sends the same id, and keeps the form', async () => {
@@ -163,7 +223,7 @@ describe('HomeLedgerPageComponent (039 US3, US4)', () => {
     press('Close');
     await settle(r);
     expect(screen.queryByRole('button', { name: 'Add a charge' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Record a check' })).toBeTruthy();
+    for (const name of ['Record a check', 'Add a credit', 'Undo Lost gate key, Nov 16, 2026']) expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(screen.getByText(/It isn't charged any more/)).toBeTruthy();
   });
 

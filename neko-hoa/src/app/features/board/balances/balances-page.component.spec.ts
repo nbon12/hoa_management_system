@@ -29,6 +29,9 @@ describe('BalancesPageComponent (039 US3)', () => {
   const cells = (address: string) => within(screen.getByRole('link', { name: address }).closest('tr')!).getAllByRole('cell')
     .map(c => c.textContent!.replace(c.querySelector('.list__cell-label')!.textContent!, '').trim());
 
+  const COUNTS = ['Owes money · 3', 'Paid up · 135', 'In credit · 4', 'All · 142'];
+  const counts = () => screen.getAllByRole('button', { name: /· \d/ }).map(b => b.textContent);
+
   it('US3-AS1, US3-AS3: shows who owes, how much and since when, and the total', async () => {
     await open();
 
@@ -37,8 +40,9 @@ describe('BalancesPageComponent (039 US3)', () => {
     expect(cells('3 Harbor Court, Unit B')).toEqual(['Juniper Holdings LLC', 'Sep 15, 2026', 'Oct 15, 2026', '$770.00']);
     expect(cells('20 Lantern Way')).toEqual(['Lee Novak', 'None', 'Dec 1, 2026', '$20.00']);
     expect(screen.getAllByText('Retired').length).toBe(1);
+    expect(within(screen.getByRole('link', { name: '20 Lantern Way' }).closest('tr')!).getByText('Retired')).toBeTruthy();
     expect(screen.getByRole('link', { name: '14 Lantern Way' }).getAttribute('href')).toBe('/app/board/balances/h14');
-    expect(screen.getAllByRole('button', { name: /· \d/ }).map(b => b.textContent)).toEqual(['Owes money · 3', 'Paid up · 135', 'In credit · 4', 'All · 142']);
+    expect(counts()).toEqual(COUNTS);
   });
 
   it('US3-AS2: filtering, sorting, searching and paging ask the server, from the first page', async () => {
@@ -57,6 +61,26 @@ describe('BalancesPageComponent (039 US3)', () => {
     fireEvent.input(screen.getByRole('searchbox', { name: 'Search homes' }), { target: { value: 'maya' } });
     await new Promise(done => setTimeout(done, SEARCH_PAUSE_MS + 50));
     expect(last()).toEqual({ filter: 'credit', search: 'maya', sort: 'home', dir: 'asc', offset: 0 });
+  });
+
+  it('US3-AS2: the next page keeps the filter, search and order, and the counts never change', async () => {
+    const r = await open();
+    const last = () => svc.list.calls.mostRecent().args[1];
+    svc.list.and.resolveTo(balancesPage(IN_CREDIT, { total: 60 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Paid up · 135' }));
+    expect(last()?.filter).toBe('paid');
+    await settle(r);
+    expect(counts()).toEqual(COUNTS);
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Search homes' }), { target: { value: 'lantern' } });
+    await new Promise(done => setTimeout(done, SEARCH_PAUSE_MS + 50));
+    await settle(r);
+    fireEvent.click(screen.getByRole('button', { name: 'Balance' }));
+    expect(last()).toEqual({ filter: 'paid', search: 'lantern', sort: 'balance', dir: 'asc', offset: 0 });
+    await settle(r);
+    fireEvent.click(screen.getByRole('button', { name: /^Next/ }));
+    expect(last()).toEqual({ filter: 'paid', search: 'lantern', sort: 'balance', dir: 'asc', offset: 25 });
+    await settle(r);
+    expect(counts()).toEqual(COUNTS);
   });
 
   it('says so when nobody owes money, and when nothing matches', async () => {
