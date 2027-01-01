@@ -102,6 +102,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
                 receipt = null;
                 txn.Receipt = null;
                 txn.LedgerEntries.Clear();
+                txn.Owner = null!;   // Issuing the receipt loads it, and Add(txn) would insert it again.
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
                 db.PaymentTransactions.Add(txn);
                 await db.SaveChangesAsync(ct);
@@ -144,7 +145,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             // The payment stands whatever happens to its email; the next dispatch retries.
             try
             {
-                await dispatcher.DispatchPendingAsync(ct);
+                await dispatcher.DispatchForTransactionAsync(txn.Id);
             }
             catch (Exception ex)
             {

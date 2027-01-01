@@ -42,6 +42,19 @@ public sealed class OutboxDispatcher(
     }
 
     /// <summary>
+    /// Sends the pending rows of one payment and nobody else's, for a caller the resident is waiting on.
+    /// Takes no cancellation token: a closed tab must not roll back the record of a mail already sent.
+    /// </summary>
+    public async Task DispatchForTransactionAsync(Guid transactionId)
+    {
+        var pending = await db.OutboxMessages
+            .Where(m => m.TransactionId == transactionId && m.Status == OutboxStatus.Pending)
+            .Select(m => m.Id)
+            .ToListAsync(CancellationToken.None);
+        foreach (var id in pending) await DispatchOneAsync(id, CancellationToken.None);
+    }
+
+    /// <summary>
     /// Sends one row under its row lock. A row another dispatcher holds, or has already finished, is
     /// skipped. If this process dies mid-send the lock goes with it, and the row is sent next time.
     /// </summary>

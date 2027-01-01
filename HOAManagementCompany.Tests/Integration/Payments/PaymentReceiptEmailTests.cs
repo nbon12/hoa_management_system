@@ -123,4 +123,104 @@ public class PaymentReceiptEmailTests(TestDatabaseFixture fixture) : AlertTestBa
         Assert.Empty(await ReceiptRowsAsync(confirmed.GetProperty("transactionId").GetString()!));
         Assert.Empty(Email.Sent);
     }
+
+    // The resident is waiting for this answer, so a backlog of other people's mail stays for the jobs.
+    [Fact]
+    public async Task Confirm_SendsItsOwnReceipt_AndLeavesTheBacklogAlone()
+    {
+        var intentId = await CreateIntentAsync("card");
+        var backlog = await SeedOutboxAsync("backlog@nekohoa.dev");
+
+        await ConfirmAsync(intentId);
+
+        Assert.Contains("receipt for your", Assert.Single(Email.Sent).Subject);
+        using var scope = Services.CreateScope();
+        var row = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .OutboxMessages.AsNoTracking().SingleAsync(m => m.Id == backlog);
+        Assert.Equal(OutboxStatus.Pending, row.Status);
+    }
+
+    // The tab closes while the mail is going out: it still counts as sent, so the webhook sends no second one.
+    [Fact]
+    public async Task Confirm_AbandonedWhileSending_DoesNotEmailTwice()
+    {
+        var intentId = await CreateIntentAsync("card");
+        Email.SendDelay = TimeSpan.FromSeconds(1);
+        using var tab = new CancellationTokenSource();
+
+        var confirm = Client.PostAsJsonAsync("/api/v1/payments/one-time/confirm", new { paymentIntentId = intentId }, tab.Token);
+        await WaitUntilAsync(() => Email.Started > 0);
+        await tab.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => confirm);
+        await WaitUntilAsync(() => Email.Sent.Count > 0);
+        Email.SendDelay = TimeSpan.Zero;
+        await PostSucceededAsync(intentId);
+
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await WaitUntilAsync(() => !db.OutboxMessages.Any(m => m.Status == OutboxStatus.Pending));
+        Assert.Single(Email.Sent);
+    }
+
+    // A short database outage while the receipt is saved: the charge is recorded once, on the retry.
+    [Fact]
+    public async Task Confirm_TransientDatabaseFailure_RecordsThePaymentOnce()
+    {
+        var intentId = await CreateIntentAsync("card");
+        await ExecuteSqlAsync("""
+            CREATE SEQUENCE receipt_attempts;
+            CREATE FUNCTION fail_first_receipt() RETURNS trigger AS $$
+            BEGIN
+              IF nextval('receipt_attempts') = 1 THEN RAISE EXCEPTION 'outage' USING ERRCODE = '57P03'; END IF;
+              RETURN NEW;
+            END $$ LANGUAGE plpgsql;
+            CREATE TRIGGER fail_first_receipt BEFORE INSERT ON "Receipts" FOR EACH ROW EXECUTE FUNCTION fail_first_receipt();
+            """);
+        JsonElement confirmed;
+        try
+        {
+            confirmed = await ConfirmAsync(intentId);
+        }
+        finally
+        {
+            await ExecuteSqlAsync("""
+                DROP TRIGGER fail_first_receipt ON "Receipts"; DROP FUNCTION fail_first_receipt(); DROP SEQUENCE receipt_attempts;
+                """);
+        }
+
+        Assert.Equal("Succeeded", confirmed.GetProperty("status").GetString());
+        Assert.Single(await ReceiptRowsAsync(confirmed.GetProperty("transactionId").GetString()!));
+        Assert.Single(Email.Sent);
+        using var scope = Services.CreateScope();
+        var id = Guid.Parse(confirmed.GetProperty("transactionId").GetString()!);
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .LedgerEntries.CountAsync(e => e.TransactionId == id));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
+        Assert.True(condition(), "Timed out waiting.");
+    }
+
+    private async Task ExecuteSqlAsync(string sql)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlRawAsync(sql);
+    }
+
+    private async Task<Guid> SeedOutboxAsync(string target)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var message = new OutboxMessage
+        {
+            Id = Guid.NewGuid(), Kind = "email_alert", OwnerId = await db.Owners.Select(o => o.Id).FirstAsync(),
+            PayloadJson = JsonSerializer.Serialize(new { Target = target, Subject = "other", Body = "other" }),
+            CreatedAt = DateTimeOffset.UtcNow.AddHours(-1),
+        };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+        return message.Id;
+    }
 }
