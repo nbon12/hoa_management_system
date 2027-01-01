@@ -83,7 +83,7 @@ public static partial class HomeRules
     public static string NewAccountNumber() => "H-" + RandomNumberGenerator.GetString(AccountAlphabet, 8);
 
     /// <summary>A current home with its owner and a directory that shares nothing (FR-003). <paramref name="f"/> has passed <see cref="Check"/>.</summary>
-    public static Domain.Entities.Property NewHome(Guid communityId, HomeFields f, DateTimeOffset now)
+    public static Domain.Entities.Property NewHome(Guid communityId, HomeFields f, DateTimeOffset now, DateOnly duesFrom)
     {
         var (first, last) = SplitOwner(f.OwnerName!);
         var id = Guid.NewGuid();
@@ -101,6 +101,7 @@ public static partial class HomeRules
             MonthlyAssessment = f.MonthlyDues!.Value,
             AnnualAssessment = f.MonthlyDues.Value * 12,
             AssessmentDueDay = f.DueDay!.Value,
+            DuesFrom = duesFrom,
             CreatedAt = now,
             Owner = new Owner
             {

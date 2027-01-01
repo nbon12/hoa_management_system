@@ -10,13 +10,13 @@
 
 ## Slice 2: dues (US1)
 
-- [ ] T004 Migration: dues month, who, why and undo columns on the ledger, the unique indexes, `DuesFrom`, and the dues settings table (FR-001, FR-002, FR-010, FR-011)
-- [ ] T005 `DuesSchedule`: which months a home is due, as pure functions with unit theories (FR-001 to FR-003)
-- [ ] T006 `DuesService` and the job route (FR-001, FR-004); `DuesFrom` set when a home is brought back or gets its first dues
-- [ ] T007 `OpenCharges`, shared by the statement and the dashboard; the next due date on the payment page (FR-012)
-- [ ] T008 Autopay previews and notices include coming dues (FR-015)
-- [ ] T009 Scheduler job in `infra/`
-- [ ] T010 Integration tests for US1
+- [x] T004 Migration: dues month, who, why and undo columns on the ledger, the unique indexes, `DuesFrom`, and the dues settings table (FR-001, FR-002, FR-010, FR-011)
+- [x] T005 `DuesSchedule`: which months a home is due, as pure functions with unit theories (FR-001 to FR-003)
+- [x] T006 `DuesService` and the job route (FR-001, FR-004); `DuesFrom` set when a home is brought back or gets its first dues
+- [x] T007 `OpenCharges`, shared by the statement and the dashboard; the next due date on the payment page (FR-012)
+- [x] T008 Autopay previews and notices include coming dues (FR-015)
+- [x] T009 Scheduler job in `infra/`
+- [x] T010 Integration tests for US1
 
 ## Slice 3: late fee (US2)
 
@@ -40,4 +40,22 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands.
+Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration/Dues/PostDuesTests.cs`, and `Schedule` is `HOAManagementCompany.Tests/Unit/Payments/DuesScheduleTests.cs`.
+
+| Scenario | Test |
+|---|---|
+| US1-AS1, US1-AS2 | `Dues.AHome_IsChargedOnItsDueDay_AndNotAgainThatMonth` |
+| US1-AS3, SC-002 | `Dues.TwoRunsAtTheSameMoment_ChargeOnce` and `Dues.TheDatabase_RefusesASecondChargeForAMonth` |
+| US1-AS4 | `Dues.TheCharge_IsOnTheResidentsStatement_AndCanBePaid` |
+| US1-AS5 | `Dues.TheDueDay_IsTheCommunitys_NotUtcs` |
+| US1-AS6 | `Dues.AMissedMonth_IsCaughtUpOnce_UntilTheEndOfTheNext` |
+| US1-AS7 | `Dues.RetiredHomes_HomesWithoutDues_AndCommunitiesThatArentActive_ArentCharged` and `Dues.AHomeRetiredWhileTheJobRuns_IsntCharged` |
+| US1-AS8 | `Dues.AHomeThatStartsAfterItsDueDay_IsFirstChargedNextMonth` and `Dues.ACommunityThatStartsAfterTheDueDay_IsFirstChargedNextMonth` |
+| US1-AS9 | `Dues.ChangingTheDuesOrDueDay_AppliesFromTheNextMonth` |
+| US1-AS10 | `Dues.OneHomeThatFails_DoesntStopTheOthers_AndIsChargedByTheNextRun` |
+| US1-AS11 | `Dues.TheJob_NeedsTheSchedulersSecret` |
+| US1-AS12 | `Dues.AFullBalanceDraft_IsAnnouncedWithTheDuesChargedBeforeIt` |
+| US1-AS13 | `Dues.TheDashboard_ShowsSinceWhenTheBalanceIsDue_OrTheNextDueDay` |
+| FR-004 | `SchedulerJobsTests`, "payments_post_dues" and `Dues_ArePostedBeforeTheDaysFirstDraftRun` |
+| FR-012, edge cases | `Schedule` |
+| SC-003 | `Dues.FiveHundredHomes_AreChargedInUnderAMinute` |

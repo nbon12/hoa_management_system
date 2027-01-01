@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using HOAManagementCompany.Features.Payments.Recurring;
 using HOAManagementCompany.Tests.Fixtures;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Payments;
@@ -14,6 +15,15 @@ namespace HOAManagementCompany.Tests.Integration.Payments;
 /// </summary>
 public class SchedulerJobsTests(TestDatabaseFixture fixture) : PaymentTestBase(fixture)
 {
+    // 2020, before any test home's dues start: the dues job must not charge the homes other tests share.
+    private readonly TestClock _clock = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        base.ConfigureTestServices(services);
+        services.AddSingleton<TimeProvider>(_clock);
+    }
+
     private sealed record Job(string Schedule, string Method, string Path, bool SendsOperatorSecret);
 
     private static Dictionary<string, Job> DeclaredJobs([CallerFilePath] string thisFile = "")
@@ -47,15 +57,25 @@ public class SchedulerJobsTests(TestDatabaseFixture fixture) : PaymentTestBase(f
         Assert.Equal(new DateOnly(2026, 7, 16), RecurringDraftService.FirstDraftDate(day + last.ToTimeSpan()));
     }
 
+    // 039: a draft of the full balance must include dues charged the same day.
+    [Fact]
+    public void Dues_ArePostedBeforeTheDaysFirstDraftRun()
+    {
+        int FirstHour(string job) => int.Parse(DeclaredJobs()[job].Schedule.Split(' ')[1].Split(',')[0]);
+        Assert.True(FirstHour("payments_post_dues") < FirstHour("payments_run_drafts"));
+    }
+
     [Theory]
     [InlineData("payments_run_drafts", "^\\d+ 1[4-9],22 \\* \\* \\*$")]   // US morning and evening
     [InlineData("payments_reconcile", "^\\d+ \\* \\* \\* \\*$")]        // once an hour
     [InlineData("community_send_posts", "^1,31 \\* \\* \\* \\*$")]      // 040 FR-010: just after each hour and half hour
+    [InlineData("payments_post_dues", "^\\d+ 11,13,21 \\* \\* \\*$")]   // 039 FR-004: after midnight in every US zone, before the drafts
     public async Task PaymentJob_IsScheduled_AndItsRequestIsAccepted(string resource, string cadence)
     {
         var job = Assert.Contains(resource, (IReadOnlyDictionary<string, Job>)DeclaredJobs());
         Assert.Matches(cadence, job.Schedule);
         Assert.True(job.SendsOperatorSecret);
+        if (resource == "payments_post_dues") _clock.UtcNow = new DateTimeOffset(2020, 1, 1, 11, 11, 0, TimeSpan.Zero);
 
         var request = new HttpRequestMessage(new HttpMethod(job.Method), job.Path);
         request.Headers.Add("X-Scheduler-Secret", "test-scheduler-secret");

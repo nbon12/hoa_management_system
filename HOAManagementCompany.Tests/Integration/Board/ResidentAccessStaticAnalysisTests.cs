@@ -15,7 +15,7 @@ public class ResidentAccessStaticAnalysisTests
     private static readonly string[] ResidentFolders = ["Payments", "Property", "Community", "Dashboard"];
 
     // Endpoints in the resident folders that are not resident endpoints:
-    //  • ReconcileEndpoint, RunDraftsEndpoint — secret-authenticated scheduler jobs (006).
+    //  • ReconcileEndpoint, RunDraftsEndpoint, PostDuesEndpoint — secret-authenticated scheduler jobs (006, 039).
     //  • StripeWebhookEndpoint — signature-authenticated processor callbacks (006); archived
     //    communities keep receiving them (030 FR-012).
     //  • TwilioInboundSmsEndpoint — signature-authenticated replies to alert texts (006 FR-031); the sender
@@ -23,7 +23,7 @@ public class ResidentAccessStaticAnalysisTests
     //  • SettlementReviewEndpoints — operator-secret-authenticated review queue (018 D-B6); not
     //    resident-accessible (a resident token alone is refused with 401).
     private static readonly string[] AllowList =
-        ["ReconcileEndpoint.cs", "RunDraftsEndpoint.cs", "StripeWebhookEndpoint.cs", "TwilioInboundSmsEndpoint.cs",
+        ["ReconcileEndpoint.cs", "RunDraftsEndpoint.cs", "PostDuesEndpoint.cs", "StripeWebhookEndpoint.cs", "TwilioInboundSmsEndpoint.cs",
             "SettlementReviewEndpoints.cs"];
 
     private static readonly Regex ClaimRead = new(@"FindFirst\(""(propertyId|communityId)""\)|RequirePropertyId\(\)|RequireCommunityId\(\)");
