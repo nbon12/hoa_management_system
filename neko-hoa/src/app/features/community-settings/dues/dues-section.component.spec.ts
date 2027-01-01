@@ -69,7 +69,7 @@ describe('DuesSectionComponent (039 US2)', () => {
   });
 
   for (const [what, error, message] of [
-    ['a lost connection', new Error('offline'), "Couldn't save. The late fee hasn't changed. Try again."],
+    ['a lost connection', new Error('offline'), "Couldn't confirm that it was saved. Check your connection, then save again."],
     ['an archived community', { error: { code: 'COMMUNITY_ARCHIVED', message: "This community is archived, so it can't be changed." } }, "This community is archived, so it can't be changed."],
   ] as const) {
     it(`says why nothing was saved after ${what}`, async () => {
@@ -98,6 +98,28 @@ describe('DuesSectionComponent (039 US2)', () => {
     await open(duesSettings(FEE, { canWrite: false }), OLD_MILL);
     expect(screen.getByText(/A late fee of \$25\.00 was charged 15 days after the dues\. This community is archived/)).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('reads the rule again when the community is archived or restored from the page header', async () => {
+    const ctx = contextFor(SAKURA);
+    svc = jasmine.createSpyObj<DuesService>('DuesService', ['get', 'save']);
+    svc.get.and.resolveTo(duesSettings());
+    const r = await render(DuesSectionComponent, { providers: [provideRouter([]), { provide: DuesService, useValue: svc }, { provide: CommunitySettingsContext, useValue: ctx }] });
+    await settle(r);
+    expect(screen.getByRole('button', { name: 'Save late fee' })).toBeTruthy();
+
+    svc.get.and.resolveTo(duesSettings(FEE, { canWrite: false }));
+    ctx.settings.set({ ...SAKURA, status: 'Archived' });
+    r.fixture.detectChanges();
+    await settle(r);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText(/This community is archived/)).toBeTruthy();
+
+    svc.get.and.resolveTo(duesSettings());
+    ctx.settings.set(SAKURA);
+    r.fixture.detectChanges();
+    await settle(r);
+    expect(screen.getByRole('button', { name: 'Save late fee' })).toBeTruthy();
   });
 
   it('US2-AS9: says so when the server refuses', async () => {

@@ -9,7 +9,8 @@ import { StatePanelComponent } from '../../../shared/patterns/state-panel.compon
 import { RATE_LIMITED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
 import { CommunitySettingsContext } from '../community-settings-context';
 
-const NOT_SAVED = "Couldn't save. The late fee hasn't changed. Try again.";
+/** The answer may have been lost after it was saved. Saving the same thing again is harmless. */
+const NOT_CONFIRMED = "Couldn't confirm that it was saved. Check your connection, then save again.";
 
 /** 039 US2: the Dues and late fees section of Community settings. The server checks the fields. */
 @Component({
@@ -79,7 +80,8 @@ export class DuesSectionComponent {
   readonly refusal = signal('');
   readonly saved = signal('');
 
-  readonly onboarding = computed(() => this.ctx.settings()?.status === 'Onboarding');
+  private readonly status = computed(() => this.ctx.settings()?.status);
+  readonly onboarding = computed(() => this.status() === 'Onboarding');
   readonly homesPath = computed(() => this.ctx.mode() === 'company'
     ? ['/app/company/communities', this.ctx.communityId() ?? '', 'settings', 'homes'] : ['/app/board/settings/homes']);
   /** Nobody can change an archived community, and nothing is charged in it. */
@@ -93,6 +95,7 @@ export class DuesSectionComponent {
   constructor() {
     effect(() => {
       this.ctx.communityId();
+      this.status();   // Archiving or restoring changes what may be done here.
       untracked(() => void this.load());
     });
   }
@@ -135,7 +138,7 @@ export class DuesSectionComponent {
       if (seq !== this.seq) return;
       const errors = (err as { error?: { errors?: FormError[] } })?.error?.errors;
       if (refusalCodeOf(err) === 'VALIDATION_ERROR' && errors?.length) this.errors.set(errors);
-      else this.refusal.set(refusalCodeOf(err) === 'RATE_LIMITED' ? RATE_LIMITED_MESSAGE : serverMessageOf(err) ?? NOT_SAVED);
+      else this.refusal.set(refusalCodeOf(err) === 'RATE_LIMITED' ? RATE_LIMITED_MESSAGE : serverMessageOf(err) ?? NOT_CONFIRMED);
     } finally {
       this.saving.set(false);
     }

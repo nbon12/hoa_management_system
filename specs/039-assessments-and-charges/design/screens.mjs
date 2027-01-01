@@ -97,7 +97,7 @@ export default kit => {
         ['off', 'No late fee', card('Late fees', form({ submit: 'Save late fee', cancel: '', fields: [ask(false)] }))],
         ['saved', 'Saved', alert('Saved. The fee applies to dues charged from Jan 1, 2027. The first one can be charged on Jan 16, 2027.', 'success') + alert('Saved. No late fee is charged any more. Fees already charged stay on the ledgers.', 'success')],
         ['invalid', 'Something to fix', ruleForm([ask(true), ...fee({ days: '90', amount: '0', errors: { days: 'Days must be 1 to 60.', amount: 'The late fee must be $0.01 to $1,000.00, such as 25.00.' } })], { errors: ['Days must be 1 to 60.', 'The late fee must be $0.01 to $1,000.00, such as 25.00.'] })],
-        ['refused', "Couldn't save", alert("Couldn't save. The late fee hasn't changed. Try again.")],
+        ['refused', "Couldn't save", alert("Couldn't confirm that it was saved. Check your connection, then save again.")],
         ['no-homes', 'No homes yet', card('Monthly dues', `<p>No home has dues yet.</p><p>${link('Go to homes')}</p>`)],
         ['archived', 'An archived community', card('Late fees', '<p>A late fee of $25.00 was charged 15 days after the dues. This community is archived, so nothing is charged.</p>')],
         ...loads('dues and late fees')] }),
