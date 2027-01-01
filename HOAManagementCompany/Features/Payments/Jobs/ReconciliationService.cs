@@ -25,6 +25,9 @@ public sealed class ReconciliationService(
 {
     private const int MaxWebhookAttempts = 5;
 
+    /// <summary>Longer than a webhook request can run (Cloud Run stops one after 5 minutes).</summary>
+    private static readonly TimeSpan WebhookRequestLimit = TimeSpan.FromMinutes(10);
+
     /// <summary>
     /// Resolves transactions (ACH, and the rare card charge Stripe left processing) still <see cref="TransactionStatus.Pending"/> beyond the
     /// configured window by asking Stripe for the current PaymentIntent status (FR-033).
@@ -44,17 +47,26 @@ public sealed class ReconciliationService(
         var resolved = 0;
         foreach (var txn in pending)
         {
-            var pi = await gateway.GetPaymentIntentAsync(txn.StripePaymentIntentId!, ct);
-            if (pi.Status == "succeeded")
+            try
             {
-                var outcome = await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
-                if (outcome != SettlementOutcome.HeldForReview) resolved++;
+                var pi = await gateway.GetPaymentIntentAsync(txn.StripePaymentIntentId!, ct);
+                if (pi.Status == "succeeded")
+                {
+                    var outcome = await processor.SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
+                    if (outcome != SettlementOutcome.HeldForReview) resolved++;
+                }
+                else if (pi.Status is "canceled" or "requires_payment_method")
+                {
+                    // The same path as the missed webhook, so the draft and the owner's alert follow too.
+                    if (await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, pendingOnly: true, ct))
+                        resolved++;
+                }
             }
-            else if (pi.Status is "canceled" or "requires_payment_method")
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // The same path as the missed webhook, so the draft and the owner's alert follow too.
-                if (await processor.FailAsync(txn, pi.FailureCode, pi.FailureMessage, pendingOnly: true, ct))
-                    resolved++;
+                // One payment Stripe can't answer for must not hold up the rest, the webhook retries or
+                // the outbox. It stays Pending, and the next hourly run asks again.
+                logger.LogError(ex, "Reconcile could not resolve transaction {TransactionId}", txn.Id);
             }
         }
         if (resolved > 0) logger.LogInformation("Reconcile resolved {Count} pending ACH transaction(s)", resolved);
@@ -63,28 +75,35 @@ public sealed class ReconciliationService(
 
     /// <summary>
     /// Re-processes durable inbox events still in <see cref="WebhookProcessingStatus.Received"/>,
-    /// dead-lettering after <see cref="MaxWebhookAttempts"/> failed attempts. Returns count processed.
+    /// dead-lettering after <see cref="MaxWebhookAttempts"/> failed attempts. Leaves recent ones alone,
+    /// because their own request may still be working on them. Returns count processed.
     /// </summary>
     public async Task<int> RetryPendingWebhooksAsync(CancellationToken ct = default)
     {
         var pending = await db.WebhookEventInbox
-            .Where(w => w.Status == WebhookProcessingStatus.Received)
+            .Where(w => w.Status == WebhookProcessingStatus.Received
+                     && w.ReceivedAt <= DateTimeOffset.UtcNow - WebhookRequestLimit)
+            .OrderBy(w => w.ReceivedAt)   // A refund after the payment it takes back.
             .ToListAsync(ct);
 
         var processed = 0;
         foreach (var inbox in pending)
         {
+            // Saved first: a rollback while processing would take the count with it, and the event would be
+            // retried for ever instead of being dead-lettered.
             inbox.Attempts++;
+            await db.SaveChangesAsync(ct);
             try
             {
                 var evt = EventUtility.ParseEvent(inbox.Payload);
-                await processor.ProcessAsync(evt, ct);
+                await processor.ProcessAsync(evt, ct, isRetry: true);
                 inbox.Status = WebhookProcessingStatus.Processed;
                 inbox.ProcessedAt = DateTimeOffset.UtcNow;
                 processed++;
             }
             catch (Exception ex)
             {
+                logger.LogWarning(ex, "Webhook {EventId} failed on attempt {Attempts}", inbox.StripeEventId, inbox.Attempts);
                 inbox.LastError = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
                 if (inbox.Attempts >= MaxWebhookAttempts)
                 {

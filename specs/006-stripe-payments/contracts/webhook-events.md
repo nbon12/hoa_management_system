@@ -51,7 +51,7 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 
 **Backend steps**:
 1. Resolve `PaymentTransaction` by `StripePaymentIntentId`.
-2. If no matching transaction: log warning `"Webhook payment_intent.succeeded for unknown PaymentIntent {id}"`; persist event ID; return `200`.
+2. If no matching transaction and the metadata names an auto-pay schedule (`recurringId`, `period`): the event stays `Received`, because the draft job is usually still saving that charge. The reconcile sweep retries it after 10 minutes and settles the transaction, or records the charge if the job never got Stripe's answer. Otherwise, if no matching transaction: log warning `"Webhook payment_intent.succeeded for unknown PaymentIntent {id}"`; persist event ID; return `200`.
 3. If found and status is not terminal: set `Status = Succeeded`, `UpdatedAt = now`.
 4. If `IsRecurring = false` AND previous status was `Pending` (ACH one-time): write `LedgerEntry` with `PaymentAmount = Transaction.Amount`, `RunningBalance = previous + Payment` (debits reduce balance).
 5. If `IsRecurring = true` AND previous status was `Pending` (ACH recurring): write `LedgerEntry` same way.
@@ -96,7 +96,7 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 **Stripe object**: `Charge` (use `amount_refunded` as the cumulative source of truth)
 
 **Backend steps**:
-1. Resolve `PaymentTransaction` by `StripeChargeId`. If none: log warning; mark inbox; `200`.
+1. Resolve `PaymentTransaction` by `StripeChargeId`. If none, and the charge's metadata names an auto-pay schedule, the event waits for the sweep, as for `payment_intent.succeeded`. Otherwise, if none: log warning; mark inbox; `200`.
 2. Compute delta = `amount_refunded` − `CumulativeRefundedAmount`. If delta ≤ 0 (duplicate), skip.
 3. Set `CumulativeRefundedAmount = amount_refunded`; status `Refunded` if it equals `Total`,
    else `PartiallyRefunded`.
@@ -108,7 +108,7 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 
 ## Event Detail: charge.dispute.created
 
-**Stripe object**: `Dispute` (resolve transaction by `dispute.charge`)
+**Stripe object**: `Dispute` (resolve transaction by `dispute.charge`; if none exists and the PaymentIntent is an auto-pay charge, the event waits for the sweep, as for `charge.refunded`)
 
 **Steps**: set `Status = Disputed`; write a compensating `Chargeback` reversal `LedgerEntry`
 restoring the balance (funds held by Stripe) (FR-014a). Mark inbox `Processed`.

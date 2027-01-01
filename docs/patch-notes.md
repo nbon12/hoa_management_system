@@ -22,6 +22,30 @@ Spec: [037](../specs/037-mvp-design-foundation/spec.md), user stories 3 to 5. Fi
 
 ---
 
+## 2027-01-01 · The payment jobs run on a schedule · [#454](https://github.com/nbon12/hoa_management_system/pull/454)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 7 and 8. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#275](https://github.com/nbon12/hoa_management_system/issues/275).
+
+**Behavior and contract changes**
+
+- Two new Cloud Scheduler jobs per environment: `nekohoa-payments-run-drafts-<env>` (daily, 14:41 and 22:41 UTC) and `nekohoa-payments-reconcile-<env>` (hourly, :52). **Dev now makes real test-mode Stripe charges on draft days** and sends the receipts, notices and alerts that follow. PR environments get no job.
+- `run-drafts` carries on when Stripe gives no answer for one schedule, then answers `503` with `errors` above 0 so that the scheduler retries. A decline is still a normal outcome (200, not retried).
+- Before it charges, `run-drafts` looks in Stripe for a charge already made for that schedule and month (`IStripeGateway.FindRecurringChargeAsync`), so a lost answer never leads to a second charge. A charge no later run looks for is recorded by `reconcile` from its success webhook, which now stays in the inbox (`Received`) while its transaction doesn't exist. Because Stripe replays a stored error for a day, a retry then moves to the next key in a fixed sequence (`draft:{id}:{yyyy-MM}:2`, …). A method Stripe refuses outright is a failed draft with an alert.
+- Refunds and disputes are applied on the locked payment row (`WebhookProcessor.ChangeLockedAsync`), so a webhook and a sweep retrying it can't both post them. `reconcile` leaves webhooks under 10 minutes old alone, and a webhook that keeps failing is now dead-lettered even if its work was rolled back each time.
+- `reconcile` carries on past a payment that Stripe can't answer for.
+
+**Assumptions**
+
+- "Today" for a draft is the UTC date. The first run is at mid-morning US time, so both dates agree. The second catches anyone who enrolled on their draft day after it. After that one, the auto-pay page shows next month, and no run charges the new schedule for that day, `?date=` included (`RecurringDraftService.LastRunUtc`, checked against `scheduler.tf` by a test). Tests that run the job for a past date call `BackdateSchedules()` first.
+- A variable-amount notice whose day was missed goes out on the next run. The draft isn't held back for it.
+- "Whatever I owe" means the ledger balance less bank payments still clearing, in the draft, the preview and the notice.
+
+**Follow-up**
+
+- If every retry of a day's run fails, that day's schedules wait until next month unless someone runs the job with `?date=`.
+
+---
+
 ## 2027-01-01 · MVP design foundation, part 2: shared list and states (037) · [#451](https://github.com/nbon12/hoa_management_system/pull/451)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user story 2. Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).

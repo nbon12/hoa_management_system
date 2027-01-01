@@ -74,6 +74,17 @@ public abstract class IntegrationTestBase : IClassFixture<TestDatabaseFixture>, 
     }
 
     /// <summary>
+    /// Makes every auto-pay schedule look long-standing. The draft job ignores one saved after the day it
+    /// runs for, and tests save theirs now but run the job for a fixed date.
+    /// </summary>
+    protected void BackdateSchedules()
+    {
+        using var scope = Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().RecurringPayments
+            .ExecuteUpdate(u => u.SetProperty(r => r.UpdatedAt, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+    }
+
+    /// <summary>
     /// Override to supply per-test configuration that wins over the harness defaults.
     /// Implementations must be stateless (this runs from the base constructor).
     /// </summary>

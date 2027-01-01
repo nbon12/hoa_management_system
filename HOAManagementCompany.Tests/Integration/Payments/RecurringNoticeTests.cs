@@ -23,11 +23,23 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
 {
     private const string SchedulerSecret = "test-scheduler-secret";
 
+    private readonly TestClock _clock = new();
+    private DateTimeOffset? _runAt;
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        base.ConfigureTestServices(services);
+        services.AddSingleton<TimeProvider>(_clock);
+    }
+
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage res) =>
         JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
 
     private HttpRequestMessage RunDrafts(string date, string? secret = SchedulerSecret)
     {
+        BackdateSchedules();
+        // The job runs on the day it is run for, unless a test says otherwise.
+        _clock.UtcNow = _runAt ?? new DateTimeOffset(DateOnly.Parse(date).ToDateTime(new TimeOnly(14, 41)), TimeSpan.Zero);
         var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/jobs/run-drafts?date={date}");
         if (secret is not null) req.Headers.Add("X-Scheduler-Secret", secret);
         return req;
@@ -132,6 +144,115 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
         // Idempotent: a same-day re-run enqueues nothing new (dedup key already present).
         var rerun = await JsonAsync(await Client.SendAsync(RunDrafts("2026-08-05")));
         Assert.Equal(0, rerun.GetProperty("noticesSent").GetInt32());
+    }
+
+    // Enrolled inside the lead window, or the run on the exact day was missed: still one notice, before the draft.
+    [Fact]
+    public async Task VariableNotice_InsideTheLeadWindow_IsSentOnTheNextRun_Once()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000018");
+        var ownerId = await SeedBalanceMandateAsync(propertyId, draftDay: 18, balance: 300m, smsOptIn: false);
+
+        await Client.SendAsync(RunDrafts("2026-08-07"));   // 11 days ahead: too early
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 18, 2026"));
+
+        await Client.SendAsync(RunDrafts("2026-08-14"));   // 4 days ahead
+        await Client.SendAsync(RunDrafts("2026-08-14"));   // the evening run
+        await Client.SendAsync(RunDrafts("2026-08-16"));
+
+        Assert.Single(Email.Sent, m => m.Body.Contains("August 18, 2026"));
+        using var scope = Services.CreateScope();
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .OutboxMessages.CountAsync(m => m.OwnerId == ownerId));
+    }
+
+    // A one-time bank payment takes days to reach the ledger. Auto-pay drafts only what it leaves.
+    [Theory]
+    [InlineData(300, 0)]
+    [InlineData(200, 103)]     // 100 left, plus the 3% card fee
+    public async Task BalanceDraft_LeavesOutABankPaymentStillClearing(int clearing, int expected)
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000020");
+        var ownerId = await SeedBalanceMandateAsync(propertyId, draftDay: 20, balance: 300m, smsOptIn: false);
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.PaymentTransactions.Where(t => t.PropertyId == propertyId).ExecuteDeleteAsync();
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = propertyId, OwnerId = ownerId, GrossAmount = clearing, Total = clearing,
+                Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await Client.SendAsync(RunDrafts("2026-08-20"));
+
+        Assert.Equal(expected == 0 ? [] : [expected * 100L], Stripe.OffSessionCharges.Select(c => c.AmountCents));
+    }
+
+    [Fact]
+    public async Task VariableNotice_PaidUpWithAFlatCardFee_SendsNoNotice()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000021");
+        await SeedBalanceMandateAsync(propertyId, draftDay: 21, balance: 0m, smsOptIn: false);
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var config = await db.HoaPaymentConfigs.SingleAsync(c => c.CommunityId == TestDataSeeder.SakuraCommunityId);
+        var (type, value, scopeBefore) = (config.CardFeeType, config.CardFeeValue, config.CardScope);
+        (config.CardFeeType, config.CardFeeValue, config.CardScope) = (FeeType.Flat, 1.95m, CardScope.AllCards);
+        await db.SaveChangesAsync();
+        try
+        {
+            await Client.SendAsync(RunDrafts("2026-08-14"));
+        }
+        finally
+        {
+            (config.CardFeeType, config.CardFeeValue, config.CardScope) = (type, value, scopeBefore);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 21, 2026"));
+    }
+
+    // Running the job by hand for a missed day, weeks later, must not announce a draft that is already past.
+    [Fact]
+    public async Task VariableNotice_LateRunForAMissedDay_SaysNothingAboutPastDrafts()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000022");
+        await SeedBalanceMandateAsync(propertyId, draftDay: 22, balance: 300m, smsOptIn: false);
+
+        _runAt = new DateTimeOffset(2026, 8, 30, 9, 0, 0, TimeSpan.Zero);
+        await Client.SendAsync(RunDrafts("2026-08-15"));
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 22, 2026"));
+
+        _runAt = null;
+        await Client.SendAsync(RunDrafts("2026-08-15"));
+        Assert.Single(Email.Sent, m => m.Body.Contains("August 22, 2026"));
+    }
+
+    // The month's draft ran on the 5th and is still settling; then the resident moved the draft day.
+    [Fact]
+    public async Task VariableNotice_MonthAlreadyDrafted_SendsNoNotice()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000019");
+        var ownerId = await SeedBalanceMandateAsync(propertyId, draftDay: 19, balance: 300m, smsOptIn: false);
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var schedule = await db.RecurringPayments.SingleAsync(r => r.PropertyId == propertyId);
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = propertyId, OwnerId = ownerId, GrossAmount = 300m, Total = 300m,
+                Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach, IsRecurring = true,
+                IdempotencyKey = $"draft:{schedule.Id:N}:2026-08",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await Client.SendAsync(RunDrafts("2026-08-14"));
+
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 19, 2026"));
     }
 
     [Fact]

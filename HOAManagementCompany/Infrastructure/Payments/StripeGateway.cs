@@ -112,6 +112,46 @@ public sealed class StripeGateway : IStripeGateway
             card?.Last4 ?? pm?.UsBankAccount?.Last4);
     }
 
+    public async Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
+        string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default)
+    {
+        // Listed, not searched: Stripe's search can lag behind by a minute or more.
+        var options = new PaymentIntentListOptions
+        {
+            Customer = customerId, Limit = 100, Expand = ["data.latest_charge"],
+            Created = new DateRangeOptions { GreaterThanOrEqual = notBefore.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) },
+        };
+        try
+        {
+            await foreach (var pi in new PaymentIntentService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
+                if (pi.Metadata is not null && StripeRefusals.WasAttempted(pi)
+                    && pi.Metadata.GetValueOrDefault("recurringId") == recurringId.ToString()
+                    && pi.Metadata.GetValueOrDefault("period") == period)
+                    return Map(pi);
+            return null;
+        }
+        catch (StripeException ex) when (StripeRefusals.IsFinal(ex))
+        {
+            throw Refused(ex);
+        }
+    }
+
+    private static ChargeRefusedException Refused(StripeException ex) =>
+        new(ex.StripeError?.Code, ex.StripeError?.Message ?? ex.Message, ex);
+
+    /// <summary>False when the saved method is gone or no longer belongs to the customer.</summary>
+    private async Task<bool> IsAttachedAsync(string paymentMethodId, string customerId, CancellationToken ct)
+    {
+        try
+        {
+            return (await new PaymentMethodService(Client).GetAsync(paymentMethodId, cancellationToken: ct)).CustomerId == customerId;
+        }
+        catch (StripeException ex) when (ex.StripeError?.Code == "resource_missing")
+        {
+            return false;
+        }
+    }
+
     public async Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
     {
         var service = new PaymentIntentService(Client);
@@ -138,6 +178,14 @@ public sealed class StripeGateway : IStripeGateway
         {
             // Off-session authentication/charge failure surfaces the PaymentIntent on the error.
             return Map(ex.StripeError.PaymentIntent);
+        }
+        catch (StripeException ex)
+        {
+            if (StripeRefusals.IsFinal(ex)
+                || (StripeRefusals.MayBeTheMethod(ex) && !await IsAttachedAsync(request.PaymentMethodId, request.CustomerId, ct)))
+                throw Refused(ex);
+            if (StripeRefusals.IsEarlierAnswer(ex)) throw new IdempotencyKeySpentException(ex);
+            throw;
         }
     }
 

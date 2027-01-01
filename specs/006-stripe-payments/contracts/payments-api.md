@@ -427,7 +427,7 @@ recurring `PaymentTransaction`s + `DraftEntry`s, sends variable-amount notices (
 enqueues outbox messages.
 
 **Auth**: `X-Scheduler-Secret` header, compared in constant time with `Jobs:SchedulerSharedSecret` (`401` otherwise); **not** session-auth; no OIDC path. Optional `?date=YYYY-MM-DD` overrides today (UTC). Source-
-restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{period}` (FR-011d)
+restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{period}` (FR-011d). When Stripe has stored an error under that key and no charge exists, a retry uses `…:2`, then `…:3`
 — safe to re-run.
 
 **Response 200**: `{ "dueCount": 12, "charged": 8, "pending": 3, "failed": 1, "skipped": 0, "noticesSent": 2 }`
@@ -436,6 +436,16 @@ restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{peri
 `Scheduled`, and the ledger entry waits for settlement. A declined draft enqueues its failure alert in
 the same database transaction (FR-015). The job sends the queued notices and alerts before it responds;
 `reconcile` sends whatever is left.
+
+**Response 503**: the same body with `errors` above 0. Stripe gave no answer for that many schedules, so
+nothing was recorded for them. Cloud Scheduler retries the run up to 3 times that day, and a retry
+attempts only those. If every retry fails, run the job by hand with `?date=` set to the missed day, at
+any time: before it charges, the job looks in Stripe for a charge already made for that schedule and
+period, and records that one instead. An outright refusal (the customer or saved method is gone,
+or the amount is impossible) isn't an error: it is recorded as a failed draft, with its alert. A problem on
+our side, such as a wrong key, always is one.
+
+**Schedule**: `nekohoa-payments-run-drafts-<env>`, daily at 14:41 and 22:41 UTC.
 
 ---
 
@@ -446,7 +456,9 @@ Stripe for charge/event status and resolves any transaction left non-terminal pa
 (e.g. ACH `Pending`), catching missed webhooks. A payment with a settlement review item is left
 alone (018 FR-B5, PR #399).
 
-**Auth**: same as `run-drafts`.
+**Auth**: same as `run-drafts`. **Schedule**: `nekohoa-payments-reconcile-<env>`, hourly at :52. Webhook
+events are retried once they are 10 minutes old, so never while their own request may still be running. A
+payment Stripe can't answer for stays `Pending` and doesn't hold up the rest.
 
 **Response 200**: `{ "resolvedAchTransactions": 3, "retriedWebhooks": 1, "dispatchedAlerts": 5 }`
 

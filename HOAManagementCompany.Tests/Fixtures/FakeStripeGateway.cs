@@ -38,6 +38,14 @@ public sealed class FakeStripeGateway : IStripeGateway
     public void SetOffSessionOutcome(string paymentMethodId, StripePaymentIntentResult result) =>
         _offSessionOutcomes[paymentMethodId] = result;
 
+    /// <summary>PaymentIntent or payment-method ids Stripe can't answer for: calls about them throw.</summary>
+    public HashSet<string> Unreachable { get; } = [];
+
+    private void ThrowIfUnreachable(string id)
+    {
+        if (Unreachable.Contains(id)) throw new StripeException("Stripe is unreachable");
+    }
+
     public Task<StripePaymentIntentResult> CreatePaymentIntentAsync(CreatePaymentIntentRequest request, CancellationToken ct = default)
     {
         CreatedIntents.Add(request);
@@ -60,11 +68,14 @@ public sealed class FakeStripeGateway : IStripeGateway
         return Task.FromResult(result);
     }
 
-    public Task<StripePaymentIntentResult> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default) =>
-        Task.FromResult(_outcomes.TryGetValue(paymentIntentId, out var r)
+    public Task<StripePaymentIntentResult> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct = default)
+    {
+        ThrowIfUnreachable(paymentIntentId);
+        return Task.FromResult(_outcomes.TryGetValue(paymentIntentId, out var r)
             ? r
             : new StripePaymentIntentResult(paymentIntentId, $"{paymentIntentId}_secret_test", "succeeded",
                 0, "usd", "card", $"ch_test_{Guid.NewGuid():N}", CardFunding.Credit, "visa", "4242"));
+    }
 
     public Task<StripeChargeResult?> GetChargeAsync(string chargeId, CancellationToken ct = default) =>
         Task.FromResult<StripeChargeResult?>(
@@ -98,17 +109,52 @@ public sealed class FakeStripeGateway : IStripeGateway
             : new StripeVaultedMethod($"pm_test_{Guid.NewGuid():N}", $"mandate_test_{Guid.NewGuid():N}",
                 "card", CardFunding.Credit, "visa", "4242"));
 
+    /// <summary>Payment methods whose next charge goes through at Stripe but whose answer never arrives.</summary>
+    public HashSet<string> LoseAnswer { get; } = [];
+
+    /// <summary>Payment methods or customers Stripe refuses outright, without creating a PaymentIntent.</summary>
+    public HashSet<string> Refused { get; } = [];
+
+    /// <summary>Idempotency keys that already have an answer, which Stripe would replay.</summary>
+    public HashSet<string> SpentKeys { get; } = [];
+
+    /// <summary>The earliest date each lookup for an earlier auto-pay charge searched from.</summary>
+    public List<DateOnly> LookedFrom { get; } = [];
+
+    private readonly Dictionary<(string Recurring, string Period), StripePaymentIntentResult> _recurringCharges = [];
+
+    public Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
+        string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default)
+    {
+        LookedFrom.Add(notBefore);
+        if (Refused.Contains(customerId)) throw new ChargeRefusedException("resource_missing", "No such customer.");
+        return Task.FromResult(_recurringCharges.GetValueOrDefault((recurringId.ToString(), period)));
+    }
+
     public Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
     {
+        if (SpentKeys.Contains(request.IdempotencyKey!)) throw new IdempotencyKeySpentException(new StripeException("replayed"));
+        if (Unreachable.Contains(request.PaymentMethodId)) SpentKeys.Add(request.IdempotencyKey!);   // Stripe stores a 500 too.
+        if (Refused.Contains(request.PaymentMethodId))
+            throw new ChargeRefusedException("resource_missing", "No such PaymentMethod.");
+        ThrowIfUnreachable(request.PaymentMethodId);
         OffSessionCharges.Add(request);
         if (_offSessionOutcomes.TryGetValue(request.PaymentMethodId, out var forced))
-            return Task.FromResult(forced);
+            return Answer(forced with { Metadata = request.Metadata });
 
         // Default: a successful off-session card charge for the requested amount.
         var id = $"pi_test_{Guid.NewGuid():N}";
-        return Task.FromResult(new StripePaymentIntentResult(
+        return Answer(new StripePaymentIntentResult(
             id, $"{id}_secret_test", "succeeded", request.AmountCents, request.Currency,
             "card", $"ch_test_{Guid.NewGuid():N}", CardFunding.Credit, "visa", "4242",
             Metadata: request.Metadata));
+
+        Task<StripePaymentIntentResult> Answer(StripePaymentIntentResult result)
+        {
+            _outcomes[result.Id] = result;
+            _recurringCharges[(request.Metadata!["recurringId"], request.Metadata["period"])] = result;
+            if (LoseAnswer.Remove(request.PaymentMethodId)) throw new StripeException("The connection was closed");
+            return Task.FromResult(result);
+        }
     }
 }

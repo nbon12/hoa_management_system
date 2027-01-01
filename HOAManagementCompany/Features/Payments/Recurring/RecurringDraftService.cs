@@ -1,3 +1,4 @@
+using System.Globalization;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Alerts;
@@ -8,6 +9,7 @@ using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace HOAManagementCompany.Features.Payments.Recurring;
 
@@ -39,7 +41,7 @@ public sealed class RecurringDraftService(
 {
     /// <summary>
     /// Resolves the gross amount due for one recurring mandate: a fixed amount, the property's
-    /// monthly assessment, or the current statement balance (never negative — a credit drafts $0).
+    /// monthly assessment, or the current statement balance less payments still clearing (never negative — a credit drafts $0).
     /// </summary>
     public async Task<decimal> ResolveGrossAsync(RecurringPayment r, CancellationToken ct = default)
     {
@@ -53,7 +55,12 @@ public sealed class RecurringDraftService(
                     .Select(p => p.MonthlyAssessment)
                     .FirstOrDefaultAsync(ct);
             case RecurringAmountType.Balance:
-                var balance = await ledger.GetCurrentBalanceAsync(r.PropertyId, ct);
+                // A bank payment reaches the ledger only when it settles, days later. Until then it is money
+                // already on its way, which must not be drafted a second time.
+                var clearing = await db.PaymentTransactions
+                    .Where(t => t.PropertyId == r.PropertyId && t.Status == TransactionStatus.Pending)
+                    .SumAsync(t => t.GrossAmount, ct);
+                var balance = await ledger.GetCurrentBalanceAsync(r.PropertyId, ct) - clearing;
                 return balance > 0m ? balance : 0m;
             default:
                 return 0m;
@@ -67,6 +74,19 @@ public sealed class RecurringDraftService(
         var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
         var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
         return new DraftPreview(fee.Gross, fee.Fee, fee.Total, NextDraftDate(r.DraftDay, today));
+    }
+
+    /// <summary>
+    /// When the last draft run of a UTC day starts (infra/modules/environment/scheduler.tf). After it, a
+    /// schedule due today waits for next month, and the resident must be told so.
+    /// </summary>
+    public static readonly TimeOnly LastRunUtc = new(22, 41);
+
+    /// <summary>The first date a schedule saved at <paramref name="now"/> can still draft on.</summary>
+    public static DateOnly FirstDraftDate(DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        return TimeOnly.FromDateTime(now.UtcDateTime) < LastRunUtc ? today : today.AddDays(1);
     }
 
     /// <summary>
@@ -105,11 +125,12 @@ public sealed class RecurringDraftService(
                 && r.Property.Community.Status == Domain.Enums.CommunityStatus.Active)
             .ToListAsync(ct);
 
-        int charged = 0, pending = 0, failed = 0, skipped = 0;
+        int charged = 0, pending = 0, failed = 0, skipped = 0, errors = 0;
 
         foreach (var r in due)
         {
-            var periodKey = $"draft:{r.Id:N}:{asOf:yyyy-MM}";
+            var period = asOf.ToString("yyyy-MM");
+            var periodKey = PeriodKey(r.Id, period);
 
             if (await db.PaymentTransactions.AnyAsync(t => t.IdempotencyKey == periodKey, ct))
             {
@@ -118,13 +139,9 @@ public sealed class RecurringDraftService(
             }
 
             var gross = await ResolveGrossAsync(r, ct);
-            if (gross <= 0m)
-            {
-                // Nothing owed this period (e.g. balance fully paid / in credit) — not a charge.
-                skipped++;
-                continue;
-            }
-
+            // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
+            // that resident was told their first draft is next month, so a retry must not charge them today.
+            var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;
             var owner = await db.Owners
                 .Where(o => o.PropertyId == r.PropertyId)
                 .Select(o => new { o.Id, o.StripeCustomerId })
@@ -132,6 +149,7 @@ public sealed class RecurringDraftService(
 
             if (owner is null || string.IsNullOrWhiteSpace(owner.StripeCustomerId))
             {
+                if (noNewCharge) { skipped++; continue; }
                 logger.LogWarning("Recurring {RecurringId} has no vaulted Stripe customer; skipping draft.", r.Id);
                 failed++;
                 continue;
@@ -141,49 +159,165 @@ public sealed class RecurringDraftService(
             var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
             var amountCents = (long)Math.Round(fee.Total * 100m, MidpointRounding.AwayFromZero);
 
-            var result = await gateway.ChargeOffSessionAsync(new CreateOffSessionChargeRequest(
-                owner.StripeCustomerId!,
-                r.VaultedPaymentMethodId!,
-                amountCents,
-                "usd",
-                new Dictionary<string, string>
-                {
-                    ["propertyId"] = r.PropertyId.ToString(),
-                    ["recurringId"] = r.Id.ToString(),
-                    ["period"] = asOf.ToString("yyyy-MM"),
-                    ["grossAmount"] = fee.Gross.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["feeAmount"] = fee.Fee.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                },
-                IdempotencyKey: periodKey), ct);
-
-            var (txnStatus, draftStatus) = result.Status switch
+            StripePaymentIntentResult result;
+            try
             {
-                "succeeded" => (TransactionStatus.Succeeded, DraftStatus.Paid),
-                "processing" => (TransactionStatus.Pending, DraftStatus.Scheduled),
-                _ => (TransactionStatus.Failed, DraftStatus.Failed),
-            };
-            var methodLabel = r.Method == PaymentMethod.Card ? "Card" : "ACH";
+                // An earlier run may have charged and lost the answer: look over the whole month, because the
+                // draft day can have been moved since. Record that charge, at its own amount.
+                var monthStart = new DateOnly(asOf.Year, asOf.Month, 1);
+                Task<StripePaymentIntentResult?> FindEarlierAsync() =>
+                    gateway.FindRecurringChargeAsync(owner.StripeCustomerId!, r.Id, period, monthStart, ct);
 
-            var strategy = db.Database.CreateExecutionStrategy();
+                var earlier = await FindEarlierAsync();
+                if (earlier is null && noNewCharge)
+                {
+                    skipped++;
+                    continue;
+                }
+                result = earlier ?? await ChargeAsync(new CreateOffSessionChargeRequest(
+                    owner.StripeCustomerId!,
+                    r.VaultedPaymentMethodId!,
+                    amountCents,
+                    "usd",
+                    new Dictionary<string, string>
+                    {
+                        ["propertyId"] = r.PropertyId.ToString(),
+                        ["recurringId"] = r.Id.ToString(),
+                        ["period"] = period,
+                        ["grossAmount"] = fee.Gross.ToString(CultureInfo.InvariantCulture),
+                        ["feeAmount"] = fee.Fee.ToString(CultureInfo.InvariantCulture),
+                    },
+                    IdempotencyKey: periodKey), FindEarlierAsync, ct);
+                fee = ChargedAmounts(result);
+            }
+            catch (ChargeRefusedException) when (noNewCharge)
+            {
+                skipped++;   // Refused the lookup; there was nothing to draft, so nothing failed.
+                continue;
+            }
+            catch (ChargeRefusedException ex)
+            {
+                // A final answer like a decline: recorded and alerted, not retried (FR-011a).
+                logger.LogWarning(ex, "Stripe refused the draft of recurring {RecurringId}: {Code}", r.Id, ex.Code);
+                result = new StripePaymentIntentResult(
+                    string.Empty, string.Empty, "refused", 0, "usd", null, null, null, null, null, ex.Code, ex.Message);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // No outcome to record: Stripe was unreachable, or broke off. The others still draft, and a
+                // re-run looks for a charge that did go through before it tries this one again.
+                logger.LogError(ex, "Recurring {RecurringId} could not be drafted for {Period}; a re-run will retry it", r.Id, period);
+                errors++;
+                continue;
+            }
+
+            TransactionStatus txnStatus;
+            try
+            {
+                txnStatus = await RecordDraftAsync(r, owner.Id, fee, result, periodKey, asOf, ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                skipped++;   // Another run, or the webhook sweep, recorded this charge first.
+                continue;
+            }
+
+            switch (txnStatus)
+            {
+                case TransactionStatus.Succeeded: charged++; break;
+                case TransactionStatus.Pending: pending++; break;
+                default: failed++; break;
+            }
+        }
+
+        logger.LogInformation("Run-drafts {AsOf:yyyy-MM-dd}: due={Due} charged={Charged} pending={Pending} failed={Failed} skipped={Skipped} errors={Errors}",
+            asOf, due.Count, charged, pending, failed, skipped, errors);
+
+        return new RunDraftsResponse(due.Count, charged, failed, skipped, Pending: pending, Errors: errors);
+    }
+
+    /// <summary>
+    /// Records an auto-pay charge Stripe reports as succeeded that has no transaction here: its answer was
+    /// lost, and no later run looked for it because the schedule was turned off, or nothing was owed any
+    /// more. Called by the webhook sweep well after the charge, so it isn't one still being recorded.
+    /// </summary>
+    public async Task RecordLostChargeAsync(
+        string paymentIntentId, Guid recurringId, string period, DateOnly chargedOn, CancellationToken ct = default)
+    {
+        var r = await db.RecurringPayments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == recurringId, ct);
+        var ownerId = r is null ? null
+            : await db.Owners.Where(o => o.PropertyId == r.PropertyId).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
+        if (r is null || ownerId is null)
+        {
+            logger.LogError("Auto-pay charge {PaymentIntentId} matches no schedule or owner; not recorded", paymentIntentId);
+            return;
+        }
+        var charge = await gateway.GetPaymentIntentAsync(paymentIntentId, ct);
+        await RecordDraftAsync(r, ownerId.Value, ChargedAmounts(charge), charge, PeriodKey(recurringId, period), chargedOn, ct);
+        logger.LogWarning("Recorded auto-pay charge {PaymentIntentId}, whose answer the draft run never got", paymentIntentId);
+    }
+
+    /// <summary>
+    /// Writes one draft's outcome in one transaction: the payment, its draft row, and the ledger entry and
+    /// receipt of a success or the alert of a failure.
+    /// </summary>
+    private async Task<TransactionStatus> RecordDraftAsync(
+        RecurringPayment r, Guid ownerId, FeeResult fee, StripePaymentIntentResult result, string periodKey,
+        DateOnly draftDate, CancellationToken ct)
+    {
+        var (txnStatus, draftStatus) = result.Status switch
+        {
+            "succeeded" => (TransactionStatus.Succeeded, DraftStatus.Paid),
+            "processing" => (TransactionStatus.Pending, DraftStatus.Scheduled),
+            _ => (TransactionStatus.Failed, DraftStatus.Failed),
+        };
+        // What was charged, which a schedule changed since then may no longer say.
+        var method = result.PaymentMethodType switch
+        {
+            "card" => PaymentMethod.Card,
+            "us_bank_account" => PaymentMethod.Ach,
+            _ => r.Method,
+        };
+        // The schedule's own card or account only describes the charge if that is what was charged.
+        var (brand, last4, funding) = method == r.Method
+            ? (result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, result.CardFunding ?? r.MethodFunding)
+            : (result.CardBrand, result.Last4, result.CardFunding);
+        var methodLabel = method == PaymentMethod.Card ? "Card" : "ACH";
+        var txnId = Guid.NewGuid();
+
+        void DropEarlierAttempt()
+        {
+            foreach (var entry in db.ChangeTracker.Entries().ToList())
+                if (entry.Entity is PaymentTransaction p && p.Id == txnId
+                    || entry.Entity is DraftEntry d && d.TransactionId == txnId
+                    || entry.Entity is LedgerEntry l && l.TransactionId == txnId
+                    || entry.Entity is Receipt c && c.TransactionId == txnId
+                    || entry.Entity is OutboxMessage m && m.TransactionId == txnId)
+                    entry.State = EntityState.Detached;
+        }
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        try
+        {
             await strategy.ExecuteAsync(async () =>
             {
-                // Built per attempt from a clean tracker, so a retried unit can't write rows twice.
-                db.ChangeTracker.Clear();
+                // Built per attempt, without the rows of the last one, so a retried unit can't write them twice.
+                DropEarlierAttempt();
                 var txn = new PaymentTransaction
                 {
-                    Id = Guid.NewGuid(),
+                    Id = txnId,
                     PropertyId = r.PropertyId,
-                    OwnerId = owner.Id,
+                    OwnerId = ownerId,
                     PaidByUserId = r.EnrolledByUserId,
-                    StripePaymentIntentId = result.Id,
+                    StripePaymentIntentId = result.Id.Length == 0 ? null : result.Id,
                     StripeChargeId = result.LatestChargeId,
                     GrossAmount = fee.Gross,
                     FeeAmount = fee.Fee,
                     Total = fee.Total,
                     Currency = result.Currency,
                     Status = txnStatus,
-                    PaymentMethod = r.Method,
-                    CardFunding = result.CardFunding ?? r.MethodFunding,
+                    PaymentMethod = method,
+                    CardFunding = funding,
                     FailureCode = result.FailureCode,
                     FailureMessage = result.FailureMessage,
                     IsRecurring = true,
@@ -196,39 +330,64 @@ public sealed class RecurringDraftService(
                 {
                     Id = Guid.NewGuid(),
                     PropertyId = r.PropertyId,
-                    DraftDate = asOf,
+                    DraftDate = draftDate,
                     SourceLabel = $"Auto-Pay – {methodLabel}",
                     Amount = fee.Total,
                     Status = draftStatus,
-                    TransactionId = txn.Id,
+                    TransactionId = txnId,
                 });
                 if (txnStatus == TransactionStatus.Failed)
-                    await alerts.EnqueueFailureAlertAsync(txn, txn.FailureCode, asOf, ct);
+                    await alerts.EnqueueFailureAlertAsync(txn, txn.FailureCode, draftDate, ct);
                 await db.SaveChangesAsync(ct);
 
                 if (txnStatus == TransactionStatus.Succeeded)
                 {
-                    await alerts.IssueReceiptAsync(
-                        txn, result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, asOf, ct);
-                    await ledger.AddPaymentAsync(r.PropertyId, txn.Id, fee.Gross,
+                    await alerts.IssueReceiptAsync(txn, brand, last4, draftDate, ct);
+                    await ledger.AddPaymentAsync(r.PropertyId, txnId, fee.Gross,
                         $"Auto-Pay – {methodLabel} – {txn.StripeChargeId}",
-                        entryDate: asOf, ct: ct);
+                        entryDate: draftDate, ct: ct);
                 }
 
                 await tx.CommitAsync(ct);
             });
+        }
+        finally
+        {
+            DropEarlierAttempt();   // Nothing of a failed unit may ride on the caller's next save.
+        }
+        return txnStatus;
+    }
 
-            switch (txnStatus)
+    private const int MaxChargeKeys = 10;
+
+    /// <summary>
+    /// Charges under the month's idempotency key. Stripe answers a used key with what it stored, an error
+    /// included, for a day or more. So when a key is spent and no charge came of it, the next one in a
+    /// fixed sequence is tried: two runs at once walk the same sequence, so they still can't both charge.
+    /// </summary>
+    private async Task<StripePaymentIntentResult> ChargeAsync(
+        CreateOffSessionChargeRequest request, Func<Task<StripePaymentIntentResult?>> findEarlier, CancellationToken ct)
+    {
+        for (var n = 1; ; n++)
+        {
+            try
             {
-                case TransactionStatus.Succeeded: charged++; break;
-                case TransactionStatus.Pending: pending++; break;
-                default: failed++; break;
+                return await gateway.ChargeOffSessionAsync(
+                    n == 1 ? request : request with { IdempotencyKey = $"{request.IdempotencyKey}:{n}" }, ct);
+            }
+            catch (IdempotencyKeySpentException) when (n < MaxChargeKeys)
+            {
+                if (await findEarlier() is { } charge) return charge;
             }
         }
+    }
 
-        logger.LogInformation("Run-drafts {AsOf:yyyy-MM-dd}: due={Due} charged={Charged} pending={Pending} failed={Failed} skipped={Skipped}",
-            asOf, due.Count, charged, pending, failed, skipped);
+    internal static string PeriodKey(Guid recurringId, string period) => $"draft:{recurringId:N}:{period}";
 
-        return new RunDraftsResponse(due.Count, charged, failed, skipped, Pending: pending);
+    /// <summary>The amounts stamped on a charge when it was made.</summary>
+    private static FeeResult ChargedAmounts(StripePaymentIntentResult charge)
+    {
+        decimal Amount(string key) => decimal.Parse(charge.Metadata![key], NumberStyles.Number, CultureInfo.InvariantCulture);
+        return new FeeResult(Amount("grossAmount"), Amount("feeAmount"), Amount("grossAmount") + Amount("feeAmount"));
     }
 }

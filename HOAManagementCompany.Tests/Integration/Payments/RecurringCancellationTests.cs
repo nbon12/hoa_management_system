@@ -67,6 +67,7 @@ public class RecurringCancellationTests(TestDatabaseFixture fixture) : CompanyTe
         await ChargeableAutopayAsync(activeHome);
         var archivedSchedule = await ChargeableAutopayAsync(archivedHome);
 
+        BackdateSchedules();
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/jobs/run-drafts?date=2026-11-01");
         request.Headers.Add("X-Scheduler-Secret", Services.GetRequiredService<IConfiguration>()["Jobs:SchedulerSharedSecret"]);
         var res = await CreateClient().SendAsync(request);

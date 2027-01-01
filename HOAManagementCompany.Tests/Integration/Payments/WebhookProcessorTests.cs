@@ -258,4 +258,44 @@ public class WebhookProcessorTests(TestDatabaseFixture fixture) : PaymentTestBas
         var processor = scope.ServiceProvider.GetRequiredService<WebhookProcessor>();
         await processor.ProcessAsync(SucceededEvent($"pi_test_{Guid.NewGuid():N}", $"ch_test_{Guid.NewGuid():N}"));
     }
+
+    // The webhook request and the hourly sweep retrying the same event, at once: the second waits for the
+    // first and finds nothing left to do.
+    [Theory]
+    [InlineData("refund", LedgerEntryType.Refund)]
+    [InlineData("dispute", LedgerEntryType.Chargeback)]
+    public async Task SameEventProcessedTwiceAtOnce_WritesOneLedgerEntry(string kind, LedgerEntryType entryType)
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var chargeId = $"ch_test_{Guid.NewGuid():N}";
+            Guid txnId;
+            using (var scope = Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var txn = new PaymentTransaction
+                {
+                    Id = Guid.NewGuid(), PropertyId = PropertyId,
+                    OwnerId = await db.Owners.Where(o => o.PropertyId == PropertyId).Select(o => o.Id).FirstAsync(),
+                    StripeChargeId = chargeId, GrossAmount = 100m, Total = 100m,
+                    Status = TransactionStatus.Succeeded, PaymentMethod = PaymentMethod.Card,
+                };
+                db.PaymentTransactions.Add(txn);
+                await db.SaveChangesAsync();
+                txnId = txn.Id;
+            }
+            var evt = kind == "refund" ? RefundEvent(chargeId, 4000) : DisputeCreatedEvent(chargeId);
+
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+            {
+                using var scope = Services.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<WebhookProcessor>().ProcessAsync(evt);
+            })));
+
+            using var verify = Services.CreateScope();
+            var entry = Assert.Single(await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .LedgerEntries.Where(e => e.TransactionId == txnId).ToListAsync());
+            Assert.Equal(entryType, entry.EntryType);
+        }
+    }
 }

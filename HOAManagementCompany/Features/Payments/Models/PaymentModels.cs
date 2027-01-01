@@ -39,9 +39,10 @@ public record DraftsRequest(int Limit = 50, int Offset = 0);
 
 /// <summary>
 /// Result of a run-drafts sweep (FR-010): counts for observability. <c>Pending</c> is ACH drafts
-/// Stripe accepted but hasn't settled yet.
+/// Stripe accepted but hasn't settled yet. <c>Errors</c> is schedules that got no answer from Stripe:
+/// nothing was recorded for them, and a re-run tries them again.
 /// </summary>
-public record RunDraftsResponse(int DueCount, int Charged, int Failed, int Skipped, int NoticesSent = 0, int Pending = 0);
+public record RunDraftsResponse(int DueCount, int Charged, int Failed, int Skipped, int NoticesSent = 0, int Pending = 0, int Errors = 0);
 
 /// <summary>Query for an account statement (FR-039): an optional date window, ISO yyyy-MM-dd.</summary>
 public record StatementRequest(string? StartDate = null, string? EndDate = null);

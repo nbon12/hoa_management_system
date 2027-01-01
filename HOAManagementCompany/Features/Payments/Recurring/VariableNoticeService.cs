@@ -14,7 +14,7 @@ namespace HOAManagementCompany.Features.Payments.Recurring;
 /// Sends NACHA variable-amount advance notices (FR-011c). For open-balance ("Whatever I owe")
 /// auto-pay, where the drafted amount can change between cycles, the resident must be told the
 /// upcoming amount a configurable lead time before the draft. Runs daily from the run-drafts
-/// sweep: any Balance mandate whose next draft is exactly <c>VariableNoticeLeadDays</c> away gets
+/// sweep: any Balance mandate whose next draft is at most <c>VariableNoticeLeadDays</c> away gets
 /// a notice enqueued to the transactional outbox. Idempotent per mandate/period via
 /// <see cref="OutboxMessage.DedupKey"/>, so a same-day re-run never double-notifies. Fixed and
 /// standard-assessment schedules are excluded — their amount does not vary.
@@ -23,6 +23,7 @@ public sealed class VariableNoticeService(
     ApplicationDbContext db,
     RecurringDraftService draftService,
     PaymentConfigService configService,
+    TimeProvider clock,
     ILogger<VariableNoticeService> logger)
 {
     /// <summary>
@@ -34,7 +35,8 @@ public sealed class VariableNoticeService(
         var mandates = await db.RecurringPayments
             .Where(r => r.Status == "active"
                 && r.AmountType == RecurringAmountType.Balance
-                && r.VaultedPaymentMethodId != null)
+                && r.VaultedPaymentMethodId != null
+                && r.Property.Community.Status == CommunityStatus.Active)   // As the draft itself (030 R9).
             .ToListAsync(ct);
 
         var enqueued = 0;
@@ -44,13 +46,23 @@ public sealed class VariableNoticeService(
             var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
             var leadDays = config.VariableNoticeLeadDays;
 
-            // The next draft strictly after today; notice fires exactly leadDays ahead of it.
+            // The next draft strictly after today. The notice goes out leadDays ahead of it, or on the
+            // first run after that if the schedule is newer or a run was missed; DedupKey keeps it to one.
             var draftDate = RecurringDraftService.NextDraftDate(r.DraftDay, asOf.AddDays(1));
-            if (draftDate.DayNumber - asOf.DayNumber != leadDays)
+            if (draftDate.DayNumber - asOf.DayNumber > leadDays)
+                continue;
+
+            // A run for a missed day can be made much later; a draft that is already past isn't news.
+            if (draftDate < DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+                continue;
+
+            // That month may have drafted already, if the draft day was moved; then there is no draft to announce.
+            var periodKey = RecurringDraftService.PeriodKey(r.Id, draftDate.ToString("yyyy-MM"));
+            if (await db.PaymentTransactions.AnyAsync(t => t.IdempotencyKey == periodKey, ct))
                 continue;
 
             var preview = await draftService.PreviewAsync(r, asOf, ct);
-            if (preview.Total <= 0m)
+            if (preview.Gross <= 0m)   // Not Total: a flat fee alone is never drafted.
                 continue; // Nothing will be drafted (paid-up / in credit) — no notice required.
 
             var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == r.PropertyId, ct);

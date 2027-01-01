@@ -19,6 +19,21 @@ public sealed record CreateOffSessionChargeRequest(
     IReadOnlyDictionary<string, string>? Metadata = null,
     string? IdempotencyKey = null);
 
+/// <summary>
+/// Stripe answered that it won't make this charge at all, without creating a PaymentIntent: the saved
+/// method was detached, the customer deleted, or the amount is too small. Trying again can't help.
+/// </summary>
+public sealed class ChargeRefusedException(string? code, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public string? Code { get; } = code;
+}
+
+/// <summary>
+/// Stripe answered for an earlier request under this idempotency key (an error it stored, or other
+/// details), so this one was never tried. Once no charge turns up, the next key can be.
+/// </summary>
+public sealed class IdempotencyKeySpentException(Exception inner) : Exception("The idempotency key already has an answer.", inner);
+
 /// <summary>Gateway-neutral view of a PaymentIntent, including masked method details when settled.</summary>
 public sealed record StripePaymentIntentResult(
     string Id,
@@ -93,6 +108,19 @@ public interface IStripeGateway
     /// <summary>Resolves the vaulted payment method (and mandate) from a completed SetupIntent.</summary>
     Task<StripeVaultedMethod> GetSetupIntentResultAsync(string setupIntentId, CancellationToken ct = default);
 
-    /// <summary>Charges a vaulted method off-session for a recurring draft (FR-010).</summary>
+    /// <summary>
+    /// The charge already made for this schedule and period, or null. An attempt can reach Stripe and lose
+    /// its answer; Stripe forgets idempotency keys after a day, so the draft job asks before it charges.
+    /// Throws <see cref="ChargeRefusedException"/> when Stripe doesn't know the customer.
+    /// </summary>
+    Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
+        string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default);
+
+    /// <summary>
+    /// Charges a vaulted method off-session for a recurring draft (FR-010). Throws
+    /// <see cref="ChargeRefusedException"/> when Stripe refuses outright and
+    /// <see cref="IdempotencyKeySpentException"/> when the key already has an answer; any other exception means the
+    /// outcome is unknown.
+    /// </summary>
     Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default);
 }

@@ -121,6 +121,18 @@ and simulate a scheduled draft producing a recurring transaction record.
 6. **Given** a bank draft recorded as Pending, **When** the processor reports that it failed, by
    webhook or in the reconciliation sweep, **Then** the transaction and the draft become "Failed",
    no ledger payment is written, and an opted-in resident is alerted once.
+7. **Given** a deployed environment, **When** nobody does anything, **Then** a scheduler calls the
+   draft job twice a day (the second time for residents who enrolled on their draft day after the
+   first run) and the reconciliation job once an hour, each with the operator secret, and
+   both jobs refuse a call without it.
+8. **Given** two schedules due today and a processor that can't be reached for one of them, **When**
+   the draft job runs, **Then** the other is drafted and the run reports failure; **When** the
+   scheduler retries, **Then** the missed one is drafted and the first is not charged again.
+9. **Given** a draft whose charge went through but whose answer was lost, **When** the job runs again,
+   **Then** that charge is recorded at its own amount and no second charge is made. It is recorded
+   too, from the success webhook, when no later run looks for it because auto-pay was turned off.
+10. **Given** a saved payment method the processor no longer accepts at all, **When** the draft runs,
+   **Then** a "Failed" transaction and draft are recorded and an opted-in resident is alerted.
 
 ---
 
@@ -293,7 +305,7 @@ masked content; confirm no alert is sent when the resident has not opted in.
   as Pending, never as Failed, and follows FR-005 and FR-014 from there. *(Clarified 2026-12-31, #276.)*
 - **FR-010a**: At setup the resident MUST choose what gets paid from three options — "Just
   the assessment" (the standard assessment charge), "Whatever I owe" (the current open
-  balance, variable), or "A fixed amount I pick". On each draft day the system resolves the
+  balance less any bank payment still clearing, variable), or "A fixed amount I pick". On each draft day the system resolves the
   amount accordingly at draft time.
 - **FR-010d**: Recurring auto-pay drafts MUST apply the same per-method convenience fee
   model as one-time payments (card adds the configurable card surcharge, ACH is free; card
@@ -321,7 +333,9 @@ masked content; confirm no alert is sent when the resident has not opted in.
 - **FR-011c**: For variable-amount auto-pay ("Whatever I owe", where the drafted amount can
   change between cycles), the system MUST send the resident advance notice of the upcoming
   draft amount before the draft date, on a configurable lead time, satisfying NACHA's
-  notice-of-variable-amount requirement. Fixed-amount and standard-assessment schedules do
+  notice-of-variable-amount requirement. A schedule that enrolls inside the lead time, or whose notice
+  day was missed, gets the notice on the next run before its draft; the draft isn't held back, because
+  the resident accepted the mandate with the amount shown and a late draft could cost a late fee. Fixed-amount and standard-assessment schedules do
   not require this notice unless the amount changes.
 - **FR-011d**: Each scheduled draft MUST use a deterministic idempotency key derived from
   the schedule and the billing period so that an overlapping or re-run draft job cannot draft

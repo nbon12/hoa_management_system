@@ -127,7 +127,7 @@ public class PaymentService(
         existing.MethodFunding = vaulted.CardFunding;
         existing.UpdatedAt = DateTimeOffset.UtcNow;
 
-        var preview = await draftService.PreviewAsync(existing, DateOnly.FromDateTime(DateTime.UtcNow), ct);
+        var preview = await draftService.PreviewAsync(existing, RecurringDraftService.FirstDraftDate(DateTimeOffset.UtcNow), ct);
         existing.ProcessingFee = preview.Fee;
 
         var auth = new PaymentAuthorization
@@ -214,7 +214,7 @@ public class PaymentService(
 
     private async Task<RecurringPaymentDto> MapRecurringAsync(RecurringPayment r, CancellationToken ct)
     {
-        var preview = await draftService.PreviewAsync(r, DateOnly.FromDateTime(DateTime.UtcNow), ct);
+        var preview = await draftService.PreviewAsync(r, RecurringDraftService.FirstDraftDate(DateTimeOffset.UtcNow), ct);
         var brand = string.IsNullOrEmpty(r.MethodBrand)
             ? (r.Method == PaymentMethod.Card ? "Card" : "Bank")
             : char.ToUpperInvariant(r.MethodBrand[0]) + r.MethodBrand[1..];
