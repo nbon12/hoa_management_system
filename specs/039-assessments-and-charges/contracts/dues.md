@@ -9,7 +9,7 @@ Routes under `/api/v1/communities/{communityId}` need a signed-in user with the 
 | Charging a retired home: `HOME_RETIRED` | 409 |
 | The same check number and amount is on the home's ledger: `CHECK_RECORDED` | 409 |
 | An online payment, an undo, or an entry already undone: `CANT_UNDO` | 409 |
-| The `id` was already used for something else: `ENTRY_ID_USED` | 409 |
+| The `id` was already used for a different entry, so an earlier try was added: `ENTRY_ID_USED` | 409 |
 | A field is wrong: `VALIDATION_ERROR` with `errors[].field` and `.message` | 422 |
 | Too many writes: `RATE_LIMITED` | 429 |
 
@@ -20,7 +20,7 @@ Routes under `/api/v1/communities/{communityId}` need a signed-in user with the 
 | `GET /balances` | `search` (100 characters); `filter` = `owes` (default), `paid`, `credit`, `all`; `sort` = `balance` (default) or `home`; `dir` = `desc` (default) or `asc`; `limit` (default 25, at most 100); `offset` | `{ items: BalanceRow[], total, limit, offset, counts: { owes, paid, credit, all }, totalOwed }` |
 | `GET /balances/{homeId}` | `limit` (default 25, at most 100); `offset` | `{ homeId, address, ownerName, retired, balance, nextDues, canWrite, items: Entry[], total, limit, offset }` |
 
-- `BalanceRow`: `{ homeId, address, ownerName, retired, balance, lastPayment, oldestUnpaid }`. `lastPayment` is the date of the newest payment that wasn't undone. `oldestUnpaid` is the charge date of the oldest charge with something unpaid. Both can be null.
+- `BalanceRow`: `{ homeId, address, ownerName, retired, balance, lastPayment, oldestUnpaid }`. `lastPayment` is the date of the newest payment that wasn't undone, refunded in full or taken back by the bank. `oldestUnpaid` is the charge date of the oldest charge with something unpaid. Both can be null.
 - `Entry`: `{ id, date, description, type, charge, payment, balance, source, enteredBy, reason, undoes, undoneBy, canUndo }`. `source` is `automatic`, `online` or `person`. `enteredBy` and `reason` are null unless it is `person`. `undoes` and `undoneBy` are entry ids.
 - `nextDues`: `{ date, amount }` of the next month to be charged, or null.
 
