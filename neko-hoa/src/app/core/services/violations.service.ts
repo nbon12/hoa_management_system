@@ -76,6 +76,20 @@ export interface ViolationsQuery {
 /** `id` is made when the form opens, so that a request sent twice records one violation. */
 export type NewViolation = Record<'id' | 'homeId' | 'category' | 'title' | 'ruleCited' | 'description' | 'fixBy', string>;
 
+/** One violation in a resident's own list. */
+export interface MyViolation {
+  id: string;
+  title: string;
+  category: ViolationCategory;
+  status: 'Open' | 'Closed';
+  overdue: boolean;
+  dueDate: string | null;
+}
+export interface MyViolationsPage { items: MyViolation[]; totalCount: number; openCount: number; closedCount: number }
+
+/** `id` is made when the form opens, so that a reply sent twice is added once. */
+export interface ViolationReply { id: string; message: string; fixed: boolean }
+
 export type ViolationAction = 'messages' | 'fix-by' | 'close' | 'reopen';
 
 @Injectable({ providedIn: 'root' })
@@ -100,10 +114,7 @@ export class ViolationsService {
   }
 
   record(communityId: string, violation: NewViolation, photos: readonly File[]): Promise<ViolationDetail> {
-    const form = new FormData();
-    for (const [key, value] of Object.entries(violation)) form.append(key, value);
-    for (const photo of photos) form.append('photos', photo, photo.name);
-    return firstValueFrom(this.http.post<ViolationDetail>(this.url(communityId), form));
+    return firstValueFrom(this.http.post<ViolationDetail>(this.url(communityId), formWith(violation, photos)));
   }
 
   act(communityId: string, id: string, action: ViolationAction, body: object): Promise<ViolationDetail> {
@@ -114,10 +125,44 @@ export class ViolationsService {
    * A photo as a `data:` address. The app's content policy takes images only from itself and from there, and
    * an `<img>` can't send the sign-in that the server asks for.
    */
-  async photo(communityId: string, id: string, photoId: string): Promise<string> {
-    return asDataUrl(await firstValueFrom(
-      this.http.get(this.url(communityId, `/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`), { responseType: 'blob' })));
+  photo(communityId: string, id: string, photoId: string): Promise<string> {
+    return this.picture(this.url(communityId, `/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`));
   }
+
+  // ── For residents, about their own homes ───────────────────────────────────
+
+  private mineUrl(path = ''): string {
+    return `${environment.apiBaseUrl}/community/violations${path}`;
+  }
+
+  mine(status: 'open' | 'closed' | 'all', offset = 0): Promise<MyViolationsPage> {
+    let params = new HttpParams().set('limit', '25').set('offset', String(offset));
+    if (status !== 'all') params = params.set('status', status);
+    return firstValueFrom(this.http.get<MyViolationsPage>(this.mineUrl(), { params }));
+  }
+
+  getMine(id: string): Promise<ViolationDetail> {
+    return firstValueFrom(this.http.get<ViolationDetail>(this.mineUrl(`/${encodeURIComponent(id)}`)));
+  }
+
+  reply(id: string, reply: ViolationReply, photos: readonly File[]): Promise<ViolationDetail> {
+    return firstValueFrom(this.http.post<ViolationDetail>(this.mineUrl(`/${encodeURIComponent(id)}/replies`), formWith(reply, photos)));
+  }
+
+  myPhoto(id: string, photoId: string): Promise<string> {
+    return this.picture(this.mineUrl(`/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`));
+  }
+
+  private async picture(url: string): Promise<string> {
+    return asDataUrl(await firstValueFrom(this.http.get(url, { responseType: 'blob' })));
+  }
+}
+
+function formWith(fields: object, photos: readonly File[]): FormData {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
+  for (const photo of photos) form.append('photos', photo, photo.name);
+  return form;
 }
 
 function asDataUrl(blob: Blob): Promise<string> {

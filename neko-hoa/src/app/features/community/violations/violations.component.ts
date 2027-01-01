@@ -1,161 +1,78 @@
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { CommunityService } from '../../../core/services/community.service';
-import { Violation } from '../../../core/models';
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { MyViolation, MyViolationsPage, ViolationsService } from '../../../core/services/violations.service';
+import { formatPlainDate } from '../../../shared/date-format';
+import { ListCellDirective, ListColumn, ListFilter, ListTableComponent } from '../../../shared/patterns/list-table.component';
+import { refusalCodeOf } from '../../../shared/refusal-messages';
 
+type Filter = 'open' | 'closed' | 'all';
+
+/** 041 US2: the violations at the selected home. */
 @Component({
   selector: 'app-violations',
   standalone: true,
-  imports: [DatePipe],
+  imports: [RouterLink, ListTableComponent, ListCellDirective],
   template: `
-    <div class="page-header">
-      <h1 class="page-title">Violations</h1>
-      <div class="page-header__actions">
-        <button class="btn btn--ghost">+ Filter</button>
-        <button class="btn">Export</button>
-      </div>
-    </div>
-
-    <!-- Summary cards -->
-    <div class="grid-3">
-      <div class="card" [class.card--ok]="openCount === 0" [style.border-color]="openCount === 0 ? 'var(--ok)' : ''">
-        <div class="field-label">Open</div>
-        <div class="mono" style="font-size:28px;" [style.color]="openCount === 0 ? 'var(--ok)' : 'var(--rose)'">
-          {{ openCount }}
-        </div>
-        @if (openCount === 0) {
-          <span class="pill pill--ok">all clear</span>
-        }
-      </div>
-      <div class="card">
-        <div class="field-label">Closed (12 mo)</div>
-        <div class="mono" style="font-size:28px;">{{ closedCount }}</div>
-        <div class="muted">last: {{ lastClosedDate | date:'MMM d' }}</div>
-      </div>
-      <div class="card">
-        <div class="field-label">Most common</div>
-        <div style="font-weight:600;">{{ mostCommon }}</div>
-        <div class="muted">{{ mostCommonCount }} of {{ closedCount }}</div>
-      </div>
-    </div>
-
-    <!-- Tab bar -->
-    <div class="card" style="padding:0;overflow:hidden;">
-      <div style="display:flex;border-bottom:1.5px dashed var(--line);">
-        <button class="tab" style="border-radius:0;padding:10px 16px;"
-                [class.tab--active]="activeTab() === 'open'"
-                [style.border-bottom]="activeTab() === 'open' ? '2px solid var(--rose)' : '2px solid transparent'"
-                [style.font-weight]="activeTab() === 'open' ? 600 : 400"
-                (click)="activeTab.set('open')">
-          Open · {{ openCount }}
-        </button>
-        <button class="tab" style="border-radius:0;padding:10px 16px;"
-                [class.tab--active]="activeTab() === 'closed'"
-                [style.border-bottom]="activeTab() === 'closed' ? '2px solid var(--rose)' : '2px solid transparent'"
-                [style.font-weight]="activeTab() === 'closed' ? 600 : 400"
-                (click)="activeTab.set('closed')">
-          Closed · {{ closedCount }}
-        </button>
-        <button class="tab" style="border-radius:0;padding:10px 16px;"
-                (click)="activeTab.set('rules')">
-          Rules
-        </button>
-        <button class="tab" style="border-radius:0;padding:10px 16px;"
-                (click)="activeTab.set('appeal')">
-          Appeal a notice
-        </button>
-      </div>
-
-      @if (activeTab() === 'open') {
-        @if (openCount === 0) {
-          <div style="padding:80px 20px;text-align:center;color:var(--ok);display:flex;flex-direction:column;align-items:center;gap:12px;">
-            <div class="ph" style="width:80px;height:80px;border-radius:50%;border-color:var(--ok);font-size:32px;">✓</div>
-            <div style="font-size:18px;font-weight:600;">Thank you for your compliance!</div>
-            <p class="muted" style="max-width:360px;">No open violations on your property. Closed history is available in the tab above.</p>
-          </div>
-        } @else {
-          <table class="data-table">
-            <thead><tr><th>Issue</th><th>Date</th><th>Category</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-              @for (v of openViolations(); track v.id) {
-                <tr>
-                  <td>{{ v.issue }}</td>
-                  <td>{{ v.date | date:'MM/dd/yy' }}</td>
-                  <td><span class="pill" style="background:var(--lav-2);">{{ v.category }}</span></td>
-                  <td><span class="pill pill--warn">{{ v.status }}</span></td>
-                  <td class="link">view →</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      }
-
-      @if (activeTab() === 'closed') {
-        <table class="data-table">
-          <thead><tr><th>Issue</th><th>Date</th><th>Category</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            @for (v of closedViolations(); track v.id) {
-              <tr>
-                <td>{{ v.issue }}</td>
-                <td>{{ v.date | date:'MM/dd/yy' }}</td>
-                <td><span class="pill" style="background:var(--lav-2);">{{ v.category }}</span></td>
-                <td><span class="pill pill--ok">{{ v.status }}</span></td>
-                <td class="link">view →</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-
-      @if (activeTab() === 'rules') {
-        <div style="padding:20px;">
-          <p class="muted">Community rules and regulations will be listed here.</p>
-        </div>
-      }
-
-      @if (activeTab() === 'appeal') {
-        <div style="padding:20px;">
-          <p class="muted">Use this form to appeal a violation notice. A board member will review within 10 business days.</p>
-          <button class="btn btn--primary" style="margin-top:12px;">Start appeal</button>
-        </div>
-      }
-    </div>
-  `
+    <div><h1 class="page-title">Violations</h1><p class="muted">Open one to see what to fix, or to answer your Community Manager.</p></div>
+    <app-list-table heading="At your home" noun="violations" [columns]="columns" [rows]="page()?.items ?? []" [rowKey]="rowKey" [state]="state()"
+                    [total]="page()?.totalCount ?? 0" [offset]="offset()" [filters]="filters()" [filter]="filter()" allFilter="open"
+                    [emptyHeading]="none() ? 'Your home has no violations.' : 'Your home has no open violations.'"
+                    [emptyDetail]="none() ? 'If one is ever recorded, you see it here.' : 'Choose “Closed” or “All” to see earlier ones.'"
+                    (filterChange)="show($event)" (pageChange)="load($event)" (retry)="load(offset())" (cleared)="show('open')">
+      <ng-template appListCell="title" let-row><a class="link" [routerLink]="['/app/community/violations', row.id]">{{ row.title }}</a></ng-template>
+      <ng-template appListCell="category" let-row>{{ row.category }}</ng-template>
+      <ng-template appListCell="status" let-row>
+        <span class="pill" [class.pill--ok]="row.status === 'Closed'">{{ row.status }}</span>
+        @if (row.overdue) {&ngsp;<span class="pill pill--warn">Overdue</span> }
+      </ng-template>
+      <ng-template appListCell="fixBy" let-row>{{ row.dueDate ? day(row.dueDate) : '–' }}</ng-template>
+    </app-list-table>
+  `,
+  styles: [':host { display: flex; flex-direction: column; gap: 14px; }'],
 })
-export class ViolationsComponent implements OnInit {
-  private svc = inject(CommunityService);
+export class ViolationsComponent {
+  private violations = inject(ViolationsService);
 
-  activeTab = signal<'open' | 'closed' | 'rules' | 'appeal'>('open');
+  readonly columns: ListColumn[] = [
+    { key: 'title', label: 'Violation' }, { key: 'category', label: 'Category' }, { key: 'status', label: 'Status' }, { key: 'fixBy', label: 'Fix by' },
+  ];
+  readonly rowKey = (row: MyViolation) => row.id;
+  readonly day = formatPlainDate;
 
-  private _all    = signal<Violation[]>([]);
-  openViolations   = computed(() => this._all().filter(v => v.status === 'open'));
-  closedViolations = computed(() => this._all().filter(v => v.status === 'closed'));
+  readonly page = signal<MyViolationsPage | null>(null);
+  readonly state = signal<'loading' | 'ready' | 'error' | 'denied'>('loading');
+  readonly filter = signal<Filter>('open');
+  readonly offset = signal(0);
+  readonly none = computed(() => { const p = this.page(); return !!p && p.openCount + p.closedCount === 0; });
+  readonly filters = computed<ListFilter[]>(() => {
+    const p = this.page();
+    if (!p || this.none()) return [];
+    return [
+      { key: 'open', label: 'Open', count: p.openCount }, { key: 'closed', label: 'Closed', count: p.closedCount }, { key: 'all', label: 'All', count: p.openCount + p.closedCount },
+    ];
+  });
+  private seq = 0;
 
-  get openCount()   { return this.openViolations().length; }
-  get closedCount() { return this.closedViolations().length; }
-
-  get lastClosedDate(): string {
-    return this.closedViolations()[0]?.date ?? '';
+  constructor() {
+    void this.load();
   }
 
-  get mostCommon(): string {
-    const counts = this._all().reduce((acc, v) => {
-      acc[v.category] = (acc[v.category] ?? 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
-    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
+  show(filter: string): void {
+    this.filter.set(filter as Filter);
+    void this.load();
   }
 
-  get mostCommonCount(): number {
-    const counts = this._all().reduce((acc, v) => {
-      acc[v.category] = (acc[v.category] ?? 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
-    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[1] ?? 0;
-  }
-
-  async ngOnInit() {
-    this._all.set(await this.svc.getViolations());
+  async load(offset = 0): Promise<void> {
+    const seq = ++this.seq;
+    this.offset.set(offset);
+    this.state.set('loading');
+    try {
+      const page = await this.violations.mine(this.filter(), offset);
+      if (seq !== this.seq) return;
+      this.page.set(page);
+      this.state.set('ready');
+    } catch (err) {
+      if (seq === this.seq) this.state.set(refusalCodeOf(err) === 'FORBIDDEN' ? 'denied' : 'error');
+    }
   }
 }

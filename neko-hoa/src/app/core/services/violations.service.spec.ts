@@ -46,4 +46,19 @@ describe('ViolationsService (041)', () => {
     req.flush(new Blob(['abc'], { type: 'image/png' }));
     expect(await answer).toBe('data:image/png;base64,YWJj');
   });
+
+  it("US2: lists, reads and answers a resident's own, and gets its photos", async () => {
+    const mine = `${environment.apiBaseUrl}/community/violations`;
+    void svc.mine('open');
+    void svc.mine('all', 25);
+    expect(http.match(r => r.url === mine).map(r => r.request.params.toString())).toEqual(['limit=25&offset=0&status=open', 'limit=25&offset=25']);
+    void svc.getMine('v1');
+    http.expectOne(`${mine}/v1`);
+    void svc.reply('v1', { id: 'r1', message: 'Done', fixed: true }, [new File(['x'], 'a.jpg')]);
+    const form = http.expectOne(`${mine}/v1/replies`).request.body as FormData;
+    expect([form.get('id'), form.get('message'), form.get('fixed'), form.getAll('photos').length]).toEqual(['r1', 'Done', 'true', 1]);
+    const photo = svc.myPhoto('v1', 'p1');
+    http.expectOne(`${mine}/v1/photos/p1`).flush(new Blob(['abc'], { type: 'image/jpeg' }));
+    expect(await photo).toBe('data:image/jpeg;base64,YWJj');
+  });
 });

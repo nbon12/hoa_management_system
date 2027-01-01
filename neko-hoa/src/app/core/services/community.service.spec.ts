@@ -74,32 +74,6 @@ describe('CommunityService', () => {
     });
   });
 
-  describe('getViolations()', () => {
-    it('calls /community/violations and returns items', async () => {
-      const promise = svc.getViolations();
-      http.expectOne(r => r.url.includes('/community/violations')).flush({
-        items: [
-          { id: 'v1', title: 'Overgrown hedges', description: null, category: 'Landscape', status: 'Open',   issuedDate: '2026-05-01', resolvedDate: null, dueDate: '2026-06-01', fineAmount: null },
-          { id: 'v2', title: 'Parking violation', description: null, category: 'Parking',  status: 'Closed', issuedDate: '2026-02-01', resolvedDate: '2026-02-10', dueDate: null, fineAmount: null },
-        ],
-        totalCount: 2, page: 1, pageSize: 100,
-      });
-      const items = await promise;
-      expect(items.length).toBe(2);
-      expect(items[0].issue).toBe('Overgrown hedges');
-      expect(items[0].status).toBe('open');
-      expect(items[1].status).toBe('closed');
-    });
-
-    it('passes status as query param', async () => {
-      const promise = svc.getViolations('open');
-      const req = http.expectOne(r => r.url.includes('/community/violations'));
-      expect(req.request.params.get('status')).toBe('open');
-      req.flush({ items: [], totalCount: 0, page: 1, pageSize: 100 });
-      await promise;
-    });
-  });
-
   describe('getDocuments()', () => {
     it('calls /community/documents and returns items', async () => {
       const promise = svc.getDocuments();
@@ -136,7 +110,6 @@ describe('CommunityService', () => {
   describe('list paging', () => {
     const lists: [string, (s: CommunityService) => Promise<unknown>, string][] = [
       ['/community/announcements', s => s.getAnnouncements(), '100'],
-      ['/community/violations',    s => s.getViolations(),    '100'],
       ['/community/events',        s => s.getCalendarEvents(), '100'],
       ['/community/documents',     s => s.getDocuments(),     '100'],
     ];

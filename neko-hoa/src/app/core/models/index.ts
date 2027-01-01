@@ -158,14 +158,6 @@ export interface Poll {
 export type ViolationStatus = 'open' | 'closed';
 export type ViolationCategory = 'Maintenance' | 'Landscape' | 'Architectural' | 'Parking' | 'Noise' | 'Other';
 
-export interface Violation {
-  id: string;
-  issue: string;
-  date: ISODate;
-  category: ViolationCategory;
-  status: ViolationStatus;
-}
-
 export type EventCategory = 'Board' | 'Amenity' | 'Social' | 'Maintenance';
 
 export interface CalendarEvent {

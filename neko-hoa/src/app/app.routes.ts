@@ -60,6 +60,7 @@ export const routes: Routes = [
       { path: 'community/announcements', loadComponent: () => import('./features/community/announcements/announcements.component').then(m => m.AnnouncementsComponent) },
       { path: 'community/calendar',      loadComponent: () => import('./features/community/calendar/calendar.component').then(m => m.CalendarComponent) },
       { path: 'community/violations',    loadComponent: () => import('./features/community/violations/violations.component').then(m => m.ViolationsComponent) },
+      { path: 'community/violations/:violationId', loadComponent: () => import('./features/community/violations/my-violation.component').then(m => m.MyViolationComponent) },
       { path: 'community/documents',     loadComponent: () => import('./features/community/documents/documents.component').then(m => m.DocumentsComponent) },
       // 035: ask a question about the documents. The board and company areas have their own addresses, below.
       { path: 'community/ask', data: { area: 'resident' }, loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
