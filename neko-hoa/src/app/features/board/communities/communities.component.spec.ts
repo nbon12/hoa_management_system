@@ -32,11 +32,17 @@ describe('CommunitiesComponent (044 US4)', () => {
     ]);
   });
 
-  it('US4-AS3: pages through more than 25', async () => {
-    await open(MINE, 30);
-    expect(board.getMyCommunities).toHaveBeenCalledOnceWith(25, 0);
+  it('US4-AS3: pages through more than 25, to the last one', async () => {
+    const all = Array.from({ length: 30 }, (_, i): MyCommunity => ({ id: `c-${i + 1}`, communityName: `Community ${i + 1}`, role: 'BoardMember', status: 'Active' }));
+    const r = await open(all.slice(0, 25), 30);
+    const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getByRole('link').textContent);
+    expect(names()).toEqual(all.slice(0, 25).map(c => c.communityName));
+    board.getMyCommunities.and.callFake(async (limit, offset) => ({ items: all.slice(offset, offset! + limit!), total: 30, limit: limit!, offset: offset! }));
     fireEvent.click(screen.getByRole('button', { name: /^Next/ }));
-    expect(board.getMyCommunities.calls.mostRecent().args).toEqual([25, 25]);
+    await r.fixture.whenStable();
+    r.fixture.detectChanges();
+    expect(board.getMyCommunities.calls.allArgs()).toEqual([[25, 0], [25, 25]]);
+    expect(names()).toEqual(['Community 26', 'Community 27', 'Community 28', 'Community 29', 'Community 30']);
   });
 
   it("US4-AS4: says that the list couldn't be loaded, never that there is none, and tries again", async () => {

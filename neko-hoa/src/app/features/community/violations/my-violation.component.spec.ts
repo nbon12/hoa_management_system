@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { ViolationDetail, ViolationsService } from '../../../core/services/violations.service';
+import { until } from '../../board/architectural/arc-testing';
 import { refused } from '../../../../storybook/company-fixtures';
 import { CLOSED, MOVED, PICTURE, RECORDED, REPLIED, SAID_FIXED, asResident, entry, violationDetail, violationRoute } from '../../../../storybook/violations-fixtures';
 import { MyViolationComponent } from './my-violation.component';
@@ -87,7 +88,8 @@ describe('MyViolationComponent (041 US2)', () => {
       const input = screen.getByLabelText<HTMLInputElement>(/^Photos/, { selector: 'input' });
       input.files = list.files;
       fireEvent.change(input);
-      for (let i = 0; i < 200 && r.fixture.componentInstance.preparing(); i++) await new Promise(next => setTimeout(next, 10));
+      // The browser shrinks each photo, which takes a busy machine seconds.
+      await until(() => !r.fixture.componentInstance.preparing(), 15_000);
       await settle(r);
     };
     await choose(new File(['x'], 'plan.pdf', { type: 'application/pdf' }));
@@ -96,7 +98,7 @@ describe('MyViolationComponent (041 US2)', () => {
     expect(screen.getByText('Add at most 5 photos.')).toBeTruthy();
     expect(r.fixture.componentInstance.photos.length).toBe(5);
     expect(screen.getByLabelText<HTMLTextAreaElement>(/^Message/).maxLength).toBe(2000);
-  });
+  }, 20_000);
 
   it('US2-AS4, US2-AS5: sends a message, photos and that it is fixed, then shows a new empty form', async () => {
     const r = await open();

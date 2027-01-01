@@ -20,6 +20,10 @@ Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](h
 
 ## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#PRNUM2](https://github.com/nbon12/hoa_management_system/pull/PRNUM2)
 
+---
+
+## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#497](https://github.com/nbon12/hoa_management_system/pull/497)
+
 Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Design: [screens.mjs](../specs/044-board-overview/design/screens.mjs).
 
 **Behavior and contract changes**
@@ -32,6 +36,21 @@ Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [
 **Shared pieces to reuse**
 
 - `app-metrics-section` shows one surface of numbers with its states, `app-glossary-panel` what they mean. The `metric-*` styles are in `neko-hoa/src/styles/_patterns.scss`.
+
+---
+
+## 2027-01-01 · Account recovery, part 2: the pages to get back in (042) · [#496](https://github.com/nbon12/hoa_management_system/pull/496)
+
+Spec: [042](../specs/042-account-recovery/spec.md), user story 1. Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438).
+
+**Behavior and contract changes**
+
+- "Forgot password" on both sign-in pages works. New public pages: `/forgot-password` and `/reset-password#t=…`.
+
+**Shared pieces to reuse**
+
+- `app-auth-card` in `neko-hoa/src/app/features/auth/auth-card.component.ts`: the frame of a page for someone who is signed out (M11).
+- `app-new-password` and `newPasswordErrors` in `neko-hoa/src/app/shared/new-password.component.ts`: a new password typed twice, with "Show passwords" and the password rules.
 
 ---
 
