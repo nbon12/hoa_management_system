@@ -283,6 +283,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Single(untouched.Ledger);
         Assert.Empty(untouched.Alerts);
 
+        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = now() - interval '1 hour' WHERE \"Status\" = 'Received'");
         await RunJobAsync("reconcile");   // retries the webhook it kept
 
         var returned = await ReadAsync();
@@ -316,6 +317,50 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(["pm_up", "pm_down"], Stripe.OffSessionCharges.Select(c => c.PaymentMethodId));
         Assert.True(await HasTransactionAsync(HomeId(277)));
         await RemoveScheduleAsync(HomeId(277));   // so it doesn't join the other tests' runs
+    }
+
+    // The first attempt charged at Stripe but its answer was lost. The next run, even after Stripe has
+    // forgotten the idempotency key, records that charge at its own amount instead of charging again.
+    [Fact]
+    public async Task RunDrafts_LostAnswer_NextRunRecordsTheChargeThatWentThrough()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_lost", optedIn: true);
+        Stripe.LoseAnswer.Add("pm_lost");
+
+        var first = await RunJobAsync($"run-drafts?date={DraftDate}", HttpStatusCode.ServiceUnavailable);
+        Assert.Equal(1, first.GetProperty("errors").GetInt32());
+        Assert.False(await HasTransactionAsync(PropertyId));
+        await ExecuteSqlAsync("UPDATE \"RecurringPayments\" SET \"FixedAmount\" = 120 WHERE \"VaultedPaymentMethodId\" = 'pm_lost'");
+
+        var second = await RunJobAsync($"run-drafts?date={DraftDate}");
+
+        Assert.Equal(1, second.GetProperty("charged").GetInt32());
+        Assert.Single(Stripe.OffSessionCharges);
+        var recorded = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, recorded.Transaction.Status);
+        Assert.Equal(100m, recorded.Transaction.Total);
+        Assert.Equal(100m, Assert.Single(recorded.Ledger).PaymentAmount);
+        Assert.Contains("Total charged: $100.00", Assert.Single(Email.Sent).Body);
+    }
+
+    // The saved method is gone at Stripe: that's an answer, so it's recorded and alerted, not retried.
+    [Fact]
+    public async Task RunDrafts_StripeRefusesTheCharge_RecordsFailureAndAlerts()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_detached", optedIn: true);
+        Stripe.Refused.Add("pm_detached");
+
+        var run = await RunJobAsync($"run-drafts?date={DraftDate}");   // 200: nothing for the scheduler to retry
+        Assert.Equal(1, run.GetProperty("failed").GetInt32());
+        Assert.Equal(0, run.GetProperty("errors").GetInt32());
+
+        var failed = await ReadAsync();
+        Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);
+        Assert.Equal("resource_missing", failed.Transaction.FailureCode);
+        Assert.Null(failed.Transaction.StripePaymentIntentId);
+        Assert.Equal(DraftStatus.Failed, failed.Draft.Status);
+        Assert.Equal(2, failed.Alerts.Count);
+        Assert.Single(Sms.Sent);
     }
 
     // FR-033: one payment Stripe can't answer for doesn't stop the sweep from settling the others.

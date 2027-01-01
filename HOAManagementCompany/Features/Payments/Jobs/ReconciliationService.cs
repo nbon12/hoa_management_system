@@ -25,6 +25,9 @@ public sealed class ReconciliationService(
 {
     private const int MaxWebhookAttempts = 5;
 
+    /// <summary>Longer than a webhook request can run (Cloud Run stops one after 5 minutes).</summary>
+    private static readonly TimeSpan WebhookRequestLimit = TimeSpan.FromMinutes(10);
+
     /// <summary>
     /// Resolves transactions (ACH, and the rare card charge Stripe left processing) still <see cref="TransactionStatus.Pending"/> beyond the
     /// configured window by asking Stripe for the current PaymentIntent status (FR-033).
@@ -72,12 +75,14 @@ public sealed class ReconciliationService(
 
     /// <summary>
     /// Re-processes durable inbox events still in <see cref="WebhookProcessingStatus.Received"/>,
-    /// dead-lettering after <see cref="MaxWebhookAttempts"/> failed attempts. Returns count processed.
+    /// dead-lettering after <see cref="MaxWebhookAttempts"/> failed attempts. Leaves recent ones alone,
+    /// because their own request may still be working on them. Returns count processed.
     /// </summary>
     public async Task<int> RetryPendingWebhooksAsync(CancellationToken ct = default)
     {
         var pending = await db.WebhookEventInbox
-            .Where(w => w.Status == WebhookProcessingStatus.Received)
+            .Where(w => w.Status == WebhookProcessingStatus.Received
+                     && w.ReceivedAt <= DateTimeOffset.UtcNow - WebhookRequestLimit)
             .ToListAsync(ct);
 
         var processed = 0;

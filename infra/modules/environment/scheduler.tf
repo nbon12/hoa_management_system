@@ -55,16 +55,17 @@ resource "google_cloud_scheduler_job" "document_conversion" {
   }
 }
 
-# 006-stripe-payments (FR-010, FR-011c): the daily auto-pay run. It charges the schedules whose draft day
-# is today in UTC, so it runs at mid-morning US time, when the UTC and US dates agree. Each schedule is
-# charged once per month whatever happens here, so a retry is safe. The endpoint answers 503 when a
+# 006-stripe-payments (FR-010, FR-011c): the auto-pay run. It charges the schedules whose draft day is
+# today in UTC, first at mid-morning US time, when the UTC and US dates agree, and again just before the
+# UTC day ends, for residents who enrolled on their draft day after the first run. Each schedule is
+# charged once per month however often this runs, so the second run and a retry are safe. The endpoint answers 503 when a
 # schedule couldn't be attempted (Stripe unreachable), and the retries pick up only those.
 resource "google_cloud_scheduler_job" "payments_run_drafts" {
   project          = var.gcp_project_id
   region           = var.gcp_region
   name             = "nekohoa-payments-run-drafts-${var.env_name}"
-  description      = "Daily auto-pay drafts and variable-amount notices."
-  schedule         = "23 14 * * *"
+  description      = "Twice-daily auto-pay drafts and variable-amount notices."
+  schedule         = "41 14,23 * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "300s"
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Alerts;
@@ -141,29 +142,44 @@ public sealed class RecurringDraftService(
             var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
             var amountCents = (long)Math.Round(fee.Total * 100m, MidpointRounding.AwayFromZero);
 
+            var period = asOf.ToString("yyyy-MM");
             StripePaymentIntentResult result;
             try
             {
-                result = await gateway.ChargeOffSessionAsync(new CreateOffSessionChargeRequest(
-                owner.StripeCustomerId!,
-                r.VaultedPaymentMethodId!,
-                amountCents,
-                "usd",
-                new Dictionary<string, string>
+                // An earlier run may have charged and lost the answer. Record that charge, at its own amount.
+                var earlier = await gateway.FindRecurringChargeAsync(owner.StripeCustomerId!, r.Id, period, asOf, ct);
+                if (earlier is not null) fee = fee with
                 {
-                    ["propertyId"] = r.PropertyId.ToString(),
-                    ["recurringId"] = r.Id.ToString(),
-                    ["period"] = asOf.ToString("yyyy-MM"),
-                    ["grossAmount"] = fee.Gross.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["feeAmount"] = fee.Fee.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                },
-                IdempotencyKey: periodKey), ct);
+                    Gross = ParseAmount(earlier, "grossAmount"), Fee = ParseAmount(earlier, "feeAmount"),
+                    Total = ParseAmount(earlier, "grossAmount") + ParseAmount(earlier, "feeAmount"),
+                };
+                result = earlier ?? await gateway.ChargeOffSessionAsync(new CreateOffSessionChargeRequest(
+                    owner.StripeCustomerId!,
+                    r.VaultedPaymentMethodId!,
+                    amountCents,
+                    "usd",
+                    new Dictionary<string, string>
+                    {
+                        ["propertyId"] = r.PropertyId.ToString(),
+                        ["recurringId"] = r.Id.ToString(),
+                        ["period"] = period,
+                        ["grossAmount"] = fee.Gross.ToString(CultureInfo.InvariantCulture),
+                        ["feeAmount"] = fee.Fee.ToString(CultureInfo.InvariantCulture),
+                    },
+                    IdempotencyKey: periodKey), ct);
+            }
+            catch (ChargeRefusedException ex)
+            {
+                // A final answer like a decline: recorded and alerted, not retried (FR-011a).
+                logger.LogWarning(ex, "Stripe refused the draft of recurring {RecurringId}: {Code}", r.Id, ex.Code);
+                result = new StripePaymentIntentResult(
+                    string.Empty, string.Empty, "refused", 0, "usd", null, null, null, null, null, ex.Code, ex.Message);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // No outcome to record: Stripe was unreachable or refused the request. The others still
-                // draft, and a re-run tries this one again under the same key, so it can't charge twice.
-                logger.LogError(ex, "Recurring {RecurringId} could not be drafted for {Period}; a re-run will retry it", r.Id, asOf.ToString("yyyy-MM"));
+                // No outcome to record: Stripe was unreachable, or broke off. The others still draft, and a
+                // re-run looks for a charge that did go through before it tries this one again.
+                logger.LogError(ex, "Recurring {RecurringId} could not be drafted for {Period}; a re-run will retry it", r.Id, period);
                 errors++;
                 continue;
             }
@@ -187,7 +203,7 @@ public sealed class RecurringDraftService(
                     PropertyId = r.PropertyId,
                     OwnerId = owner.Id,
                     PaidByUserId = r.EnrolledByUserId,
-                    StripePaymentIntentId = result.Id,
+                    StripePaymentIntentId = result.Id.Length == 0 ? null : result.Id,
                     StripeChargeId = result.LatestChargeId,
                     GrossAmount = fee.Gross,
                     FeeAmount = fee.Fee,
@@ -243,4 +259,7 @@ public sealed class RecurringDraftService(
 
         return new RunDraftsResponse(due.Count, charged, failed, skipped, Pending: pending, Errors: errors);
     }
+
+    private static decimal ParseAmount(StripePaymentIntentResult charge, string key) =>
+        decimal.Parse(charge.Metadata![key], NumberStyles.Number, CultureInfo.InvariantCulture);
 }

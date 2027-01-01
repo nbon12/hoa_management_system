@@ -439,9 +439,12 @@ the same database transaction (FR-015). The job sends the queued notices and ale
 
 **Response 503**: the same body with `errors` above 0. Stripe gave no answer for that many schedules, so
 nothing was recorded for them. Cloud Scheduler retries the run up to 3 times that day, and a retry
-attempts only those. If every retry fails, run the job by hand with `?date=` set to the missed day.
+attempts only those. If every retry fails, run the job by hand with `?date=` set to the missed day, at
+any time: before it charges, the job looks in Stripe for a charge already made for that schedule and
+period, and records that one instead. An outright refusal (the saved method is gone) isn't an error: it
+is recorded as a failed draft, with its alert.
 
-**Schedule**: `nekohoa-payments-run-drafts-<env>`, daily at 14:23 UTC.
+**Schedule**: `nekohoa-payments-run-drafts-<env>`, daily at 14:41 and 23:41 UTC.
 
 ---
 
@@ -452,7 +455,8 @@ Stripe for charge/event status and resolves any transaction left non-terminal pa
 (e.g. ACH `Pending`), catching missed webhooks. A payment with a settlement review item is left
 alone (018 FR-B5, PR #399).
 
-**Auth**: same as `run-drafts`. **Schedule**: `nekohoa-payments-reconcile-<env>`, hourly at :52. A
+**Auth**: same as `run-drafts`. **Schedule**: `nekohoa-payments-reconcile-<env>`, hourly at :52. Webhook
+events are retried once they are 10 minutes old, so never while their own request may still be running. A
 payment Stripe can't answer for stays `Pending` and doesn't hold up the rest.
 
 **Response 200**: `{ "resolvedAchTransactions": 3, "retriedWebhooks": 1, "dispatchedAlerts": 5 }`

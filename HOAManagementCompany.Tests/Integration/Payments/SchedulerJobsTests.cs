@@ -34,7 +34,7 @@ public class SchedulerJobsTests(TestDatabaseFixture fixture) : PaymentTestBase(f
     }
 
     [Theory]
-    [InlineData("payments_run_drafts", "^\\d+ \\d+ \\* \\* \\*$")]      // once a day
+    [InlineData("payments_run_drafts", "^\\d+ 1[4-9],23 \\* \\* \\*$")]   // US morning, and before the UTC day ends
     [InlineData("payments_reconcile", "^\\d+ \\* \\* \\* \\*$")]        // once an hour
     public async Task PaymentJob_IsScheduled_AndItsRequestIsAccepted(string resource, string cadence)
     {

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments;
 using Microsoft.Extensions.Options;
@@ -112,6 +113,23 @@ public sealed class StripeGateway : IStripeGateway
             card?.Last4 ?? pm?.UsBankAccount?.Last4);
     }
 
+    public async Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
+        string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default)
+    {
+        // Listed, not searched: Stripe's search can lag behind by a minute or more.
+        var options = new PaymentIntentListOptions
+        {
+            Customer = customerId, Limit = 100, Expand = ["data.latest_charge"],
+            Created = new DateRangeOptions { GreaterThanOrEqual = notBefore.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) },
+        };
+        await foreach (var pi in new PaymentIntentService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
+            if (pi.Metadata is not null
+                && pi.Metadata.GetValueOrDefault("recurringId") == recurringId.ToString()
+                && pi.Metadata.GetValueOrDefault("period") == period)
+                return Map(pi);
+        return null;
+    }
+
     public async Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
     {
         var service = new PaymentIntentService(Client);
@@ -138,6 +156,12 @@ public sealed class StripeGateway : IStripeGateway
         {
             // Off-session authentication/charge failure surfaces the PaymentIntent on the error.
             return Map(ex.StripeError.PaymentIntent);
+        }
+        // An idempotency error isn't a refusal: an earlier attempt with other details may have charged.
+        catch (StripeException ex) when (ex.HttpStatusCode is HttpStatusCode.BadRequest or HttpStatusCode.PaymentRequired or HttpStatusCode.NotFound
+            && ex.StripeError is { Type: not "idempotency_error" })
+        {
+            throw new ChargeRefusedException(ex.StripeError.Code, ex.StripeError.Message ?? "Stripe refused the charge.", ex);
         }
     }
 

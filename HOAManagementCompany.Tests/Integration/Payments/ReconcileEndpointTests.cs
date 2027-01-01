@@ -83,6 +83,7 @@ public class ReconcileEndpointTests(TestDatabaseFixture fixture) : PaymentTestBa
 
             db.WebhookEventInbox.Add(new WebhookEventInbox
             {
+                ReceivedAt = DateTimeOffset.UtcNow.AddHours(-1),
                 StripeEventId = $"evt_{Guid.NewGuid():N}",
                 EventType = "payment_intent.succeeded",
                 Status = WebhookProcessingStatus.Received,
@@ -130,5 +131,28 @@ public class ReconcileEndpointTests(TestDatabaseFixture fixture) : PaymentTestBa
             (await verifyDb.PaymentTransactions.FirstAsync(t => t.Id == stuckTxnId)).Status);
         Assert.Equal(TransactionStatus.Succeeded,
             (await verifyDb.PaymentTransactions.FirstAsync(t => t.Id == retryTxnId)).Status);
+    }
+
+    // Its own request may still be working on a webhook that just arrived.
+    [Fact]
+    public async Task RecentWebhook_IsLeftToItsOwnRequest()
+    {
+        var id = $"evt_{Guid.NewGuid():N}";
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.WebhookEventInbox.Add(new WebhookEventInbox
+            {
+                StripeEventId = id, EventType = "payment_intent.succeeded", Payload = "{}", Attempts = 1,
+                Status = WebhookProcessingStatus.Received, ReceivedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await ReconcileAsync("test-scheduler-secret")).StatusCode);
+
+        using var verify = Services.CreateScope();
+        var row = await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>().WebhookEventInbox.SingleAsync(w => w.StripeEventId == id);
+        Assert.Equal(1, row.Attempts);
     }
 }

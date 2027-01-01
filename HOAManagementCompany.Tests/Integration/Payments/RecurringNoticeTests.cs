@@ -134,6 +134,26 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
         Assert.Equal(0, rerun.GetProperty("noticesSent").GetInt32());
     }
 
+    // Enrolled inside the lead window, or the run on the exact day was missed: still one notice, before the draft.
+    [Fact]
+    public async Task VariableNotice_InsideTheLeadWindow_IsSentOnTheNextRun_Once()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000018");
+        var ownerId = await SeedBalanceMandateAsync(propertyId, draftDay: 18, balance: 300m, smsOptIn: false);
+
+        await Client.SendAsync(RunDrafts("2026-08-07"));   // 11 days ahead: too early
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 18, 2026"));
+
+        await Client.SendAsync(RunDrafts("2026-08-14"));   // 4 days ahead
+        await Client.SendAsync(RunDrafts("2026-08-14"));   // the evening run
+        await Client.SendAsync(RunDrafts("2026-08-16"));
+
+        Assert.Single(Email.Sent, m => m.Body.Contains("August 18, 2026"));
+        using var scope = Services.CreateScope();
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .OutboxMessages.CountAsync(m => m.OwnerId == ownerId));
+    }
+
     [Fact]
     public async Task VariableNotice_PaidUpBalance_SendsNoNotice()
     {

@@ -435,13 +435,51 @@ public sealed class WebhookProcessor(
     /// reconciliation sweep (FR-033), which passes <paramref name="pendingOnly"/> because what it read
     /// from Stripe says nothing about a payment that has settled since. Returns whether anything changed.
     /// </summary>
-    public async Task<bool> FailAsync(
-        PaymentTransaction txn, string? code, string? message, bool pendingOnly = false, CancellationToken ct = default)
+    public Task<bool> FailAsync(
+        PaymentTransaction txn, string? code, string? message, bool pendingOnly = false, CancellationToken ct = default) =>
+        ChangeLockedAsync(txn, async () =>
+        {
+            string outcome;
+            if (txn.Status == TransactionStatus.Succeeded && txn.PaymentMethod == PaymentMethod.Ach && !pendingOnly)
+            {
+                // A previously-settled ACH debit was returned (e.g. R01 insufficient funds) — FR-014c.
+                outcome = "returned";
+                txn.Status = TransactionStatus.Returned;
+                txn.ReturnCode = code;
+                await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                    LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
+                await ApplyNsfFeeAsync(txn, ct);
+            }
+            else if (txn.Status == TransactionStatus.Pending || (txn.Status == TransactionStatus.Succeeded && !pendingOnly))
+            {
+                outcome = "failed";
+                txn.Status = TransactionStatus.Failed;
+                txn.FailureCode = code;
+                txn.FailureMessage = Scrub(message);
+            }
+            else
+            {
+                return null;
+            }
+
+            await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
+            // Only a recurring payment alerts (FR-014c, FR-015): a one-time failure is shown inline.
+            if (txn.IsRecurring) await alerts.EnqueueFailureAlertAsync(txn, code, ct: ct);
+            return outcome;
+        }, ct);
+
+    /// <summary>
+    /// Applies one processor event to a payment on its locked, freshly read row, and commits everything it
+    /// writes together. Two reports at once (a webhook and the reconcile sweep retrying it) therefore take
+    /// turns, and the second sees what the first did. <paramref name="change"/> returns the metric to
+    /// record, or null to change nothing. Returns whether anything changed.
+    /// </summary>
+    private async Task<bool> ChangeLockedAsync(PaymentTransaction txn, Func<Task<string?>> change, CancellationToken ct)
     {
         string? outcome = null;
-        var strategy = db.Database.CreateExecutionStrategy();
         try
         {
+            var strategy = db.Database.CreateExecutionStrategy();
             await strategy.ExecuteAsync(async () =>
             {
                 outcome = null;
@@ -451,32 +489,9 @@ public sealed class WebhookProcessor(
                     $"SELECT 1 FROM \"PaymentTransactions\" WHERE \"Id\" = {txn.Id} FOR UPDATE", ct);
                 await db.Entry(txn).ReloadAsync(ct);
 
-                if (txn.Status == TransactionStatus.Succeeded && txn.PaymentMethod == PaymentMethod.Ach && !pendingOnly)
-                {
-                    // A previously-settled ACH debit was returned (e.g. R01 insufficient funds) — FR-014c.
-                    outcome = "returned";
-                    txn.Status = TransactionStatus.Returned;
-                    txn.ReturnCode = code;
-                    await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                        LedgerEntryType.Reversal, $"ACH return – {txn.ReturnCode ?? "unknown"}", ct: ct);
-                    await ApplyNsfFeeAsync(txn, ct);
-                }
-                else if (txn.Status == TransactionStatus.Pending || (txn.Status == TransactionStatus.Succeeded && !pendingOnly))
-                {
-                    outcome = "failed";
-                    txn.Status = TransactionStatus.Failed;
-                    txn.FailureCode = code;
-                    txn.FailureMessage = Scrub(message);
-                }
-                else
-                {
-                    return;
-                }
-
+                outcome = await change();
+                if (outcome is null) return;
                 txn.UpdatedAt = DateTimeOffset.UtcNow;
-                await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
-                // Only a recurring payment alerts (FR-014c, FR-015): a one-time failure is shown inline.
-                if (txn.IsRecurring) await alerts.EnqueueFailureAlertAsync(txn, code, ct: ct);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             });
@@ -512,46 +527,48 @@ public sealed class WebhookProcessor(
         var txn = await FindByChargeAsync(charge.Id, ct);
         if (txn is null) { LogUnknown("charge.refunded", charge.Id); return; }
 
-        var cumulative = charge.AmountRefunded / 100m;       // Stripe's cumulative source of truth (FR-014b).
-        var delta = cumulative - txn.CumulativeRefundedAmount;
-        if (delta <= 0m) return;                              // Idempotent: already applied.
+        await ChangeLockedAsync(txn, async () =>
+        {
+            var cumulative = charge.AmountRefunded / 100m;       // Stripe's cumulative source of truth (FR-014b).
+            if (cumulative <= txn.CumulativeRefundedAmount) return null;   // Idempotent: already applied.
 
-        // Only the principal (GrossAmount) was credited to the owner's ledger; the card fee is HOA
-        // fee-income (FR-004d). So a refund restores at most the principal: refunded fee money goes
-        // back to the card but adds nothing to the owner's balance.
-        var principalDelta = Math.Min(cumulative, txn.GrossAmount)
-                             - Math.Min(txn.CumulativeRefundedAmount, txn.GrossAmount);
+            // Only the principal (GrossAmount) was credited to the owner's ledger; the card fee is HOA
+            // fee-income (FR-004d). So a refund restores at most the principal: refunded fee money goes
+            // back to the card but adds nothing to the owner's balance.
+            var principalDelta = Math.Min(cumulative, txn.GrossAmount)
+                                 - Math.Min(txn.CumulativeRefundedAmount, txn.GrossAmount);
 
-        txn.CumulativeRefundedAmount = cumulative;
-        txn.Status = cumulative >= txn.Total ? TransactionStatus.Refunded : TransactionStatus.PartiallyRefunded;
-        metrics.RecordPaymentProcessed(txn.Status == TransactionStatus.Refunded ? "refunded" : "partially_refunded");
-        // A payment never credited to the owner (e.g. held for review) has nothing to take back.
-        if (principalDelta > 0m && await HasSettlementCreditAsync(txn, ct))
-            await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, principalDelta,
-                LedgerEntryType.Refund, $"Refund – {charge.Id}", ct: ct);
-        // A held draft that is refunded in full never settles; a paid draft stays Paid.
-        if (txn.Status == TransactionStatus.Refunded)
-            await SetDraftStatusAsync(txn, DraftStatus.Failed, ct, onlyScheduled: true);
-        txn.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+            txn.CumulativeRefundedAmount = cumulative;
+            txn.Status = cumulative >= txn.Total ? TransactionStatus.Refunded : TransactionStatus.PartiallyRefunded;
+            // A payment never credited to the owner (e.g. held for review) has nothing to take back.
+            if (principalDelta > 0m && await HasSettlementCreditAsync(txn, ct))
+                await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, principalDelta,
+                    LedgerEntryType.Refund, $"Refund – {charge.Id}", ct: ct);
+            // A held draft that is refunded in full never settles; a paid draft stays Paid.
+            if (txn.Status == TransactionStatus.Refunded)
+                await SetDraftStatusAsync(txn, DraftStatus.Failed, ct, onlyScheduled: true);
+            return txn.Status == TransactionStatus.Refunded ? "refunded" : "partially_refunded";
+        }, ct);
     }
 
     private async Task HandleDisputeCreatedAsync(Dispute dispute, CancellationToken ct)
     {
         var txn = await FindByChargeAsync(dispute.ChargeId, ct);
         if (txn is null) { LogUnknown("charge.dispute.created", dispute.ChargeId); return; }
-        if (txn.Status == TransactionStatus.Disputed) return;
 
-        // The dispute is always recorded (Disputed blocks a review dismiss while it is open). Only a
-        // payment the owner was credited for has anything to claw back: a held, never-credited one
-        // (FR-B5) gets no chargeback.
-        txn.Status = TransactionStatus.Disputed;
-        if (await HasSettlementCreditAsync(txn, ct))
-            await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                LedgerEntryType.Chargeback, $"Dispute opened – {dispute.Id}", ct: ct);
-        metrics.RecordPaymentProcessed("disputed");
-        txn.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await ChangeLockedAsync(txn, async () =>
+        {
+            if (txn.Status == TransactionStatus.Disputed) return null;
+
+            // The dispute is always recorded (Disputed blocks a review dismiss while it is open). Only a
+            // payment the owner was credited for has anything to claw back: a held, never-credited one
+            // (FR-B5) gets no chargeback.
+            txn.Status = TransactionStatus.Disputed;
+            if (await HasSettlementCreditAsync(txn, ct))
+                await ledger.AddCompensatingChargeAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                    LedgerEntryType.Chargeback, $"Dispute opened – {dispute.Id}", ct: ct);
+            return "disputed";
+        }, ct);
     }
 
     private async Task HandleDisputeClosedAsync(Dispute dispute, CancellationToken ct)
@@ -559,37 +576,41 @@ public sealed class WebhookProcessor(
         var txn = await FindByChargeAsync(dispute.ChargeId, ct);
         if (txn is null) { LogUnknown("charge.dispute.closed", dispute.ChargeId); return; }
 
-        // A win restores only a chargeback that actually stands (a held payment's dispute posted none).
-        var chargebackStands = await ChargebackOutstandingAsync(txn, ct);
-        if (dispute.Status == "won")
+        await ChangeLockedAsync(txn, async () =>
         {
-            if (chargebackStands)
+            string outcome;
+            if (dispute.Status == "won")
             {
+                // A win restores only a chargeback that actually stands (a held payment's dispute posted none).
                 // A Credit, not a Payment: the one Payment entry per transaction is the settlement
                 // credit, which the settlement-credit unique index guards (018 FR-B2).
-                await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
-                    $"Dispute won – funds restored – {dispute.Id}", entryType: LedgerEntryType.Credit, ct: ct);
+                if (await ChargebackOutstandingAsync(txn, ct))
+                    await ledger.AddPaymentAsync(txn.PropertyId, txn.Id, txn.GrossAmount,
+                        $"Dispute won – funds restored – {dispute.Id}", entryType: LedgerEntryType.Credit, ct: ct);
+                // Back to where it was before the dispute: settled if it was credited; still held if its
+                // review item is open; otherwise the operator already resolved it, so it stays closed.
+                txn.Status = await HasSettlementCreditAsync(txn, ct) ? TransactionStatus.Succeeded
+                    : await db.SettlementReviewQueue.AnyAsync(r => r.TransactionId == txn.Id && r.Status == SettlementReviewStatus.Open, ct)
+                        ? TransactionStatus.Pending
+                        : TransactionStatus.Failed;
+                outcome = "dispute_won";
             }
-            // Back to where it was before the dispute: settled if it was credited; still held if its
-            // review item is open; otherwise the operator already resolved it, so it stays closed.
-            txn.Status = await HasSettlementCreditAsync(txn, ct) ? TransactionStatus.Succeeded
-                : await db.SettlementReviewQueue.AnyAsync(r => r.TransactionId == txn.Id && r.Status == SettlementReviewStatus.Open, ct)
-                    ? TransactionStatus.Pending
-                    : TransactionStatus.Failed;
-            metrics.RecordPaymentProcessed("dispute_won");
-        }
-        else if (dispute.Status == "lost")
-        {
-            txn.Status = TransactionStatus.DisputeLost;
-            // No fee for a held payment the owner was never credited for.
-            if (await HasSettlementCreditAsync(txn, ct)) await ApplyNsfFeeAsync(txn, ct);
-            metrics.RecordPaymentProcessed("dispute_lost");
-        }
-        // A held, never-credited draft whose dispute closed it for good never settles.
-        if (txn.Status is TransactionStatus.DisputeLost or TransactionStatus.Failed)
-            await SetDraftStatusAsync(txn, DraftStatus.Failed, ct, onlyScheduled: true);
-        txn.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+            else if (dispute.Status == "lost" && txn.Status != TransactionStatus.DisputeLost)   // One fee per loss.
+            {
+                txn.Status = TransactionStatus.DisputeLost;
+                // No fee for a held payment the owner was never credited for.
+                if (await HasSettlementCreditAsync(txn, ct)) await ApplyNsfFeeAsync(txn, ct);
+                outcome = "dispute_lost";
+            }
+            else
+            {
+                return null;
+            }
+            // A held, never-credited draft whose dispute closed it for good never settles.
+            if (txn.Status is TransactionStatus.DisputeLost or TransactionStatus.Failed)
+                await SetDraftStatusAsync(txn, DraftStatus.Failed, ct, onlyScheduled: true);
+            return outcome;
+        }, ct);
     }
 
     /// <summary>A chargeback was posted and not yet restored by a won dispute's credit.</summary>

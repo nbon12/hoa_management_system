@@ -12,13 +12,16 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 7 and 8. MVP ch
 
 **Behavior and contract changes**
 
-- Two new Cloud Scheduler jobs per environment: `nekohoa-payments-run-drafts-<env>` (daily, 14:23 UTC) and `nekohoa-payments-reconcile-<env>` (hourly, :52). **Dev now makes real test-mode Stripe charges on draft days** and sends the receipts, notices and alerts that follow. PR environments get no job.
+- Two new Cloud Scheduler jobs per environment: `nekohoa-payments-run-drafts-<env>` (daily, 14:41 and 23:41 UTC) and `nekohoa-payments-reconcile-<env>` (hourly, :52). **Dev now makes real test-mode Stripe charges on draft days** and sends the receipts, notices and alerts that follow. PR environments get no job.
 - `run-drafts` carries on when Stripe gives no answer for one schedule, then answers `503` with `errors` above 0 so that the scheduler retries. A decline is still a normal outcome (200, not retried).
+- Before it charges, `run-drafts` looks in Stripe for a charge already made for that schedule and month (`IStripeGateway.FindRecurringChargeAsync`), so a lost answer never leads to a second charge. A method Stripe refuses outright is a failed draft with an alert.
+- Refunds and disputes are applied on the locked payment row (`WebhookProcessor.ChangeLockedAsync`), so a webhook and a sweep retrying it can't both post them. `reconcile` leaves webhooks under 10 minutes old alone.
 - `reconcile` carries on past a payment that Stripe can't answer for.
 
 **Assumptions**
 
-- "Today" for a draft is the UTC date. The run is at mid-morning US time, so both dates agree.
+- "Today" for a draft is the UTC date. The first run is at mid-morning US time, so both dates agree. The second catches anyone who enrolled on their draft day after it.
+- A variable-amount notice whose day was missed goes out on the next run. The draft isn't held back for it.
 
 **Follow-up**
 

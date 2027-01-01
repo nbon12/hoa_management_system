@@ -118,6 +118,7 @@ public class ReconciliationTests(TestDatabaseFixture fixture) : AlertTestBase(fi
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             db.WebhookEventInbox.Add(new WebhookEventInbox
             {
+                ReceivedAt = DateTimeOffset.UtcNow.AddHours(-1),
                 Id = Guid.NewGuid(), StripeEventId = eventId, EventType = "payment_intent.succeeded",
                 Status = WebhookProcessingStatus.Received, Attempts = 4, // MaxWebhookAttempts is 5.
                 Payload = "<<not-a-valid-stripe-event>>",
