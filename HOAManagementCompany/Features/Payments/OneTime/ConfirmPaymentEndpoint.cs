@@ -3,6 +3,7 @@ using FastEndpoints;
 using FluentValidation;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Payments;
@@ -23,7 +24,8 @@ namespace HOAManagementCompany.Features.Payments.OneTime;
 /// ACH stays Pending — its ledger entry is deferred to the settlement webhook (FR-007 ACH).
 /// </summary>
 public class ConfirmPaymentEndpoint(ResidentAccess access, 
-    IStripeGateway gateway, ApplicationDbContext db, LedgerService ledger, IdempotencyService idempotency)
+    IStripeGateway gateway, ApplicationDbContext db, LedgerService ledger, IdempotencyService idempotency,
+    AlertService alerts, OutboxDispatcher dispatcher)
     : Endpoint<ConfirmPaymentRequest, ConfirmPaymentResponse>
 {
     public override void Configure()
@@ -73,6 +75,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             Id = Guid.NewGuid(),
             PropertyId = propertyId,
             OwnerId = ownerId,
+            PaidByUserId = home.UserId,
             StripePaymentIntentId = pi.Id,
             StripeChargeId = pi.LatestChargeId,
             GrossAmount = gross,
@@ -95,7 +98,12 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         {
             await strategy.ExecuteAsync(async () =>
             {
-                receipt = null;   // reset on retry so a partial first attempt isn't double-counted
+                // Start each attempt clean, so a retry can't write the first attempt's rows twice.
+                db.ChangeTracker.Clear();
+                receipt = null;
+                txn.Receipt = null;
+                txn.LedgerEntries.Clear();
+                txn.Owner = null!;   // Issuing the receipt loads it, and Add(txn) would insert it again.
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
                 db.PaymentTransactions.Add(txn);
                 await db.SaveChangesAsync(ct);
@@ -106,8 +114,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
                 {
                     await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
                         $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
-                    receipt = ReceiptFactory.Create(txn, pi.CardBrand, pi.Last4);
-                    db.Receipts.Add(receipt);
+                    receipt = await alerts.IssueReceiptAsync(txn, pi.CardBrand, pi.Last4, ct: ct);
                     await db.SaveChangesAsync(ct);
                 }
 
@@ -134,6 +141,18 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
         Logger.LogInformation(
             "audit payments.one-time.confirm recorded transaction {TransactionId} status {Status} method {Method} property {PropertyId}",
             txn.Id, txn.Status, method, propertyId);
+        if (receipt is not null)
+        {
+            // The payment stands whatever happens to its email; the next dispatch retries.
+            try
+            {
+                await dispatcher.DispatchForTransactionAsync(txn.Id);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Receipt dispatch failed for transaction {TransactionId}; the next dispatch will retry", txn.Id);
+            }
+        }
         await SendOkAsync(Map(txn), ct);
     }
 

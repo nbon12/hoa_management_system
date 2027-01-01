@@ -167,6 +167,37 @@ public class AlertFailureTests(TestDatabaseFixture fixture) : AlertTestBase(fixt
         Assert.Equal(1, row.Attempts);
     }
 
+    // A job or webhook caller that times out mid-send: the message in hand is recorded as sent, and the
+    // ones not started yet wait for the next dispatch.
+    [Fact]
+    public async Task CallerGivesUpMidSend_TheMessageInHandIsNotSentAgain()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var processor = scope.ServiceProvider.GetRequiredService<WebhookProcessor>();
+        var first = await ArrangeAsync(db, sms: false, email: true, phone: null,
+            TransactionStatus.Pending, PaymentMethod.Card, isRecurring: true);
+        await processor.ProcessAsync(FailedEvent(first.StripePaymentIntentId!, "card_declined"));
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Kind = "email_alert", OwnerId = first.OwnerId, PayloadJson = """{"Target":"next@nekohoa.dev","Subject":"s","Body":"b"}""",
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(1),
+        });
+        await db.SaveChangesAsync();
+        Email.SendDelay = TimeSpan.FromMilliseconds(500);
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync(caller.Token));
+
+        Assert.Equal(OutboxStatus.Sent, (await db.OutboxMessages.AsNoTracking().SingleAsync(m => m.TransactionId == first.Id)).Status);
+        Email.SendDelay = TimeSpan.Zero;
+        using var later = Services.CreateScope();
+        Assert.Equal(1, await later.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync());
+        Assert.Equal(2, Email.Sent.Count);
+        Assert.Equal("next@nekohoa.dev", Email.Sent[1].Target);
+    }
+
     [Fact]
     public async Task ProviderRejection_IsTerminal_NotRetried()
     {
