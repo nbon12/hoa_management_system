@@ -522,10 +522,13 @@ builder.Services.AddSingleton<HOAManagementCompany.Features.Invitations.IInvitat
             sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
         : new HOAManagementCompany.Features.Invitations.NoInvitationLinkObserver());
 // Board member experience (025-board-overall-design). The single community-scope
-// resolver every board-side endpoint authorizes through (FR-012). The MetricDescriptor
-// registry is intentionally empty here — spec 2 registers concrete descriptors.
+// resolver every board-side endpoint authorizes through (FR-012), and the
+// numbers on Community Home (044).
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.ICommunityScopeResolver,
     HOAManagementCompany.Features.Board.CommunityScopeResolver>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Home.CommunityFigures>();
+foreach (var metric in HOAManagementCompany.Features.Board.Home.HomeMetrics.All)
+    builder.Services.AddSingleton(metric);
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.PaymentService>();
 // Stripe payments (006-stripe-payments). Gateway is the network adapter; the rest is testable logic.
 builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.IStripeGateway,

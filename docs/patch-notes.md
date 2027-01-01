@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Board home, part 1: API for the community's numbers and overview (044) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Contract: [board-home.md](../specs/044-board-overview/contracts/board-home.md).
+
+**Behavior and contract changes**
+
+- `GET /board/metrics` now answers with 17 real numbers over its three surfaces. It was always empty. Each item gained `link` (`{ label, path }` or null). A number that can't be worked out has the value "Not available" (it was "—") and always a reason in `detail`.
+- `GET /communities/{id}/overview` is new: the community's name, profile, status and number of homes. Community Managers, Board Members and Accountants may read it, unlike `…/profile`.
+
+**Shared pieces to reuse**
+
+- Add a number to `HomeMetrics.All` in `HOAManagementCompany/Features/Board/Home/HomeMetrics.cs`, and its query to `CommunityFigures`. Nothing else has to change.
+- `BalancesService`: `SummaryAsync` (who owes, and the total), `UnpaidAsync` (the unpaid charges of each home that owes) and `KeptPayments` (payments that weren't taken back).
+
+---
+
 ## 2027-01-01 · Dues and charges, part 4: screens for balances and a home's ledger (039) · [#489](https://github.com/nbon12/hoa_management_system/pull/489)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Design: [screens.mjs](../specs/039-assessments-and-charges/design/screens.mjs).
