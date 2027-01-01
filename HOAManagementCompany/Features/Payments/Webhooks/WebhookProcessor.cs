@@ -439,14 +439,12 @@ public sealed class WebhookProcessor(
     {
         var txn = await FindByIntentAsync(pi.Id, ct);
 
-        // A resident can retry a declined card on the same intent, so this decline may belong to no
-        // transaction yet, or to an earlier try than the recorded one. Record it as its own attempt and
-        // leave the transaction alone (FR-007). ACH has one try per intent.
+        // A resident can try again on the same intent, with the same or another method, so this decline may
+        // belong to no transaction yet, or to another try than the recorded one. Record it as its own attempt
+        // and leave the transaction alone (FR-007).
         var intent = IntentDetails.From(pi.Metadata);
         var decline = StripeDecline.From(pi.LastPaymentError);
-        if (intent is not null && decline is not null && (txn is null
-            || (txn is { IsRecurring: false, PaymentMethod: PaymentMethod.Card, Status: not TransactionStatus.Pending }
-                && (decline.ChargeId is null || decline.ChargeId != txn.StripeChargeId))))
+        if (intent is not null && decline is not null && (txn is null || IsAnotherAttempt(txn, intent, decline)))
         {
             var recorded = await declines.RecordAsync(intent, pi.Id, pi.Currency ?? "usd", decline, ct);
             if (recorded is not null) metrics.RecordPaymentProcessed("failed");
@@ -454,6 +452,17 @@ public sealed class WebhookProcessor(
         }
         if (txn is null) { LogUnknown("payment_intent.payment_failed", pi.Id); return; }
         await FailAsync(txn, pi.LastPaymentError?.Code, pi.LastPaymentError?.Message, ct: ct);
+    }
+
+    /// <summary>
+    /// Whether a decline is of another try than the recorded payment. Their charges say so when both have
+    /// one. Otherwise the kind of method does, and a card payment that went through can't be the one declined.
+    /// </summary>
+    private static bool IsAnotherAttempt(PaymentTransaction txn, IntentDetails intent, StripeDecline decline)
+    {
+        if (decline.ChargeId is not null && txn.StripeChargeId is not null) return decline.ChargeId != txn.StripeChargeId;
+        return (decline.MethodType is not null && intent.ChargedMethod(decline.MethodType) != txn.PaymentMethod)
+            || txn is { PaymentMethod: PaymentMethod.Card, Status: not TransactionStatus.Pending };
     }
 
     /// <summary>

@@ -76,8 +76,11 @@ public sealed class ReconciliationService(
     /// <summary>One Stripe call each, so a backlog is worked off over several hourly runs.</summary>
     private const int MaxLookupsPerRun = 100;
 
-    /// <summary>How far back a payment without its payout is still looked for.</summary>
-    private static readonly TimeSpan PayoutWindow = TimeSpan.FromDays(30);
+    /// <summary>
+    /// How long after its last change a payment's payout is still looked for. Longer than a monthly payout
+    /// schedule, and not counted from the payment itself: one held for review can settle weeks later.
+    /// </summary>
+    private static readonly TimeSpan PayoutWindow = TimeSpan.FromDays(60);
 
     /// <summary>
     /// Fills in the settlement references a settled payment is still missing (FR-037): first the charge's
@@ -89,7 +92,7 @@ public sealed class ReconciliationService(
     {
         var since = DateTimeOffset.UtcNow - PayoutWindow;
         var waiting = await db.PaymentTransactions
-            .Where(t => t.StripePayoutId == null && t.StripeChargeId != null && t.CreatedAt >= since
+            .Where(t => t.StripePayoutId == null && t.StripeChargeId != null && t.UpdatedAt >= since
                      && t.Status != TransactionStatus.Pending && t.Status != TransactionStatus.Failed)
             .OrderBy(t => t.CreatedAt)
             .ToListAsync(ct);

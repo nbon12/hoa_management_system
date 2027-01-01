@@ -201,6 +201,55 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
             .Where(e => e.TransactionId == returned.Id && e.EntryType == LedgerEntryType.Reversal).Select(e => e.ChargeAmount).SingleAsync()));
     }
 
+    // One intent can take a declined card and then a bank account, and the decline can be reported last.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task CardDeclineReportedAfterABankPayment_LeavesTheBankPaymentAlone(bool settled, bool declineMadeCharge)
+    {
+        var intentId = await CreateIntentAsync("ach");
+        var intent = await Stripe.GetPaymentIntentAsync(intentId);
+        Stripe.SetOutcome(intentId, intent with
+        {
+            Status = "processing", PaymentMethodType = "us_bank_account", CardFunding = null, CardBrand = null,
+            BankName = "STRIPE TEST BANK", Last4 = "6789",
+        });
+        await ConfirmAsync(intentId);
+        Task SettleAsync() => PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = intent.LatestChargeId, amount_received = 25000L,
+        });
+        if (settled) await SettleAsync();
+
+        await PostDeclineAsync(intentId, declineMadeCharge ? $"ch_{Guid.NewGuid():N}" : null);
+        if (!settled) await SettleAsync();
+
+        var rows = await TransactionsAsync();
+        Assert.Single(rows, t => t.Status == TransactionStatus.Failed && t.PaymentMethod == PaymentMethod.Card);
+        var paid = Assert.Single(rows, t => t.PaymentMethod == PaymentMethod.Ach);
+        Assert.Equal(TransactionStatus.Succeeded, paid.Status);
+        Assert.Equal(LedgerEntryType.Payment, await WithDbAsync(db => db.LedgerEntries
+            .Where(e => e.PropertyId == PropertyId && e.TransactionId != null).Select(e => e.EntryType).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task BankPaymentAlreadySettledAtConfirm_IsCreditedWithAReceipt()
+    {
+        var intentId = await CreateIntentAsync("ach");
+        var intent = await Stripe.GetPaymentIntentAsync(intentId);
+        Stripe.SetOutcome(intentId, intent with { PaymentMethodType = "us_bank_account", CardFunding = null, CardBrand = null });
+
+        Assert.Equal("Succeeded", (await ConfirmAsync(intentId)).GetProperty("status").GetString());
+
+        var paid = Assert.Single(await TransactionsAsync());
+        var entry = await WithDbAsync(db => db.LedgerEntries.AsNoTracking().SingleAsync(e => e.TransactionId == paid.Id));
+        Assert.Equal((LedgerEntryType.Payment, 250m), (entry.EntryType, entry.PaymentAmount));
+        Assert.Contains("ACH", entry.Description);
+        Assert.Equal(1, await WithDbAsync(db => db.Receipts.CountAsync(r => r.TransactionId == paid.Id)));
+    }
+
     // The other way round: a card charge is settled at once, and no later event would credit it.
     [Fact]
     public async Task CardUsedAfterClickingBank_IsCreditedAtOnce()
@@ -244,7 +293,7 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
     public async Task Reconcile_RecordsThePayout_OnlyOnThePaymentsItCarried()
     {
         await CreateIntentAsync("card");   // clears this home's payments
-        async Task<Guid> SeedAsync(string? balanceTransaction, TransactionStatus status = TransactionStatus.Succeeded) =>
+        async Task<Guid> SeedAsync(string? balanceTransaction, int paidDaysAgo = 3) =>
             await WithDbAsync(async db =>
             {
                 var txn = new PaymentTransaction
@@ -252,27 +301,29 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
                     Id = Guid.NewGuid(), PropertyId = PropertyId,
                     OwnerId = await db.Owners.Where(o => o.PropertyId == PropertyId).Select(o => o.Id).FirstAsync(),
                     StripePaymentIntentId = $"pi_{Guid.NewGuid():N}", StripeChargeId = $"ch_{Guid.NewGuid():N}",
-                    GrossAmount = 10m, Total = 10m, Status = status, PaymentMethod = PaymentMethod.Card,
-                    StripeBalanceTransactionId = balanceTransaction, CreatedAt = DateTimeOffset.UtcNow.AddDays(-3),
+                    GrossAmount = 10m, Total = 10m, Status = TransactionStatus.Succeeded, PaymentMethod = PaymentMethod.Card,
+                    StripeBalanceTransactionId = balanceTransaction, CreatedAt = DateTimeOffset.UtcNow.AddDays(-paidDaysAgo), UpdatedAt = DateTimeOffset.UtcNow.AddDays(-3),
                 };
                 db.PaymentTransactions.Add(txn);
                 await db.SaveChangesAsync();
                 return txn.Id;
             });
         var carried = await SeedAsync("txn_carried");
+        var heldForReview = await SeedAsync("txn_held", paidDaysAgo: 90);   // Settled long after it was paid.
         var notYet = await SeedAsync("txn_not_yet");
         var unsettled = await SeedAsync(null);
         Stripe.Payouts["po_unreadable"] = [];
-        Stripe.Payouts["po_paid"] = ["txn_carried", "txn_someone_else"];
+        Stripe.Payouts["po_paid"] = ["txn_carried", "txn_held", "txn_someone_else"];
         Stripe.Unreachable.Add("po_unreadable");
 
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/jobs/reconcile");
         req.Headers.Add("X-Scheduler-Secret", "test-scheduler-secret");
         var swept = await JsonAsync(await Client.SendAsync(req));
 
-        Assert.Equal(1, swept.GetProperty("capturedPayouts").GetInt32());
+        Assert.Equal(2, swept.GetProperty("capturedPayouts").GetInt32());
         var rows = (await TransactionsAsync()).ToDictionary(t => t.Id);
         Assert.Equal("po_paid", rows[carried].StripePayoutId);
+        Assert.Equal("po_paid", rows[heldForReview].StripePayoutId);
         Assert.Null(rows[notYet].StripePayoutId);
         Assert.Null(rows[unsettled].StripePayoutId);
         // Its success webhook came before the payment was recorded, so the sweep fetches the reference.

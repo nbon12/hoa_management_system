@@ -111,12 +111,13 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
                 db.PaymentTransactions.Add(txn);
                 await db.SaveChangesAsync(ct);
 
-                // A card charge is settled at confirm → write the ledger payment + receipt now. ACH is still
+                // A card charge is settled at confirm → write the ledger payment + receipt now. ACH is usually still
                 // processing (Pending): its ledger entry waits for the settlement webhook to avoid double-posting.
-                if (txn.Status == TransactionStatus.Succeeded && method == PaymentMethod.Card)
+                // One that has settled by now is credited here too, because its webhook has already gone by.
+                if (txn.Status == TransactionStatus.Succeeded)
                 {
                     await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
-                        $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
+                        $"Online Payment – {(method == PaymentMethod.Card ? "Card" : "ACH")} – {txn.StripeChargeId}", ct: ct);
                     receipt = await alerts.IssueReceiptAsync(txn, ct: ct);
                     await db.SaveChangesAsync(ct);
                 }
