@@ -13,8 +13,8 @@
 
 ## Slice 2: lists (adds US2 to the spec)
 
-- [ ] T007 State panel, with tests and stories
-- [ ] T008 List table, with tests and stories
+- [x] T007 State panel, with tests and stories
+- [x] T008 List table, with tests and stories
 
 ## Slice 3: forms, confirmation, import (adds US3 to US5)
 
@@ -30,3 +30,5 @@
 | US1-AS1, AS2, AS4 | `neko-hoa/design-tests/design-map.spec.ts`, by scenario number |
 | US1-AS3 | `neko-hoa/design-tests/artboards.spec.ts`, "… works at phone / desktop width" |
 | US1-AS5 | `neko-hoa/design-tests/artboards.spec.ts`, "a new spec's artboards are found with no change to the checks" |
+| US2-AS1 to AS6 | `neko-hoa/src/app/shared/patterns/list-table.component.spec.ts` and `neko-hoa/src/app/shared/patterns/state-panel.component.spec.ts`, by scenario number |
+| US2, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Patterns/List table …" and "Patterns/State panel …" |
