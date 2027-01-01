@@ -66,10 +66,11 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M06 | Write an announcement | `/app/board/posts/announcements/new` | [Post news and events](./flows.md#post-news-and-events) | [announcement-form](../../040-community-publishing/design/artboards/announcement-form.html) |
 | M06 | Add an event | `/app/board/posts/events/new` | [Post news and events](./flows.md#post-news-and-events) | [event-form](../../040-community-publishing/design/artboards/event-form.html) |
 | M06 | Calendar | `/app/community/calendar` | [Post news and events](./flows.md#post-news-and-events) | [resident-calendar](../../040-community-publishing/design/artboards/resident-calendar.html) |
-| M07 | Violations | `/app/board/violations` | [Handle a violation](./flows.md#handle-a-violation) | [violations](./artboards/violations.html) |
-| M07 | Record a violation | `/app/board/violations/new` | [Handle a violation](./flows.md#handle-a-violation) | [violation-form](./artboards/violation-form.html) |
-| M07 | A violation | `/app/board/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [violation-detail](./artboards/violation-detail.html) |
-| M07 | A violation, as the home's owner | `/app/community/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [my-violation](./artboards/my-violation.html) |
+| M07 | Violations | `/app/board/violations` | [Handle a violation](./flows.md#handle-a-violation) | [violations](../../041-violations-management/design/artboards/violations.html) |
+| M07 | Record a violation | `/app/board/violations/new` | [Handle a violation](./flows.md#handle-a-violation) | [violation-form](../../041-violations-management/design/artboards/violation-form.html) |
+| M07 | A violation | `/app/board/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [violation-detail](../../041-violations-management/design/artboards/violation-detail.html) |
+| M07 | Violations at my home | `/app/community/violations` | [Handle a violation](./flows.md#handle-a-violation) | [my-violations](../../041-violations-management/design/artboards/my-violations.html) |
+| M07 | A violation, as the home's owner | `/app/community/violations/:id` | [Handle a violation](./flows.md#handle-a-violation) | [my-violation](../../041-violations-management/design/artboards/my-violation.html) |
 | M08 | Forgot your password | `/forgot-password` | [Recover an account](./flows.md#recover-an-account) | [forgot-password](./artboards/forgot-password.html) |
 | M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](./artboards/reset-password.html) |
 | M08 | Change your password | `/app/account/password`, `/app/company/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](./artboards/change-password.html) |

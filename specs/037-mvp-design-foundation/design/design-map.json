@@ -291,14 +291,18 @@
             "Board Member"
           ],
           "flow": "handle-a-violation",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/violations.html",
+          "artboard": "specs/041-violations-management/design/artboards/violations.html",
           "states": [
             "default",
             "loading",
             "error",
             "denied",
             "empty",
-            "no-match"
+            "no-open",
+            "no-match",
+            "board-member",
+            "saved",
+            "empty-board-member"
           ]
         },
         {
@@ -310,11 +314,13 @@
             "Community Manager"
           ],
           "flow": "handle-a-violation",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/violation-form.html",
+          "artboard": "specs/041-violations-management/design/artboards/violation-form.html",
           "states": [
             "default",
             "invalid",
+            "no-email",
             "saving",
+            "refused",
             "denied"
           ]
         },
@@ -328,13 +334,44 @@
             "Board Member"
           ],
           "flow": "handle-a-violation",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/violation-detail.html",
+          "artboard": "specs/041-violations-management/design/artboards/violation-detail.html",
           "states": [
             "default",
             "loading",
             "error",
             "denied",
-            "confirm"
+            "message",
+            "date",
+            "confirm",
+            "closed",
+            "reopen",
+            "changed",
+            "signs",
+            "not-emailed",
+            "no-history",
+            "photo-error",
+            "dialog-invalid",
+            "done",
+            "board-member"
+          ]
+        },
+        {
+          "title": "Violations at my home",
+          "routes": [
+            "/app/community/violations"
+          ],
+          "roles": [
+            "Resident"
+          ],
+          "flow": "handle-a-violation",
+          "artboard": "specs/041-violations-management/design/artboards/my-violations.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "empty",
+            "no-open"
           ]
         },
         {
@@ -346,15 +383,18 @@
             "Resident"
           ],
           "flow": "handle-a-violation",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/my-violation.html",
+          "artboard": "specs/041-violations-management/design/artboards/my-violation.html",
           "states": [
             "default",
             "loading",
             "error",
             "denied",
-            "empty",
+            "sent",
+            "invalid",
+            "overdue",
+            "said-fixed",
             "closed",
-            "sent"
+            "closed-meanwhile"
           ]
         }
       ]

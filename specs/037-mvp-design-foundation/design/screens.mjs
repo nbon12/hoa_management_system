@@ -3,7 +3,7 @@
 // communities are invented.
 
 export default kit => {
-  const { alert, button, card, choices, cols, denied, dialog, empty, esc, facts, field, form, header, history, importPick,
+  const { alert, button, card, choices, denied, dialog, empty, esc, facts, field, form, header, importPick,
     importReview, link, list, loadError, loading, muted, noMatch, pill, plainTable, settings } = kit;
 
   const MANAGER = 'Community Manager';
@@ -30,27 +30,6 @@ export default kit => {
       ['November dues', 'Nov 1, 2026', 'Automatic', '$185.00', '$185.00'],
     ],
   };
-
-  // ── M07 violations ─────────────────────────────────────────────────────────
-  const violations = {
-    title: 'Violations', noun: 'violations', search: 'Address, owner or rule', total: 4,
-    filters: [['Open', 4, true], ['Overdue', 1], ['Closed', 7], ['All', 11]],
-    actions: [primary('Record a violation')],
-    columns: [{ label: 'Violation', sort: 'none' }, { label: 'Home', sort: 'none' }, { label: 'Status' }, { label: 'Fix by', sort: 'ascending' }, { label: 'Last update' }],
-    rows: [
-      [link('Trash bins left out'), '14 Lantern Way', `${pill('Open')} ${pill('Overdue', 'warn')}`, 'Dec 20, 2026', 'Owner replied Dec 19, 2026'],
-      [link('Boat parked in driveway'), '22 Harbor Court', `${pill('Open')} ${pill('Owner says fixed', 'ok')}`, 'Jan 8, 2027', 'Owner replied Dec 30, 2026'],
-      [link('Fence needs repair'), '3 Harbor Court, Unit B', pill('Open'), 'Jan 15, 2027', 'Owner replied Dec 18, 2026'],
-      [link('Loud music after 10 PM'), '9 Lantern Way', pill('Open'), 'Jan 20, 2027', 'Recorded Dec 29, 2026'],
-    ],
-  };
-  const violationFacts = facts([['Category', 'Maintenance'], ['Rule cited', 'Community rules (CC&R) 7.3, Fences and walls'], ['Fix by', 'Jan 15, 2027'], ['Status', pill('Open')]]);
-  const violationHistory = history([
-    ['Owner replied', 'Juniper Holdings LLC · Dec 18, 2026, 4:12 PM EST', 'A contractor is booked for January 6. I will send a photo when it is done.'],
-    ['Owner emailed', 'Automatic · Dec 16, 2026, 10:02 AM EST'],
-    ['Violation recorded', 'Rosa Valdez · Dec 16, 2026, 10:01 AM EST', 'Two panels are down on the side that faces the sidewalk.'],
-  ]);
-  const photos = card('Photos', '<div class="ph" style="height:110px" role="img" aria-label="Photo 1: fence with two panels down">photo 1</div>');
 
   // ── M09 notification settings ──────────────────────────────────────────────
   const toggles = (legend, items) => card(legend, `<div class="dlg-form">${choices(`Email me about`, items, { type: 'checkbox' })}</div>`);
@@ -101,30 +80,7 @@ export default kit => {
 
     // M06: drawn in specs/040-community-publishing/design/screens.mjs
 
-    // M07
-    () => ({ file: 'violations', title: 'Violations', area: 'board', nav: 'Violations', role: 'Community Manager; Board Member can look but not change',
-      main: `${header('Violations', { intro: 'Every violation recorded in Willow Bend.' })}${list(violations)}`,
-      states: [...loads('violations', empty('No violations have been recorded.', '', [primary('Record a violation')])), ['no-match', 'Nothing matches', noMatch('violations')]] }),
-    () => ({ file: 'violation-form', title: 'Record a violation', area: 'board', nav: 'Violations', role: MANAGER,
-      main: `${header('Record a violation', { crumbs: ['Violations', 'Record a violation'] })}${form({ submit: 'Record and email the owner', fields: [
-        field('Home', { value: '3 Harbor Court, Unit B', help: 'Type an address or an owner to search.', wide: true }),
-        field('Category', { type: 'select', value: 'Maintenance', options: ['Maintenance', 'Landscape', 'Architectural', 'Parking', 'Noise', 'Other'] }), field('Fix by', { type: 'date', value: '2027-01-15' }),
-        field('Title', { value: 'Fence needs repair', wide: true }), field('Rule cited', { value: 'Community rules (CC&R) 7.3, Fences and walls', wide: true }),
-        field('What you saw', { type: 'textarea', value: 'Two panels are down on the side that faces the sidewalk.', help: 'The owner sees this.', wide: true }),
-        field('Photos', { type: 'file', optional: true, help: 'Up to 10 photos, 10 MB each.', wide: true })] })}`,
-      states: [['invalid', 'Something to fix', form({ submit: 'Record and email the owner', errors: ['Choose a home.', 'Fix by must be today or later.'], fields: [field('Home', { error: 'Choose a home.', wide: true }), field('Fix by', { type: 'date', value: '2026-12-01', error: 'Fix by must be today or later.' })] })],
-        ['saving', 'Saving', form({ submit: 'Record and email the owner', saving: true, fields: [field('Title', { value: 'Fence needs repair', wide: true })] })], ['denied', 'Not allowed', denied()]] }),
-    () => ({ file: 'violation-detail', title: 'A violation', area: 'board', nav: 'Violations', role: 'Community Manager; Board Member can look but not change',
-      main: `${header('Fence needs repair', { crumbs: ['Violations', 'Fence needs repair'], intro: '3 Harbor Court, Unit B · Juniper Holdings LLC', actions: [button('Send a message'), button('Change the date'), primary('Close violation')] })}
-        ${card('Details', violationFacts)}${cols(card('History', violationHistory), photos)}`,
-      states: [['confirm', 'Close it', dialog({ title: 'Close “Fence needs repair”?', confirm: 'Close violation', happens: ['The owner gets an email that it is closed.', "The owner can't reply to it any more."], unchanged: ['The history and photos stay.'], body: field('Note to the owner', { type: 'textarea', optional: true }) })],
-        ...loads('this violation')] }),
-    () => ({ file: 'my-violation', title: "A violation, as the home's owner", area: 'resident', nav: 'Violations', role: "Resident of that home", place: '3 Harbor Court, Unit B · Willow Bend', initials: 'JH',
-      main: `${header('Fence needs repair', { crumbs: ['Violations', 'Fence needs repair'], intro: 'Please fix this by Jan 15, 2027.' })}${card('Details', violationFacts)}
-        ${cols(card('Reply', form({ submit: 'Send reply', cancel: '', fields: [field('Message', { type: 'textarea', wide: true }), field('Photo', { type: 'file', optional: true, wide: true, help: 'Up to 10 MB.' }), choices('Is it fixed?', [['Not yet', true], ['Yes, it is fixed', false]])] })), card('History', violationHistory), photos)}`,
-      states: [['closed', 'Closed', alert('This violation was closed on Jan 9, 2027. You have nothing more to do.', 'success')], ['sent', 'Reply sent', alert('Your reply was sent to your Community Manager.', 'success')],
-        ...loads('this violation', empty('Your home has no violations.'))] }),
-
+    // M07: drawn in specs/041-violations-management/design/screens.mjs
     // M08
     () => ({ file: 'forgot-password', title: 'Forgot your password', area: 'public', role: 'Anyone, signed out',
       main: `<div class="card">${brand}<h1 class="page-title">Forgot your password?</h1><p>Enter the email you sign in with. We'll send you a link to choose a new password.</p>${form({ submit: 'Send the link', cancel: '', fields: [field('Email', { type: 'email', value: 'maya@example.com', wide: true })] })}<p>${link('Back to sign in')}</p></div>`,

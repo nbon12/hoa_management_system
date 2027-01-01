@@ -153,6 +153,8 @@ flowchart LR
   F --> G[Send a message or change the date]
   G --> C
   F --> H([Closed, owner emailed])
+  H -.not fixed after all.-> R[Reopened with a new date]
+  R --> C
   C -.date passes.-> O[Overdue]
   O --> F
 ```
@@ -160,6 +162,8 @@ flowchart LR
 | What can go wrong | What the person sees | Where they end up |
 |---|---|---|
 | No home chosen, or a date in the past | The problem under each field | On the form |
+| The home has no owner email | That the owner wasn't emailed, and where to add one | On the violation |
+| The owner replied while the manager was closing it | That it changed, and to reload | On the violation |
 | The owner doesn't answer | "Overdue" in the list and on Community Home | On the violation |
 | Someone opens another home's violation | The no-permission state, which names nothing | Their home page |
 
