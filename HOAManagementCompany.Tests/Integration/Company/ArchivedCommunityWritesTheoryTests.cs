@@ -94,6 +94,8 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
         ["home retire"] = new(HttpMethod.Post, "/communities/{communityId}/homes/{homeId}/retire", _ => new { }, Caller.Manager),
         ["home bring back"] = new(HttpMethod.Post, "/communities/{communityId}/homes/{homeId}/restore", _ => new { }, Caller.Manager),
         ["home owners invite"] = new(HttpMethod.Post, "/communities/{communityId}/homes/owner-invitations", _ => new { }, Caller.Manager),
+        // 039
+        ["late fee rule"] = new(HttpMethod.Put, "/communities/{communityId}/dues", _ => new { enabled = true, amount = 25m, days = 15 }, Caller.Manager),
         // 040 US1-AS11
         ["announcement add"] = new(HttpMethod.Post, "/communities/{communityId}/posts/announcements",
             _ => new { title = "Pool opens", body = "Saturday.", category = "Events", publish = "now" }, Caller.BoardMember),

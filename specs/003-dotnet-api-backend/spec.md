@@ -92,7 +92,7 @@ A resident views the details of their property (address, lot, assessment amounts
 
 **Acceptance Scenarios**:
 
-1. **Given** an authenticated resident, **When** `GET /property` is called, **Then** the response contains all required property fields including `accountNumber`, `communityId`, `address`, `monthlyAssessment`, `annualAssessment`, `assessmentDueDay`, `lateFeeAmount`, and `financeChargeRate`.
+1. **Given** an authenticated resident, **When** `GET /property` is called, **Then** the response contains all required property fields including `accountNumber`, `communityId`, `address`, `monthlyAssessment`, `annualAssessment`, `assessmentDueDay`, `lateFeeAmount` (the community's rule, 0 when there is none, 039 FR-016), and `financeChargeRate`.
 2. **Given** an authenticated resident, **When** `GET /property/owner` is called, **Then** the owner record is returned with contact and notification preference fields.
 3. **Given** a valid partial update body, **When** `PATCH /property/owner` is called, **Then** only the supplied fields are updated and the full updated owner record is returned. *(Superseded in part by 019 FR-C6, PR #102: a new `email` isn't applied yet. It is returned as `pendingEmail` until its code is confirmed.)*
 4. **Given** an invalid email format in the patch body, **When** `PATCH /property/owner` is called, **Then** the system returns HTTP 422 with a field-level error on `email`.

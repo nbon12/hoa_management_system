@@ -29,20 +29,15 @@ test.describe('Property Info', () => {
     await expect(page.locator('.section-title').filter({ hasText: /Assessment rules/i })).toBeVisible();
   });
 
-  test('assessment rules table has Regular assessment, Late fee, and Finance charge rows', async ({ page }) => {
+  test('assessment rules table has Regular assessment and Late fee rows', async ({ page }) => {
     await expect(page.getByText(/Regular assessment/i)).toBeVisible();
     await expect(page.locator('td').filter({ hasText: /^Late fee$/ })).toBeVisible();
-    await expect(page.getByText(/Finance charge/i)).toBeVisible();
   });
 
   test('"Property details" section is shown with lot and year built', async ({ page }) => {
     await expect(page.locator('.section-title').filter({ hasText: /Property details/i })).toBeVisible();
     await expect(page.getByText('Lot')).toBeVisible();
     await expect(page.getByText(/Year built/i)).toBeVisible();
-  });
-
-  test('"Late fee timeline" section is shown', async ({ page }) => {
-    await expect(page.locator('.section-title').filter({ hasText: /Late fee timeline/i })).toBeVisible();
   });
 
   test('"Request changes" button is visible', async ({ page }) => {

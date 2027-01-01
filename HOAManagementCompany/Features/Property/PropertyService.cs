@@ -22,7 +22,9 @@ public class PropertyService(
     {
         var p = await db.Properties.Include(x => x.Community).FirstOrDefaultAsync(x => x.Id == propertyId, ct)
             ?? throw new DomainException("NOT_FOUND", "Property not found.", 404);
-        return MapProperty(p);
+        // 039 FR-016: the community's rule. The home's own late fee columns are no longer used.
+        var rule = await db.CommunityDuesSettings.AsNoTracking().FirstOrDefaultAsync(s => s.CommunityId == p.CommunityId && s.LateFeeEnabled, ct);
+        return MapProperty(p, rule);
     }
 
     public async Task<OwnerDto> GetOwnerAsync(Guid propertyId, string? userId = null, CancellationToken ct = default)
@@ -177,7 +179,7 @@ public class PropertyService(
         return new DirectoryFieldDto(field.Id, field.FieldKey, field.Label, field.Shared);
     }
 
-    private static PropertyDto MapProperty(Domain.Entities.Property p) => new(p.Id, p.AccountNumber, p.CommunityId.ToString(), p.Community.CommunityName, p.Address, p.City, p.State, p.Zip, p.Lot, p.Phase, p.Section, p.Block, p.FiscalYear, p.YearBuilt, p.Status, p.MonthlyAssessment, p.AnnualAssessment, p.AssessmentDueDay, p.LateFeeAmount, p.LateFeeGraceDays, p.FinanceChargeRate);
+    private static PropertyDto MapProperty(Domain.Entities.Property p, CommunityDuesSettings? lateFee) => new(p.Id, p.AccountNumber, p.CommunityId.ToString(), p.Community.CommunityName, p.Address, p.City, p.State, p.Zip, p.Lot, p.Phase, p.Section, p.Block, p.FiscalYear, p.YearBuilt, p.Status, p.MonthlyAssessment, p.AnnualAssessment, p.AssessmentDueDay, lateFee?.LateFeeAmount ?? 0m, lateFee?.LateFeeDays ?? 0, p.FinanceChargeRate);
 
     private static OwnerDto MapOwner(Owner o, Domain.Entities.Property p, string? pendingEmail) => new(
         o.Id, o.FirstName, o.LastName, o.OwnerName2, o.Email, o.Phone,

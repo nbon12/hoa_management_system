@@ -58,6 +58,11 @@ internal static class CompanyLog
             "HomeChange: Actor={ActorId} Community={CommunityId} Property={PropertyId} Change={Change} Fields={Fields} At={UtcNow:o}",
             actorId, communityId, homeId, change, fields, at));
 
+    // 039: what happened to the rule, never the amounts.
+    public static void LateFeeRuleChange(ILogger logger, string actorId, Guid communityId, string change, DateTimeOffset at) =>
+        PendingEvents.Write(() => logger.LogInformation(
+            "LateFeeRuleChange: Actor={ActorId} Community={CommunityId} Change={Change} At={UtcNow:o}", actorId, communityId, change, at));
+
     public static void HomesImported(ILogger logger, string actorId, Guid communityId, int count, DateTimeOffset at) =>
         PendingEvents.Write(() => logger.LogInformation(
             "HomesImported: Actor={ActorId} Community={CommunityId} Count={Count} At={UtcNow:o}", actorId, communityId, count, at));

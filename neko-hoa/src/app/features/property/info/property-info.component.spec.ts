@@ -46,30 +46,27 @@ describe('PropertyInfoComponent', () => {
     expect(el.textContent).toContain('Assessment rules');
   });
 
-  it('shows 3 assessment rule rows', () => {
+  it('shows 2 assessment rule rows', () => {
     const rows = el.querySelectorAll('.data-table tbody tr');
-    expect(rows.length).toBe(3);
+    expect(rows.length).toBe(2);
   });
 
-  it('shows late fee amount', () => {
-    expect(el.textContent).toContain('50.00');
+  // 039 US2-AS7
+  it('shows the community\'s late fee rule', () => {
+    expect(el.textContent).toContain("$50.00 for each month whose dues aren't paid 15 days after they're charged.");
   });
 
-  it('shows finance charge rate', () => {
-    expect(el.textContent).toMatch(/0\.015%/);
+  // 039 US2-AS1
+  it('says so when there is no late fee', async () => {
+    (TestBed.inject(PropertyService).getProperty as jasmine.Spy).and.resolveTo({ ...MOCK_PROPERTY, lateFeeAmount: 0, lateFeeGraceDays: 0 });
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+    expect(el.textContent).toContain("None. Your community doesn't charge one.");
+    expect(el.textContent).not.toContain('$0.00');
   });
 
   it('shows property details grid', () => {
     expect(el.textContent).toContain('Property details');
-  });
-
-  it('has 12 month markers in timeline', () => {
-    const comp = fixture.componentInstance;
-    expect(comp.months.length).toBe(12);
-  });
-
-  it('shows timeline section', () => {
-    expect(el.textContent).toContain('Late fee timeline');
   });
 
   // 038 US1-AS11: a home added in the app has any due day, and no year built or lot.

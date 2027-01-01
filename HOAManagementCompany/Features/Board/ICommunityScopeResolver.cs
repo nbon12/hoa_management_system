@@ -72,7 +72,11 @@ public enum CommunityCapability
     ViewViolations,
 
     // 041: record a violation, write to the owner, change the date, close and reopen (community managers only).
-    ManageViolations
+    ManageViolations,
+
+    // 039: the Dues and late fees section — the community's late fee rule (community managers and
+    // Company Administrators).
+    ManageDues
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

@@ -1,0 +1,116 @@
+using System.Security.Claims;
+using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Board.Homes;
+using HOAManagementCompany.Features.Company;
+using HOAManagementCompany.Features.Payments.Dues;
+using HOAManagementCompany.Features.Payments.Services;
+using HOAManagementCompany.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace HOAManagementCompany.Features.Board.Dues;
+
+/// <param name="AppliesFrom">The first charge date the rule covers; null when it is off.</param>
+/// <param name="FirstPossible">The first day from now on a fee can be charged; null when it is off or nobody is charged dues.</param>
+public sealed record LateFeeDto(bool Enabled, decimal? Amount, int? Days, DateOnly? AppliesFrom, DateOnly? FirstPossible);
+
+public sealed record DuesSettingsDto(LateFeeDto LateFee, int Homes, decimal MonthlyTotal, bool CanWrite);
+
+public sealed record LateFeeRequest
+{
+    public Guid CommunityId { get; init; }
+    public bool Enabled { get; init; }
+    public decimal? Amount { get; init; }
+    public int? Days { get; init; }
+}
+
+/// <summary>A community's late fee rule and what its homes are charged a month (039 US2).</summary>
+public sealed class DuesSettingsService(ApplicationDbContext db, ICommunityScopeResolver scope, TimeProvider clock, ILogger<DuesSettingsService> logger)
+{
+    public const decimal FeeMax = 1_000m;
+    public const int DaysMax = 60;
+
+    public async Task<DuesSettingsDto> GetAsync(ClaimsPrincipal user, Guid communityId, CancellationToken ct)
+    {
+        var rule = await db.CommunityDuesSettings.AsNoTracking().FirstOrDefaultAsync(s => s.CommunityId == communityId, ct);
+        var charged = ChargedHomes(communityId);
+        return new DuesSettingsDto(
+            new LateFeeDto(rule is { LateFeeEnabled: true }, rule?.LateFeeAmount, rule?.LateFeeDays,
+                rule is { LateFeeEnabled: true } ? rule.LateFeeFrom : null,
+                rule is { LateFeeEnabled: true } ? await FirstPossibleAsync(rule, ct) : null),
+            await charged.CountAsync(ct), await charged.SumAsync(p => p.MonthlyAssessment, ct),
+            await scope.DecideAsync(user, communityId, CommunityCapability.ManageDues, ScopeOperation.Write, ct) == ScopeDecision.Allowed);
+    }
+
+    /// <summary>
+    /// Saves the rule. Turning it on, raising the fee or cutting the days makes it start today, so it never
+    /// reaches dues that were charged before (FR-007). Loosening it leaves the start alone.
+    /// </summary>
+    public Task SaveAsync(ClaimsPrincipal user, LateFeeRequest req, CancellationToken ct)
+    {
+        if (req.Enabled && Problems(req).ToArray() is { Length: > 0 } problems)
+            throw CompanyErrors.Validation(problems);
+
+        return CommunityLocks.RunAsync(db, req.CommunityId, async () =>
+        {
+            // A revoke or an archive that committed while this request waited for the lock wins.
+            if (BoardHttp.RefusalFor(await scope.DecideAsync(user, req.CommunityId, CommunityCapability.ManageDues, ScopeOperation.Write, ct)) is { } refusal)
+                throw refusal;
+
+            var now = clock.GetUtcNow();
+            var rule = await db.CommunityDuesSettings.FirstOrDefaultAsync(s => s.CommunityId == req.CommunityId, ct);
+            if (!req.Enabled && rule is not { LateFeeEnabled: true })
+                return false;   // It is off already.
+            if (rule is null)
+                db.CommunityDuesSettings.Add(rule = new CommunityDuesSettings { CommunityId = req.CommunityId });
+
+            var change = !req.Enabled ? "TurnedOff" : rule.LateFeeEnabled ? "Changed" : "TurnedOn";
+            if (req.Enabled)
+            {
+                if (change == "Changed" && req.Amount == rule.LateFeeAmount && req.Days == rule.LateFeeDays)
+                    return false;
+                if (change == "TurnedOn" || req.Amount > rule.LateFeeAmount || req.Days < rule.LateFeeDays)
+                    rule.LateFeeFrom = (await db.CommunityZoneAsync(req.CommunityId, ct)).DateAt(now);
+                (rule.LateFeeAmount, rule.LateFeeDays) = (req.Amount!.Value, req.Days!.Value);
+            }
+            rule.LateFeeEnabled = req.Enabled;
+            (rule.UpdatedAt, rule.UpdatedByUserId) = (now, HomeService.Actor(user));
+            await db.SaveChangesAsync(ct);
+            CompanyLog.LateFeeRuleChange(logger, HomeService.Actor(user), req.CommunityId, change, now);
+            return true;
+        }, ct);
+    }
+
+    private static IEnumerable<CompanyErrors.FieldError> Problems(LateFeeRequest req)
+    {
+        if (req.Days is not (>= 1 and <= DaysMax)) yield return new("days", $"Days must be 1 to {DaysMax}.");
+        if (req.Amount is not { } fee || fee is <= 0m or > FeeMax || decimal.Round(fee, 2) != fee)
+            yield return new("amount", "The late fee must be $0.01 to $1,000.00, such as 25.00.");
+    }
+
+    private IQueryable<Domain.Entities.Property> ChargedHomes(Guid communityId) =>
+        db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId && p.Status != PropertyStatuses.Retired && p.MonthlyAssessment > 0m);
+
+    /// <summary>The earliest deadline from today on: of dues already charged under the rule, or of any home's next dues.</summary>
+    private async Task<DateOnly?> FirstPossibleAsync(CommunityDuesSettings rule, CancellationToken ct)
+    {
+        var community = await db.Communities.Where(c => c.Id == rule.CommunityId).Select(c => new { c.Status, c.ActivatedAt, c.RestoredAt }).FirstAsync(ct);
+        if (community.Status != CommunityStatus.Active) return null;
+
+        var zone = await db.CommunityZoneAsync(rule.CommunityId, ct);
+        var today = zone.DateAt(clock.GetUtcNow());
+        var since = DuesSchedule.MonthOf(today).AddMonths(-1);
+        var dues = await db.LedgerEntries.Where(e => e.Property.CommunityId == rule.CommunityId
+                && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null && (e.DuesMonth >= since || e.EntryDate >= since))
+            .Select(e => new { e.PropertyId, e.EntryDate, Month = e.DuesMonth!.Value }).ToListAsync(ct);
+        var charged = dues.ToLookup(e => e.PropertyId, e => e.Month);
+        var homes = await ChargedHomes(rule.CommunityId).Select(p => new { p.Id, p.AssessmentDueDay, p.DuesFrom }).ToListAsync(ct);
+
+        var days = dues.Where(e => e.EntryDate >= rule.LateFeeFrom).Select(e => e.EntryDate.AddDays(rule.LateFeeDays)).Where(d => d >= today)
+            .Concat(homes.Select(h => DuesSchedule.NextDueDate(h.AssessmentDueDay,
+                DuesSchedule.Start(h.DuesFrom, zone.DateAt(community.ActivatedAt), zone.DateAt(community.RestoredAt)), today, charged[h.Id].ToHashSet())
+                .AddDays(rule.LateFeeDays)))
+            .ToList();
+        return days.Count > 0 ? days.Min() : null;
+    }
+}

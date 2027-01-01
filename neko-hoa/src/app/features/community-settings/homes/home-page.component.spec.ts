@@ -7,7 +7,8 @@ import { Home, HomeDetail, HomesService } from '../../../core/services/homes.ser
 import { ToastService } from '../../../core/services/toast.service';
 import { JORDAN, RESIDENT_PROPERTY, authServiceStub, refused } from '../../../../storybook/company-fixtures';
 import { HOMES, RETIRED, homeDetail, homesRoute } from '../../../../storybook/homes-fixtures';
-import { HomePageComponent, parseDay, parseDues } from './home-page.component';
+import { parseAmount } from '../../../shared/amount';
+import { HomePageComponent, parseDay } from './home-page.component';
 
 describe('HomePageComponent (038 US1)', () => {
   let svc: jasmine.SpyObj<HomesService>;
@@ -296,7 +297,7 @@ describe('HomePageComponent (038 US1)', () => {
   });
 
   it('reads amounts and days as typed, and turns the rest into values the server refuses', () => {
-    expect(['185', '$1,185.00', ' 0.5 ', '1,234,567', '185,00', '1,18', '', 'abc', '-5', '1e3', '1.2.3'].map(parseDues)).toEqual([185, 1185, 0.5, 1234567, -1, -1, -1, -1, -1, -1, -1]);
+    expect(['185', '$1,185.00', ' 0.5 ', '1,234,567', '185,00', '1,18', '', 'abc', '-5', '1e3', '1.2.3'].map(parseAmount)).toEqual([185, 1185, 0.5, 1234567, -1, -1, -1, -1, -1, -1, -1]);
     expect(['1', ' 28 ', '', 'x', '1.5', '2026'].map(parseDay)).toEqual([1, 28, 0, 0, 0, 0]);
   });
 });

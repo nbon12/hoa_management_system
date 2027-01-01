@@ -148,6 +148,7 @@ public class CommunityScopeResolver(ApplicationDbContext db) : ICommunityScopeRe
             or CommunityCapability.ManageResidents
             or CommunityCapability.ManageHomes
             or CommunityCapability.ManageViolations
+            or CommunityCapability.ManageDues
             or CommunityCapability.ManageArcSettings
             or CommunityCapability.ViewCommunitySettings =>
             role is CommunityRole.CommunityManager,
@@ -163,6 +164,7 @@ public class CommunityScopeResolver(ApplicationDbContext db) : ICommunityScopeRe
         or CommunityCapability.EditCommunityProfile
         or CommunityCapability.ManageResidents
         or CommunityCapability.ManageHomes
+        or CommunityCapability.ManageDues
         or CommunityCapability.ViewArcSettings
         or CommunityCapability.ManageArcSettings
         or CommunityCapability.ManageCommunityLifecycle

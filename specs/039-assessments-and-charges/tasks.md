@@ -20,10 +20,10 @@
 
 ## Slice 3: late fee (US2)
 
-- [ ] T011 `ManageDues`, the rule's routes, and when it takes effect (FR-005, FR-007)
-- [ ] T012 Late fees in the job (FR-006)
-- [ ] T013 The rule on the resident's property page (FR-016)
-- [ ] T014 "Dues and late fees" in Community settings, with tests and stories
+- [x] T011 `ManageDues`, the rule's routes, and when it takes effect (FR-005, FR-007)
+- [x] T012 Late fees in the job (FR-006)
+- [x] T013 The rule on the resident's property page (FR-016)
+- [x] T014 "Dues and late fees" in Community settings, with tests and stories
 
 ## Slice 4: balances API (US3, US4)
 
@@ -40,7 +40,7 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration/Dues/PostDuesTests.cs`, and `Schedule` is `HOAManagementCompany.Tests/Unit/Payments/DuesScheduleTests.cs`.
+Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration/Dues/PostDuesTests.cs`, and `Schedule` is `HOAManagementCompany.Tests/Unit/Payments/DuesScheduleTests.cs`. `Fees` is `HOAManagementCompany.Tests/Integration/Dues/LateFeeTests.cs`, and `Rule` is `neko-hoa/src/app/features/community-settings/dues/dues-section.component.spec.ts`.
 
 | Scenario | Test |
 |---|---|
@@ -56,6 +56,17 @@ Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration
 | US1-AS11 | `Dues.TheJob_NeedsTheSchedulersSecret` |
 | US1-AS12 | `Dues.AFullBalanceDraft_IsAnnouncedWithTheDuesChargedBeforeIt` |
 | US1-AS13 | `Dues.TheDashboard_ShowsSinceWhenTheBalanceIsDue_OrTheNextDueDay` |
+| US2-AS1 | `Fees.WithoutARule_NoFeeIsCharged_OrMentioned`; `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
+| US2-AS2 | `Fees.UnpaidDues_GetOneFee_OnTheDayItIsDue_AndNeverAnother` |
+| US2-AS3 | `Fees.UnpaidDues_GetOneFee_OnTheDayItIsDue_AndNeverAnother` and `Fees.TwoRunsAtTheSameMoment_ChargeOneFee` |
+| US2-AS4 | `Fees.DuesThatArePaid_OrStillClearing_GetNoFee` |
+| US2-AS5, FR-007 | `Fees.AStricterRule_DoesntReachBack` and `Fees.ALooserRule_KeepsItsStart` |
+| US2-AS6 | `Fees.APaymentThatWasReturned_LeavesTheDuesUnpaid` |
+| US2-AS7 | `Fees.SavingTheRule_SaysWhenItStarts_AndResidentsSeeIt`; `Rule`; `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
+| US2-AS8 | `Fees.AWrongRule_IsRefusedAtItsField_AndNothingIsSaved`; `Rule` |
+| US2-AS9 | `Fees.OnlyManagersAndTheCompanysAdministrators_MayReadOrChangeTheRule`; `Rule` |
+| US2-AS10 | `Fees.ARetiredHome_GetsNoFee` |
+| Edge cases, late fee | `Fees.UndoneDues_GetNoFee_AndAnUndoneFee_IsntChargedAgain` |
 | FR-004 | `SchedulerJobsTests`, "payments_post_dues" and `Dues_ArePostedBeforeTheDaysFirstDraftRun` |
 | FR-012, edge cases | `Schedule` |
 | SC-003 | `Dues.FiveHundredHomes_AreChargedInUnderAMinute` |

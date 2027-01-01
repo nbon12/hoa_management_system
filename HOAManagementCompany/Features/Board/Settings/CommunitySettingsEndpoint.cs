@@ -67,7 +67,7 @@ public class CommunitySettingsEndpoint(ApplicationDbContext db, ICommunityScopeR
     : Endpoint<CommunitySettingsRequest, CommunitySettingsDto>
 {
     // FR-029: Notifications is not shown until the Notification Settings spec lands.
-    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "architectural-review"];
+    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "dues", "architectural-review"];
 
     public override void Configure()
     {
