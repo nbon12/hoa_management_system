@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Violations, part 1: API to record and read them (041) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Violations, part 1: API to record and read them (041) · [#479](https://github.com/nbon12/hoa_management_system/pull/479)
 
 Spec: [041](../specs/041-violations-management/spec.md), user story 1 and the reading half of 2. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).
 
