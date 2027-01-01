@@ -14,7 +14,7 @@ using NpgsqlTypes;
 namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20270101175427_AddAccountRecovery")]
+    [Migration("20270101181057_AddAccountRecovery")]
     partial class AddAccountRecovery
     {
         /// <inheritdoc />
@@ -2086,6 +2086,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EmailHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");

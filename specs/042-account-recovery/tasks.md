@@ -20,8 +20,8 @@
 
 ## Slice 3: getting back in (US1)
 
-- [ ] T011 "Forgot password" on both sign-in pages, and the page behind it (FR-001)
-- [ ] T012 "Choose a new password" (FR-004, FR-005)
+- [x] T011 "Forgot password" on both sign-in pages, and the page behind it (FR-001)
+- [x] T012 "Choose a new password" (FR-004, FR-005)
 
 ## Slice 4: changing it (US2, US3)
 
@@ -32,20 +32,22 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integration/Auth/PasswordResetTests.cs`. `Change` is `HOAManagementCompany.Tests/Integration/Auth/PasswordChangeTests.cs`, which also holds the tests of the sign-in limit (`Limit`) and the end-to-end helper.
+Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integration/Auth/PasswordResetTests.cs`. `Change` is `HOAManagementCompany.Tests/Integration/Auth/PasswordChangeTests.cs`, which also holds the tests of the sign-in limit (`Limit`) and the end-to-end helper. `Forgot` and `Choose` are `neko-hoa/src/app/features/auth/forgot-password.component.spec.ts` and `reset-password.component.spec.ts` next to it. Their tests name the scenario.
 
 | Scenario | Test |
 |---|---|
+| US1-AS1 | `Forgot` |
 | US1-AS2 | `Reset.ALink_IsEmailedOnce_InAnyLetterCase_AndWorksForOneHour` |
-| US1-AS3 | `Reset.AKnownAndAnUnknownEmail_GetTheSameAnswer_AfterTheSameTime`, also with a slow and a failing mail service |
-| US1-AS4 | `Reset.SomethingThatIsntAnEmail_IsNamedAtTheField_AndNothingIsSent` |
-| US1-AS5 | `Reset.AWorkingLink_NamesTheAccount_ReplacesThePassword_AndTellsTheAccount` |
-| US1-AS6 | `Reset.AUsedLink_IsRefused_AndChangesNothing` |
-| US1-AS7 | `Reset.AnExpiredLink_IsRefused_AndChangesNothing` |
-| US1-AS8 | `Reset.ALinkThatWasNeverIssued_IsRefused` |
-| US1-AS10 | `Reset.APasswordThatBreaksARule_IsNamed_AndTheLinkStillWorks` |
+| US1-AS3 | `PasswordLinkAnswerTests.AKnownAndAnUnknownEmail_GetTheSameAnswer_AfterTheSameTime` in the file of `Reset`, also with a slow and a failing mail service; `Forgot` |
+| US1-AS4 | `Reset.SomethingThatIsntAnEmail_IsNamedAtTheField_AndNothingIsSent`; `Forgot` |
+| US1-AS5 | `Reset.AWorkingLink_NamesTheAccount_ReplacesThePassword_AndTellsTheAccount`; `Choose` |
+| US1-AS6 | `Reset.AUsedLink_IsRefused_AndChangesNothing`; `Choose` |
+| US1-AS7 | `Reset.AnExpiredLink_IsRefused_AndChangesNothing`; `Choose` |
+| US1-AS8 | `Reset.ALinkThatWasNeverIssued_IsRefused`; `Choose` |
+| US1-AS9 | `Choose`, on opening and on saving |
+| US1-AS10 | `Reset.APasswordThatBreaksARule_IsNamed_AndTheLinkStillWorks`; `Choose` |
 | US1-AS11 and the Independent Test | `Reset.ALockedOutPerson_GetsBackIn_AtOnce` |
-| US1-AS12 | `Reset.AWorkingLink_NamesTheAccount_ReplacesThePassword_AndTellsTheAccount` |
+| US1-AS12 | `Reset.AWorkingLink_NamesTheAccount_ReplacesThePassword_AndTellsTheAccount`; `Choose` |
 | US1-AS13 | `Reset.TheSameLinkTwiceAtOnce_ChangesThePasswordOnce` |
 | US2-AS2 | `Change.Changing_KeepsThisBrowserSignedIn_AndReplacesThePassword` and `Change.Changing_KeepsTheSelectedHome` |
 | US2-AS3 | `Change.AWrongCurrentPassword_IsNamed_AndChangesNothing` |

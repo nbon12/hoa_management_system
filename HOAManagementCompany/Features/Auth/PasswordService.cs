@@ -9,6 +9,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HOAManagementCompany.Features.Auth;
 
+/// <summary>How long recovery takes. Tests shorten <see cref="AnswerAfter"/>.</summary>
+/// <param name="MailLimit">An email that takes longer is given up on.</param>
+/// <param name="AnswerAfter">When a request for a link is answered. Later than any work can last.</param>
+public sealed record PasswordTiming(TimeSpan MailLimit, TimeSpan AnswerAfter)
+{
+    public static readonly PasswordTiming Default = new(TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(3));
+}
+
 /// <summary>
 /// 042: the one place that replaces a password, with an emailed link or for a signed-in person. Each
 /// way locks the account's row first and ends everything else that is open in the same transaction.
@@ -20,6 +28,7 @@ public class PasswordService(
     IAuthNotifier notifier,
     AppLinks links,
     TimeProvider clock,
+    PasswordTiming timing,
     ILogger<PasswordService> logger)
 {
     public static readonly TimeSpan LinkLifetime = TimeSpan.FromHours(1);
@@ -31,6 +40,9 @@ public class PasswordService(
     /// </summary>
     public async Task RequestLinkAsync(string email)
     {
+        // Everything is over before the answer, so its time never depends on the mail service.
+        using var limit = new CancellationTokenSource(timing.MailLimit);
+        var ct = limit.Token;
         try
         {
             var user = await users.FindByEmailAsync(email.Trim());
@@ -41,12 +53,12 @@ public class PasswordService(
             }
 
             var token = InvitationTokens.New();
-            if (!await SaveLinkAsync(user.Id, token))
+            if (!await SaveLinkAsync(user, token, ct))
             {
                 logger.LogWarning("PasswordLinkRequested: User={UserId} over the hourly limit", user.Id);
                 return;
             }
-            await notifier.SendPasswordLinkAsync(user.Email!, links.Link($"/reset-password#t={token}"));
+            await notifier.SendPasswordLinkAsync(user.Email!, links.Link($"/reset-password#t={token}"), ct);
             logger.LogInformation("PasswordLinkRequested: User={UserId} issued", user.Id);
         }
         catch (Exception ex)
@@ -56,26 +68,24 @@ public class PasswordService(
         }
     }
 
-    private Task<bool> SaveLinkAsync(string userId, string token) => InTransactionAsync(async () =>
+    private Task<bool> SaveLinkAsync(ApplicationUser user, string token, CancellationToken ct) => InTransactionAsync(async () =>
     {
-        await LockUserAsync(userId, default);
+        await LockUserAsync(user.Id, ct);
         var now = clock.GetUtcNow();
-        if (await db.PasswordResets.CountAsync(r => r.UserId == userId && r.CreatedAt > now.AddHours(-1)) >= LinksPerHour)
+        if (await db.PasswordResets.CountAsync(r => r.UserId == user.Id && r.CreatedAt > now.AddHours(-1), ct) >= LinksPerHour)
             return false;
         db.PasswordResets.Add(new PasswordReset
         {
-            UserId = userId, TokenHash = AuthCrypto.Hash(token), CreatedAt = now, ExpiresAt = now + LinkLifetime,
+            UserId = user.Id, TokenHash = AuthCrypto.Hash(token), EmailHash = HashOf(user), CreatedAt = now, ExpiresAt = now + LinkLifetime,
         });
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(ct);
         return true;
-    }, default);
+    }, ct);
+
+    private static string HashOf(ApplicationUser user) => AuthCrypto.Hash(user.Email!.ToUpperInvariant());
 
     /// <summary>The address of the account a link is for. Throws the exact refusal when it doesn't work (FR-005).</summary>
-    public async Task<string> CheckLinkAsync(string token, CancellationToken ct)
-    {
-        var link = await WorkingLinkAsync(token, ct);
-        return await db.Users.Where(u => u.Id == link.UserId).Select(u => u.Email!).FirstAsync(ct);
-    }
+    public async Task<string> CheckLinkAsync(string token, CancellationToken ct) => (await WorkingLinkAsync(token, ct)).User.Email!;
 
     /// <summary>Sets the password with a link. Nobody is signed in afterwards (FR-010).</summary>
     public async Task ResetAsync(string token, string newPassword, CancellationToken ct)
@@ -145,7 +155,9 @@ public class PasswordService(
     private async Task<PasswordReset> WorkingLinkAsync(string token, CancellationToken ct)
     {
         var hash = AuthCrypto.Hash(token);
-        var link = await db.PasswordResets.AsNoTracking().FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
+        var link = await db.PasswordResets.AsNoTracking().Include(r => r.User).FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
+        if (link is not null && link.EmailHash != HashOf(link.User))
+            link = null;
         if (link is { UsedAt: null } && link.ExpiresAt > clock.GetUtcNow())
             return link;
 
@@ -177,9 +189,11 @@ public class PasswordService(
 
     private async Task NotifyChangedAsync(string email)
     {
+        // Limited, because this browser's new session is only in the answer, and the old one has ended.
+        using var limit = new CancellationTokenSource(timing.MailLimit);
         try
         {
-            await notifier.SendPasswordChangedAsync(email, links.Link("/forgot-password"));
+            await notifier.SendPasswordChangedAsync(email, links.Link("/forgot-password"), limit.Token);
         }
         catch (Exception ex)
         {

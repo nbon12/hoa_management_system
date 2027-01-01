@@ -6,14 +6,30 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Account recovery, part 2: the pages to get back in (042) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [042](../specs/042-account-recovery/spec.md), user story 1. Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438).
+
+**Behavior and contract changes**
+
+- "Forgot password" on both sign-in pages works. New public pages: `/forgot-password` and `/reset-password#t=…`.
+
+**Shared pieces to reuse**
+
+- `app-auth-card` in `neko-hoa/src/app/features/auth/auth-card.component.ts`: the frame of a page for someone who is signed out (M11).
+- `app-new-password` and `newPasswordErrors` in `neko-hoa/src/app/shared/new-password.component.ts`: a new password typed twice, with "Show passwords" and the password rules.
+
+---
+
 ## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#492](https://github.com/nbon12/hoa_management_system/pull/492)
 
 Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438). Contract: [account-recovery.md](../specs/042-account-recovery/contracts/account-recovery.md).
 
 **Behavior and contract changes**
 
-- `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 1 second. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
+- `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 3 seconds. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
 - Changing or resetting a password ends every other session at its next request, disconnects AI apps and voids open links.
+- The app renews an ended session for the signed-in routes under `/auth` too, such as switching homes. `POST /auth/logout` works without a live access token.
 
 **Overturned assumptions**
 
@@ -28,6 +44,24 @@ Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://githu
 **Migration**
 
 - `AddAccountRecovery`: new `PasswordResets`, and `SessionStamp` on `RefreshTokens`.
+
+---
+
+## 2027-01-01 · Dues and charges, part 3: API for balances, ledgers and manual entries (039) · [#486](https://github.com/nbon12/hoa_management_system/pull/486)
+
+Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Contract: [dues.md](../specs/039-assessments-and-charges/contracts/dues.md).
+
+**Behavior and contract changes**
+
+- `GET /communities/{id}/balances` lists what each home owes, with the total and the counts. `GET …/balances/{homeId}` is one home's ledger. Community Managers, Board Members and Accountants may read them. Retired homes are listed only while they have a balance.
+- `POST …/balances/{homeId}/charges`, `/credits`, `/checks` and `/entries/{entryId}/undo` add entries. Community Managers only, with the new capability `ManageCharges`. Each entry keeps who made it, their name at the time and the reason. The reason and name are never sent to residents.
+- An undo is a new, linked entry for the same amount in the other direction. `OpenCharges` leaves out both.
+- The id of an entry comes from the app, so sending it twice adds it once.
+
+**Shared pieces to reuse**
+
+- `EntryService.ChargeAsync` is how to put a charge on a home's ledger, with its refusals, lock and log. Fines (M07) can build on it.
+- `BalancesService.ListAsync` gives `counts.owes` and `totalOwed` for "Homes that owe money" (M10).
 
 ---
 

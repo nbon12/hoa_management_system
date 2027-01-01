@@ -6,6 +6,8 @@ public class PasswordReset
     public Guid Id { get; set; }
     public string UserId { get; set; } = string.Empty;
     public string TokenHash { get; set; } = string.Empty; // SHA-256; the link itself is never stored
+    /// <summary>SHA-256 of the address it was sent to. Once the account signs in with another one, the link is dead.</summary>
+    public string EmailHash { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     /// <summary>When it was used, or when another password change voided it.</summary>

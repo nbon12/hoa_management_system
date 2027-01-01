@@ -508,6 +508,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Auth.IAuthNotifier>(sp 
             notifier, sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
         : notifier;
 });
+builder.Services.AddSingleton(HOAManagementCompany.Features.Auth.PasswordTiming.Default);
 builder.Services.AddScoped<HOAManagementCompany.Features.Auth.PasswordService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Dashboard.DashboardService>();
 // Invitations (030 R6): one lifecycle for every kind, with a handler per kind for what it offers.
@@ -594,6 +595,8 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyEmailRen
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Residents.ResidentRemovalService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Homes.HomeService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Dues.DuesSettingsService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Balances.BalancesService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Balances.EntryService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMail>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMailJob>();
