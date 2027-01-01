@@ -54,7 +54,7 @@ In `neko-hoa/src/app/shared/patterns/`, with a Storybook story per state under "
 |---|---|
 | `app-list-table` with `appListCell` | Every list. Give it columns, rows, `state`, filters, sort and page; it asks for a new page of data through its outputs |
 | `app-state-panel` | The five states, in anything that isn't a list |
-| `app-edit-form`, `app-form-field`, `appFieldControl` | Every create or edit form. Pass problems back as `errors` and a server refusal as `refusal` |
+| `app-edit-form`, `app-form-field`, `appFieldControl`, `app-choice-group` | Every create or edit form. Radio buttons and checkboxes go in a choice group. Pass problems back as `errors` and a server refusal as `refusal` |
 | `app-confirm-dialog` | Confirming one change to one named thing, with a reason if the record needs one |
 | `app-file-import` | Importing a CSV. The server checks the file and returns the preview or the row errors |
 

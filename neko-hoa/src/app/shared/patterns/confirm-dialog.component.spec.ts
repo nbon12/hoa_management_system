@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 
 async function setup(over: Record<string, unknown> = {}) {
@@ -12,7 +12,7 @@ async function setup(over: Record<string, unknown> = {}) {
   view.fixture.componentInstance.confirmed.subscribe(confirmed);
   view.fixture.componentInstance.dismissed.subscribe(dismissed);
   const esc = () => view.container.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
-  return { confirmed, dismissed, esc };
+  return { confirmed, dismissed, esc, view };
 }
 
 describe('ConfirmDialogComponent (037 US4)', () => {
@@ -46,17 +46,38 @@ describe('ConfirmDialogComponent (037 US4)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saving…' }));
     esc();
     expect(confirmed).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(dismissed).not.toHaveBeenCalled();
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBeTrue();
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('AS4: a refusal that can\'t be fixed here leaves only "Close"', async () => {
-    const { dismissed } = await setup({ refusal: 'This home was already retired.', reasonLabel: 'Reason' });
+    const { dismissed, view } = await setup({ busy: true, reasonLabel: 'Reason' });
+    await view.rerender({ inputs: { busy: false, refusal: 'This home was already retired.' } as never, partialUpdate: true });
+    await waitFor(() => { if (document.activeElement !== screen.getByRole('alert')) throw new Error('the refusal has no focus'); });
+    expect(screen.queryByLabelText('Reason')).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('This home was already retired.');
     expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Close']);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(dismissed).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides projected fields once only "Close" is left', async () => {
+    const { rerender } = await render('<app-confirm-dialog heading="Add a charge?" confirmLabel="Add charge" [note]="note" [refusal]="refusal"><input aria-label="Amount" /></app-confirm-dialog>',
+      { imports: [ConfirmDialogComponent], componentProperties: { refusal: '', note: ["Entries can't be edited."] } });
+    expect(screen.getByLabelText('Amount')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Good to know' })).toBeTruthy();
+    await rerender({ componentProperties: { refusal: 'This home was retired.' }, partialUpdate: true } as never);
+    expect(screen.queryByLabelText('Amount')).toBeNull();
+  });
+
+  it('opens again if the browser closes it by itself', async () => {
+    const { view } = await setup({ busy: true });
+    const dialog = view.container.querySelector('dialog')!;
+    dialog.close();
+    await waitFor(() => { if (!dialog.open) throw new Error('still closed'); });
+    expect(dialog.open).toBeTrue();
   });
 
   it('a refusal that can be fixed here keeps the button', async () => {

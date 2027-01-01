@@ -45,7 +45,7 @@ let nextId = 1;
           } @else {
             <label class="form-field__label" [attr.for]="id">CSV file</label>
             <input type="file" accept=".csv,text/csv" #input [id]="id" [attr.aria-describedby]="id + '-help' + (problem ? ' ' + id + '-error' : '')"
-                   [attr.aria-invalid]="problem ? 'true' : null" (change)="choose(input.files)" />
+                   [attr.aria-invalid]="problem ? 'true' : null" (change)="choose(input.files); input.value = ''" />
             <p class="field-help" [id]="id + '-help'">A .csv file, up to {{ maxMegabytes }} MB. You can also drop it here.</p>
           }
         </div>
@@ -123,7 +123,8 @@ export class FileImportComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     const step = changes['step'];
     if (!step || step.firstChange) return;
-    if (this.step === 'review' && step.previousValue !== 'saving') setTimeout(() => this.result?.nativeElement.focus());
+    // From saving, only if the save button went away: the save found rows to fix.
+    if (this.step === 'review' && (step.previousValue !== 'saving' || this.check?.errors.length)) setTimeout(() => this.result?.nativeElement.focus());
     if (this.step === 'choose') setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`#${this.id}`)?.focus());
   }
 

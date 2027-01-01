@@ -1,5 +1,5 @@
 import {
-  Component, Directive, ElementRef, EventEmitter, HostBinding, Input, OnChanges, OnInit, Output, SimpleChanges, ViewChild, inject,
+  Component, Directive, ElementRef, EventEmitter, HostBinding, Input, OnChanges, OnInit, Output, SimpleChanges, ViewChild, inject, signal,
 } from '@angular/core';
 
 /** One problem in the form. `field` is the `name` of its `app-form-field`. */
@@ -68,16 +68,37 @@ export class FieldControlDirective {
 }
 
 /**
+ * 037 FR-005: a question with several radio buttons or checkboxes. The choices keep their own labels:
+ * `<app-choice-group name="when" label="When should residents see it?"><label class="dlg-radio"><input type="radio" name="when" /> Now</label>…</app-choice-group>`.
+ * An error links to the group.
+ */
+@Component({
+  selector: 'app-choice-group',
+  standalone: true,
+  template: `
+    <fieldset class="dlg-fieldset" tabindex="-1" [id]="controlId" [attr.aria-describedby]="describedBy">
+      <legend>{{ label }}@if (optional) { <span class="form-field__optional"> (optional)</span> }</legend>
+      <ng-content />
+    </fieldset>
+    @if (help) { <p class="field-help" [id]="controlId + '-help'">{{ help }}</p> }
+    @if (message; as m) { <p class="field-error" [id]="controlId + '-error'">{{ m }}</p> }
+  `,
+})
+export class ChoiceGroupComponent extends FormFieldComponent {}
+
+/**
  * 037 FR-005: a create or edit form. The page checks the values when `submitted` fires and passes the
  * problems back as `errors`; the summary then takes the focus and each problem links to its field. A
- * refusal from the server goes in `refusal`. Put fields in a `<div class="edit-form__grid">`.
+ * refusal from the server goes in `refusal`, and takes the focus when `saving` ends. Nothing but a save
+ * moves the focus, so a page may update `errors` while the person types. A second button, such as
+ * "Save as draft", goes in `form-actions` and is off while saving. Put fields in a `<div class="edit-form__grid">`.
  */
 @Component({
   selector: 'app-edit-form',
   standalone: true,
   template: `
     <form class="edit-form" novalidate [attr.aria-label]="label || null" (submit)="submit($event)">
-      @if (errors.length) {
+      @if (list(); as errors) { @if (errors.length) {
         <div class="error-summary" role="alert" tabindex="-1" #summary>
           <p><b>{{ errors.length === 1 ? 'Fix 1 problem' : 'Fix ' + errors.length + ' problems' }} to continue</b></p>
           <ul>
@@ -86,13 +107,15 @@ export class FieldControlDirective {
             }
           </ul>
         </div>
-      }
-      @if (refusal) { <div class="alert alert--error" role="alert"><span>{{ refusal }}</span></div> }
+      } }
+      @if (refusal) { <div class="alert alert--error" role="alert" tabindex="-1" #refused><span>{{ refusal }}</span></div> }
       <ng-content />
       <div class="edit-form__actions">
         <button type="submit" class="btn btn--primary" [attr.aria-disabled]="saving ? 'true' : null">{{ saving ? savingLabel : submitLabel }}</button>
-        <ng-content select="[form-actions]" />
-        @if (cancellable) { <button type="button" class="btn btn--ghost" (click)="cancelled.emit()">Cancel</button> }
+        <fieldset class="edit-form__others" [disabled]="saving">
+          <ng-content select="[form-actions]" />
+          @if (cancellable) { <button type="button" class="btn btn--ghost" (click)="cancelled.emit()">Cancel</button> }
+        </fieldset>
       </div>
     </form>
   `,
@@ -104,19 +127,33 @@ export class EditFormComponent implements OnChanges {
   @Input() label = '';
   @Input() savingLabel = 'Saving…';
   @Input() saving = false;
-  @Input() errors: readonly FormError[] = [];
+  @Input() set errors(value: readonly FormError[]) { this.list.set(value); }
+  get errors(): readonly FormError[] { return this.list(); }
   @Input() refusal = '';
   @Input() cancellable = true;
   @Output() readonly submitted = new EventEmitter<void>();
   @Output() readonly cancelled = new EventEmitter<void>();
 
+  /** A signal, so that fields inside an OnPush component see it too. */
+  protected readonly list = signal<readonly FormError[]>([]);
+  /** True from a save until its result has had the focus. */
+  private awaiting = false;
+
   @ViewChild('summary') private summary?: ElementRef<HTMLElement>;
+  @ViewChild('refused') private refused?: ElementRef<HTMLElement>;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly uid = `form-${nextId++}`;
 
   ngOnChanges(changes: SimpleChanges): void {
-    // Every failed save passes a new array, so the summary takes the focus each time.
-    if (changes['errors'] && this.errors.length) setTimeout(() => this.summary?.nativeElement.focus());
+    if (!this.awaiting || this.saving) return;
+    if (this.errors.length) this.show(() => this.summary);
+    else if (this.refusal) this.show(() => this.refused);
+    else if (changes['saving']) this.awaiting = false;
+  }
+
+  private show(target: () => ElementRef<HTMLElement> | undefined): void {
+    this.awaiting = false;
+    setTimeout(() => target()?.nativeElement.focus());
   }
 
   controlId(field: string): string {
@@ -129,7 +166,11 @@ export class EditFormComponent implements OnChanges {
 
   submit(event: Event): void {
     event.preventDefault();
-    if (!this.saving) this.submitted.emit();
+    if (this.saving) return;
+    this.awaiting = true;
+    this.submitted.emit();
+    // The same problems again may be the same array, which changes no input.
+    setTimeout(() => { if (this.awaiting && !this.saving && this.errors.length) this.show(() => this.summary); });
   }
 
   focusField(event: Event, field: string): void {

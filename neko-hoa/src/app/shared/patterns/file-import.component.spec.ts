@@ -123,6 +123,25 @@ describe('FileImportComponent (037 US5)', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('CSV file'));
   });
 
+  it('moves the focus to the result when saving finds rows to fix', async () => {
+    const { view } = await setup({ step: 'saving', check: GOOD });
+    await view.rerender({ inputs: { step: 'review', check: BAD } as never, partialUpdate: true });
+    await focused(() => document.activeElement?.textContent === 'homes.csv');
+    expect(document.activeElement?.textContent).toBe('homes.csv');
+  });
+
+  it('AS2: forgets a refused file, so the same name can be chosen again once it is fixed', async () => {
+    const { events } = await setup();
+    const input = screen.getByLabelText('CSV file') as HTMLInputElement;
+    const data = new DataTransfer();
+    data.items.add(csv('homes.csv', ''));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change'));
+    expect(input.files!.length).toBe(0);
+    pick(csv());
+    expect(events).toEqual([['file', 'homes.csv']]);
+  });
+
   it('shows why the server refused, and uses the singular for one row', async () => {
     await setup({ step: 'review', check: { ...GOOD, count: 1, preview: GOOD.preview.slice(0, 1) }, refusal: 'Homes changed since the check. Choose the file again.' });
     expect(screen.getByText('1 home is ready to add. Nothing is saved yet.')).toBeTruthy();
