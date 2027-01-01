@@ -51,7 +51,7 @@ Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration
 | US1-AS6 | `Dues.AMissedMonth_IsCaughtUpOnce_UntilTheEndOfTheNext` |
 | US1-AS7 | `Dues.RetiredHomes_HomesWithoutDues_AndCommunitiesThatArentActive_ArentCharged` and `Dues.AHomeRetiredWhileTheJobRuns_IsntCharged` |
 | US1-AS8 | `Dues.AHomeThatStartsAfterItsDueDay_IsFirstChargedNextMonth` and `Dues.ACommunityThatStartsAfterTheDueDay_IsFirstChargedNextMonth` |
-| US1-AS9 | `Dues.ChangingTheDuesOrDueDay_AppliesFromTheNextMonth` |
+| US1-AS9 | `Dues.ChangingTheDuesOrDueDay_AppliesFromTheNextMonth` and `Dues.ALaterDueDay_DoesntBringASkippedMonthBack` |
 | US1-AS10 | `Dues.OneHomeThatFails_DoesntStopTheOthers_AndIsChargedByTheNextRun` |
 | US1-AS11 | `Dues.TheJob_NeedsTheSchedulersSecret` |
 | US1-AS12 | `Dues.AFullBalanceDraft_IsAnnouncedWithTheDuesChargedBeforeIt` |

@@ -121,6 +121,7 @@ As a manager, I add what the job can't know: a charge, a credit, a check that ca
 
 - **FR-001**: The system MUST charge each current home of each Active community its monthly dues, once for each month, on or after its due day by the community's date. The database MUST make a second charge for the same home and month impossible.
 - **FR-002**: A month MUST be charged only if its due day is on or after the latest of: the day the home was added, was brought back or first had dues; and the day its community was marked Active or last restored. Homes that existed when this feature was released start on that day.
+- **FR-002a**: A month that wasn't charged because the home or community started after its due day MUST stay uncharged when the due day is changed later.
 - **FR-003**: A missed month MUST be caught up until the end of the following month.
 - **FR-004**: The job MUST be callable only with the scheduler's secret, run several times a day with the first run before the day's first autopay run, be safe to repeat, and go on when one home fails.
 - **FR-005**: The late fee rule MUST be one per community: on or off, days after the charge date (1 to 60) and a flat fee ($0.01 to $1,000.00). It MUST be off until someone turns it on.

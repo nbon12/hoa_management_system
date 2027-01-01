@@ -6,6 +6,7 @@ using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Invitations;
 using HOAManagementCompany.Features.Payments;
+using HOAManagementCompany.Features.Payments.Dues;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Persistence;
@@ -157,6 +158,13 @@ public sealed class HomeService(
             // A home that had no dues starts with the next due day, not with one that has passed (039 FR-002).
             if (home.MonthlyAssessment == 0m && fields.MonthlyDues > 0m)
                 home.DuesFrom = (await db.CommunityZoneAsync(communityId, ct)).DateAt(now);
+            else if (home.MonthlyAssessment > 0m && fields.DueDay is { } day && day != home.AssessmentDueDay)
+            {
+                var zone = await db.CommunityZoneAsync(communityId, ct);
+                var community = await db.Communities.Where(c => c.Id == communityId).Select(c => new { c.ActivatedAt, c.RestoredAt }).FirstAsync(ct);
+                home.DuesFrom = DuesSchedule.StartAfterNewDueDay(home.AssessmentDueDay,
+                    DuesSchedule.Start(home.DuesFrom, zone.DateAt(community.ActivatedAt), zone.DateAt(community.RestoredAt)));
+            }
             var changed = Apply(home, fields, now);
             // The link went to an address that isn't the owner's any more, so it must stop working (FR-009a).
             if (!string.IsNullOrEmpty(oldEmail) && Invitation.Normalize(oldEmail) != Invitation.Normalize(home.Owner!.Email))

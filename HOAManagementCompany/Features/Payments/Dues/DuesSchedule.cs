@@ -17,6 +17,13 @@ public static class DuesSchedule
         new[] { duesFrom, activated ?? DateOnly.MinValue, restored ?? DateOnly.MinValue }.Max();
 
     /// <summary>
+    /// The start to keep when the due day changes. A home that started after its due day wasn't charged for that
+    /// month, and the new due day must not bring the month back, so it starts with the next one.
+    /// </summary>
+    public static DateOnly StartAfterNewDueDay(int oldDueDay, DateOnly start) =>
+        DueDate(MonthOf(start), oldDueDay) < start ? MonthOf(start).AddMonths(1) : start;
+
+    /// <summary>
     /// The months due from <paramref name="start"/> through <paramref name="through"/> that aren't charged yet,
     /// looking back to the month before <paramref name="today"/>, which is how long a missed month is caught up.
     /// </summary>

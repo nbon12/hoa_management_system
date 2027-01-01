@@ -250,6 +250,33 @@ public class PostDuesTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal([185m, 200m], (await LedgerAsync(home)).Select(e => e.ChargeAmount));
     }
 
+    // US1-AS8 and US1-AS9: January was skipped, because the home or the community started after the 1st
+    [Theory]
+    [InlineData(false, 1, 12)]   // changed in the month that was skipped
+    [InlineData(false, 2, 5)]    // and in the month after
+    [InlineData(true, 1, 12)]
+    [InlineData(true, 2, 5)]
+    public async Task ALaterDueDay_DoesntBringASkippedMonthBack(bool communityStarted, int month, int day)
+    {
+        var s = await DuesSetupAsync();
+        var home = await DuesHomeAsync(s.CommunityId, from: communityStarted ? null : Day(1, 10));
+        if (communityStarted) await SetActivatedAsync(s.CommunityId, new DateTimeOffset(2024, 1, 10, 15, 0, 0, TimeSpan.Zero));
+        if (month == 2)
+        {
+            SetDay(2, 1);
+            await RunAsync();
+        }
+        SetDay(month, day);
+        (await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{home}"), new { dueDay = 20 })).EnsureSuccessStatusCode();
+
+        SetDay(1, 31);
+        if (month == 1) await RunAsync();
+        SetDay(2, 20);
+        await RunAsync();
+
+        Assert.Equal(["February 2024 dues"], await DescriptionsAsync(home));
+    }
+
     // US1-AS10
     [Fact]
     public async Task OneHomeThatFails_DoesntStopTheOthers_AndIsChargedByTheNextRun()

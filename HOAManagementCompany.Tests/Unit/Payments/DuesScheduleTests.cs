@@ -43,6 +43,14 @@ public class DuesScheduleTests
         Assert.Equal(D("2027-01-07"), DuesSchedule.Start(D("2027-01-05"), D("2027-01-06"), D("2027-01-07")));
     }
 
+    [Theory]
+    [InlineData(1, "2027-01-10", "2027-02-01")]    // January was skipped, and stays skipped
+    [InlineData(10, "2027-01-10", "2027-01-10")]
+    [InlineData(28, "2027-01-10", "2027-01-10")]   // January is still to come
+    [InlineData(1, "2026-12-15", "2027-01-01")]
+    public void ANewDueDay_DoesntBringASkippedMonthBack(int oldDueDay, string start, string expected) =>
+        Assert.Equal(D(expected), DuesSchedule.StartAfterNewDueDay(oldDueDay, D(start)));
+
     private static LedgerLine Line(LedgerEntryType type, decimal charge, decimal payment, string date, Guid? undoes = null) =>
         new(Guid.NewGuid(), type, D(date), charge, payment, null, undoes);
 
