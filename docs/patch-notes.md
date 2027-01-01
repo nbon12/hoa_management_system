@@ -22,7 +22,7 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 4. Finishes 
 
 ---
 
-## 2027-01-01 · Announcements and events, part 4: who is coming (040) · [#NNN](https://github.com/nbon12/hoa_management_system/pull/NNN)
+## 2027-01-01 · Announcements and events, part 4: who is coming (040) · [#471](https://github.com/nbon12/hoa_management_system/pull/471)
 
 Spec: [040](../specs/040-community-publishing/spec.md), user story 4. Finishes [#436](https://github.com/nbon12/hoa_management_system/issues/436).
 
