@@ -20,7 +20,7 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US2 scenarios 7 and 8. MVP ch
 
 **Assumptions**
 
-- "Today" for a draft is the UTC date. The first run is at mid-morning US time, so both dates agree. The second catches anyone who enrolled on their draft day after it. After that one, the auto-pay page shows next month (`RecurringDraftService.LastRunUtc`, checked against `scheduler.tf` by a test).
+- "Today" for a draft is the UTC date. The first run is at mid-morning US time, so both dates agree. The second catches anyone who enrolled on their draft day after it. After that one, the auto-pay page shows next month, and no run charges the new schedule for that day, `?date=` included (`RecurringDraftService.LastRunUtc`, checked against `scheduler.tf` by a test). Tests that run the job for a past date call `BackdateSchedules()` first.
 - A variable-amount notice whose day was missed goes out on the next run. The draft isn't held back for it.
 
 **Follow-up**

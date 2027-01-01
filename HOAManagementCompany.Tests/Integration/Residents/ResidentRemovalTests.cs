@@ -217,6 +217,7 @@ public class ResidentRemovalTests(TestDatabaseFixture fixture) : CompanyTestBase
 
     private async Task RunDraftsAsync(int draftDay)
     {
+        BackdateSchedules();
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/jobs/run-drafts?date=2026-12-{draftDay:D2}");
         request.Headers.Add("X-Scheduler-Secret", Services.GetRequiredService<IConfiguration>()["Jobs:SchedulerSharedSecret"]);
         Assert.Equal(HttpStatusCode.OK, (await CreateClient().SendAsync(request)).StatusCode);

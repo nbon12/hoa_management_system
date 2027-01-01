@@ -112,14 +112,15 @@ public sealed class FakeStripeGateway : IStripeGateway
     /// <summary>Payment methods whose next charge goes through at Stripe but whose answer never arrives.</summary>
     public HashSet<string> LoseAnswer { get; } = [];
 
-    /// <summary>Payment methods Stripe refuses outright, without creating a PaymentIntent.</summary>
+    /// <summary>Payment methods or customers Stripe refuses outright, without creating a PaymentIntent.</summary>
     public HashSet<string> Refused { get; } = [];
 
     private readonly Dictionary<(string Recurring, string Period), StripePaymentIntentResult> _recurringCharges = [];
 
     public Task<StripePaymentIntentResult?> FindRecurringChargeAsync(
         string customerId, Guid recurringId, string period, DateOnly notBefore, CancellationToken ct = default) =>
-        Task.FromResult(_recurringCharges.GetValueOrDefault((recurringId.ToString(), period)));
+        Refused.Contains(customerId) ? throw new ChargeRefusedException("resource_missing", "No such customer.")
+        : Task.FromResult(_recurringCharges.GetValueOrDefault((recurringId.ToString(), period)));
 
     public Task<StripePaymentIntentResult> ChargeOffSessionAsync(CreateOffSessionChargeRequest request, CancellationToken ct = default)
     {

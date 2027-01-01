@@ -134,6 +134,9 @@ public sealed class RecurringDraftService(
             }
 
             var gross = await ResolveGrossAsync(r, ct);
+            // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
+            // that resident was told their first draft is next month, so a retry must not charge them today.
+            var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;
             var owner = await db.Owners
                 .Where(o => o.PropertyId == r.PropertyId)
                 .Select(o => new { o.Id, o.StripeCustomerId })
@@ -141,7 +144,7 @@ public sealed class RecurringDraftService(
 
             if (owner is null || string.IsNullOrWhiteSpace(owner.StripeCustomerId))
             {
-                if (gross <= 0m) { skipped++; continue; }
+                if (noNewCharge) { skipped++; continue; }
                 logger.LogWarning("Recurring {RecurringId} has no vaulted Stripe customer; skipping draft.", r.Id);
                 failed++;
                 continue;
@@ -156,9 +159,8 @@ public sealed class RecurringDraftService(
             {
                 // An earlier run may have charged and lost the answer. Record that charge, at its own amount.
                 var earlier = await gateway.FindRecurringChargeAsync(owner.StripeCustomerId!, r.Id, period, asOf, ct);
-                if (earlier is null && gross <= 0m)
+                if (earlier is null && noNewCharge)
                 {
-                    // Nothing owed this period (e.g. balance fully paid / in credit) — not a charge.
                     skipped++;
                     continue;
                 }
@@ -177,6 +179,11 @@ public sealed class RecurringDraftService(
                         ["feeAmount"] = fee.Fee.ToString(CultureInfo.InvariantCulture),
                     },
                     IdempotencyKey: periodKey), ct);
+            }
+            catch (ChargeRefusedException) when (noNewCharge)
+            {
+                skipped++;   // Refused the lookup; there was nothing to draft, so nothing failed.
+                continue;
             }
             catch (ChargeRefusedException ex)
             {

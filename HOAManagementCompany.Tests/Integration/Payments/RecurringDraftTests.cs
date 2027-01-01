@@ -31,6 +31,7 @@ public class RecurringDraftTests(TestDatabaseFixture fixture) : PaymentTestBase(
 
     private HttpRequestMessage RunDrafts(string date, string? secret = SchedulerSecret)
     {
+        BackdateSchedules();
         var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/jobs/run-drafts?date={date}");
         if (secret is not null) req.Headers.Add("X-Scheduler-Secret", secret);
         return req;

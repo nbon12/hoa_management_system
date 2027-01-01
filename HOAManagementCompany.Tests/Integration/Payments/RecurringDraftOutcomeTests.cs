@@ -67,6 +67,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
             MethodFunding = method == PaymentMethod.Card ? CardFunding.Debit : null,
         });
         await db.SaveChangesAsync();
+        BackdateSchedules();
     }
 
     private async Task<bool> HasTransactionAsync(Guid propertyId)
@@ -421,6 +422,39 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(DraftStatus.Failed, failed.Draft.Status);
         Assert.Equal(2, failed.Alerts.Count);
         Assert.Single(Sms.Sent);
+    }
+
+    // The same for a customer Stripe no longer knows, unless nothing was owed: then nothing failed.
+    [Theory]
+    [InlineData(100, 1, 2)]
+    [InlineData(0, 0, 0)]
+    public async Task RunDrafts_CustomerGoneAtStripe_FailsOnlyIfSomethingWasOwed(int amount, int failures, int alerts)
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_no_customer", optedIn: true);
+        await ExecuteSqlAsync($"UPDATE \"RecurringPayments\" SET \"FixedAmount\" = {amount} WHERE \"VaultedPaymentMethodId\" = 'pm_no_customer'");
+        Stripe.Refused.Add("cus_outcome_test");
+
+        var run = await RunJobAsync($"run-drafts?date={DraftDate}");
+
+        Assert.Equal(failures, run.GetProperty("failed").GetInt32());
+        Assert.Equal(1 - failures, run.GetProperty("skipped").GetInt32());
+        Assert.Equal(failures == 1, await HasTransactionAsync(PropertyId));
+        Assert.Equal(alerts, Sms.Sent.Count + Email.Sent.Count);
+    }
+
+    // Enrolled between the day's last run and its retry: the page said next month, so that is when it drafts.
+    [Theory]
+    [InlineData("22:40", 1)]
+    [InlineData("22:43", 0)]
+    public async Task RunDrafts_ScheduleSavedAfterTheLastRun_IsNotChargedThatDay(string savedAt, int charged)
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_late", optedIn: false);
+        await ExecuteSqlAsync($"UPDATE \"RecurringPayments\" SET \"UpdatedAt\" = '{DraftDate}T{savedAt}:00Z' WHERE \"VaultedPaymentMethodId\" = 'pm_late'");
+
+        var retry = await RunJobAsync($"run-drafts?date={DraftDate}");
+
+        Assert.Equal(charged, retry.GetProperty("charged").GetInt32());
+        Assert.Equal(charged, Stripe.OffSessionCharges.Count);
     }
 
     // FR-033: one payment Stripe can't answer for doesn't stop the sweep from settling the others.
