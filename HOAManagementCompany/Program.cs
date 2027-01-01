@@ -594,6 +594,8 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyEmailRen
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Residents.ResidentRemovalService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Homes.HomeService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Dues.DuesSettingsService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Balances.BalancesService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Balances.EntryService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMail>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMailJob>();
