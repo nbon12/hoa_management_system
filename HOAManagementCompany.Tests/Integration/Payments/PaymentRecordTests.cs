@@ -299,10 +299,20 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
         Assert.Equal("Pending", pending.GetProperty("status").GetString());
         Assert.Equal("STRIPE TEST BANK •• 6789", pending.GetProperty("maskedMethod").GetString());
 
+        // US1-AS2: the ledger entry is deferred until the success webhook confirms settlement.
+        var pendingTxn = Assert.Single(await TransactionsAsync());
+        Assert.Equal(TransactionStatus.Pending, pendingTxn.Status);
+        Assert.Equal(0, await WithDbAsync(db => db.LedgerEntries.CountAsync(e => e.TransactionId == pendingTxn.Id)));
+
         await PostWebhookAsync("payment_intent.succeeded", new
         {
             id = intentId, @object = "payment_intent", latest_charge = intent.LatestChargeId, amount_received = 25000L,
         });
+
+        var settled = Assert.Single(await WithDbAsync(db => db.LedgerEntries.AsNoTracking()
+            .Where(e => e.TransactionId == pendingTxn.Id).ToListAsync()));
+        Assert.Equal(LedgerEntryType.Payment, settled.EntryType);
+        Assert.Equal(250m, settled.PaymentAmount);
 
         var receipt = await WithDbAsync(db => db.Receipts.AsNoTracking().SingleAsync(r => r.Transaction.PropertyId == PropertyId));
         Assert.Equal("STRIPE TEST BANK •• 6789", receipt.MaskedMethod);
