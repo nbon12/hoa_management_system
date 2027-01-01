@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { render, screen, fireEvent } from '@testing-library/angular';
+import { until } from '../../features/board/architectural/arc-testing';
 import { EditFormComponent } from '../patterns/form.component';
 import { PhotoInputComponent } from './photo-input.component';
 import { LONGEST_SIDE, shrinkPhoto } from './shrink-photo';
@@ -54,7 +55,8 @@ describe('PhotoInputComponent (041 FR-007)', () => {
       input.files = list.files;
       const done = host.working.length + 2;
       fireEvent.change(input);
-      for (let i = 0; i < 200 && host.working.length < done; i++) await new Promise(next => setTimeout(next, 10));
+      // The browser shrinks each photo, which takes a busy machine seconds.
+      await until(() => host.working.length >= done, 15_000);
       r.fixture.detectChanges();
     };
     return { r, host, choose };
@@ -71,7 +73,7 @@ describe('PhotoInputComponent (041 FR-007)', () => {
     r.fixture.detectChanges();
     expect(host.names).toEqual(['side.jpg']);
     expect(document.activeElement).toBe(screen.getByLabelText(/^Photos/));
-  });
+  }, 20_000);
 
   it('names what it leaves out, and keeps the rest', async () => {
     const { host, choose } = await open();
@@ -83,7 +85,7 @@ describe('PhotoInputComponent (041 FR-007)', () => {
     await choose(await picture('b.jpg', 9, 9), await picture('c.jpg', 9, 9));
     expect(screen.getByText('Add at most 2 photos.')).toBeTruthy();
     expect(host.names).toEqual(['a.jpg', 'b.jpg']);
-  });
+  }, 20_000);
 
   it("shows the server's problem with the photos", async () => {
     const { r, host } = await open();
