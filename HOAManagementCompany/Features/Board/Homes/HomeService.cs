@@ -6,7 +6,9 @@ using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Invitations;
 using HOAManagementCompany.Features.Payments;
+using HOAManagementCompany.Features.Payments.Dues;
 using HOAManagementCompany.Features.Payments.Ledger;
+using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -131,7 +133,7 @@ public sealed class HomeService(
         var home = await WriteAsync(user, communityId, async now =>
         {
             await RequireFreeAddressAsync(communityId, fields.Address!, fields.Zip!, except: null, ct);
-            var home = HomeRules.NewHome(communityId, fields, now);
+            var home = HomeRules.NewHome(communityId, fields, now, (await db.CommunityZoneAsync(communityId, ct)).DateAt(now));
             db.Properties.Add(home);
             await db.SaveChangesAsync(ct);
             CompanyLog.HomeChange(logger, Actor(user), communityId, home.Id, "Added", null, now);
@@ -153,6 +155,16 @@ public sealed class HomeService(
                 await RequireFreeAddressAsync(communityId, fields.Address ?? home.Address, fields.Zip ?? home.Zip, homeId, ct);
 
             var oldEmail = home.Owner?.Email;
+            // A home that had no dues starts with the next due day, not with one that has passed (039 FR-002).
+            if (home.MonthlyAssessment == 0m && fields.MonthlyDues > 0m)
+                home.DuesFrom = (await db.CommunityZoneAsync(communityId, ct)).DateAt(now);
+            else if (home.MonthlyAssessment > 0m && fields.DueDay is { } day && day != home.AssessmentDueDay)
+            {
+                var zone = await db.CommunityZoneAsync(communityId, ct);
+                var community = await db.Communities.Where(c => c.Id == communityId).Select(c => new { c.ActivatedAt, c.RestoredAt }).FirstAsync(ct);
+                home.DuesFrom = DuesSchedule.StartAfterNewDueDay(home.AssessmentDueDay,
+                    DuesSchedule.Start(home.DuesFrom, zone.DateAt(community.ActivatedAt), zone.DateAt(community.RestoredAt)));
+            }
             var changed = Apply(home, fields, now);
             // The link went to an address that isn't the owner's any more, so it must stop working (FR-009a).
             if (!string.IsNullOrEmpty(oldEmail) && Invitation.Normalize(oldEmail) != Invitation.Normalize(home.Owner!.Email))
@@ -231,7 +243,8 @@ public sealed class HomeService(
             if (check.Errors.Count > 0)
                 throw new DomainException("IMPORT_HAS_ERRORS", "Nothing was saved. Fix the problems in your file, then choose it again.",
                     StatusCodes.Status422UnprocessableEntity, new Dictionary<string, object?> { ["check"] = check });
-            db.Properties.AddRange(homes.Select(h => HomeRules.NewHome(communityId, h, now)));
+            var today = (await db.CommunityZoneAsync(communityId, ct)).DateAt(now);
+            db.Properties.AddRange(homes.Select(h => HomeRules.NewHome(communityId, h, now, today)));
             await db.SaveChangesAsync(ct);
             CompanyLog.HomesImported(logger, Actor(user), communityId, homes.Count, now);
             return homes.Count;
@@ -259,7 +272,9 @@ public sealed class HomeService(
     /// <summary>Makes a retired home current again. Autopay and invitations stay ended.</summary>
     public async Task<HomeDto> RestoreAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, CancellationToken ct)
     {
-        await SetStatusAsync(user, communityId, homeId, PropertyStatuses.Active, "BroughtBack", (_, _) => Task.CompletedTask, ct);
+        await SetStatusAsync(user, communityId, homeId, PropertyStatuses.Active, "BroughtBack",
+            // 039 FR-002: no dues for the time it was retired.
+            async (home, now) => home.DuesFrom = (await db.CommunityZoneAsync(communityId, ct)).DateAt(now), ct);
         return Map(await Rows(communityId).FirstAsync(r => r.Home.Id == homeId, ct));
     }
 

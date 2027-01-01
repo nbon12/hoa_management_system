@@ -17,6 +17,32 @@ Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
 
 ---
 
+## 2027-01-01 · Dues and charges, part 1: homes are charged every month (039) · [#481](https://github.com/nbon12/hoa_management_system/pull/481)
+
+Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
+
+**Behavior and contract changes**
+
+- New Cloud Scheduler job `nekohoa-payments-post-dues-<env>`, at 11:11, 13:11 and 21:11 UTC: `POST /payments/jobs/post-dues`. It charges each current home of each Active community its monthly dues on its due day, by the community's date, and catches up a missed month until the end of the next one. **Homes on Dev get real charges on their ledgers from now on.**
+- `LedgerEntry.DuesMonth` names the month an entry charges. A unique index on home, type and month makes a second charge impossible. `Property.DuesFrom` is the first day dues can be due. It is set when a home is added, brought back or gets its first dues, and to the release date for homes that existed.
+- `GET /dashboard`: `balanceDueDate` is the date of the oldest unpaid charge when the home owes money, and otherwise the next due day. `GET /payments/options`: `nextAssessmentDueDate` skips a month that is already charged, and is null in a community that isn't Active or for a home without dues.
+- Previews and notices of a full-balance autopay include dues charged before the draft.
+- The statement of unpaid assessments applies payments differently in two cases: money that was returned or refunded no longer pays for anything, so the dues it paid are unpaid again instead of showing as "Reversal"; and an entry that was undone is left out together with its undo.
+
+**Overturned assumptions**
+
+- A home's balance can change without a request. A test that runs the job must use a clock in the past, because the job charges every home in the shared database: start from `DuesTestBase`.
+
+**Shared pieces to reuse**
+
+- `OpenCharges.Of`: what is unpaid on a ledger. `DuesCalendar`: a home's next dues and since when it owes. `db.CommunityZoneAsync(id)` and `zone.DateAt(moment)`: a community's date.
+
+**Open**
+
+- The migration already has the columns and table of the next parts: who entered an entry, why, what it undoes, and the late fee rule. Nothing uses them yet.
+
+---
+
 ## 2027-01-01 · Violations, part 1: API to record and read them (041) · [#479](https://github.com/nbon12/hoa_management_system/pull/479)
 
 Spec: [041](../specs/041-violations-management/spec.md), user story 1 and the reading half of 2. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437). Contract: [violations.md](../specs/041-violations-management/contracts/violations.md).

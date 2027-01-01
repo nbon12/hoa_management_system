@@ -102,7 +102,7 @@ public class PlatformRateLimitTests(TestDatabaseFixture fixture) : IntegrationTe
         // ...then every system path still gets through.
         foreach (var url in new[]
                  {
-                     "/api/v1/payments/jobs/run-drafts", "/api/v1/payments/jobs/reconcile",
+                     "/api/v1/payments/jobs/run-drafts", "/api/v1/payments/jobs/reconcile", "/api/v1/payments/jobs/post-dues",
                      "/api/v1/architectural/jobs/sweep", "/api/v1/documents/jobs/convert", "/api/v1/community/jobs/send-posts",
                      "/api/v1/payments/webhooks/stripe",
                  })
