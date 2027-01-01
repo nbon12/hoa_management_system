@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { PostMailService } from '../../../core/services/post-mail.service';
 import { PostKind, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ConfirmDialogComponent } from '../../../shared/patterns/confirm-dialog.component';
@@ -18,9 +19,10 @@ import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessage
 export class RemovePostDialogComponent {
   private posts = inject(PostsService);
   private toasts = inject(ToastService);
+  private mail = inject(PostMailService);
 
   readonly communityId = input.required<string>();
-  readonly post = input.required<{ id: string; kind: PostKind; title: string; status: string }>();
+  readonly post = input.required<{ id: string; kind: PostKind; title: string; status: string; going: number | null; startsAt: string | null }>();
   readonly fallbackFocus = input<HTMLElement | null>(null);
   readonly removed = output<void>();
   readonly dismissed = output<void>();
@@ -29,7 +31,13 @@ export class RemovePostDialogComponent {
   readonly happens = computed(() => [
     this.post().status !== 'published' ? 'Residents will never see it.'
       : this.post().kind === 'event' ? "It leaves the residents' calendar." : 'Residents can no longer see it.',
+    ...(this.told() ? [`${this.told() === 1 ? 'The person who is going gets' : `The ${this.told()} people who are going get`} an email that it won't take place.`] : []),
   ]);
+  /** How many people who are going would be told: those of a published event that hasn't started. */
+  private readonly told = computed(() => {
+    const p = this.post();
+    return p.status === 'published' && p.startsAt && new Date(p.startsAt) > new Date() ? p.going ?? 0 : 0;
+  });
   readonly unchanged = computed(() => this.post().status === 'published' ? ["Emails already sent can't be called back."] : []);
   readonly busy = signal(false);
   readonly refusal = signal('');
@@ -40,8 +48,9 @@ export class RemovePostDialogComponent {
     this.busy.set(true);
     this.refusal.set('');
     try {
-      await this.posts.remove(this.communityId(), kind, id);
-      this.toasts.show(`“${title}” is removed.`);
+      const { notified } = await this.posts.remove(this.communityId(), kind, id);
+      this.toasts.show(`“${title}” is removed.${notified ? ` ${notified === 1 ? '1 person is' : `${notified} people are`} being emailed.` : ''}`);
+      if (notified) void this.mail.sendQuietly(this.communityId(), id);
       this.removed.emit();
     } catch (err) {
       const code = refusalCodeOf(err);

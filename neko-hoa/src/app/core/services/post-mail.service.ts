@@ -44,6 +44,16 @@ export class PostMailService {
     }
   }
 
+  /** Sends the emails to people who are going to an event. They were counted already, so no progress is shown. */
+  async sendQuietly(communityId: string, postId: string): Promise<void> {
+    try {
+      for (let before = Infinity, left = before; left; before = left) {
+        left = (await this.posts.sendEmails(communityId, postId)).remaining;
+        if (left >= before) return; // the job does the rest
+      }
+    } catch { /* the job does the rest */ }
+  }
+
   /** Called when the message was on screen and the person leaves it. One that is still sending stays. */
   seen(): void {
     if (this.state()?.phase !== 'sending') this.state.set(null);

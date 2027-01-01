@@ -40,7 +40,7 @@ interface ApiViolation {
 interface ApiEvent {
   id: string; title: string; description: string | null;
   eventDate: string; location: string | null; category: string;
-  rsvpEnabled: boolean; rsvpCount: number; timeZoneId: string;
+  rsvpEnabled: boolean; rsvpCount: number; timeZoneId: string; attending: boolean | null;
 }
 
 interface ApiDocument {
@@ -104,7 +104,13 @@ export class CommunityService {
       description: e.description ?? '',
       category:    e.category as EventCategory,
       rsvpEnabled: e.rsvpEnabled,
+      going:       e.rsvpCount,
+      attending:   e.attending,
     }));
+  }
+
+  async answerEvent(eventId: string, attending: boolean): Promise<void> {
+    await firstValueFrom(this.http.post(`${this.base}/community/events/${encodeURIComponent(eventId)}/rsvp`, { attending }));
   }
 
   // ── Documents ─────────────────────────────────────────────────────────────

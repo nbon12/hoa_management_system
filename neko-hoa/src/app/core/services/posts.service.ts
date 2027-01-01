@@ -20,7 +20,7 @@ export interface PostRow {
   date: string;
   publishAt: string | null;
   pinned: boolean;
-  /** Null unless the event asks for answers. */
+  /** Null unless the event asks for answers, or did and has some. */
   going: number | null;
 }
 
@@ -61,12 +61,18 @@ export interface PostOptions { timeZoneId: string; announcementRecipients: numbe
 export interface AnnouncementDetail extends PostDetail { body: string; category: AnnouncementCategory; pinned: boolean }
 export interface EventDetail extends PostDetail {
   startsAt: string;
+  /** The moment of `startsAt`. */
+  eventDate: string;
   category: EventCategory;
   location: string;
   description: string;
   rsvpEnabled: boolean;
   going: number;
+  /** After a change: how many people who are going get an email about it. */
+  notified?: number;
 }
+
+export interface GoingPerson { name: string; address: string }
 
 export interface PostInput {
   /** For a new post: made when the form opens, so that a request sent twice adds one post. */
@@ -127,7 +133,14 @@ export class PostsService {
       this.url(communityId, `/${encodeURIComponent(id)}/emails`), {}));
   }
 
-  remove(communityId: string, kind: PostKind, id: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(this.url(communityId, `/${kind}s/${encodeURIComponent(id)}`)));
+  /** The next 25 people who are going to an event. */
+  going(communityId: string, id: string, offset: number): Promise<Paged<GoingPerson>> {
+    const params = new HttpParams().set('limit', '25').set('offset', String(offset));
+    return firstValueFrom(this.http.get<Paged<GoingPerson>>(this.url(communityId, `/events/${encodeURIComponent(id)}/going`), { params }));
+  }
+
+  /** `notified`: how many people who were going get an email that it won't take place. */
+  remove(communityId: string, kind: PostKind, id: string): Promise<{ notified: number }> {
+    return firstValueFrom(this.http.delete<{ notified: number }>(this.url(communityId, `/${kind}s/${encodeURIComponent(id)}`)));
   }
 }

@@ -80,14 +80,14 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             _ => matches.OrderByDescending(r => r.Date),
         };
         var page = await ordered.ThenBy(r => r.Id).Skip(offset).Take(limit).ToListAsync(ct);
-        var asking = page.Where(r => r.Asks).Select(r => r.Id).ToList();
-        var going = await db.EventRsvps.Where(r => asking.Contains(r.EventId) && r.Attending)
+        var events = page.Where(r => r.IsEvent).Select(r => r.Id).ToList();
+        var going = await db.Going().Where(r => events.Contains(r.EventId))
             .GroupBy(r => r.EventId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
 
         var time = await CommunityTime.ForAsync(db, q.CommunityId, ct);
         return new PostsResponse(
             page.Select(r => new PostRowDto(r.Id, r.IsEvent ? "event" : "announcement", r.Title, PostStatus.Of(r.PublishedAt, now), r.Date, r.PublishedAt,
-                r.Pinned, r.Asks ? going.GetValueOrDefault(r.Id) : null)).ToList(),
+                r.Pinned, going.TryGetValue(r.Id, out var count) ? count : r.Asks ? 0 : null)).ToList(),
             total, limit, offset, counts, time.ZoneId);
     }
 
@@ -106,7 +106,9 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             && !await db.CalendarEvents.AnyAsync(p => p.Id == postId && p.CommunityId == communityId, ct))
             throw CompanyErrors.Forbidden();
         await dispatcher.DispatchPostsAsync(postId, TimeSpan.FromSeconds(5), ct);
-        return await mail.ProgressAsync(postId, ct) ?? new PostMailProgressDto(0, 0, 0, 0);
+        // Progress is about the email to all residents. What remains also counts the ones to people who are going.
+        var remaining = await db.OutboxMessages.CountAsync(m => m.PostId == postId && m.Status == OutboxStatus.Pending, ct);
+        return (await mail.ProgressAsync(postId, ct) ?? new PostMailProgressDto(0, 0, 0, 0)) with { Remaining = remaining };
     }
 
     // ── Announcements ────────────────────────────────────────────────────────
@@ -130,19 +132,23 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
         }, (post, author) => (post.AuthorName, post.AuthorRole) = author, Map, ct);
     }
 
-    public Task RemoveAnnouncementAsync(ClaimsPrincipal user, Guid communityId, Guid id, CancellationToken ct) =>
+    public Task<PostRemovedDto> RemoveAnnouncementAsync(ClaimsPrincipal user, Guid communityId, Guid id, CancellationToken ct) =>
         RemoveAsync(user, db.Announcements, communityId, id, ct);
 
     // ── Events ───────────────────────────────────────────────────────────────
 
     public async Task<EventDetailDto> GetEventAsync(Guid communityId, Guid id, CancellationToken ct) =>
-        Map(await FindAsync(db.CalendarEvents.AsNoTracking().Include(e => e.Rsvps), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct))
+        await WithGoingAsync(Map(await FindAsync(db.CalendarEvents.AsNoTracking(), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct)), ct)
             with { Emails = await mail.ProgressAsync(id, ct) };
 
-    public Task<EventDetailDto> SaveEventAsync(ClaimsPrincipal user, EventInput input, bool isNew, CancellationToken ct)
+    private async Task<EventDetailDto> WithGoingAsync(EventDetailDto e, CancellationToken ct) =>
+        e with { Going = await db.Going().CountAsync(r => r.EventId == e.Id, ct) };
+
+    public async Task<EventDetailDto> SaveEventAsync(ClaimsPrincipal user, EventInput input, bool isNew, CancellationToken ct)
     {
         var p = PostRules.Clean(input);
-        return SaveAsync(user, p, isNew, db.CalendarEvents.Include(e => e.Rsvps), (post, time, now) =>
+        var notified = 0;
+        var saved = await SaveAsync(user, p, isNew, db.CalendarEvents, (post, time, now) =>
         {
             var typed = time.Parse(p.StartsAt);
             // The form shows whole minutes, so the same minute means the start wasn't touched: keep what is stored.
@@ -159,10 +165,26 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             Set(changed, "description", p.Description!, post.Description ?? string.Empty, v => post.Description = v);
             Set(changed, "rsvpEnabled", p.RsvpEnabled, post.RsvpEnabled, v => post.RsvpEnabled = v);
             return changed;
-        }, (post, author) => post.AuthorName = author.Name, Map, ct);
+        }, (post, author) => post.AuthorName = author.Name, Map, ct,
+            async (post, changed, time, now) => notified = await mail.QueueForGoingAsync(post, changed, time, now, ct));
+        return await WithGoingAsync(saved, ct) with { Notified = notified };
     }
 
-    public Task RemoveEventAsync(ClaimsPrincipal user, Guid communityId, Guid id, CancellationToken ct) =>
+    /// <summary>One page of the people who are going, by name, each with their home in the community.</summary>
+    public async Task<GoingResponse> GoingAsync(Guid communityId, Guid id, int? askedLimit, int? askedOffset, CancellationToken ct)
+    {
+        await FindAsync(db.CalendarEvents.AsNoTracking(), communityId, id, ct);
+        var (limit, offset) = Paging.Normalize(askedLimit, askedOffset);
+        var people = db.Users.Where(u => db.Going().Any(r => r.EventId == id && r.UserId == u.Id));
+        var items = await people.OrderBy(u => u.FirstName + " " + u.LastName).ThenBy(u => u.Id).Skip(offset).Take(limit)
+            .Select(u => new GoingDto((u.FirstName + " " + u.LastName).Trim(), u.UserProperties
+                .Where(up => up.Property.CommunityId == communityId && up.Property.Status != PropertyStatuses.Retired)
+                .OrderBy(up => up.Property.Address).Select(up => up.Property.Address).First()))
+            .ToListAsync(ct);
+        return new GoingResponse(items, await people.CountAsync(ct), limit, offset);
+    }
+
+    public Task<PostRemovedDto> RemoveEventAsync(ClaimsPrincipal user, Guid communityId, Guid id, CancellationToken ct) =>
         RemoveAsync(user, db.CalendarEvents, communityId, id, ct);
 
     // ── Shared by both kinds ─────────────────────────────────────────────────
@@ -170,7 +192,7 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
     /// <param name="apply">Checks the input against the post as stored, sets its fields and returns the names of those that changed.</param>
     private async Task<TDto> SaveAsync<T, TDto>(ClaimsPrincipal user, PostInput p, bool isNew, IQueryable<T> posts,
         Func<T, CommunityTime, DateTimeOffset, List<string>> apply, Action<T, (string Name, string Role)> setAuthor,
-        Func<T, CommunityTime, TDto> map, CancellationToken ct) where T : class, IPost, new()
+        Func<T, CommunityTime, TDto> map, CancellationToken ct, Func<T, List<string>, CommunityTime, DateTimeOffset, Task>? tellPeople = null) where T : class, IPost, new()
     {
         if (!isNew && p.Version is null)
             throw CompanyErrors.Validation(new CompanyErrors.FieldError("version", "Send the version you opened."));
@@ -195,6 +217,7 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
                 throw Changed();
 
             var created = post is null;
+            var wasPublished = post is not null && IsPublished(post, now);
             post ??= new T { Id = newId, CommunityId = p.CommunityId, CreatedByUserId = actor };
             var changed = apply(post, time, now);
             if (!IsPublished(post, now))
@@ -228,6 +251,8 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             if (post.EmailedAt is not null)
                 await mail.RefreshAsync(post, time, ct);
             await mail.QueueAsync(post, time, now, ct);
+            if (wasPublished && tellPeople is not null)
+                await tellPeople(post, changed, time, now);
             await db.SaveChangesAsync(ct);
             CompanyLog.PostChange(logger, actor, p.CommunityId, post.Id, typeof(T).Name, created ? "Added" : "Changed",
                 created ? null : string.Join(",", changed), PostStatus.Of(post.PublishedAt, now), now);
@@ -235,16 +260,18 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
         }, ct);
     }
 
-    private async Task RemoveAsync<T>(ClaimsPrincipal user, IQueryable<T> posts, Guid communityId, Guid id, CancellationToken ct) where T : class, IPost =>
+    private async Task<PostRemovedDto> RemoveAsync<T>(ClaimsPrincipal user, IQueryable<T> posts, Guid communityId, Guid id, CancellationToken ct) where T : class, IPost =>
         await WriteAsync(user, communityId, async now =>
         {
             var post = await FindAsync(posts, communityId, id, ct);
             (post.RemovedAt, post.RemovedByUserId) = (now, HomeService.Actor(user));
             post.Version++;
             await mail.StopAsync(id, ct);
+            var notified = post is CalendarEvent e
+                ? await mail.QueueForGoingAsync(e, null, await CommunityTime.ForAsync(db, communityId, ct), now, ct) : 0;
             await db.SaveChangesAsync(ct);
             CompanyLog.PostChange(logger, HomeService.Actor(user), communityId, id, typeof(T).Name, "Removed", null, PostStatus.Of(post.PublishedAt, now), now);
-            return true;
+            return new PostRemovedDto(notified);
         }, ct);
 
     /// <summary>A post of this community that isn't removed. Any other id is refused like a community the caller can't reach.</summary>
@@ -305,6 +332,6 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
         a.Title, a.Body, a.Category.ToString(), a.Pinned, time.ToText(a.PublishedAt), a.PublishedAt, a.AuthorName, time.ZoneId, a.EmailResidents, a.EmailedCount);
 
     private EventDetailDto Map(CalendarEvent e, CommunityTime time) => new(e.Id, PostStatus.Of(e.PublishedAt, clock.GetUtcNow()), e.Version,
-        e.Title, time.ToText(e.EventDate)!, e.Category.ToString(), e.Location ?? string.Empty, e.Description ?? string.Empty, e.RsvpEnabled,
-        e.Rsvps.Count(r => r.Attending), time.ToText(e.PublishedAt), e.PublishedAt, e.AuthorName, time.ZoneId, e.EmailResidents, e.EmailedCount);
+        e.Title, time.ToText(e.EventDate)!, e.EventDate, e.Category.ToString(), e.Location ?? string.Empty, e.Description ?? string.Empty, e.RsvpEnabled,
+        0, time.ToText(e.PublishedAt), e.PublishedAt, e.AuthorName, time.ZoneId, e.EmailResidents, e.EmailedCount);
 }

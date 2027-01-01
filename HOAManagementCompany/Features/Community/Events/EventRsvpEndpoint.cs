@@ -11,7 +11,7 @@ public class EventRsvpEndpoint(ResidentAccess access, CommunityService community
     public override void Configure()
     {
         Post("/community/events/{id}/rsvp");
-        Description(x => x.WithName("RsvpEvent").WithTags("Community"));
+        Description(x => x.WithName("RsvpEvent").WithTags("Community").RequireRateLimiting("resident-writes"));
     }
 
     public override async Task HandleAsync(EventRsvpRequest req, CancellationToken ct)

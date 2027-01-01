@@ -32,10 +32,12 @@ describe('PostsService (040)', () => {
     void svc.save('c-1', 'event', 'e1', input);
     void svc.remove('c-1', 'announcement', 'a1');
     void svc.sendEmails('c-1', 'a1');
+    void svc.going('c-1', 'e1', 25);
     const sent = http.match(() => true).map(r => [r.request.method, r.request.url, r.request.body]);
     expect(sent).toEqual([
       ['GET', url('/options'), null], ['GET', url('/events/e%201'), null], ['POST', url('/announcements'), input],
       ['PUT', url('/events/e1'), input], ['DELETE', url('/announcements/a1'), null], ['POST', url('/a1/emails'), {}],
+      ['GET', url('/events/e1/going'), null],
     ]);
   });
 });
