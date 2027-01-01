@@ -53,6 +53,8 @@ test('a board member asks, reads the answer and opens the cited page', async ({ 
 test('the question box stays in reach on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await openSignedIn(page, '/app/board/home', BOARD_EMAIL, BOARD_PASSWORD);
+  // Leaving before the page has signed in loses the new refresh token, and the next page then asks to sign in.
+  await page.getByRole('heading', { level: 1 }).waitFor();
   await answerChat(page, 'D1');
   await page.goto('/app/board/ask');
   await expect(page.getByLabel('Your question')).toBeInViewport();
