@@ -59,7 +59,10 @@ public enum CommunityCapability
     AskDocuments,
 
     // 036: accept, reject and change rows of the responsibility list that answers use (board members only).
-    ConfirmResponsibilities
+    ConfirmResponsibilities,
+
+    // 038: the Homes section — list, add, edit, import, invite owners and retire.
+    ManageHomes
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

@@ -51,6 +51,13 @@ internal static class CompanyLog
             "ResidentLinkChange: Actor={ActorId} Community={CommunityId} Property={PropertyId} TargetUser={TargetUserId} Change={Change} Cause={Cause} At={UtcNow:o}",
             actorId, communityId, propertyId, targetUserId, change, cause, at));
 
+    // 038: field names only, never values. A home's address and owner are personal data.
+    public static void HomeChange(ILogger logger, string actorId, Guid communityId, Guid homeId, string change,
+        string? fields, DateTimeOffset at) =>
+        PendingEvents.Write(() => logger.LogInformation(
+            "HomeChange: Actor={ActorId} Community={CommunityId} Property={PropertyId} Change={Change} Fields={Fields} At={UtcNow:o}",
+            actorId, communityId, homeId, change, fields, at));
+
     public static void AutopayCancelled(ILogger logger, string actorId, Guid propertyId, Guid recurringId,
         string reason, string? cause, DateTimeOffset at) =>
         PendingEvents.Write(() => logger.LogInformation(

@@ -1,0 +1,249 @@
+using System.Linq.Expressions;
+using System.Security.Claims;
+using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Auth;
+using HOAManagementCompany.Features.Company;
+using HOAManagementCompany.Features.Payments.Ledger;
+using HOAManagementCompany.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace HOAManagementCompany.Features.Board.Homes;
+
+public static class HomeAccess
+{
+    public const string HasAccess = "HasAccess";
+    public const string Invited = "Invited";
+    public const string InvitationExpired = "InvitationExpired";
+    public const string NoResident = "NoResident";
+}
+
+public sealed record HomeDto(
+    Guid HomeId, string AccountNumber, string Address, string City, string State, string Zip, string OwnerName, string? SecondOwner,
+    string? OwnerEmail, decimal MonthlyDues, int DueDay, bool Retired, string Access);
+
+public sealed record HomeCounts(int Current, int NoResident, int Invited, int Retired);
+
+public sealed record HomesResponse(
+    IReadOnlyList<HomeDto> Items, int Total, int Limit, int Offset, HomeCounts Counts, bool CanWrite);
+
+public sealed record HomeDetailDto(HomeDto Home, bool CanWrite, decimal? Balance, bool Autopay, int OpenInvitations);
+
+// <!-- REPOWISE:START domain=homes -->
+// Homes of one community (038): list, read, add and edit. The caller has authorized the request; a
+// write decides again under the community lock, which also serializes the "already a home" check
+// (FR-004), so two requests can't both add an address. Every query is scoped by CommunityId.
+// <!-- REPOWISE:END -->
+public sealed class HomeService(
+    ApplicationDbContext db, ICommunityScopeResolver scope, LedgerService ledger, TimeProvider clock, ILogger<HomeService> logger)
+{
+    /// <summary>A home with what decides its resident access. EF translates each member to a subquery.</summary>
+    private sealed class Row
+    {
+        public required Domain.Entities.Property Home { get; init; }
+        public Owner? Owner { get; init; }
+        public bool HasResident { get; init; }
+        public bool Invited { get; init; }
+        public bool Expired { get; init; }
+    }
+
+    private static readonly Expression<Func<Row, bool>> Current = r => r.Home.Status != PropertyStatuses.Retired;
+    private static readonly Expression<Func<Row, bool>> Retired = r => r.Home.Status == PropertyStatuses.Retired;
+    private static readonly Expression<Func<Row, bool>> NoResident =
+        r => r.Home.Status != PropertyStatuses.Retired && !r.HasResident && !r.Invited;
+    private static readonly Expression<Func<Row, bool>> Invited =
+        r => r.Home.Status != PropertyStatuses.Retired && !r.HasResident && r.Invited;
+
+    public async Task<HomesResponse> ListAsync(HomesQuery q, bool canWrite, CancellationToken ct)
+    {
+        var search = string.IsNullOrWhiteSpace(q.Search) ? null : q.Search.Trim().ToLowerInvariant();
+        if (search is { Length: > 100 })
+            throw CompanyErrors.Validation(new CompanyErrors.FieldError("search", "Search can be at most 100 characters."));
+        var filter = q.Filter switch
+        {
+            null or "" or "current" => Current,
+            "noResident" => NoResident,
+            "invited" => Invited,
+            "retired" => Retired,
+            _ => throw CompanyErrors.Validation(new CompanyErrors.FieldError("filter", "filter must be current, noResident, invited or retired.")),
+        };
+        if (q.Sort is not (null or "" or "address" or "owner"))
+            throw CompanyErrors.Validation(new CompanyErrors.FieldError("sort", "sort must be address or owner."));
+        if (q.Dir is not (null or "" or "asc" or "desc"))
+            throw CompanyErrors.Validation(new CompanyErrors.FieldError("dir", "dir must be asc or desc."));
+        var (limit, offset) = Paging.Normalize(q.Limit, q.Offset);
+
+        var rows = Rows(q.CommunityId);
+        // The counts ignore the search and the filter, so the filters always show the whole community.
+        var counts = new HomeCounts(await rows.CountAsync(Current, ct), await rows.CountAsync(NoResident, ct),
+            await rows.CountAsync(Invited, ct), await rows.CountAsync(Retired, ct));
+
+        var matches = rows.Where(filter);
+        if (search is not null)
+            matches = matches.Where(r => r.Home.Address.ToLower().Contains(search)
+                || (r.Owner!.FirstName + " " + r.Owner.LastName).ToLower().Contains(search)
+                || r.Owner.OwnerName2!.ToLower().Contains(search)
+                || r.Owner.Email.ToLower().Contains(search));
+        Expression<Func<Row, string>> key = q.Sort == "owner"
+            ? r => EF.Functions.Collate(r.Owner!.FirstName + " " + r.Owner.LastName, "natural_sort")
+            : r => EF.Functions.Collate(r.Home.Address, "natural_sort");
+        var ordered = q.Dir == "desc" ? matches.OrderByDescending(key) : matches.OrderBy(key);
+        var total = await matches.CountAsync(ct);
+        var page = await ordered.ThenBy(r => r.Home.Id).Skip(offset).Take(limit).ToListAsync(ct);
+        return new HomesResponse(page.Select(Map).ToList(), total, limit, offset, counts, canWrite);
+    }
+
+    /// <summary>Null when it isn't a home of this community.</summary>
+    public async Task<HomeDetailDto?> DetailAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, CancellationToken ct)
+    {
+        if (await Rows(communityId).FirstOrDefaultAsync(r => r.Home.Id == homeId, ct) is not { } row)
+            return null;
+        // 030 FR-003: a Company Administrator holds no association financial data, so no balance.
+        var balance = await scope.CanAccessAsync(user, communityId, CommunityCapability.ViewAssociationData, ct)
+            ? await ledger.GetCurrentBalanceAsync(homeId, ct)
+            : (decimal?)null;
+        var canWrite = await scope.DecideAsync(user, communityId, CommunityCapability.ManageHomes, ScopeOperation.Write, ct) == ScopeDecision.Allowed;
+        var now = clock.GetUtcNow();
+        return new HomeDetailDto(Map(row), canWrite, balance,
+            await db.RecurringPayments.AnyAsync(r => r.PropertyId == homeId && r.Status == "active", ct),
+            await OpenInvitations(now).CountAsync(i => i.PropertyId == homeId, ct));
+    }
+
+    public async Task<HomeDto> AddAsync(ClaimsPrincipal user, Guid communityId, HomeFields input, CancellationToken ct)
+    {
+        var fields = HomeRules.Clean(input);
+        Refuse(HomeRules.Check(fields));
+        var home = await WriteAsync(user, communityId, async now =>
+        {
+            await RequireFreeAddressAsync(communityId, fields.Address!, fields.Zip!, except: null, ct);
+            var home = HomeRules.NewHome(communityId, fields, now);
+            db.Properties.Add(home);
+            await db.SaveChangesAsync(ct);
+            CompanyLog.HomeChange(logger, Actor(user), communityId, home.Id, "Added", null, now);
+            return home;
+        }, ct);
+        return Map(new Row { Home = home, Owner = home.Owner });
+    }
+
+    public async Task<HomeDto> EditAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, HomeFields input, CancellationToken ct)
+    {
+        var fields = HomeRules.Clean(input);
+        Refuse(HomeRules.Check(fields, edit: true));
+        await WriteAsync(user, communityId, async now =>
+        {
+            var home = await db.Properties.Include(p => p.Owner)
+                           .FirstOrDefaultAsync(p => p.Id == homeId && p.CommunityId == communityId, ct)
+                       ?? throw CompanyErrors.Forbidden();
+            if (fields.Address is not null || fields.Zip is not null)
+                await RequireFreeAddressAsync(communityId, fields.Address ?? home.Address, fields.Zip ?? home.Zip, homeId, ct);
+
+            var changed = Apply(home, fields, now);
+            if (changed.Count > 0)
+            {
+                await db.SaveChangesAsync(ct);
+                CompanyLog.HomeChange(logger, Actor(user), communityId, homeId, "Edited", string.Join(",", changed), now);
+            }
+            return changed.Count;
+        }, ct);
+        return Map(await Rows(communityId).FirstAsync(r => r.Home.Id == homeId, ct));
+    }
+
+    /// <summary>Applies the fields that were sent and differ. Returns their names.</summary>
+    private List<string> Apply(Domain.Entities.Property home, HomeFields f, DateTimeOffset now)
+    {
+        var changed = new List<string>();
+        void Set<T>(string name, T? next, T current, Action<T> apply)
+        {
+            if (next is null || EqualityComparer<T>.Default.Equals(next, current)) return;
+            apply(next);
+            changed.Add(name);
+        }
+
+        Set("address", f.Address, home.Address, v => home.Address = v);
+        Set("city", f.City, home.City, v => home.City = v);
+        Set("state", f.State, home.State, v => home.State = v);
+        Set("zip", f.Zip, home.Zip, v => home.Zip = v);
+        if (f.MonthlyDues is { } dues && dues != home.MonthlyAssessment)
+        {
+            home.MonthlyAssessment = dues;
+            home.AnnualAssessment = dues * 12;
+            changed.Add("monthlyDues");
+        }
+        if (f.DueDay is { } day && day != home.AssessmentDueDay)
+        {
+            home.AssessmentDueDay = day;
+            changed.Add("dueDay");
+        }
+
+        // Homes from before 038 may have no owner. The form always sends a name, so one is made then.
+        if (home.Owner is null && f.OwnerName is null)
+            return changed;
+        if (home.Owner is null)
+            db.Owners.Add(home.Owner = new Owner { Id = Guid.NewGuid(), PropertyId = home.Id });
+        var owner = home.Owner;
+        var before = changed.Count;
+        Set("ownerName", f.OwnerName, HomeRules.OwnerName(owner.FirstName, owner.LastName),
+            v => (owner.FirstName, owner.LastName) = HomeRules.SplitOwner(v));
+        Set("secondOwner", f.SecondOwner, owner.OwnerName2 ?? string.Empty, v => owner.OwnerName2 = HomeRules.NullIfEmpty(v));
+        Set("ownerEmail", f.OwnerEmail, owner.Email, v => owner.Email = v);
+        if (changed.Count > before)
+            owner.UpdatedAt = now;
+        return changed;
+    }
+
+    private async Task<T> WriteAsync<T>(ClaimsPrincipal user, Guid communityId, Func<DateTimeOffset, Task<T>> body, CancellationToken ct) =>
+        await CommunityLocks.RunAsync(db, communityId, async () =>
+        {
+            // A revoke or an archive that committed while this request waited for the lock wins.
+            if (BoardHttp.RefusalFor(await scope.DecideAsync(user, communityId, CommunityCapability.ManageHomes, ScopeOperation.Write, ct)) is { } refusal)
+                throw refusal;
+            return await body(clock.GetUtcNow());
+        }, ct);
+
+    private async Task RequireFreeAddressAsync(Guid communityId, string address, string zip, Guid? except, CancellationToken ct)
+    {
+        var key = HomeRules.AddressKey(address, zip);
+        var homes = await db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId && p.Id != except)
+            .Select(p => new { p.Address, p.Zip, p.Status }).ToListAsync(ct);
+        if (homes.FirstOrDefault(h => HomeRules.AddressKey(h.Address, h.Zip) == key) is not { } taken)
+            return;
+        var community = await db.Communities.Where(c => c.Id == communityId).Select(c => c.CommunityName).FirstAsync(ct);
+        throw new DomainException("HOME_EXISTS", taken.Status == PropertyStatuses.Retired
+            ? $"{taken.Address} is a retired home in {community}. Bring it back instead."
+            : $"{taken.Address} is already a home in {community}.", StatusCodes.Status409Conflict);
+    }
+
+    private IQueryable<Row> Rows(Guid communityId)
+    {
+        var now = clock.GetUtcNow();
+        return db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId).Select(p => new Row
+        {
+            Home = p,
+            Owner = p.Owner,
+            HasResident = p.UserProperties.Any(),
+            Invited = db.Invitations.Any(i => i.PropertyId == p.Id && i.Kind == InvitationKind.Residency
+                && (i.State == InvitationState.Scheduled || (i.State == InvitationState.Pending && i.ExpiresAt > now))),
+            Expired = db.Invitations.Any(i => i.PropertyId == p.Id && i.Kind == InvitationKind.Residency
+                && i.State == InvitationState.Pending && i.ExpiresAt <= now),
+        });
+    }
+
+    private IQueryable<Invitation> OpenInvitations(DateTimeOffset now) => db.Invitations.Where(i => i.Kind == InvitationKind.Residency
+        && (i.State == InvitationState.Scheduled || (i.State == InvitationState.Pending && i.ExpiresAt > now)));
+
+    private static HomeDto Map(Row r) => new(r.Home.Id, r.Home.AccountNumber, r.Home.Address, r.Home.City, r.Home.State, r.Home.Zip,
+        r.Owner is null ? string.Empty : HomeRules.OwnerName(r.Owner.FirstName, r.Owner.LastName),
+        HomeRules.NullIfEmpty(r.Owner?.OwnerName2), HomeRules.NullIfEmpty(r.Owner?.Email),
+        r.Home.MonthlyAssessment, r.Home.AssessmentDueDay, r.Home.Status == PropertyStatuses.Retired,
+        r.HasResident ? HomeAccess.HasAccess : r.Invited ? HomeAccess.Invited : r.Expired ? HomeAccess.InvitationExpired : HomeAccess.NoResident);
+
+    private static void Refuse(IEnumerable<CompanyErrors.FieldError> errors)
+    {
+        var problems = errors.ToArray();
+        if (problems.Length > 0)
+            throw CompanyErrors.Validation(problems);
+    }
+
+    internal static string Actor(ClaimsPrincipal user) =>
+        user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")!.Value;
+}

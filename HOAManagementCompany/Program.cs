@@ -580,6 +580,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Company.ICompanyContext
     HOAManagementCompany.Features.Company.CompanyContext>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Company.CompanyEmailRenderer>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Residents.ResidentRemovalService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Board.Homes.HomeService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Residents.ResidentAccess>();
 
 // ── Document knowledge base (033-document-knowledge) ──────────────────────
