@@ -7,7 +7,6 @@ export default kit => {
     importReview, link, list, loadError, loading, muted, noMatch, pill, plainTable, settings } = kit;
 
   const MANAGER = 'Community Manager';
-  const brand = '<div class="shell__logo"><span class="logo-mark"></span><span class="hand" style="font-size:22px;font-weight:700">NekoHOA</span></div>';
   const primary = (label, name) => button(label, { kind: 'primary', name });
   /** The four states of a page that loads data. Pass `none` when the page can be empty. */
   const loads = (noun, none) => [
@@ -40,21 +39,7 @@ export default kit => {
     // M06: drawn in specs/040-community-publishing/design/screens.mjs
 
     // M07: drawn in specs/041-violations-management/design/screens.mjs
-    // M08
-    () => ({ file: 'forgot-password', title: 'Forgot your password', area: 'public', role: 'Anyone, signed out',
-      main: `<div class="card">${brand}<h1 class="page-title">Forgot your password?</h1><p>Enter the email you sign in with. We'll send you a link to choose a new password.</p>${form({ submit: 'Send the link', cancel: '', fields: [field('Email', { type: 'email', value: 'maya@example.com', wide: true })] })}<p>${link('Back to sign in')}</p></div>`,
-      states: [['sent', 'Sent (the same answer for every email)', `${alert('If maya@example.com has an account, a link is on its way. It works for 1 hour.', 'success')}<p>No email? Check your spam folder, or ${link('try again')}.</p>`],
-        ['invalid', 'Something to fix', form({ submit: 'Send the link', cancel: '', errors: ['Enter a valid email address.'], fields: [field('Email', { type: 'email', value: 'maya@', wide: true, error: 'Enter a valid email address.' })] })],
-        ['refused', 'Too many requests', alert('Too many requests. Wait a few minutes, then try again.')]] }),
-    () => ({ file: 'reset-password', title: 'Choose a new password', area: 'public', role: 'Anyone with a link that works',
-      main: `<div class="card">${brand}<h1 class="page-title">Choose a new password</h1>${form({ submit: 'Save new password', cancel: '', fields: [field('New password', { type: 'password', wide: true, help: 'At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol.' }), field('New password again', { type: 'password', wide: true })] })}<p class="muted">You'll need to sign in again on every device.</p></div>`,
-      states: [['saved', 'Saved', `${alert('Your password was changed.', 'success')}${primary('Sign in')}`],
-        ['invalid', 'Something to fix', form({ submit: 'Save new password', cancel: '', errors: ["The passwords don't match."], fields: [field('New password again', { type: 'password', wide: true, error: "The passwords don't match." })] })],
-        ['refused', "The link doesn't work", `<h3 class="section-title">This link doesn't work any more</h3><p>It was already used, or it is more than 1 hour old.</p>${primary('Send me a new link')}`]] }),
-    () => ({ file: 'change-password', title: 'Change your password', area: 'resident', nav: '', role: 'Everyone who is signed in',
-      main: `${header('Password', { intro: 'You sign in as maya@example.com.' })}${card('Change your password', form({ submit: 'Change password', cancel: '', fields: [field('Current password', { type: 'password', wide: true }), field('New password', { type: 'password', wide: true, help: 'At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol.' }), field('New password again', { type: 'password', wide: true })] }) + muted("You'll stay signed in here and be signed out everywhere else."))}`,
-      states: [['saved', 'Saved', alert('Your password was changed. Other devices were signed out.', 'success')],
-        ['invalid', 'Something to fix', form({ submit: 'Change password', cancel: '', errors: ["That isn't your current password."], fields: [field('Current password', { type: 'password', wide: true, error: "That isn't your current password." })] })]] }),
+    // M08: drawn in specs/042-account-recovery/design/screens.mjs
 
     // M09
     () => ({ file: 'notification-settings', title: 'Notification settings', area: 'resident', nav: '', role: 'Everyone who is signed in; each person sees the groups for their roles',
