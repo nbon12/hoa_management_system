@@ -125,15 +125,36 @@ describe('authInterceptor', () => {
     expect(status).toBe(401);
   });
 
-  it('does not try to refresh for failed /auth/ requests themselves', () => {
-    let status = 0;
-    client.post(`${API}/auth/login`, {}).subscribe({ error: e => (status = e.status) });
+  for (const path of ['login', 'logout', 'register', 'verify-email/confirm']) {
+    it(`does not try to refresh for a failed /auth/${path}`, () => {
+      let status = 0;
+      client.post(`${API}/auth/${path}`, {}).subscribe({ error: e => (status = e.status) });
 
-    http.expectOne(`${API}/auth/login`).flush({}, { status: 401, statusText: 'Unauthorized' });
+      http.expectOne(`${API}/auth/${path}`).flush({}, { status: 401, statusText: 'Unauthorized' });
 
-    http.expectNone(REFRESH_URL);
-    expect(status).toBe(401);
-  });
+      http.expectNone(REFRESH_URL);
+      expect(status).toBe(401);
+    });
+  }
+
+  // 042: another tab changed the password, which ends this tab's access token early.
+  for (const path of ['switch-property', 'board-mode']) {
+    it(`renews the session for /auth/${path} and sends it again`, async () => {
+      tokens.setAccessToken('ended');
+      let done = false;
+      client.post(`${API}/auth/${path}`, { a: 1 }).subscribe(() => (done = true));
+      http.expectOne(`${API}/auth/${path}`).flush({}, { status: 401, statusText: 'Unauthorized' });
+
+      const [refresh] = await takeRequests(http, REFRESH_URL);
+      refresh.flush(SESSION);
+
+      const [retry] = await takeRequests(http, `${API}/auth/${path}`);
+      expect(retry.request.headers.get('Authorization')).toBe(`Bearer ${SESSION.token}`);
+      expect(retry.request.body).toEqual({ a: 1 });
+      retry.flush({});
+      expect(done).toBeTrue();
+    });
+  }
 });
 
 @Component({ standalone: true, template: '' })

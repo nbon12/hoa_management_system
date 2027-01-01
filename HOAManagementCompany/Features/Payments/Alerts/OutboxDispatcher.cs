@@ -27,6 +27,12 @@ public sealed class OutboxDispatcher(
     /// <summary>How often mail about a post is tried while the provider doesn't take it. It goes to hundreds, so an outage must not lose it.</summary>
     private const int PostAttempts = 5;
 
+    /// <summary>042: the notice that an account's password or sign-in address was changed, which tells an owner of a break-in.</summary>
+    public const string AccountNotice = "account_notice";
+
+    /// <summary>Once when it happens, and then once an hour. See <see cref="DispatchAccountNoticesAsync"/>.</summary>
+    private const int NoticeAttempts = 24;
+
     /// <summary>
     /// Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered. Leaves out mail about
     /// announcements and events (040 FR-011): hundreds of them would hold up a receipt, and the request that waits for this.
@@ -34,7 +40,7 @@ public sealed class OutboxDispatcher(
     public async Task<int> DispatchPendingAsync(CancellationToken ct = default)
     {
         var pending = await db.OutboxMessages
-            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null)
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null && m.Kind != AccountNotice)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
             .Select(m => m.Id)
@@ -51,6 +57,26 @@ public sealed class OutboxDispatcher(
 
         return delivered;
     }
+
+    /// <summary>
+    /// 042 FR-011: tries the account notices that haven't gone out. Only the hourly sweep calls this, so that an
+    /// outage is waited out for a day, and not for as long as it takes a few webhooks to use up the tries.
+    /// </summary>
+    public async Task<int> DispatchAccountNoticesAsync(CancellationToken ct = default)
+    {
+        var waiting = await db.OutboxMessages.Where(m => m.Status == OutboxStatus.Pending && m.Kind == AccountNotice)
+            .OrderBy(m => m.CreatedAt).Take(BatchSize).Select(m => m.Id).ToListAsync(ct);
+        var delivered = 0;
+        foreach (var id in waiting)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (await DispatchOneAsync(id) is { Success: true }) delivered++;
+        }
+        return delivered;
+    }
+
+    /// <summary>Sends one row, unless it was sent or is being sent.</summary>
+    public Task DispatchAsync(Guid id) => DispatchOneAsync(id);
 
     /// <summary>
     /// Sends the pending rows of one payment and nobody else's, for a caller the resident is waiting on.
@@ -131,7 +157,9 @@ public sealed class OutboxDispatcher(
             msg.SentAt = DateTimeOffset.UtcNow;
             msg.LastError = null;
         }
-        else if (result.NotAccepted && msg.PostId is not null && msg.Attempts < PostAttempts)
+        else if (result.NotAccepted && msg.PostId is not null && msg.Attempts < PostAttempts
+                 // Also when it may have arrived after all: a second copy does no harm, and none might.
+                 || msg.Kind == AccountNotice && msg.Attempts < NoticeAttempts)
         {
             msg.LastError = Truncate(result.Error ?? "not accepted");   // Stays Pending.
         }
@@ -175,7 +203,7 @@ public sealed class OutboxDispatcher(
 
         try
         {
-            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null }, ct);
+            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null || msg.Kind == AccountNotice }, ct);
         }
         catch (Exception ex)
         {

@@ -241,6 +241,7 @@ public abstract class CompanyTestBase(TestDatabaseFixture fixture) : BoardTestBa
             new(JwtRegisteredClaimNames.Sub, userId),
             new(JwtRegisteredClaimNames.Email, EmailOf(userId)),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            Services.SessionStampClaim(userId),
         };
         if (propertyId is { } p) claims.Add(new Claim("propertyId", p.ToString()));
         if (communityId is { } c) claims.Add(new Claim("communityId", c.ToString()));

@@ -25,7 +25,7 @@ public class SwitchPropertyEndpoint(
 
         try
         {
-            var result = await authService.SwitchPropertyAsync(userId, req.PropertyId, ct);
+            var result = await authService.SwitchPropertyAsync(userId, User.FindFirst(SessionStamp.Claim)?.Value, req.PropertyId, ct);
             RefreshCookie.Append(HttpContext, result.RefreshToken, cookieOptions.Value,
                 config.GetValue("Jwt:RefreshTokenExpiryDays", 30));
             await SendOkAsync(result.Response, ct);

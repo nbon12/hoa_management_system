@@ -51,6 +51,34 @@ Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [
 
 ---
 
+## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#492](https://github.com/nbon12/hoa_management_system/pull/492)
+
+Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438). Contract: [account-recovery.md](../specs/042-account-recovery/contracts/account-recovery.md).
+
+**Behavior and contract changes**
+
+- `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 3 seconds. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
+- Changing or resetting a password ends every other session at its next request, disconnects AI apps and voids open links.
+- The Owner page asks for the current password to change the email address, and the old address is told when the sign-in moves. `POST /property/owner/email/confirm` takes `currentPassword`.
+- The app renews an ended session for the signed-in routes under `/auth` too, such as switching homes. `POST /auth/logout` works without a live access token.
+
+**Overturned assumptions**
+
+- **An access token no longer works until it expires.** It has a claim, `sst`, that ties it to the account's password (`SessionStamp`), and each signed-in request looks the account up once to compare it. A token without the claim is refused, so every browser renews its session once after this release, without signing in again.
+- A test that makes its own access token needs the claim: `Services.SessionStampClaim(userId)` in `HOAManagementCompany.Tests/Fixtures/TestSessions.cs`. The account has to exist.
+
+**Shared pieces to reuse**
+
+- Replace a password only through `PasswordService`, which ends the sessions in the same transaction. `RequireCurrentAsync` asks for the current one, with the sign-in lock.
+- `AccountNotices` queues a security email that is tried every hour for a day.
+- End-to-end tests read the newest link as `resetLink` from `GET /e2e/auth-codes`.
+
+**Migration**
+
+- `AddAccountRecovery`: new `PasswordResets`, and `SessionStamp` on `RefreshTokens`.
+
+---
+
 ## 2027-01-01 · Dues and charges, part 4: screens for balances and a home's ledger (039) · [#489](https://github.com/nbon12/hoa_management_system/pull/489)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Design: [screens.mjs](../specs/039-assessments-and-charges/design/screens.mjs).
