@@ -12,8 +12,9 @@ Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://githu
 
 **Behavior and contract changes**
 
-- `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 1 second. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
+- `POST /account/password-reset/request`, `/account/password-reset/check` and `/account/password-reset`: a link by email that works once, for 1 hour. The answer to a request is the same for every address and comes after 3 seconds. `POST /account/password` changes the password of the person who is signed in. Nothing in the app links to them yet.
 - Changing or resetting a password ends every other session at its next request, disconnects AI apps and voids open links.
+- The app renews an ended session for the signed-in routes under `/auth` too, such as switching homes. `POST /auth/logout` works without a live access token.
 
 **Overturned assumptions**
 

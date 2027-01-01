@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -29,40 +28,20 @@ public class PasswordResetTests(TestDatabaseFixture fixture) : AccountRecoveryTe
         Assert.Equal(HttpStatusCode.OK, (await CheckAsync(token)).StatusCode);
     }
 
-    // US1-AS3, FR-002, SC-002 and the edge case of an email that can't be delivered
-    [Theory]
-    [InlineData("fast")]
-    [InlineData("slow")]
-    [InlineData("failing")]
-    public async Task AKnownAndAnUnknownEmail_GetTheSameAnswer_AfterTheSameTime(string provider)
+    // FR-003: a link belongs to the address it was sent to.
+    [Fact]
+    public async Task ALinkSentToAnOldAddress_DoesntWork_OnceThePersonSignsInWithAnother()
     {
         var user = await NewAccountAsync();
-        var stranger = $"nobody-{Guid.NewGuid():N}@example.com";
-        Email.SendDelay = provider == "slow" ? TimeSpan.FromSeconds(4) : TimeSpan.Zero;
-        Email.RejectSends = provider == "failing";
-        await Client.PostAsJsonAsync(Requests, new { email = $"warm-up-{Guid.NewGuid():N}@example.com" });
+        var token = await NewLinkAsync(user);
+        var moved = $"moved-{Guid.NewGuid():N}@example.com";
+        await WithDbAsync(db => db.Users.Where(u => u.Id == user).ExecuteUpdateAsync(s => s
+            .SetProperty(u => u.Email, moved).SetProperty(u => u.NormalizedEmail, moved.ToUpperInvariant())));
 
-        async Task<(HttpStatusCode, string, TimeSpan)> AskAsync(string email)
-        {
-            var watch = Stopwatch.StartNew();
-            // Done once the declared length is in, as over a real connection. The test server itself
-            // would wait for the whole request.
-            using var request = new HttpRequestMessage(HttpMethod.Post, Requests) { Content = JsonContent.Create(new { email }) };
-            var res = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-            var body = new byte[res.Content.Headers.ContentLength!.Value];
-            await (await res.Content.ReadAsStreamAsync()).ReadExactlyAsync(body);
-            return (res.StatusCode, Encoding.UTF8.GetString(body), watch.Elapsed);
-        }
-        var (knownStatus, knownBody, knownTime) = await AskAsync(EmailOf(user));
-        var (strangerStatus, strangerBody, strangerTime) = await AskAsync(stranger);
+        await AssertRefusedAsync(await CheckAsync(token), HttpStatusCode.NotFound, "RESET_LINK_INVALID");
+        await AssertRefusedAsync(await ResetAsync(token), HttpStatusCode.NotFound, "RESET_LINK_INVALID");
 
-        Assert.Equal(HttpStatusCode.Accepted, knownStatus);
-        Assert.Equal(knownStatus, strangerStatus);
-        Assert.Equal("""{"status":"if_eligible_a_link_was_sent"}""", knownBody);
-        Assert.Equal(knownBody, strangerBody);
-        Assert.All([knownTime, strangerTime], t => Assert.InRange(t.TotalSeconds, 0.95, 3));
-        Assert.Empty(MailTo(stranger));
-        Assert.Equal(1, await WithDbAsync(db => db.PasswordResets.CountAsync(r => r.UserId == user)));
+        Assert.Equal(HttpStatusCode.OK, (await Client.PostAsJsonAsync("/api/v1/auth/login", new { email = moved, password = Password })).StatusCode);
     }
 
     // US1-AS4
@@ -228,5 +207,55 @@ public class PasswordResetTests(TestDatabaseFixture fixture) : AccountRecoveryTe
         Assert.Contains(user, logs);
         Assert.All([token, AuthCrypto.Hash(token), NewPassword, EmailOf(user), "stranger-042@example.com"], secret => Assert.DoesNotContain(secret, logs));
         Assert.Equal(AuthCrypto.Hash(token), (await StoredLinkAsync(token)).TokenHash);
+    }
+}
+
+/// <summary>042 US1-AS3, FR-002, SC-002, with the timing of the real app.</summary>
+public class PasswordLinkAnswerTests(TestDatabaseFixture fixture) : AccountRecoveryTestBase(fixture)
+{
+    protected override PasswordTiming Timing => PasswordTiming.Default;
+
+    [Theory]
+    [InlineData("fast")]
+    [InlineData("slow")]
+    [InlineData("failing")]
+    public async Task AKnownAndAnUnknownEmail_GetTheSameAnswer_AfterTheSameTime(string provider)
+    {
+        var user = await NewAccountAsync();
+        var stranger = $"nobody-{Guid.NewGuid():N}@example.com";
+        Email.SendDelay = provider == "slow" ? TimeSpan.FromSeconds(20) : TimeSpan.Zero;
+        Email.RejectSends = provider == "failing";
+
+        async Task<(HttpStatusCode, string, TimeSpan)> AskAsync(string email)
+        {
+            var watch = Stopwatch.StartNew();
+            var res = await Client.PostAsJsonAsync(Requests, new { email });
+            return (res.StatusCode, await res.Content.ReadAsStringAsync(), watch.Elapsed);
+        }
+        var (strangerStatus, strangerBody, strangerTime) = await AskAsync(stranger);
+        var (knownStatus, knownBody, knownTime) = await AskAsync(EmailOf(user));
+
+        Assert.Equal(HttpStatusCode.Accepted, knownStatus);
+        Assert.Equal(knownStatus, strangerStatus);
+        Assert.Equal("""{"status":"if_eligible_a_link_was_sent"}""", knownBody);
+        Assert.Equal(knownBody, strangerBody);
+        Assert.All([knownTime, strangerTime], t => Assert.InRange(t.TotalSeconds, 2.95, 6));
+        Assert.Empty(MailTo(stranger));
+        Assert.Equal(provider == "fast" ? 1 : 0, MailTo(EmailOf(user)).Count);
+        Assert.Equal(1, await WithDbAsync(db => db.PasswordResets.CountAsync(r => r.UserId == user)));
+    }
+
+    // FR-010: the new session is only in the answer, so a slow mail service must not hold it back.
+    [Fact]
+    public async Task ASlowMailService_DoesntHoldBackTheNewSession()
+    {
+        var browser = await SignInAsync(await NewAccountAsync());
+        Email.SendDelay = TimeSpan.FromSeconds(20);
+
+        var watch = Stopwatch.StartNew();
+        var renewed = await BrowserAsync(await ChangeAsync(browser));
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 10);
+        await AssertSignedInAsync(renewed);
     }
 }

@@ -71,7 +71,7 @@ import { landingTargetFor } from '../../core/services/landing';
             </button>
 
             <div style="display:flex;justify-content:space-between;font-size:12px;">
-              <a class="link" routerLink="/forgot-password">Forgot password</a>
+              <span class="link">Forgot password</span>
               <a class="link" routerLink="/login/quick-pay">Quick pay (no login)</a>
             </div>
 

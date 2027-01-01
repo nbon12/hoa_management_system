@@ -18,6 +18,11 @@ import { environment } from '../../../environments/environment';
 // re-reads /auth/me and moves the person on, once, while the original error still reaches the caller.
 // 030 US3-S9: a 409 COMMUNITY_ARCHIVED is reported, so a resident page shows the archived notice.
 // <!-- REPOWISE:END -->
+// 042: a password change ends access tokens early, so switching homes or modes can meet one too. These
+// have no session to renew, and sign-out drops the one there is.
+const NEVER_RENEWED = ['login', 'logout', 'refresh', 'register', 'verify-email/request', 'verify-email/confirm']
+  .map(path => `${environment.apiBaseUrl}/auth/${path}`);
+
 export const authInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, next: HttpHandlerFn) => {
   const tokens = inject(TokenService);
   const session = inject(SessionRefreshService);
@@ -34,7 +39,7 @@ export const authInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, ne
 
   return next(outReq).pipe(
     catchError((err: HttpErrorResponse) => {
-      if (err.status === 401 && isApiRequest && !req.url.includes('/auth/')) {
+      if (err.status === 401 && isApiRequest && !NEVER_RENEWED.includes(req.url)) {
         return from(session.refresh()).pipe(
           switchMap(newToken =>
             newToken ? next(addBearer(req, newToken)) : throwError(() => err))
