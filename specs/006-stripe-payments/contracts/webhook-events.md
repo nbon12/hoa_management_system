@@ -108,7 +108,7 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 
 ## Event Detail: charge.dispute.created
 
-**Stripe object**: `Dispute` (resolve transaction by `dispute.charge`)
+**Stripe object**: `Dispute` (resolve transaction by `dispute.charge`; if none exists and the PaymentIntent is an auto-pay charge, the event waits for the sweep, as for `charge.refunded`)
 
 **Steps**: set `Status = Disputed`; write a compensating `Chargeback` reversal `LedgerEntry`
 restoring the balance (funds held by Stripe) (FR-014a). Mark inbox `Processed`.

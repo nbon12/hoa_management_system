@@ -23,12 +23,23 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
 {
     private const string SchedulerSecret = "test-scheduler-secret";
 
+    private readonly TestClock _clock = new();
+    private DateTimeOffset? _runAt;
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        base.ConfigureTestServices(services);
+        services.AddSingleton<TimeProvider>(_clock);
+    }
+
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage res) =>
         JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
 
     private HttpRequestMessage RunDrafts(string date, string? secret = SchedulerSecret)
     {
         BackdateSchedules();
+        // The job runs on the day it is run for, unless a test says otherwise.
+        _clock.UtcNow = _runAt ?? new DateTimeOffset(DateOnly.Parse(date).ToDateTime(new TimeOnly(14, 41)), TimeSpan.Zero);
         var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/jobs/run-drafts?date={date}");
         if (secret is not null) req.Headers.Add("X-Scheduler-Secret", secret);
         return req;
@@ -202,6 +213,22 @@ public class RecurringNoticeTests(TestDatabaseFixture fixture) : AlertTestBase(f
         }
 
         Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 21, 2026"));
+    }
+
+    // Running the job by hand for a missed day, weeks later, must not announce a draft that is already past.
+    [Fact]
+    public async Task VariableNotice_LateRunForAMissedDay_SaysNothingAboutPastDrafts()
+    {
+        var propertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000022");
+        await SeedBalanceMandateAsync(propertyId, draftDay: 22, balance: 300m, smsOptIn: false);
+
+        _runAt = new DateTimeOffset(2026, 8, 30, 9, 0, 0, TimeSpan.Zero);
+        await Client.SendAsync(RunDrafts("2026-08-15"));
+        Assert.DoesNotContain(Email.Sent, m => m.Body.Contains("August 22, 2026"));
+
+        _runAt = null;
+        await Client.SendAsync(RunDrafts("2026-08-15"));
+        Assert.Single(Email.Sent, m => m.Body.Contains("August 22, 2026"));
     }
 
     // The month's draft ran on the 5th and is still settling; then the resident moved the draft day.

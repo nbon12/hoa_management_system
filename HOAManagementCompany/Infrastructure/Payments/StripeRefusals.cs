@@ -35,6 +35,14 @@ public static class StripeRefusals
         || (ex.StripeError?.Code is { } code && ResidentCodes.Contains(code))
         || (ex.StripeError is { Code: "resource_missing", Param: "customer" } && !IsWrongMode(ex));
 
+    /// <summary>
+    /// False for an intent Stripe created but broke off before charging, which a 500 can leave behind. It
+    /// says nothing about the resident's payment and must not stand in for the month's charge.
+    /// </summary>
+    public static bool WasAttempted(PaymentIntent intent) =>
+        intent.LatestChargeId is not null || intent.LastPaymentError is not null
+        || intent.Status is "succeeded" or "processing";
+
     /// <summary>It may be about the saved method, which the caller then looks up.</summary>
     public static bool MayBeTheMethod(StripeException ex) =>
         ex.HttpStatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound

@@ -124,7 +124,7 @@ public sealed class StripeGateway : IStripeGateway
         try
         {
             await foreach (var pi in new PaymentIntentService(Client).ListAutoPagingAsync(options, cancellationToken: ct))
-                if (pi.Metadata is not null
+                if (pi.Metadata is not null && StripeRefusals.WasAttempted(pi)
                     && pi.Metadata.GetValueOrDefault("recurringId") == recurringId.ToString()
                     && pi.Metadata.GetValueOrDefault("period") == period)
                     return Map(pi);

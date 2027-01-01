@@ -47,6 +47,21 @@ public class StripeRefusalsTests
     }
 
     [Theory]
+    [InlineData("requires_payment_method", null, false, false)]   // created, then a 500 before the charge
+    [InlineData("requires_confirmation", null, false, false)]
+    [InlineData("requires_payment_method", "ch_1", false, true)]  // a real decline
+    [InlineData("requires_payment_method", null, true, true)]
+    [InlineData("succeeded", "ch_1", false, true)]
+    public void OnlyAnAttemptedIntentIsTheMonthsCharge(string status, string? chargeId, bool error, bool expected)
+    {
+        var intent = new PaymentIntent
+        {
+            Status = status, LatestChargeId = chargeId, LastPaymentError = error ? new StripeError { Code = "card_declined" } : null,
+        };
+        Assert.Equal(expected, StripeRefusals.WasAttempted(intent));
+    }
+
+    [Theory]
     [InlineData("customer")]
     [InlineData("payment_method")]
     public void AKeyForTheWrongMode_IsOurMistake(string param)

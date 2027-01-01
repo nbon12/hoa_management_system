@@ -89,7 +89,7 @@ public sealed class WebhookProcessor(
             // finds the transaction, or records the charge if its answer was lost.
             if (!isRetry) throw new InvalidOperationException("Auto-pay charge not recorded yet; the sweep will retry.");
             await drafts.RecordLostChargeAsync(pi.Id, recurringId, period, DateOnly.FromDateTime(pi.Created), ct);
-            return;
+            txn = await FindByIntentAsync(pi.Id, ct);   // On to its settlement references, like any other.
         }
         if (txn is null) { LogUnknown("payment_intent.succeeded", pi.Id); return; }
         await SettleSucceededAsync(txn, pi.LatestChargeId, pi.AmountReceived, ct);
@@ -572,7 +572,7 @@ public sealed class WebhookProcessor(
     private async Task HandleDisputeCreatedAsync(Dispute dispute, CancellationToken ct)
     {
         var txn = await FindByChargeAsync(dispute.ChargeId, ct);
-        if (txn is null) { LogUnknown("charge.dispute.created", dispute.ChargeId); return; }
+        if (txn is null) { await WaitIfAutoPayAsync(dispute, ct); LogUnknown("charge.dispute.created", dispute.ChargeId); return; }
 
         await ChangeLockedAsync(txn, async () =>
         {
@@ -589,10 +589,22 @@ public sealed class WebhookProcessor(
         }, ct);
     }
 
+    /// <summary>
+    /// A dispute of an auto-pay charge that isn't recorded yet waits for the sweep, like its success and
+    /// refunds. A dispute doesn't carry the charge's metadata, so this asks Stripe for it.
+    /// </summary>
+    private async Task WaitIfAutoPayAsync(Dispute dispute, CancellationToken ct)
+    {
+        if (dispute.PaymentIntentId is null) return;
+        var charge = await gateway.GetPaymentIntentAsync(dispute.PaymentIntentId, ct);
+        if (charge.Metadata?.ContainsKey("recurringId") == true)
+            throw new InvalidOperationException("Dispute of an auto-pay charge that isn't recorded yet; the sweep will retry.");
+    }
+
     private async Task HandleDisputeClosedAsync(Dispute dispute, CancellationToken ct)
     {
         var txn = await FindByChargeAsync(dispute.ChargeId, ct);
-        if (txn is null) { LogUnknown("charge.dispute.closed", dispute.ChargeId); return; }
+        if (txn is null) { await WaitIfAutoPayAsync(dispute, ct); LogUnknown("charge.dispute.closed", dispute.ChargeId); return; }
 
         await ChangeLockedAsync(txn, async () =>
         {

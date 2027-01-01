@@ -23,6 +23,7 @@ public sealed class VariableNoticeService(
     ApplicationDbContext db,
     RecurringDraftService draftService,
     PaymentConfigService configService,
+    TimeProvider clock,
     ILogger<VariableNoticeService> logger)
 {
     /// <summary>
@@ -49,6 +50,10 @@ public sealed class VariableNoticeService(
             // first run after that if the schedule is newer or a run was missed; DedupKey keeps it to one.
             var draftDate = RecurringDraftService.NextDraftDate(r.DraftDay, asOf.AddDays(1));
             if (draftDate.DayNumber - asOf.DayNumber > leadDays)
+                continue;
+
+            // A run for a missed day can be made much later; a draft that is already past isn't news.
+            if (draftDate < DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
                 continue;
 
             // That month may have drafted already, if the draft day was moved; then there is no draft to announce.

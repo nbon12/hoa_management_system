@@ -287,7 +287,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
             Assert.Equal(1, (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
                 .WebhookEventInbox.SingleAsync(w => w.Status == WebhookProcessingStatus.Received)).Attempts);
 
-        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = now() - interval '1 hour' WHERE \"Status\" = 'Received'");
+        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = \"ReceivedAt\" - interval '1 hour' WHERE \"Status\" = 'Received'");
         await RunJobAsync("reconcile");   // retries the webhook it kept
 
         var returned = await ReadAsync();
@@ -377,7 +377,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
             id = $"ch_{intentId}", @object = "charge", amount_refunded = 3000L, metadata = Stripe.OffSessionCharges[^1].Metadata,
         });
         Assert.False(await HasTransactionAsync(PropertyId));   // the draft job could still be saving it
-        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = now() - interval '1 hour' WHERE \"Status\" = 'Received'");
+        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = \"ReceivedAt\" - interval '1 hour' WHERE \"Status\" = 'Received'");
 
         await RunJobAsync("reconcile");
         await RunJobAsync("reconcile");
@@ -385,6 +385,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         var recorded = await ReadAsync();
         Assert.Equal(TransactionStatus.PartiallyRefunded, recorded.Transaction.Status);
         Assert.Equal(30m, recorded.Transaction.CumulativeRefundedAmount);
+        Assert.NotNull(recorded.Transaction.StripeBalanceTransactionId);   // FR-037, like any settled payment
         Assert.Equal(intentId, recorded.Transaction.StripePaymentIntentId);
         Assert.Equal(DraftStatus.Paid, recorded.Draft.Status);
         Assert.Equal([LedgerEntryType.Payment, LedgerEntryType.Refund], recorded.Ledger.Select(e => e.EntryType));
@@ -393,6 +394,34 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         using var scope = Services.CreateScope();
         Assert.False(await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
             .WebhookEventInbox.AnyAsync(w => w.Status == WebhookProcessingStatus.Received));
+    }
+
+    // The bank takes the money back before the lost charge is recorded: the owner must not keep the credit.
+    [Fact]
+    public async Task LostAnswer_ThenDisputed_TheSweepRecordsTheChargeAndTheChargeback()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_lost_dispute", optedIn: false);
+        var intentId = SetCharge("pm_lost_dispute", "succeeded");
+        Stripe.LoseAnswer.Add("pm_lost_dispute");
+        await RunJobAsync($"run-drafts?date={DraftDate}", HttpStatusCode.ServiceUnavailable);
+
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+            created = new DateTimeOffset(2026, 7, 23, 14, 41, 5, TimeSpan.Zero).ToUnixTimeSeconds(),
+            metadata = Stripe.OffSessionCharges[^1].Metadata,
+        });
+        await PostWebhookAsync("charge.dispute.created", new
+        {
+            id = "dp_lost", @object = "dispute", charge = $"ch_{intentId}", payment_intent = intentId, status = "needs_response",
+        });
+        await ExecuteSqlAsync("UPDATE \"WebhookEventInbox\" SET \"ReceivedAt\" = \"ReceivedAt\" - interval '1 hour' WHERE \"Status\" = 'Received'");
+
+        await RunJobAsync("reconcile");
+
+        var recorded = await ReadAsync();
+        Assert.Equal(TransactionStatus.Disputed, recorded.Transaction.Status);
+        Assert.Equal([LedgerEntryType.Payment, LedgerEntryType.Chargeback], recorded.Ledger.Select(e => e.EntryType));
     }
 
     [Fact]
