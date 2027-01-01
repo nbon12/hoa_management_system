@@ -35,8 +35,10 @@ public class ReconcileEndpoint(
         var retriedWebhooks = await reconciliation.RetryPendingWebhooksAsync(ct);
         var dispatchedAlerts = await dispatcher.DispatchPendingAsync(ct);
 
-        await SendOkAsync(new ReconcileResponse(resolvedAch, retriedWebhooks, dispatchedAlerts), ct);
+        var capturedPayouts = await reconciliation.CapturePayoutsAsync(ct);   // Last: only bookkeeping.
+
+        await SendOkAsync(new ReconcileResponse(resolvedAch, retriedWebhooks, dispatchedAlerts, capturedPayouts), ct);
     }
 }
 
-public record ReconcileResponse(int ResolvedAchTransactions, int RetriedWebhooks, int DispatchedAlerts);
+public record ReconcileResponse(int ResolvedAchTransactions, int RetriedWebhooks, int DispatchedAlerts, int CapturedPayouts);

@@ -42,7 +42,7 @@ public class TransactionsEndpoint(ResidentAccess access, ApplicationDbContext db
                 t.CumulativeRefundedAmount,
                 t.Status.ToString(),
                 t.PaymentMethod.ToString(),
-                t.Receipt != null ? t.Receipt.MaskedMethod : (t.PaymentMethod == PaymentMethod.Ach ? "ACH" : "Card"),
+                t.Receipt != null ? t.Receipt.MaskedMethod : t.MaskedMethod ?? (t.PaymentMethod == PaymentMethod.Ach ? "ACH" : "Card"),
                 t.IsRecurring))
             .ToListAsync(ct);
 

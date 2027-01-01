@@ -81,6 +81,18 @@ public sealed class FakeStripeGateway : IStripeGateway
         Task.FromResult<StripeChargeResult?>(
             new StripeChargeResult(chargeId, $"txn_test_{Guid.NewGuid():N}", 0m, null, 0m));
 
+    /// <summary>Paid payouts and the balance transactions each one settled.</summary>
+    public Dictionary<string, string[]> Payouts { get; } = [];
+
+    public Task<IReadOnlyList<string>> ListPaidPayoutsAsync(DateTimeOffset since, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Payouts.Keys]);
+
+    public Task<IReadOnlyList<string>> ListPayoutBalanceTransactionsAsync(string payoutId, CancellationToken ct = default)
+    {
+        ThrowIfUnreachable(payoutId);
+        return Task.FromResult<IReadOnlyList<string>>(Payouts[payoutId]);
+    }
+
     /// <summary>
     /// Offline event construction. A <c>signatureHeader</c> of <c>"invalid"</c> simulates a failed
     /// signature check (the real adapter throws <see cref="StripeException"/>); otherwise the raw

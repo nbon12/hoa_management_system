@@ -58,13 +58,12 @@ public sealed class AlertService(ApplicationDbContext db, AppLinks links)
     /// shows too. The unique receipt index and dedup key hold that under concurrency.
     /// </summary>
     public async Task<Receipt> IssueReceiptAsync(
-        PaymentTransaction txn, string? cardBrand = null, string? last4 = null,
-        DateOnly? draftDate = null, CancellationToken ct = default)
+        PaymentTransaction txn, DateOnly? draftDate = null, CancellationToken ct = default)
     {
         var existing = await db.Receipts.FirstOrDefaultAsync(r => r.TransactionId == txn.Id, ct);
         if (existing is not null) return existing;
 
-        var receipt = ReceiptFactory.Create(txn, cardBrand, last4);
+        var receipt = ReceiptFactory.Create(txn);
         db.Receipts.Add(receipt);
 
         var payerEmail = txn.PaidByUserId is null ? null

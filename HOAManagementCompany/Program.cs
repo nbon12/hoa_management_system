@@ -550,6 +550,7 @@ builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.Alert
 builder.Services.AddSingleton<HOAManagementCompany.Infrastructure.Payments.Alerts.IAlertProvider,
     HOAManagementCompany.Infrastructure.Payments.Alerts.SesEmailProvider>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.AlertService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Services.DeclinedPaymentRecorder>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.OutboxDispatcher>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Property.PropertyService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Community.CommunityService>();

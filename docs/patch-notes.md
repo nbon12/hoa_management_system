@@ -24,6 +24,30 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 1. Part of [
 
 ---
 
+## 2027-01-01 · Declined cards, bank names and payouts are on record · [#457](https://github.com/nbon12/hoa_management_system/pull/457)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 2 and 3, FR-037. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#278](https://github.com/nbon12/hoa_management_system/issues/278).
+
+**Behavior and contract changes**
+
+- A declined one-time card is recorded as its own `Failed` transaction, from Stripe's webhook, and shows in payment history. Its `StripePaymentIntentId` is null (the intent is in `Metadata`), so a retry on the same intent is still recorded. A late failure event no longer turns a succeeded card payment into Failed.
+- ACH payments show the bank name and last 4 in the confirmation, history and receipt.
+- A one-time payment's method is what Stripe charged, not the button the resident clicked. A bank payment made after choosing "Credit card" now settles, and is reversed when returned, like any ACH payment.
+- Confirm never settles a bank payment itself. One that Stripe already reports as succeeded goes through `SettleSucceededAsync`, so a wrong amount is held for review on this path too.
+- `reconcile` fills in `StripePayoutId` (and a missing balance transaction) from Stripe's paid payouts. Its response has a new `capturedPayouts`.
+- `ReturnCode` holds up to 100 characters. It held 10, so an ACH return with Stripe's own code (`insufficient_funds`) failed to save and was never recorded.
+- After a settlement is credited, its row is read back. Before, the tracked copy went back to Pending, which the new payout step would have saved over the settlement.
+
+**Shared pieces to reuse**
+
+- `PaymentTransaction.MaskedMethod` with `ReceiptFactory.LabelFor`, and `IntentDetails.From(metadata)` for a one-time intent's property, amounts and method. `StripeDecline.From(error)` for the attempt that failed: an intent's latest charge can belong to an earlier one.
+
+**Migration**
+
+- `AddPaymentMaskedMethod`: one nullable column and the wider `ReturnCode`.
+
+---
+
 ## 2027-01-01 · MVP design foundation, part 3: shared form, confirmation and file import (037) · [#455](https://github.com/nbon12/hoa_management_system/pull/455)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user stories 3 to 5. Finishes [#432](https://github.com/nbon12/hoa_management_system/issues/432).
