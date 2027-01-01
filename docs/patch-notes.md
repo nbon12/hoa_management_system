@@ -15,6 +15,7 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 2 and 3, FR-037
 - A declined one-time card is recorded as its own `Failed` transaction, from Stripe's webhook, and shows in payment history. Its `StripePaymentIntentId` is null (the intent is in `Metadata`), so a retry on the same intent is still recorded. A late failure event no longer turns a succeeded card payment into Failed.
 - ACH payments show the bank name and last 4 in the confirmation, history and receipt.
 - A one-time payment's method is what Stripe charged, not the button the resident clicked. A bank payment made after choosing "Credit card" now settles, and is reversed when returned, like any ACH payment.
+- Confirm never settles a bank payment itself. One that Stripe already reports as succeeded goes through `SettleSucceededAsync`, so a wrong amount is held for review on this path too.
 - `reconcile` fills in `StripePayoutId` (and a missing balance transaction) from Stripe's paid payouts. Its response has a new `capturedPayouts`.
 - `ReturnCode` holds up to 100 characters. It held 10, so an ACH return with Stripe's own code (`insufficient_funds`) failed to save and was never recorded.
 - After a settlement is credited, its row is read back. Before, the tracked copy went back to Pending, which the new payout step would have saved over the settlement.

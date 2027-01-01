@@ -66,7 +66,7 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
 
     /// <summary>Stripe's event for a declined card on a one-time intent, with the metadata we stamped on it.</summary>
     private Task PostDeclineAsync(
-        string intentId, string? chargeId, string methodId = "pm_declined", string? latestCharge = null) => PostWebhookAsync("payment_intent.payment_failed", new
+        string intentId, string? chargeId, string methodId = "pm_declined", string? latestCharge = null, string type = "card") => PostWebhookAsync("payment_intent.payment_failed", new
     {
         id = intentId, @object = "payment_intent", currency = "usd", latest_charge = latestCharge ?? chargeId,
         metadata = Stripe.CreatedIntents[^1].Metadata,
@@ -75,8 +75,8 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
             code = "card_declined", message = "Your card was declined.", charge = chargeId,
             payment_method = new
             {
-                id = methodId, @object = "payment_method", type = "card",
-                card = new { brand = "visa", last4 = "0002", funding = "credit" },
+                id = methodId, @object = "payment_method", type,
+                card = type == "card" ? new { brand = "visa", last4 = "0002", funding = "credit" } : null,
             },
         },
     });
@@ -170,8 +170,10 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
 
     // Stripe's form can offer a bank account whichever button the resident clicked. What was charged decides
     // how the payment settles, and whether a return takes the credit back (FR-014c).
-    [Fact]
-    public async Task BankAccountUsedAfterClickingCard_IsAnAchPayment_AndItsReturnIsReversed()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]   // Stripe only promises to name the charge on card errors.
+    public async Task BankAccountUsedAfterClickingCard_IsAnAchPayment_AndItsReturnIsReversed(bool errorNamesCharge)
     {
         var intentId = await CreateIntentAsync("card");
         var intent = await Stripe.GetPaymentIntentAsync(intentId);
@@ -192,7 +194,7 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
         {
             id = intentId, @object = "payment_intent", currency = "usd", latest_charge = intent.LatestChargeId,
             metadata = Stripe.CreatedIntents[^1].Metadata,
-            last_payment_error = new { code = "insufficient_funds", message = "Returned.", charge = intent.LatestChargeId },
+            last_payment_error = new { code = "insufficient_funds", message = "Returned.", charge = errorNamesCharge ? intent.LatestChargeId : null },
         });
 
         var returned = Assert.Single(await TransactionsAsync());
@@ -201,13 +203,16 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
             .Where(e => e.TransactionId == returned.Id && e.EntryType == LedgerEntryType.Reversal).Select(e => e.ChargeAmount).SingleAsync()));
     }
 
-    // One intent can take a declined card and then a bank account, and the decline can be reported last.
+    // One intent can take a declined try and then a bank payment, and the decline can be reported last.
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    public async Task CardDeclineReportedAfterABankPayment_LeavesTheBankPaymentAlone(bool settled, bool declineMadeCharge)
+    [InlineData(false, true, "card")]
+    [InlineData(false, false, "card")]
+    [InlineData(true, true, "card")]
+    [InlineData(true, false, "card")]
+    [InlineData(false, false, "us_bank_account")]   // Another bank account that failed verification.
+    [InlineData(true, false, "us_bank_account")]
+    public async Task EarlierDeclineReportedAfterABankPayment_LeavesTheBankPaymentAlone(
+        bool settled, bool declineMadeCharge, string declinedType)
     {
         var intentId = await CreateIntentAsync("ach");
         var intent = await Stripe.GetPaymentIntentAsync(intentId);
@@ -223,13 +228,13 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
         });
         if (settled) await SettleAsync();
 
-        await PostDeclineAsync(intentId, declineMadeCharge ? $"ch_{Guid.NewGuid():N}" : null);
+        await PostDeclineAsync(intentId, declineMadeCharge ? $"ch_{Guid.NewGuid():N}" : null, type: declinedType);
         if (!settled) await SettleAsync();
 
         var rows = await TransactionsAsync();
-        Assert.Single(rows, t => t.Status == TransactionStatus.Failed && t.PaymentMethod == PaymentMethod.Card);
-        var paid = Assert.Single(rows, t => t.PaymentMethod == PaymentMethod.Ach);
-        Assert.Equal(TransactionStatus.Succeeded, paid.Status);
+        Assert.Equal(2, rows.Count);
+        Assert.Single(rows, t => t.Status == TransactionStatus.Failed && t.StripePaymentIntentId is null);
+        Assert.Single(rows, t => t.Status == TransactionStatus.Succeeded && t.StripePaymentIntentId == intentId);
         Assert.Equal(LedgerEntryType.Payment, await WithDbAsync(db => db.LedgerEntries
             .Where(e => e.PropertyId == PropertyId && e.TransactionId != null).Select(e => e.EntryType).SingleAsync()));
     }
@@ -248,6 +253,22 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
         Assert.Equal((LedgerEntryType.Payment, 250m), (entry.EntryType, entry.PaymentAmount));
         Assert.Contains("ACH", entry.Description);
         Assert.Equal(1, await WithDbAsync(db => db.Receipts.CountAsync(r => r.TransactionId == paid.Id)));
+        Assert.Single(Email.Sent);
+    }
+
+    // 018 FR-B5 holds on this path too: what Stripe received must equal what we expected.
+    [Fact]
+    public async Task BankPaymentSettledAtConfirmWithAnotherAmount_IsHeldForReview()
+    {
+        var intentId = await CreateIntentAsync("ach");
+        var intent = await Stripe.GetPaymentIntentAsync(intentId);
+        Stripe.SetOutcome(intentId, intent with { PaymentMethodType = "us_bank_account", AmountReceived = 24999 });
+
+        Assert.Equal("Pending", (await ConfirmAsync(intentId)).GetProperty("status").GetString());
+
+        var held = Assert.Single(await TransactionsAsync());
+        Assert.Equal(1, await WithDbAsync(db => db.SettlementReviewQueue.CountAsync(r => r.TransactionId == held.Id)));
+        Assert.Equal(0, await WithDbAsync(db => db.LedgerEntries.CountAsync(e => e.TransactionId == held.Id)));
     }
 
     // The other way round: a card charge is settled at once, and no later event would credit it.
