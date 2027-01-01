@@ -2,7 +2,7 @@ import { Provider } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { Announcement, CalendarEvent, CurrentUser } from '../app/core/models';
-import { AnnouncementDetail, EventDetail, PostKind, PostRow, PostsPage, PostsService } from '../app/core/services/posts.service';
+import { AnnouncementDetail, EventDetail, GoingPerson, PostKind, PostRow, PostsPage, PostsService } from '../app/core/services/posts.service';
 
 // 040: invented posts for the stories and the tests.
 
@@ -39,18 +39,21 @@ export function announcementDetail(over: Partial<AnnouncementDetail> = {}): Anno
 }
 export function eventDetail(over: Partial<EventDetail> = {}): EventDetail {
   return {
-    id: 'p-meeting', status: 'published', version: 2, title: 'Annual meeting', startsAt: '2027-01-14T19:00', category: 'Board', location: 'Clubhouse',
+    id: 'p-meeting', status: 'published', version: 2, title: 'Annual meeting', startsAt: '2027-01-14T19:00', eventDate: '2027-01-15T00:00:00Z', category: 'Board', location: 'Clubhouse',
     description: 'We vote on the 2027 budget.', rsvpEnabled: true, going: 32, publishAt: '2026-12-20T09:00', publishedAt: '2026-12-20T14:00:00Z',
     authorName: 'Rosa Valdez', timeZoneId: TZ, emailResidents: false, emailedCount: null, ...over,
   };
 }
+
+export const GOERS: GoingPerson[] = [{ name: 'Ana Lindqvist', address: '14 Lantern Way' }, { name: 'Maya Ortiz', address: '12 Lantern Way' }, { name: 'Theo Lindqvist', address: '14 Lantern Way' }];
 
 export function postsServiceStub(over: Partial<Record<keyof PostsService, unknown>> = {}): Provider {
   const ok = <T>(value: T) => () => Promise.resolve(value);
   return {
     provide: PostsService,
     useValue: {
-      list: ok(postsPage()), options: ok({ timeZoneId: TZ, announcementRecipients: 131, eventRecipients: 131 }), sendEmails: ok({ total: 131, sent: 131, failed: 0, remaining: 0 }), remove: ok(undefined),
+      list: ok(postsPage()), options: ok({ timeZoneId: TZ, announcementRecipients: 131, eventRecipients: 131 }), sendEmails: ok({ total: 131, sent: 131, failed: 0, remaining: 0 }), remove: ok({ notified: 0 }),
+      going: ok({ items: GOERS, total: 32, limit: 25, offset: 0 }),
       get: (_: string, kind: PostKind) => Promise.resolve(kind === 'event' ? eventDetail() : announcementDetail()),
       add: ok(announcementDetail()), save: ok(announcementDetail()), ...over,
     },
@@ -67,7 +70,7 @@ export function postRoute(kind: PostKind = 'announcement', postId?: string): Pro
 // ─── What residents read ─────────────────────────────────────────────────────
 
 export function calendarEvent(id: string, title: string, startsAt: string, date: string, over: Partial<CalendarEvent> = {}): CalendarEvent {
-  return { id, title, startsAt, date, timeZoneId: TZ, location: 'Clubhouse', description: '', category: 'Board', rsvpEnabled: false, ...over };
+  return { id, title, startsAt, date, timeZoneId: TZ, location: 'Clubhouse', description: '', category: 'Board', rsvpEnabled: false, going: 0, attending: null, ...over };
 }
 
 export const FEED: Announcement[] = [

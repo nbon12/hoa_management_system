@@ -77,7 +77,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
         return new ViolationListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset, open, closed);
     }
 
-    public async Task<EventListResponse> GetEventsAsync(Guid communityId, EventListRequest req, CancellationToken ct = default)
+    public async Task<EventListResponse> GetEventsAsync(Guid communityId, string userId, EventListRequest req, CancellationToken ct = default)
     {
         var query = db.CalendarEvents.VisibleToResidents(clock.GetUtcNow()).Where(e => e.CommunityId == communityId);
         var zoneId = (await CommunityTime.ForAsync(db, communityId, ct)).ZoneId;
@@ -104,7 +104,9 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
             .ThenBy(e => e.Id)
             .Skip(window.Offset)
             .Take(window.Limit)
-            .Select(e => new EventDto(e.Id, e.Title, e.Description, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, e.RsvpCount, zoneId))
+            .Select(e => new EventDto(e.Id, e.Title, e.Description, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled,
+                db.Going().Count(r => r.EventId == e.Id), zoneId,
+                e.Rsvps.Where(r => r.UserId == userId).Select(r => (bool?)r.Attending).FirstOrDefault()))
             .ToListAsync(ct);
 
         return new EventListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
@@ -115,22 +117,16 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
         var ev = await db.CalendarEvents.VisibleToResidents(clock.GetUtcNow()).FirstOrDefaultAsync(e => e.CommunityId == communityId && e.Id == eventId, ct)
             ?? throw new DomainException("NOT_FOUND", "Event not found.", 404);
 
-        var existing = await db.EventRsvps.FirstOrDefaultAsync(r => r.EventId == eventId && r.UserId == userId, ct);
-        if (existing is null)
-        {
-            db.EventRsvps.Add(new Domain.Entities.EventRsvp { EventId = eventId, UserId = userId, Attending = attending });
-            if (attending) ev.RsvpCount++;
-        }
-        else
-        {
-            var wasAttending = existing.Attending;
-            existing.Attending = attending;
-            existing.RsvpdAt = DateTimeOffset.UtcNow;
-            if (!wasAttending && attending) ev.RsvpCount++;
-            else if (wasAttending && !attending) ev.RsvpCount = Math.Max(0, ev.RsvpCount - 1);
-        }
+        if (!ev.RsvpEnabled || ev.EventDate <= clock.GetUtcNow())
+            throw new DomainException("RSVP_CLOSED", "This event doesn't take answers any more.", 409);
 
-        await db.SaveChangesAsync(ct);
+        // One statement, so that two answers at once can't add two rows or lose one (040 US4-AS3).
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "EventRsvps" ("Id", "EventId", "UserId", "Attending", "RsvpdAt")
+            VALUES ({Guid.NewGuid()}, {eventId}, {userId}, {attending}, {clock.GetUtcNow()})
+            ON CONFLICT ("EventId", "UserId") DO UPDATE SET "Attending" = EXCLUDED."Attending", "RsvpdAt" = EXCLUDED."RsvpdAt"
+            """, ct);
     }
 
     public async Task<DocumentListResponse> GetDocumentsAsync(Guid communityId, DocumentListRequest req, CancellationToken ct = default)

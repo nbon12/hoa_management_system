@@ -72,6 +72,8 @@ export class DashboardService {
       date:        dayInZone(e.eventDate, e.timeZoneId),
       location:    e.location ?? '',
       description: '',
+      going:       0, // not shown on the dashboard
+      attending:   null,
       category:    e.category as any,
       rsvpEnabled: e.rsvpEnabled,
     }));

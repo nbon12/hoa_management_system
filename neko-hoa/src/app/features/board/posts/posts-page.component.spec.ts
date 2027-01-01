@@ -6,8 +6,8 @@ import { PostMailService, PostMailState } from '../../../core/services/post-mail
 import { PostsPage, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { authServiceStub, refused } from '../../../../storybook/company-fixtures';
-import { MORGAN, NO_POSTS, postRoute, postsPage } from '../../../../storybook/posts-fixtures';
 import { SEARCH_PAUSE_MS } from '../../../shared/patterns/list-table.component';
+import { MORGAN, NO_POSTS, post, postRoute, postsPage } from '../../../../storybook/posts-fixtures';
 import { PostsPageComponent } from './posts-page.component';
 
 describe('PostsPageComponent (040 US1)', () => {
@@ -15,9 +15,10 @@ describe('PostsPageComponent (040 US1)', () => {
   let navigate: jasmine.Spy;
 
   async function open(page: PostsPage | object = postsPage(), user = MORGAN) {
-    svc = jasmine.createSpyObj<PostsService>('PostsService', ['list', 'remove']);
+    svc = jasmine.createSpyObj<PostsService>('PostsService', ['list', 'remove', 'sendEmails']);
     if ('items' in page) svc.list.and.resolveTo(page as PostsPage); else svc.list.and.rejectWith(page);
-    svc.remove.and.resolveTo();
+    svc.remove.and.resolveTo({ notified: 0 });
+    svc.sendEmails.and.resolveTo({ total: 0, sent: 0, failed: 0, remaining: 0 });
     const r = await render(PostsPageComponent, {
       providers: [provideRouter([]), postRoute(), { provide: PostsService, useValue: svc }, { provide: AuthService, useValue: authServiceStub(user) }],
       configureTestBed: bed => { navigate = spyOn(bed.inject(Router), 'navigate').and.resolveTo(true); },
@@ -114,6 +115,24 @@ describe('PostsPageComponent (040 US1)', () => {
     await settle(r);
     expect(screen.getByText("It leaves the residents' calendar.")).toBeTruthy();
     expect(svc.remove).not.toHaveBeenCalled();
+  });
+
+  it('US4-AS6: says who is told that an event will not take place, and has the emails sent', async () => {
+    const soon = new Date(Date.now() + 86_400_000).toISOString();
+    const r = await open(postsPage([post('p1', 'Annual meeting', { kind: 'event', date: soon, going: 32 }), post('p2', 'Book club', { kind: 'event', date: soon, going: 1 })]));
+    svc.remove.and.resolveTo({ notified: 32 });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Book club' }));
+    await settle(r);
+    expect(screen.getByText("The person who is going gets an email that it won't take place.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await settle(r);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Annual meeting' }));
+    await settle(r);
+    expect(screen.getByText("The 32 people who are going get an email that it won't take place.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove event' }));
+    await settle(r);
+    expect(toasts()).toEqual(['“Annual meeting” is removed. 32 people are being emailed.']);
+    expect(svc.sendEmails).toHaveBeenCalledOnceWith('c-sh', 'p1');
   });
 
   for (const [what, err, words, retry] of [

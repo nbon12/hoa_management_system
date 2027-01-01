@@ -29,18 +29,18 @@
 - [x] T014 Post mail kept apart in the dispatcher; the send route and the job (FR-010, FR-011)
 - [x] T015 Scheduler job in `infra/`
 - [x] T016 Email choice, confirmation and progress in the app
-- [ ] T017 Note on the MVP board for M09
+- [x] T017 Note on the MVP board for M09
 
 ## Slice 5: who is coming (US4)
 
-- [ ] T018 Answers counted from rows, closed when they should be; names for editors (FR-014)
-- [ ] T019 Emails when an event changes or is removed
-- [ ] T020 Answering on the calendar, and who is coming on the event page
-- [ ] T021 End-to-end test from publishing to a resident's page (SC-001)
+- [x] T018 Answers counted from rows, closed when they should be; names for editors (FR-014)
+- [x] T019 Emails when an event changes or is removed
+- [x] T020 Answering on the calendar, and who is coming on the event page
+- [x] T021 End-to-end test from publishing to a resident's page (SC-001)
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`. `Mail` is `HOAManagementCompany.Tests/Integration/Posts/PostMailTests.cs`. On the screens, `List` is `neko-hoa/src/app/features/board/posts/posts-page.component.spec.ts`, `Form` is `neko-hoa/src/app/features/board/posts/post-page.component.spec.ts`, and `Calendar` is `neko-hoa/src/app/features/community/calendar/calendar.component.spec.ts`; their tests name the scenario.
+Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`. `Mail` is `HOAManagementCompany.Tests/Integration/Posts/PostMailTests.cs`, and `Answers` is `HOAManagementCompany.Tests/Integration/Posts/EventAnswersTests.cs`. `Event` is `neko-hoa/src/app/features/community/calendar/event-item.component.spec.ts`. On the screens, `List` is `neko-hoa/src/app/features/board/posts/posts-page.component.spec.ts`, `Form` is `neko-hoa/src/app/features/board/posts/post-page.component.spec.ts`, and `Calendar` is `neko-hoa/src/app/features/community/calendar/calendar.component.spec.ts`; their tests name the scenario.
 
 | Scenario | Test |
 |---|---|
@@ -63,10 +63,19 @@ Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/In
 | US3-AS1 | `Mail.PublishingWithTheEmail_SendsEachResidentOne_AndNobodyElse` (the number); `Form`, which asks first; `List`, which shows the progress |
 | US3-AS2 | `Mail.PublishingWithTheEmail_SendsEachResidentOne_AndNobodyElse` and `Mail.AnEventsEmail_SaysWhenAndWhere_InCommunityTime` |
 | US3-AS3 | `Mail.AScheduledPost_IsEmailedOnce_ByTheFirstRunAfterItsTime`; its schedule in `SchedulerJobsTests`, "community_send_posts" |
-| US3-AS4 | `Mail.NobodyIsEmailed_AboutAPostThatNeverCameOut` |
+| US3-AS4 | `Mail.NobodyIsEmailed_AboutAPostThatNeverCameOut` and `Mail.ArchivingACommunity_StopsEmailsThatAreWaiting` |
 | US3-AS5 | `Mail.RemovingAPost_StopsTheEmailsThatHaventGoneOut` |
 | US3-AS6 | `Mail.AResidentWhoDoesntWantThem_IsNeitherCountedNorEmailed` |
 | US3-AS7 | `Mail.AnEleventhEmailedPostInADay_IsRefused_ButNotWithoutTheEmail`; `Form` |
 | US3-AS8 | `Mail.TheJob_NeedsTheSchedulersSecret` |
 | FR-011 | `Mail.OtherMail_DoesntWaitForPostMail_AndDoesntSendIt` |
 | SC-003 | `Mail.PublishingTo500Residents_AnswersInUnderFiveSeconds` |
+| US4-AS1 | `Answers.ResidentsAnswer_AndEditorsSeeWhoIsGoing_ByNameAndHome`; `Event` |
+| US4-AS2 | `Answers.ResidentsAnswer_AndEditorsSeeWhoIsGoing_ByNameAndHome`; `neko-hoa/src/app/features/board/posts/event-going.component.spec.ts` |
+| US4-AS3 | `Answers.AnswersAtTheSameMoment_CountEachPersonOnce` |
+| US4-AS4 | `Answers.AnEventThatDoesntAsk_OrHasStarted_TakesNoAnswer`; `Event` |
+| US4-AS5 | `Answers.MovingAnEvent_EmailsThePeopleWhoAreGoing_Once` and `Answers.ChangingOnlyTheDetails_EmailsNobody`; `Form`, which asks first |
+| US4-AS6 | `Answers.RemovingAnEvent_TellsThePeopleWhoAreGoing`; `List`, which says so first |
+| US4-AS7 | `Answers.SomeoneWhoIsNoLongerAResident_IsntCountedNamedOrEmailed` |
+| US4-AS8 | `Answers.OnlyEditorsOfTheCommunity_SeeNames` |
+| SC-001 | `neko-hoa/e2e/posts.spec.ts`, in the per-PR environment |

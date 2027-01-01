@@ -17,12 +17,14 @@ const EVENTS: CalendarEvent[] = [
 
 describe('CalendarComponent (040 US2)', () => {
   let getCalendarEvents: jasmine.Spy;
+  let answerEvent: jasmine.Spy;
 
   async function open(events: CalendarEvent[] | object = EVENTS) {
     jasmine.clock().install().mockDate(NOW);
     getCalendarEvents = jasmine.createSpy();
+    answerEvent = jasmine.createSpy().and.resolveTo();
     if (Array.isArray(events)) getCalendarEvents.and.resolveTo(events); else getCalendarEvents.and.rejectWith(events);
-    const r = await render(CalendarComponent, { providers: [{ provide: CommunityService, useValue: { getCalendarEvents } }] });
+    const r = await render(CalendarComponent, { providers: [{ provide: CommunityService, useValue: { getCalendarEvents, answerEvent } }] });
     await r.fixture.whenStable();
     r.fixture.detectChanges();
     return r;
@@ -77,6 +79,16 @@ describe('CalendarComponent (040 US2)', () => {
     press('Social');
     expect(await screen.findByRole('button', { name: 'Social', pressed: true })).toBeTruthy();
     expect(listed('In January 2027').length).toBe(3);
+  });
+
+  it('US4-AS1: keeps an answer in both views', async () => {
+    const r = await open([calendarEvent('e1', 'Annual meeting', new Date(Date.now() + 864e5 * 400).toISOString(), '2027-01-14', { rsvpEnabled: true, going: 2 })]);
+    press('Going to Annual meeting');
+    await r.fixture.whenStable();
+    r.fixture.detectChanges();
+    expect(answerEvent).toHaveBeenCalledOnceWith('e1', true);
+    press('Timeline');
+    expect(await screen.findByText('3 going, and you are one of them')).toBeTruthy();
   });
 
   it('says so when nothing is coming up', async () => {

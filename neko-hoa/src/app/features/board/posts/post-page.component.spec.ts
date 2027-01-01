@@ -5,7 +5,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { PostKind, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { authServiceStub, refused } from '../../../../storybook/company-fixtures';
-import { MORGAN, announcementDetail, eventDetail, postRoute } from '../../../../storybook/posts-fixtures';
+import { GOERS, MORGAN, announcementDetail, eventDetail, postRoute } from '../../../../storybook/posts-fixtures';
 import { PostPageComponent } from './post-page.component';
 
 describe('PostPageComponent (040 US1, US2)', () => {
@@ -13,13 +13,14 @@ describe('PostPageComponent (040 US1, US2)', () => {
   let navigate: jasmine.Spy;
 
   async function open(kind: PostKind = 'announcement', existing?: ReturnType<typeof announcementDetail | typeof eventDetail> | object) {
-    svc = jasmine.createSpyObj<PostsService>('PostsService', ['get', 'options', 'add', 'save', 'remove', 'sendEmails']);
+    svc = jasmine.createSpyObj<PostsService>('PostsService', ['get', 'options', 'add', 'save', 'remove', 'sendEmails', 'going']);
     svc.options.and.resolveTo({ timeZoneId: 'America/New_York', announcementRecipients: 131, eventRecipients: 90 });
     svc.sendEmails.and.resolveTo({ total: 131, sent: 131, failed: 0, remaining: 0 });
     if (existing) { if ('version' in existing) svc.get.and.resolveTo(existing as never); else svc.get.and.rejectWith(existing); }
     svc.add.and.resolveTo(kind === 'event' ? eventDetail() : announcementDetail());
     svc.save.and.resolveTo(kind === 'event' ? eventDetail() : announcementDetail());
-    svc.remove.and.resolveTo();
+    svc.remove.and.resolveTo({ notified: 0 });
+    svc.going.and.resolveTo({ items: GOERS, total: 32, limit: 25, offset: 0 });
     const r = await render(PostPageComponent, {
       providers: [provideRouter([]), postRoute(kind, existing ? 'p1' : undefined), { provide: PostsService, useValue: svc }, { provide: AuthService, useValue: authServiceStub(MORGAN) }],
       configureTestBed: bed => { navigate = spyOn(bed.inject(Router), 'navigate').and.resolveTo(true); },
@@ -235,6 +236,52 @@ describe('PostPageComponent (040 US1, US2)', () => {
     await press(r, 'Save changes');
     expect(svc.sendEmails).not.toHaveBeenCalled();
     expect(toasts()).toEqual(['Your changes to “Pool opens Saturday” are saved.']);
+  });
+
+  describe('an event people are going to (US4)', () => {
+    const soon = new Date(Date.now() + 86_400_000).toISOString();
+
+    it('US4-AS2: shows who is coming beside the form', async () => {
+      await open('event', eventDetail({ eventDate: soon }));
+      expect(screen.getByRole('region', { name: 'Who is coming' }).textContent).toContain('Maya Ortiz');
+      expect(screen.getByText('The 32 people who are going get an email if you change the time or place.')).toBeTruthy();
+    });
+
+    it('US4-AS5: asks before a new time or place, and has the emails sent', async () => {
+      const r = await open('event', eventDetail({ eventDate: soon }));
+      type(/^Place/, 'Pool house');
+      await press(r, 'Save changes');
+      expect(screen.getByRole('dialog', { name: 'Change “Annual meeting”?' })).toBeTruthy();
+      expect(screen.getByText('The 32 people who are going get an email with them.')).toBeTruthy();
+      expect(svc.save).not.toHaveBeenCalled();
+
+      svc.save.and.resolveTo(eventDetail({ notified: 32 }));
+      await press(r, 'Save and email them');
+      expect(svc.save.calls.mostRecent().args[3].location).toBe('Pool house');
+      expect(svc.sendEmails).toHaveBeenCalledOnceWith('c-sh', 'p-meeting');
+      expect(toasts()).toEqual(['Your changes to “Annual meeting” are saved. 32 people are being emailed.']);
+    });
+
+    it('US4-AS5: other changes ask nothing', async () => {
+      const r = await open('event', eventDetail({ eventDate: soon, going: 1 }));
+      type(/^Details/, 'New agenda.');
+      fireEvent.click(screen.getByRole('checkbox', { name: /Ask residents/ }));
+      r.fixture.detectChanges();
+      expect(screen.getByText("Residents can't answer any more. The answers are kept, and the person who is going still hears if the event changes.")).toBeTruthy();
+      await press(r, 'Save changes');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(svc.save.calls.mostRecent().args[3]).toEqual(jasmine.objectContaining({ description: 'New agenda.', rsvpEnabled: false }));
+      expect(svc.sendEmails).not.toHaveBeenCalled();
+    });
+
+    it('one that is over tells nobody, and a draft shows no list', async () => {
+      const r = await open('event', eventDetail({ eventDate: '2020-01-01T00:00:00Z' }));
+      expect(screen.queryByText(/get an email if you change/)).toBeNull();
+      svc.get.and.resolveTo(eventDetail({ status: 'draft', going: 0 }));
+      await r.fixture.componentInstance.load();
+      r.fixture.detectChanges();
+      expect(screen.queryByRole('region', { name: 'Who is coming' })).toBeNull();
+    });
   });
 
   for (const [what, err, words] of [

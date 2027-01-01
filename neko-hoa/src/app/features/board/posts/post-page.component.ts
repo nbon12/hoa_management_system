@@ -9,6 +9,7 @@ import { ChoiceGroupComponent, EditFormComponent, FieldControlDirective, FormErr
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
 import { libraryContext } from '../../library/library-context';
+import { EventGoingComponent } from './event-going.component';
 import { RemovePostDialogComponent } from './remove-post-dialog.component';
 
 const LIST = '/app/board/posts';
@@ -43,7 +44,7 @@ function mailResult(m: PostEmails): string {
 @Component({
   selector: 'app-post-page',
   standalone: true,
-  imports: [RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, ChoiceGroupComponent, StatePanelComponent, ConfirmDialogComponent, RemovePostDialogComponent],
+  imports: [RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, ChoiceGroupComponent, StatePanelComponent, ConfirmDialogComponent, RemovePostDialogComponent, EventGoingComponent],
   template: `
     <nav aria-label="Breadcrumb">
       <ol class="pp__crumbs">
@@ -59,6 +60,8 @@ function mailResult(m: PostEmails): string {
           <span class="muted"> {{ about() }}</span>
         </p>
       }
+      <div [class.pp__cols]="showsGoing()">
+      <div class="pp__form">
       <app-edit-form [label]="title()" [submitLabel]="published() ? 'Save changes' : draft().when === 'at' ? 'Schedule' : 'Publish'" [saving]="saving()"
                      [errors]="errors()" [refusal]="refusal()" (submitted)="submit()" (cancelled)="leave()">
         <div class="edit-form__grid">
@@ -105,7 +108,7 @@ function mailResult(m: PostEmails): string {
                 <span>Pin it to the top<br /><span class="muted">It stays first until you unpin it, and shows on the dashboard.</span></span></label>
             } @else {
               <label class="dlg-radio"><input type="checkbox" [checked]="draft().rsvpEnabled" (change)="change({ rsvpEnabled: !draft().rsvpEnabled })" />
-                <span>Ask residents if they're coming<br /><span class="muted">They answer on the calendar. You see who is going.</span></span></label>
+                <span>Ask residents if they're coming<br /><span class="muted">{{ askHelp() }}</span></span></label>
             }
             @if (!published()) {
               <label class="dlg-radio"><input type="checkbox" [checked]="draft().emailResidents" (change)="change({ emailResidents: !draft().emailResidents })" />
@@ -124,9 +127,13 @@ function mailResult(m: PostEmails): string {
       @if (post()) {
         <div class="pp__after">
           @if (published()) { <p class="muted">Residents see your changes at once.@if (post()?.emailedCount) { They aren't emailed again. }</p> }
+          @if (told()) { <p class="muted">{{ goers() }} an email if you change the time or place.</p> }
           <button type="button" class="btn btn--danger" [disabled]="saving()" (click)="removing.set(true)">Remove {{ kind }}</button>
         </div>
       }
+      </div>
+      @if (showsGoing()) { <app-event-going [communityId]="ctx.communityId()!" [eventId]="post()!.id" /> }
+      </div>
     } @else {
       <app-state-panel [kind]="state() === 'denied' ? 'denied' : state() === 'error' ? 'error' : 'loading'" [noun]="'this ' + kind" (retry)="load()" />
     }
@@ -134,14 +141,20 @@ function mailResult(m: PostEmails): string {
       <app-confirm-dialog [heading]="(publish === 'at' ? 'Schedule' : 'Publish') + ' “' + draft().title + '”?'" [confirmLabel]="publish === 'at' ? 'Schedule with email' : 'Publish and email'"
                           [happens]="happens()" [note]="noRecall" (confirmed)="confirming.set(null); save(publish)" (dismissed)="confirming.set(null)" />
     }
+    @if (moving()) {
+      <app-confirm-dialog [heading]="'Change “' + post()!.title + '”?'" confirmLabel="Save and email them" [happens]="['The calendar shows the new time and place.', goers() + ' an email with them.']"
+                          [unchanged]="['They stay on the list until they change their answer.']" (confirmed)="moving.set(false); save('now')" (dismissed)="moving.set(false)" />
+    }
     @if (removing() && post(); as p) {
-      <app-remove-post-dialog [communityId]="ctx.communityId()!" [post]="{ id: p.id, kind, title: p.title, status: p.status }" [fallbackFocus]="heading"
+      <app-remove-post-dialog [communityId]="ctx.communityId()!" [post]="{ id: p.id, kind, title: p.title, status: p.status, going: event()?.going ?? null, startsAt: event()?.eventDate ?? null }" [fallbackFocus]="heading"
                               (removed)="leave()" (dismissed)="removing.set(false)" />
     }
   `,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 14px; }
     .pp__crumbs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-soft); }
+    .pp__form { display: flex; flex-direction: column; gap: 14px; }
+    .pp__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; align-items: start; }
     .pp__after { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
   `],
 })
@@ -175,6 +188,17 @@ export class PostPageComponent {
     const mailed = p.emails?.total ? ` ${mailResult(p.emails)}` : '';
     return p.status === 'published' ? `Since ${at}${by}.${mailed}` : p.status === 'scheduled' ? `Residents see it ${at}.` : "Residents can't see it.";
   });
+
+  readonly event = computed(() => (this.kind === 'event' ? this.post() as EventDetail | null : null));
+  /** People who are going, if they are still told about a change: the event is published and hasn't started. */
+  readonly told = computed(() => { const e = this.event(); return e && this.published() && new Date(e.eventDate) > new Date() ? e.going : 0; });
+  readonly goers = computed(() => this.told() === 1 ? 'The person who is going gets' : `The ${this.told()} people who are going get`);
+  readonly showsGoing = computed(() => { const e = this.event(); return !!e && this.published() && (e.rsvpEnabled || e.going > 0); });
+  readonly askHelp = computed(() => !this.draft().rsvpEnabled && this.event()?.going
+    ? `Residents can't answer any more. The answers are kept, and ${this.event()!.going === 1 ? 'the person who is going still hears' : 'the people who are going still hear'} if the event changes.`
+    : 'They answer on the calendar. You see who is going.');
+  /** A change that emails the people who are going is being confirmed. */
+  readonly moving = signal(false);
 
   /** How many residents an email would go to now. */
   readonly recipients = signal(0);
@@ -243,8 +267,10 @@ export class PostPageComponent {
   /** Publishing or scheduling with the email asks first (037: confirm what emails people). */
   submit(): void {
     if (this.saving()) return;
-    const { when, emailResidents } = this.draft();
-    if (!this.published() && emailResidents && this.recipients()) this.confirming.set(when); else void this.save(when);
+    const { when, emailResidents, startsAt, location } = this.draft();
+    const event = this.event();
+    if (this.told() && event && (startsAt !== event.startsAt || location.trim() !== event.location)) this.moving.set(true);
+    else if (!this.published() && emailResidents && this.recipients()) this.confirming.set(when); else void this.save(when);
   }
 
   async save(publish: 'draft' | 'now' | 'at'): Promise<void> {
@@ -259,6 +285,7 @@ export class PostPageComponent {
       // The list shows how the emails are going, and says that the post is published.
       if (before?.status !== 'published' && after.emailedCount) void this.mail.send(communityId, after);
       else this.toasts.show(this.result(before, after));
+      if ('notified' in after && after.notified) void this.mail.sendQuietly(communityId, after.id);
       if (!this.gone) this.leave();
     } catch (err) {
       this.refuse(err);
@@ -287,7 +314,8 @@ export class PostPageComponent {
     const name = `“${after.title}”`;
     if (after.status === 'draft') return `${name} is saved as a draft. Residents can't see it.`;
     if (after.status === 'scheduled') return `${name} is scheduled. Residents see it ${formatDateTimeInZone(after.publishedAt!, after.timeZoneId)}.`;
-    return before?.status === 'published' ? `Your changes to ${name} are saved.` : `${name} is published.`;
+    const notified = 'notified' in after && after.notified ? ` ${after.notified === 1 ? '1 person is' : `${after.notified} people are`} being emailed.` : '';
+    return before?.status === 'published' ? `Your changes to ${name} are saved.${notified}` : `${name} is published.`;
   }
 
   private failed(errors: FormError[], refusal: string, conflict = false): void {
