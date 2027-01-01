@@ -428,6 +428,11 @@ public class BoardHomeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal((s.CommunityId, s.Name, "Willow Bend Homeowners Association, Inc.", "Wake", "2004-06-03", "2021-03-01", "Homes around a pond.", "Active", 2, 1),
             (o.GetProperty("id").GetGuid(), Text(o, "communityName"), Text(o, "legalName"), Text(o, "county"), Text(o, "formationDate"), Text(o, "managementStartDate"),
                 Text(o, "description"), Text(o, "status"), o.GetProperty("homes").GetInt32(), o.GetProperty("retiredHomes").GetInt32()));
+
+        // US3-AS4: a community that is still being set up comes back as Onboarding.
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == s.CommunityId).ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, CommunityStatus.Onboarding)));
+        var onboarding = await GetAsync(me, $"communities/{s.CommunityId}/overview");
+        Assert.Equal("Onboarding", Text(onboarding, "status"));
     }
 
     private Task<Guid> TransactionAsync(Guid home, TransactionStatus status) => WithDbAsync(async db =>
