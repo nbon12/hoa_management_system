@@ -1,5 +1,6 @@
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
+using HOAManagementCompany.Features.Board.Posts;
 using HOAManagementCompany.Features.Common;
 using HOAManagementCompany.Features.Community.Models;
 using HOAManagementCompany.Infrastructure.Persistence;
@@ -12,11 +13,11 @@ namespace HOAManagementCompany.Features.Community;
 // Announcements, polls, events, documents (R2/MinIO), violations; CommunityId tenancy.
 // <!-- REPOWISE:END -->
 
-public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
+public class CommunityService(ApplicationDbContext db, IDocumentStorage storage, TimeProvider clock)
 {
     public async Task<AnnouncementListResponse> GetAnnouncementsAsync(Guid communityId, AnnouncementListRequest req, CancellationToken ct = default)
     {
-        var query = db.Announcements.Where(a => a.CommunityId == communityId).AsQueryable();
+        var query = db.Announcements.VisibleToResidents(clock.GetUtcNow()).Where(a => a.CommunityId == communityId);
 
         if (!string.IsNullOrWhiteSpace(req.Category) && Enum.TryParse<AnnouncementCategory>(req.Category, true, out var cat))
             query = query.Where(a => a.Category == cat);
@@ -27,11 +28,12 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
         var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
-            .OrderByDescending(a => a.PublishedAt)
+            .OrderByDescending(a => a.Pinned)
+            .ThenByDescending(a => a.PublishedAt)
             .ThenBy(a => a.Id) // unique tie-breaker: stable windows under limit/offset
             .Skip(window.Offset)
             .Take(window.Limit)
-            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl))
+            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl))
             .ToListAsync(ct);
 
         return new AnnouncementListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
@@ -39,9 +41,9 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 
     public async Task<AnnouncementDto> GetAnnouncementAsync(Guid communityId, Guid id, CancellationToken ct = default)
     {
-        var a = await db.Announcements.FirstOrDefaultAsync(a => a.CommunityId == communityId && a.Id == id, ct)
+        var a = await db.Announcements.VisibleToResidents(clock.GetUtcNow()).FirstOrDefaultAsync(a => a.CommunityId == communityId && a.Id == id, ct)
             ?? throw new DomainException("NOT_FOUND", "Announcement not found.", 404);
-        return new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl);
+        return new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl);
     }
 
     public async Task<ViolationListResponse> GetViolationsAsync(Guid propertyId, ViolationListRequest req, CancellationToken ct = default)
@@ -69,7 +71,8 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 
     public async Task<EventListResponse> GetEventsAsync(Guid communityId, EventListRequest req, CancellationToken ct = default)
     {
-        var query = db.CalendarEvents.Where(e => e.CommunityId == communityId).AsQueryable();
+        var query = db.CalendarEvents.VisibleToResidents(clock.GetUtcNow()).Where(e => e.CommunityId == communityId);
+        var zoneId = (await CommunityTime.ForAsync(db, communityId, ct)).ZoneId;
 
         if (!string.IsNullOrWhiteSpace(req.StartDate) && DateTimeOffset.TryParse(req.StartDate, out var start))
             query = query.Where(e => e.EventDate >= start);
@@ -93,7 +96,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
             .ThenBy(e => e.Id)
             .Skip(window.Offset)
             .Take(window.Limit)
-            .Select(e => new EventDto(e.Id, e.Title, e.Description, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, e.RsvpCount))
+            .Select(e => new EventDto(e.Id, e.Title, e.Description, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, e.RsvpCount, zoneId))
             .ToListAsync(ct);
 
         return new EventListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
@@ -101,7 +104,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage)
 
     public async Task RsvpEventAsync(Guid communityId, Guid eventId, string userId, bool attending, CancellationToken ct = default)
     {
-        var ev = await db.CalendarEvents.FirstOrDefaultAsync(e => e.CommunityId == communityId && e.Id == eventId, ct)
+        var ev = await db.CalendarEvents.VisibleToResidents(clock.GetUtcNow()).FirstOrDefaultAsync(e => e.CommunityId == communityId && e.Id == eventId, ct)
             ?? throw new DomainException("NOT_FOUND", "Event not found.", 404);
 
         var existing = await db.EventRsvps.FirstOrDefaultAsync(r => r.EventId == eventId && r.UserId == userId, ct);

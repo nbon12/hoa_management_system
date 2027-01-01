@@ -91,6 +91,17 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
             }, Caller.Manager),
         ["home edit"] = new(HttpMethod.Patch, "/communities/{communityId}/homes/{homeId}",
             _ => new { monthlyDues = 999m }, Caller.Manager),
+        // 040 US1-AS11
+        ["announcement add"] = new(HttpMethod.Post, "/communities/{communityId}/posts/announcements",
+            _ => new { title = "Pool opens", body = "Saturday.", category = "Events", publish = "now" }, Caller.BoardMember),
+        ["event add"] = new(HttpMethod.Post, "/communities/{communityId}/posts/events",
+            _ => new { title = "Meeting", startsAt = "2040-01-14T19:00", category = "Board", location = "Clubhouse", publish = "now" }, Caller.Manager),
+        ["announcement edit"] = new(HttpMethod.Put, "/communities/{communityId}/posts/announcements/{homeId}",
+            _ => new { title = "Pool opens", body = "Saturday.", category = "Events", publish = "now", version = 1 }, Caller.Manager),
+        ["announcement remove"] = new(HttpMethod.Delete, "/communities/{communityId}/posts/announcements/{homeId}", _ => new { }, Caller.Manager),
+        ["event edit"] = new(HttpMethod.Put, "/communities/{communityId}/posts/events/{homeId}",
+            _ => new { title = "Meeting", startsAt = "2040-01-14T19:00", category = "Board", location = "Clubhouse", publish = "now", version = 1 }, Caller.Manager),
+        ["event remove"] = new(HttpMethod.Delete, "/communities/{communityId}/posts/events/{homeId}", _ => new { }, Caller.Manager),
     };
 
     public static IEnumerable<object[]> ArchivedWriteEndpoints => Rows.Keys.Select(k => new object[] { k });
@@ -228,8 +239,9 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
             .Select(a => $"{a.ReviewPeriodDays}:{a.LapseRule}:{a.UpdatedAt}").SingleAsync();
         var homes = await db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId)
             .OrderBy(p => p.Id).Select(p => $"{p.Id}:{p.Address}:{p.MonthlyAssessment}:{p.Status}").ToListAsync();
+        var posts = await db.Announcements.CountAsync(x => x.CommunityId == communityId) + await db.CalendarEvents.CountAsync(x => x.CommunityId == communityId);
         var outbox = await db.OutboxMessages.AsNoTracking().CountAsync();
         return string.Join("|", community.CommunityName, community.County, community.ParentCommunityId, community.Status,
-            string.Join(",", memberships), string.Join(",", apps), votes, infoRequests, string.Join(",", invitations), residents, arc, string.Join(",", homes), outbox);
+            string.Join(",", memberships), string.Join(",", apps), votes, infoRequests, string.Join(",", invitations), residents, arc, string.Join(",", homes), posts, outbox);
     });
 }

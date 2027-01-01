@@ -26,7 +26,7 @@ public record EventListRequest(int? Page = null, int? PageSize = null, string? S
 
 public record EventListResponse(IEnumerable<EventDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
 
-public record EventDto(Guid Id, string Title, string? Description, DateTimeOffset EventDate, string? Location, string Category, bool RsvpEnabled, int RsvpCount);
+public record EventDto(Guid Id, string Title, string? Description, DateTimeOffset EventDate, string? Location, string Category, bool RsvpEnabled, int RsvpCount, string TimeZoneId);
 
 public record EventRsvpRequest(bool Attending);
 

@@ -77,6 +77,17 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     /// <summary>Postgres's own function, for queries only.</summary>
     public static string RegexpReplace(string source, string pattern, string replacement, string flags) => throw new NotSupportedException();
 
+    // 040: columns announcements and events share. People are kept as ids without a foreign key, so that
+    // deleting an account never deletes or blocks the record of a post.
+    private static void ConfigurePost<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> e) where T : class, IPost
+    {
+        e.Property(x => x.Version).HasDefaultValue(1);
+        e.Property(x => x.UpdatedAt).HasDefaultValueSql("now()");
+        e.Property(x => x.EmailResidents).HasDefaultValue(false);
+        // The job looks for posts that are due and not yet emailed.
+        e.HasIndex(x => x.PublishedAt).HasFilter("\"EmailResidents\" AND \"EmailedAt\" IS NULL AND \"RemovedAt\" IS NULL");
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -227,6 +238,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.Category).HasConversion<string>();
             e.HasOne(x => x.Community).WithMany()
                 .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            ConfigurePost(e);
             e.ToTable("Announcements");
         });
 
@@ -274,6 +286,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.Category).HasConversion<string>();
             e.HasOne(x => x.Community).WithMany()
                 .HasForeignKey(x => x.CommunityId).OnDelete(DeleteBehavior.Restrict);
+            ConfigurePost(e);
+            e.Property(x => x.AuthorName).HasDefaultValue(string.Empty);
             e.ToTable("CalendarEvents");
         });
 
@@ -515,6 +529,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<OutboxMessage>(e =>
         {
             e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.PostId).HasFilter("\"PostId\" IS NOT NULL");
             e.Property(x => x.Kind).HasMaxLength(30);
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.DedupKey).HasMaxLength(255);

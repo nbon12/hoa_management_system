@@ -360,7 +360,7 @@ public class SignInWithoutHomeTests(TestDatabaseFixture fixture) : CompanyTestBa
         var announcement = new Announcement
         {
             Id = Guid.NewGuid(), CommunityId = communityId, Title = "Pool reopens", Body = "Saturday at 10am.",
-            PublishedAt = DateTimeOffset.UtcNow, Category = AnnouncementCategory.Events, AuthorName = "Board",
+            PublishedAt = Clock.UtcNow, Category = AnnouncementCategory.Events, AuthorName = "Board",
         };
         var poll = new Poll
         {
@@ -370,7 +370,7 @@ public class SignInWithoutHomeTests(TestDatabaseFixture fixture) : CompanyTestBa
         var calendarEvent = new CalendarEvent
         {
             Id = Guid.NewGuid(), CommunityId = communityId, Title = "Pool party", EventDate = DateTimeOffset.UtcNow.AddDays(7),
-            Category = EventCategory.Social, RsvpEnabled = true,
+            Category = EventCategory.Social, RsvpEnabled = true, PublishedAt = Clock.UtcNow,
         };
         db.AddRange(announcement, poll, calendarEvent);
         await db.SaveChangesAsync();

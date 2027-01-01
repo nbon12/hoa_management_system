@@ -21,7 +21,7 @@ public record ArchitecturalInfoRequestedSummary(int Count, Guid? ApplicationId);
 
 public record AnnouncementSummary(Guid Id, string Title, string Body, string Category, DateTimeOffset PublishedAt, string AuthorName);
 
-public record EventSummary(Guid Id, string Title, DateTimeOffset EventDate, string? Location, string Category, bool RsvpEnabled);
+public record EventSummary(Guid Id, string Title, DateTimeOffset EventDate, string? Location, string Category, bool RsvpEnabled, string TimeZoneId);
 
 public record LedgerSummary(Guid Id, DateOnly EntryDate, string Description, decimal ChargeAmount, decimal PaymentAmount, decimal RunningBalance, string EntryType);
 

@@ -10,12 +10,12 @@
 
 ## Slice 2: API (US1, US2)
 
-- [ ] T004 Migration: publishing, version, author and removal columns, and `OutboxMessage.PostId` (FR-002 to FR-007)
-- [ ] T005 `ManagePosts` capability (FR-001)
-- [ ] T006 Field and time rules, with unit theories (FR-002, FR-003, FR-008)
-- [ ] T007 `PostService` and endpoints: list, options, read, create, edit, remove (FR-002 to FR-007)
-- [ ] T008 `VisibleToResidents` in every resident query, and the order of announcements (FR-004)
-- [ ] T009 Integration tests for US1 and US2
+- [x] T004 Migration: publishing, version, author and removal columns, and `OutboxMessage.PostId` (FR-002 to FR-007)
+- [x] T005 `ManagePosts` capability (FR-001)
+- [x] T006 Field and time rules, with unit theories (FR-002, FR-003, FR-008)
+- [x] T007 `PostService` and endpoints: list, options, read, create, edit, remove (FR-002 to FR-007)
+- [x] T008 `VisibleToResidents` in every resident query, and the order of announcements (FR-004)
+- [x] T009 Integration tests for US1 and US2
 
 ## Slice 3: screens (US1, US2)
 
@@ -40,7 +40,22 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands.
+Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`.
 
 | Scenario | Test |
 |---|---|
+| US1-AS1 | `Announcements.APublishedAnnouncement_IsSeenByThatCommunitysResidents_AndNobodyElses` |
+| US1-AS2 | `Announcements.AScheduledAnnouncement_AppearsAtItsTime_AndNotBefore` |
+| US1-AS3 | `Announcements.ADraft_IsNeverSeen_UntilItIsPublished` |
+| US1-AS4 | `Announcements.OnlyEditorsOfTheCommunity_MayListReadWriteOrRemove` and `Announcements.AnotherCommunitysPost_UnderMyOwnAddress_IsRefusedTheSameWay` |
+| US1-AS5 | `Announcements.ChangingAPublishedAnnouncement_ShowsAtOnce_AndKeepsItsTimeAndAuthor` |
+| US1-AS6 | `Announcements.PinnedAnnouncementsComeFirst_ThenTheNewest` |
+| US1-AS7 | `Announcements.SavingAnOlderCopy_IsRefused_AndKeepsTheOtherChange` and `Announcements.TwoSavesAtOnce_KeepExactlyOne`; the screen in slice 3 |
+| US1-AS8 | `Announcements.ARemovedPost_IsGoneForEveryone_AndKeptForTheRecord`; the confirmation in slice 3 |
+| US1-AS9 | `Announcements.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `PostRulesTests` |
+| US1-AS10 | `Announcements.TheList_ShowsBothKinds_WithStatusDatesAndCounts`, `Announcements.TheList_FiltersSearchesSortsAndPages` and `Announcements.TheList_Shows25AtATime` |
+| US1-AS11 | `ArchivedCommunityWritesTheoryTests`, the "announcement" and "event" rows |
+| US2-AS1 | `Events.APublishedEvent_IsOnItsCommunitysCalendar_AtTheTimeTyped_InThatCommunitysZone` |
+| US2-AS2 | `Events.ADraftOrScheduledEvent_IsNotThere_AndCantBeAnswered_UntilItsTime` |
+| US2-AS3 | `Events.AnEventThatIsOver_OrPublishedTooLate_IsRefusedAtThatField` and `Events.AnEventThatIsOver_CanStillBeCorrected_ButNotMovedWithinThePast` |
+| US2-AS4, US2-AS5 | Slice 3 |

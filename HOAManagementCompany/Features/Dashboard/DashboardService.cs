@@ -1,4 +1,5 @@
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Board.Posts;
 using HOAManagementCompany.Features.Dashboard.Models;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ namespace HOAManagementCompany.Features.Dashboard;
 // GET /dashboard: balance, recent ledger slice, announcements for active property (propertyId claim).
 // <!-- REPOWISE:END -->
 
-public class DashboardService(ApplicationDbContext db)
+public class DashboardService(ApplicationDbContext db, TimeProvider clock)
 {
     public async Task<DashboardResponse> GetDashboardAsync(Guid propertyId, Guid communityId, CancellationToken ct = default)
     {
@@ -35,25 +36,27 @@ public class DashboardService(ApplicationDbContext db)
         var newDocuments = await db.HoaDocuments
             .CountAsync(d => d.CommunityId == communityId && d.Visibility == DocumentVisibility.Owner && d.CreatedAt >= monthStart, ct);
 
-        var pinnedAnnouncement = await db.Announcements
+        var now = clock.GetUtcNow();
+        var time = await CommunityTime.ForAsync(db, communityId, ct);
+        var pinnedAnnouncement = await db.Announcements.VisibleToResidents(now)
             .Where(a => a.CommunityId == communityId && a.Pinned)
             .OrderByDescending(a => a.PublishedAt)
-            .Select(a => new AnnouncementSummary(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt, a.AuthorName))
+            .Select(a => new AnnouncementSummary(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.AuthorName))
             .FirstOrDefaultAsync(ct);
 
-        var now = DateTimeOffset.UtcNow;
-        var weekStart = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
-        var weekEnd = weekStart.AddDays(7);
-        var thisWeekEvents = await db.CalendarEvents
+        // Days start at midnight in the community, so tonight's event isn't tomorrow's.
+        var weekStart = time.StartOfDay(now);
+        var weekEnd = time.StartOfDay(now, days: 7);
+        var thisWeekEvents = await db.CalendarEvents.VisibleToResidents(now)
             .Where(e => e.CommunityId == communityId && e.EventDate >= weekStart && e.EventDate < weekEnd)
             .OrderBy(e => e.EventDate)
-            .Select(e => new EventSummary(e.Id, e.Title, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled))
+            .Select(e => new EventSummary(e.Id, e.Title, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, time.ZoneId))
             .ToListAsync(ct);
 
-        var nextEvent = await db.CalendarEvents
+        var nextEvent = await db.CalendarEvents.VisibleToResidents(now)
             .Where(e => e.CommunityId == communityId && e.EventDate >= weekEnd)
             .OrderBy(e => e.EventDate)
-            .Select(e => new EventSummary(e.Id, e.Title, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled))
+            .Select(e => new EventSummary(e.Id, e.Title, e.EventDate, e.Location, e.Category.ToString(), e.RsvpEnabled, time.ZoneId))
             .FirstOrDefaultAsync(ct);
 
         var recentActivity = await db.LedgerEntries
