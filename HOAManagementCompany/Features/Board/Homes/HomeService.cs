@@ -175,9 +175,10 @@ public sealed class HomeService(
             changed.Add("dueDay");
         }
 
-        // Homes from before 038 may have no owner. The form always sends a name, so one is made then.
+        // Homes from before 038 may have no owner. The first owner field that is sent makes one, which needs a name.
         if (home.Owner is null && f.OwnerName is null)
-            return changed;
+            return string.IsNullOrEmpty(f.OwnerEmail) && string.IsNullOrEmpty(f.SecondOwner) ? changed
+                : throw CompanyErrors.Validation(new CompanyErrors.FieldError("ownerName", "Enter the owner's name."));
         if (home.Owner is null)
             db.Owners.Add(home.Owner = new Owner { Id = Guid.NewGuid(), PropertyId = home.Id });
         var owner = home.Owner;

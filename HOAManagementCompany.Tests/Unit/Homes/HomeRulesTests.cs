@@ -66,6 +66,8 @@ public class HomeRulesTests
     [Theory]
     [InlineData("  12   Lantern\tWay ", "12 Lantern Way")]
     [InlineData("12 Lantern\u0000 Way", "12 Lantern Way")]
+    [InlineData("\uFEFF12 Lantern Way", "12 Lantern Way")]
+    [InlineData("𠮷田 Peña Ct", "𠮷田 Peña Ct")]
     public void Clean_TidiesSpacesAndControlCharacters(string typed, string expected) =>
         Assert.Equal(expected, HomeRules.Clean(Good with { Address = typed }).Address);
 

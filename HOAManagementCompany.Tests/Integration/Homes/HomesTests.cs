@@ -152,6 +152,7 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
         Assert.Equal("HasAccess", (await JsonAsync(res)).GetProperty("access").GetString());
         var after = await WithDbAsync(db => db.Properties.AsNoTracking().Include(p => p.Owner).SingleAsync(p => p.Id == homeId));
         Assert.Equal((200m, 2400m, 5), (after.MonthlyAssessment, after.AnnualAssessment, after.AssessmentDueDay));
+        Assert.Equal(200m, (await ListAsync(s.Manager, s.CommunityId)).GetProperty("items")[0].GetProperty("monthlyDues").GetDecimal());
         Assert.Equal((before.Address, before.City, before.Zip, before.AccountNumber, before.Status), (after.Address, after.City, after.Zip, after.AccountNumber, after.Status));
         Assert.Equal((before.Owner!.Id, before.Owner.FirstName, before.Owner.Email, before.Owner.UpdatedAt),
             (after.Owner!.Id, after.Owner.FirstName, after.Owner.Email, after.Owner.UpdatedAt));
@@ -167,6 +168,11 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
         Assert.Equal("14 Lantern Way|Apex|SC|29401|Priya Raman|Sam Raman|priya@example.com", string.Join('|',
             new[] { "address", "city", "state", "zip", "ownerName", "secondOwner", "ownerEmail" }.Select(f => changed.GetProperty(f).GetString())));
 
+        var residentsView = await JsonAsync(await resident.GetAsync("/api/v1/property"));
+        var residentsOwner = await JsonAsync(await resident.GetAsync("/api/v1/property/owner"));
+        Assert.Equal(("14 Lantern Way", "Apex", "29401"), (residentsView.GetProperty("address").GetString(), residentsView.GetProperty("city").GetString(), residentsView.GetProperty("zip").GetString()));
+        Assert.Equal(("Priya", "Raman", "priya@example.com"), (residentsOwner.GetProperty("firstName").GetString(), residentsOwner.GetProperty("lastName").GetString(), residentsOwner.GetProperty("email").GetString()));
+
         var cleared = await JsonAsync(await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{homeId}"), new { secondOwner = "", ownerEmail = "" }));
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null, "Priya Raman"),
             (cleared.GetProperty("secondOwner").ValueKind, cleared.GetProperty("ownerEmail").ValueKind, cleared.GetProperty("ownerName").GetString()));
@@ -180,10 +186,38 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
         await WithDbAsync(db => db.Owners.Where(o => o.PropertyId == homeId).ExecuteDeleteAsync());
 
         var untouched = await JsonAsync(await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{homeId}"), new { dueDay = 2 }));
+        var emailOnly = await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{homeId}"), new { ownerEmail = "maya@example.com" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, emailOnly.StatusCode);
+        Assert.Equal("ownerName", (await JsonAsync(emailOnly)).GetProperty("errors")[0].GetProperty("field").GetString());
         var named = await JsonAsync(await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{homeId}"), new { ownerName = "Maya Ortiz" }));
 
         Assert.Equal("", untouched.GetProperty("ownerName").GetString());
         Assert.Equal("Maya Ortiz", named.GetProperty("ownerName").GetString());
+    }
+
+    // FR-001
+    [Fact]
+    public async Task APage_HasAtMost100Homes()
+    {
+        var s = await SetupAsync();
+        Assert.Equal(100, (await ListAsync(s.Manager, s.CommunityId, "?limit=101")).GetProperty("limit").GetInt32());
+    }
+
+    // Edge case: "The owner is a company, or has one name".
+    [Fact]
+    public async Task AnOwnerWithOneName_IsShownAsTyped_ToTheManagerAndTheResident()
+    {
+        var s = await SetupAsync();
+        var homeId = await AddHomeAsync(s.Manager, s.CommunityId, Home(owner: "Cher"));
+        using var resident = await ClientForAsync((await CreateResidentAsync(homeId)).Email);
+
+        var listed = (await ListAsync(s.Manager, s.CommunityId)).GetProperty("items")[0];
+        var owner = await JsonAsync(await resident.GetAsync("/api/v1/property/owner"));
+        var patch = await resident.PatchAsJsonAsync("/api/v1/property/owner", new { paperlessStatements = true });
+
+        Assert.Equal("Cher", listed.GetProperty("ownerName").GetString());
+        Assert.Equal(("Cher", ""), (owner.GetProperty("firstName").GetString(), owner.GetProperty("lastName").GetString()));
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
     }
 
     // US1-AS6
@@ -239,6 +273,10 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
         var itself = await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{other}"), new { address = "14 LANTERN Way" });
         var otherZip = await s.Manager.PostAsJsonAsync(Homes(s.CommunityId), Home("12 Lantern Way", zip: "27514"));
 
+        var moved = await AddHomeAsync(s.Manager, s.CommunityId, Home("14 Lantern Way", zip: "27515"));
+        var zipOnly = await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{moved}"), new { zip = "27513" });
+        Assert.Equal((HttpStatusCode.Conflict, "HOME_EXISTS"), (zipOnly.StatusCode, await CodeAsync(zipOnly)));
+
         foreach (var res in new[] { add, edit })
         {
             Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
@@ -247,7 +285,7 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
             Assert.Equal($"12 Lantern Way is already a home in {s.Name}.", body.GetProperty("message").GetString());
         }
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.Created), (itself.StatusCode, otherZip.StatusCode));
-        Assert.Equal(["12 Lantern Way", "12 Lantern Way", "14 LANTERN Way"], Addresses(await ListAsync(s.Manager, s.CommunityId)));
+        Assert.Equal(["12 Lantern Way", "12 Lantern Way", "14 Lantern Way", "14 LANTERN Way"], Addresses(await ListAsync(s.Manager, s.CommunityId)));
     }
 
     // FR-004, edge case "two managers at once"
@@ -397,6 +435,8 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
         Assert.Equal(("12 Lantern Way", 185m, 15), (property.GetProperty("address").GetString(), property.GetProperty("monthlyAssessment").GetDecimal(), property.GetProperty("assessmentDueDay").GetInt32()));
         Assert.Equal(("Maya", "Ortiz", "maya@example.com"), (owner.GetProperty("firstName").GetString(), owner.GetProperty("lastName").GetString(), owner.GetProperty("email").GetString()));
         Assert.Equal(HttpStatusCode.OK, dashboard.StatusCode);
+        var summary = await JsonAsync(dashboard);
+        Assert.Equal((0m, "15"), (summary.GetProperty("currentBalance").GetDecimal(), summary.GetProperty("balanceDueDate").GetString()![^2..]));
         Assert.Equal(4, fields.GetArrayLength());
         Assert.All(fields.EnumerateArray(), f => Assert.False(f.GetProperty("shared").GetBoolean()));
         Assert.Equal(0, (await JsonAsync(await neighbor.GetAsync("/api/v1/community/directory"))).GetProperty("neighbors").GetArrayLength());

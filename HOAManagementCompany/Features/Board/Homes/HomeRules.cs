@@ -125,7 +125,8 @@ public static partial class HomeRules
     private static bool IsEmail(string value) =>
         value.Length <= EmailMax && MailAddress.TryCreate(value, out var parsed) && parsed.Address == value;
 
-    [GeneratedRegex(@"[\s\p{C}]+")] private static partial Regex SpaceOrControl();
+    // \uFEFF is the mark some programs put at the start of text.
+    [GeneratedRegex(@"[\s\p{Cc}\uFEFF]+")] private static partial Regex SpaceOrControl();
     [GeneratedRegex(@"[^\p{L}\p{N}]+")] private static partial Regex NotAlphanumeric();
     [GeneratedRegex(@"^[A-Z]{2}\z")] private static partial Regex TwoLetters();
     [GeneratedRegex(@"^[0-9]{5}(-[0-9]{4})?\z")] private static partial Regex ZipCode();
