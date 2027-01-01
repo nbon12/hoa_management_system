@@ -76,6 +76,9 @@ export const routes: Routes = [
       { path: 'board/posts/announcements/:postId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'announcement' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
       { path: 'board/posts/events/new', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'event' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
       { path: 'board/posts/events/:postId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'event' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
+      // 039: what homes owe. Every board role may look; the server decides who may change a ledger.
+      { path: 'board/balances', canActivate: [boardGuard], loadComponent: () => import('./features/board/balances/balances-page.component').then(m => m.BalancesPageComponent) },
+      { path: 'board/balances/:homeId', canActivate: [boardGuard], loadComponent: () => import('./features/board/balances/home-ledger-page.component').then(m => m.HomeLedgerPageComponent) },
       // 033: the community's document library and the review screen.
       { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
       // 036: before the document address, which would take the word for an id.
