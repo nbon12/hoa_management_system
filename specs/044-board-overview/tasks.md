@@ -50,7 +50,8 @@ Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration
 | US2-AS10 | `Home.AnAccountant_GetsNothingAboutViolationsOrApplications`; `Page` |
 | US3-AS1 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
 | US3-AS2 | `Home.TheOverview_IsTheCommunitysOwnRecord`, its empty fields; `Page` |
-| US3-AS3, US3-AS4 | `Page` |
+| US3-AS3 | `Page` |
+| US3-AS4 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
 | US4-AS1 | `Mine`; `MyCommunitiesEndpointTests.TwoRolesInOneCommunity_AreOneRow_AndOnlyWhatIServeInIsListed`; `neko-hoa/e2e/board-home.spec.ts`, which lands on Community Home |
 | US4-AS2 | `Mine`; `MyCommunitiesEndpointTests.TwoRolesInOneCommunity_AreOneRow_AndOnlyWhatIServeInIsListed` |
 | US4-AS3 | `Mine`; `MyCommunitiesEndpointTests.Pagination_LimitAndOffset_AreHonoured` |
