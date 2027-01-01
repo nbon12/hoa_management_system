@@ -65,7 +65,7 @@ function sortInvitations(list: PropertyInvitation[]): PropertyInvitation[] {
       <p class="muted">Add them in <a class="link" [routerLink]="homesAddress()">Homes</a>, then invite their residents.</p>
     } @else {
       <div class="rs__head">
-        <p class="muted rs__helper">Every property in {{ name() }}, its residents and its resident invitations. Invitation links work for 72 hours. Times are in {{ name() }}' time zone. A property with no resident can also be claimed with the claim code mailed to its owner.</p>
+        <p class="muted rs__helper">Every property in {{ name() }}, its residents and its resident invitations. Invitation links work for 72 hours. Times are in {{ name() }}' time zone. </p>
         @if (canWrite() && loaded()) {
           <button type="button" class="btn btn--primary rs__invite" [attr.aria-label]="'Invite a resident to a property in ' + name()"
                   (click)="openInvite(null)">Invite a resident</button>

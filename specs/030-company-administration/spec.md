@@ -577,8 +577,8 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - **Bound to the email.** It can only be accepted by an account whose email matches the invited email, compared trimmed and case-insensitive. Acceptance happens when the invitee creates an account from the link (FR-022a), or when they sign in with a matching, verified account and confirm. It must happen before the invitation expires.
   - **Lifecycle.**
     - Membership and Company Administrator invitations start **pending** and are emailed at once, whatever the community's status. Resident invitations start **scheduled** in an Onboarding community (FR-024b) and **pending** otherwise.
-    - **Scheduled** becomes pending at activation, or revoked on revoke or archive. A resend is refused with `COMMUNITY_NOT_ACTIVE` and sends nothing.
-    - **Pending** becomes accepted, expired after 72 hours, or revoked on revoke or archive. A resend keeps it pending with a new link and a new 72 hours; the old link is refused.
+    - **Scheduled** becomes pending at activation, or revoked on revoke or archive (038: or when the home is retired, or when the owner email it was sent to changes). A resend is refused with `COMMUNITY_NOT_ACTIVE` and sends nothing.
+    - **Pending** becomes accepted, expired after 72 hours, or revoked on revoke or archive (038: or when the home is retired, or when the owner email it was sent to changes). A resend keeps it pending with a new link and a new 72 hours; the old link is refused.
     - **Expired** becomes pending on resend, or revoked on revoke.
     - **Accepted** and **revoked** are final. Resending or revoking them is refused with `INVITATION_INVALID`.
     - Every change of state is atomic. When an accept, revoke, resend or archive race, exactly one wins.

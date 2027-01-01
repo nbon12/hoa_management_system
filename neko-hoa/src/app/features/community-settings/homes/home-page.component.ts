@@ -1,14 +1,16 @@
 import { CurrencyPipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Home, HomeDetail, HomeFields, HomesService } from '../../../core/services/homes.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
+import { DisabledReasonDirective } from '../../../shared/disabled-reason.directive';
 import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from '../../../shared/patterns/form.component';
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 import { injectSettingsAddress } from '../settings-address';
 import { HomeAccessPillComponent } from './home-access-pill.component';
+import { InviteOwnerDialogComponent, canInviteOwner } from './invite-owner-dialog.component';
 
 type Draft = Record<'address' | 'city' | 'state' | 'zip' | 'ownerName' | 'secondOwner' | 'ownerEmail' | 'monthlyDues' | 'dueDay', string>;
 
@@ -42,7 +44,7 @@ export function parseDay(text: string): number {
 @Component({
   selector: 'app-home-page',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, StatePanelComponent, HomeAccessPillComponent],
+  imports: [CurrencyPipe, RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, StatePanelComponent, DisabledReasonDirective, HomeAccessPillComponent, InviteOwnerDialogComponent],
   template: `
     <nav aria-label="Breadcrumb">
       <ol class="hp__crumbs">
@@ -70,7 +72,7 @@ export function parseDay(text: string): number {
               <app-form-field name="secondOwner" label="Second owner" [optional]="true" [wide]="true">
                 <input class="field" appFieldControl maxlength="200" autocomplete="off" [value]="draft().secondOwner" (input)="set('secondOwner', $event)" />
               </app-form-field>
-              <app-form-field name="ownerEmail" label="Owner email" [optional]="true" [wide]="true" help="Used to invite the owner. They aren't emailed until you invite them.">
+              <app-form-field name="ownerEmail" label="Owner email" [optional]="true" [wide]="true" [help]="emailHelp()">
                 <input class="field" type="email" appFieldControl maxlength="254" autocomplete="off" [value]="draft().ownerEmail" (input)="set('ownerEmail', $event)" />
               </app-form-field>
               <app-form-field name="monthlyDues" label="Monthly dues" help="In dollars.">
@@ -98,9 +100,18 @@ export function parseDay(text: string): number {
                 <div><dt>Due day</dt><dd>{{ d.home.dueDay }}</dd></div>
               }
             </dl>
+            @if (canWrite() && canInvite(d.home)) {
+              @if (d.home.ownerEmail) {
+                <button type="button" class="btn hp__action" [appDisabledReason]="unsaved()" (click)="inviting.set(true)">{{ d.home.access === 'InvitationExpired' ? 'Invite again' : 'Invite owner' }}</button>
+              } @else { <p class="muted hp__action">Add an owner email to invite them.</p> }
+            }
           </section>
         }
       </div>
+      @if (inviting() && detail(); as d) {
+        <app-invite-owner-dialog [communityId]="address.communityId() ?? ''" [communityName]="'the community'" [home]="d.home" [sendsNow]="d.sendsNow"
+                                 (invited)="onInvited($event)" (dismissed)="inviting.set(false)" />
+      }
     } @else {
       <app-state-panel [kind]="state() === 'denied' ? 'denied' : state() === 'error' ? 'error' : 'loading'" noun="this home" (retry)="load()" />
     }
@@ -110,6 +121,7 @@ export function parseDay(text: string): number {
     .hp__crumbs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-soft); }
     .hp__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; align-items: start; }
     .hp__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin-top: 10px; }
+    .hp__action { margin-top: 12px; }
     .hp__facts dt { font-size: 12px; color: var(--ink-soft); }
     .hp__facts dd { overflow-wrap: anywhere; }
   `],
@@ -119,6 +131,8 @@ export class HomePageComponent {
   private router = inject(Router);
   private homes = inject(HomesService);
   private toasts = inject(ToastService);
+  private injector = inject(Injector);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly address = injectSettingsAddress();
 
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
@@ -132,6 +146,17 @@ export class HomePageComponent {
   readonly saving = signal(false);
   readonly errors = signal<FormError[]>([]);
   readonly refusal = signal('');
+  readonly inviting = signal(false);
+  readonly canInvite = canInviteOwner;
+  /** An action on the home reloads it, and an invitation goes to the saved email, so edits are saved first. */
+  readonly unsaved = computed(() => this.detail() && Object.keys(this.changes()).length ? 'Save your changes first.' : null);
+  /** What changing the email does: it never changes who has access. */
+  readonly emailHelp = computed(() => {
+    const access = this.detail()?.home.access;
+    return access === 'Invited' ? 'If an invitation was sent to this address and you change it, that invitation stops working. You can then send a new one.'
+      : access === 'HasAccess' ? "Changing it doesn't change who can see the home in the app."
+        : "Used to invite the owner. They aren't emailed until you invite them.";
+  });
   readonly canWrite = computed(() => this.detail()?.canWrite ?? true);
   readonly title = computed(() => this.detail()?.home.address ?? (this.homeId() ? 'Home' : 'Add a home'));
   private seq = 0;
@@ -161,6 +186,9 @@ export class HomePageComponent {
       this.detail.set(detail);
       this.draft.set(draftOf(detail.home));
       this.state.set('ready');
+      // "Add email" on the list opens the home at that field.
+      if (this.route.snapshot.queryParamMap.get('field') === 'ownerEmail')
+        afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('input[type=email]')?.focus(), { injector: this.injector });
     } catch (err) {
       if (seq === this.seq) this.state.set(refusalCodeOf(err) === 'FORBIDDEN' ? 'denied' : 'error');
     }
@@ -189,6 +217,12 @@ export class HomePageComponent {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  onInvited(message: string): void {
+    this.inviting.set(false);
+    this.toasts.show(message);
+    void this.load();
   }
 
   leave(): void {

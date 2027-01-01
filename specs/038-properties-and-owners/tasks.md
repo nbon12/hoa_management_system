@@ -31,10 +31,10 @@
 
 ## Slice 5: invite owners (US3)
 
-- [ ] T016 Owner invitation endpoints, and revoking on an email change, with integration tests (FR-008 to FR-009a)
-- [ ] T017 "Invite owners" and "Invite owner" on the Homes page
-- [ ] T018 The journey from a new community to an owner's home, as one test (SC-001)
-- [ ] T019 Amend spec 017 and close #271 (FR-011)
+- [x] T016 Owner invitation endpoints, and revoking on an email change, with integration tests (FR-008 to FR-009a)
+- [x] T017 "Invite owners" and "Invite owner" on the Homes page
+- [x] T018 The journey from a new community to an owner's home, as one test (SC-001)
+- [x] T019 Amend spec 017 and close #271 (FR-011)
 
 ## Slice 6: retire and bring back (US4)
 
@@ -70,6 +70,14 @@ Filled in as each slice lands. `HomesTests` is `HOAManagementCompany.Tests/Integ
 | US2-AS8 | `HomeImportEndpointTests.AHomeAddedAfterTheCheck_RefusesTheSave_AndNothingFromTheFileIsSaved` |
 | US2-AS9 | `HomeImportEndpointTests.OnlyAManager_MayImport` |
 | SC-002 | `HomeImportEndpointTests.TwoThousandHomes_AreCheckedAndSavedInTime` |
+| US3-AS1, SC-001 | `OwnerInvitationTests.ANewCommunity_GoesFromNothing_ToAnOwnerSeeingTheirHome` |
+| US3-AS2 | `OwnerInvitationTests.InvitingAllOwners_ReachesEachHomeThatNeedsIt_Once` and `OwnerInvitationTests.WhileTheCommunityIsBeingSetUp_InvitationsWait` |
+| US3-AS3, AS6 | `OwnerInvitationTests.InvitingAllOwners_ReachesEachHomeThatNeedsIt_Once`; the "Invitation expired" label in `HomesTests.TheList_IsPaged_InNaturalAddressOrder_WithAccessAndCounts` |
+| US3-AS4 | `OwnerInvitationTests.AnOwnerWhoCantBeInvited_IsNamed_AndTheOthersStillAre` |
+| US3-AS5 | `OwnerInvitationTests.InvitingOneOwner_MarksTheHomeInvited` |
+| US3-AS7 | `OwnerInvitationTests.ChangingTheOwnersEmail_RevokesTheInvitationToTheOldOne_AndNoOther` |
+| US3-AS8 | `OwnerInvitationTests.OnlyAManager_MayInviteTheOwners` |
 | US1, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-section.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/home-page.component.spec.ts`, by scenario number; US1-AS11 also in `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
 | US2, on screen | `neko-hoa/src/app/features/community-settings/homes/homes-import.component.spec.ts`, by scenario number |
-| Every state, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Screens/Homes …", "Screens/Home …" and "Screens/Import homes …" |
+| US3, on screen | `neko-hoa/src/app/features/community-settings/homes/invite-owners.component.spec.ts` and `neko-hoa/src/app/features/community-settings/homes/invite-owner-dialog.component.spec.ts`; the buttons in the specs of US1 |
+| Every state, both widths | `neko-hoa/design-tests/stories.spec.ts`, "Screens/Homes …", "Screens/Home …", "Screens/Import homes …" and "Screens/Invite owners …" |

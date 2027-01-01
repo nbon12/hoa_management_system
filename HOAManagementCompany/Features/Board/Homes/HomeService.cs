@@ -4,6 +4,7 @@ using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Company;
+using HOAManagementCompany.Features.Invitations;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +28,14 @@ public sealed record HomeCounts(int Current, int NoResident, int Invited, int Re
 public sealed record HomesResponse(
     IReadOnlyList<HomeDto> Items, int Total, int Limit, int Offset, HomeCounts Counts, bool CanWrite);
 
-public sealed record HomeDetailDto(HomeDto Home, bool CanWrite, decimal? Balance, bool Autopay, int OpenInvitations);
+public sealed record HomeDetailDto(HomeDto Home, bool CanWrite, decimal? Balance, bool Autopay, int OpenInvitations, bool SendsNow);
+
+/// <summary>Who "Invite owners" would reach. <see cref="SendsNow"/> is false until the community is Active.</summary>
+public sealed record OwnerInvitationsPreview(int Ready, int NoEmail, bool SendsNow);
+
+public sealed record OwnerLeftOut(Guid HomeId, string Address, string Reason);
+
+public sealed record OwnerInvitationsResult(int Invited, IReadOnlyList<OwnerLeftOut> LeftOut, Guid? Next);
 
 // <!-- REPOWISE:START domain=homes -->
 // Homes of one community (038): list, read, add and edit. The caller has authorized the request; a
@@ -35,8 +43,13 @@ public sealed record HomeDetailDto(HomeDto Home, bool CanWrite, decimal? Balance
 // (FR-004), so two requests can't both add an address. Every query is scoped by CommunityId.
 // <!-- REPOWISE:END -->
 public sealed class HomeService(
-    ApplicationDbContext db, ICommunityScopeResolver scope, LedgerService ledger, TimeProvider clock, ILogger<HomeService> logger)
+    ApplicationDbContext db, ICommunityScopeResolver scope, LedgerService ledger, InvitationService invitations, TimeProvider clock, ILogger<HomeService> logger)
 {
+    public const int InviteBatch = 50;
+
+    /// <summary>A home in the batch changed before its turn. It is neither invited nor left out.</summary>
+    private sealed class NoLongerNeededException : Exception;
+
     /// <summary>A home with what decides its resident access. EF translates each member to a subquery.</summary>
     private sealed class Row
     {
@@ -106,7 +119,7 @@ public sealed class HomeService(
         var now = clock.GetUtcNow();
         return new HomeDetailDto(Map(row), canWrite, balance,
             await db.RecurringPayments.AnyAsync(r => r.PropertyId == homeId && r.Status == "active", ct),
-            await OpenInvitations(now).CountAsync(i => i.PropertyId == homeId, ct));
+            await OpenInvitations(now).CountAsync(i => i.PropertyId == homeId, ct), await IsActiveAsync(communityId, ct));
     }
 
     public async Task<HomeDto> AddAsync(ClaimsPrincipal user, Guid communityId, HomeFields input, CancellationToken ct)
@@ -137,7 +150,11 @@ public sealed class HomeService(
             if (fields.Address is not null || fields.Zip is not null)
                 await RequireFreeAddressAsync(communityId, fields.Address ?? home.Address, fields.Zip ?? home.Zip, homeId, ct);
 
+            var oldEmail = home.Owner?.Email;
             var changed = Apply(home, fields, now);
+            // The link went to an address that isn't the owner's any more, so it must stop working (FR-009a).
+            if (!string.IsNullOrEmpty(oldEmail) && Invitation.Normalize(oldEmail) != Invitation.Normalize(home.Owner!.Email))
+                await invitations.RevokeForHomeAsync(homeId, oldEmail, InvitationRevokeReason.OwnerEmailChanged, Actor(user), ct);
             if (changed.Count > 0)
             {
                 await db.SaveChangesAsync(ct);
@@ -147,6 +164,58 @@ public sealed class HomeService(
         }, ct);
         return Map(await Rows(communityId).FirstAsync(r => r.Home.Id == homeId, ct));
     }
+
+    public async Task<OwnerInvitationsPreview> OwnerInvitationsAsync(Guid communityId, CancellationToken ct) =>
+        new(await Rows(communityId).Where(NoResident).CountAsync(r => r.Owner != null && r.Owner.Email != "", ct),
+            await Rows(communityId).Where(NoResident).CountAsync(r => r.Owner == null || r.Owner.Email == "", ct), await IsActiveAsync(communityId, ct));
+
+    /// <summary>
+    /// Invites the owners of the next <see cref="InviteBatch"/> homes that have an owner email, no
+    /// resident and no open invitation (FR-009), through 030's invitations with all their rules. Going
+    /// by home id ends even when some owners can't be invited. One refusal doesn't stop the others.
+    /// </summary>
+    public async Task<OwnerInvitationsResult> InviteOwnersAsync(ClaimsPrincipal user, Guid communityId, Guid? after, CancellationToken ct)
+    {
+        var from = after ?? Guid.Empty;
+        var batch = await Rows(communityId).Where(NoResident).Where(r => r.Owner != null && r.Owner.Email != "" && r.Home.Id > from)
+            .OrderBy(r => r.Home.Id).Take(InviteBatch)
+            .Select(r => new { r.Home.Id, r.Home.Address, r.Owner!.Email }).ToListAsync(ct);
+        var companyId = await db.Communities.Where(c => c.Id == communityId).Select(c => c.ManagementCompanyId).FirstAsync(ct);
+
+        var invited = 0;
+        var leftOut = new List<OwnerLeftOut>();
+        foreach (var home in batch)
+        {
+            try
+            {
+                var invitation = await invitations.CreateAsync(new NewInvitation(InvitationKind.Residency, companyId, communityId, home.Id, null, null, home.Email), Actor(user), ct,
+                    confirm: async () =>
+                    {
+                        // Since the batch was read, somebody may have invited or linked a person, corrected the email or retired the home.
+                        if (!await Rows(communityId).Where(NoResident).AnyAsync(r => r.Home.Id == home.Id && r.Owner!.Email == home.Email, ct))
+                            throw new NoLongerNeededException();
+                    });
+                if (invitation.LastSendError is null) invited++;
+                else leftOut.Add(new(home.Id, home.Address, "The email couldn't be sent. Send it again from Managers and memberships."));
+            }
+            catch (NoLongerNeededException)
+            {
+                db.ChangeTracker.Clear();
+            }
+            // FORBIDDEN and COMMUNITY_ARCHIVED are about the caller or the community, so they end the request.
+            catch (DomainException ex) when (ex.Code is not ("FORBIDDEN" or "COMMUNITY_ARCHIVED"))
+            {
+                db.ChangeTracker.Clear();
+                leftOut.Add(new(home.Id, home.Address, ex.Code == "RATE_LIMITED"
+                    ? "This person already got the most invitation emails allowed in a day. Try again tomorrow."
+                    : ex.Message));
+            }
+        }
+        return new OwnerInvitationsResult(invited, leftOut, batch.Count == InviteBatch ? batch[^1].Id : null);
+    }
+
+    private Task<bool> IsActiveAsync(Guid communityId, CancellationToken ct) =>
+        db.Communities.AnyAsync(c => c.Id == communityId && c.Status == CommunityStatus.Active, ct);
 
     /// <summary>Checks a file against the community as it is now. Saves nothing.</summary>
     public async Task<ImportCheck> CheckImportAsync(Guid communityId, string fileName, string text, CancellationToken ct) =>

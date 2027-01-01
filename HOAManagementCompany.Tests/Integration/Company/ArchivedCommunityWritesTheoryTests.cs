@@ -91,6 +91,7 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
             }, Caller.Manager),
         ["home edit"] = new(HttpMethod.Patch, "/communities/{communityId}/homes/{homeId}",
             _ => new { monthlyDues = 999m }, Caller.Manager),
+        ["home owners invite"] = new(HttpMethod.Post, "/communities/{communityId}/homes/owner-invitations", _ => new { }, Caller.Manager),
         // 040 US1-AS11
         ["announcement add"] = new(HttpMethod.Post, "/communities/{communityId}/posts/announcements",
             _ => new { title = "Pool opens", body = "Saturday.", category = "Events", publish = "now" }, Caller.BoardMember),

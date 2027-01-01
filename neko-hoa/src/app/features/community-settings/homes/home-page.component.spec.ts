@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, convertToParamMap, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { AuthService } from '../../../core/services/auth.service';
+import { CommunitySettingsService } from '../../../core/services/community-settings.service';
 import { Home, HomeDetail, HomesService } from '../../../core/services/homes.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { JORDAN, authServiceStub, refused } from '../../../../storybook/company-fixtures';
@@ -11,15 +12,18 @@ import { HomePageComponent, parseDay, parseDues } from './home-page.component';
 describe('HomePageComponent (038 US1)', () => {
   let svc: jasmine.SpyObj<HomesService>;
   let navigate: jasmine.Spy;
+  let settings: jasmine.SpyObj<CommunitySettingsService>;
   const LIST = ['/app/company/communities', 'c-sh', 'settings', 'homes'];
 
-  async function open(params: Record<string, string> = {}, detail: HomeDetail | object = homeDetail(), mode: 'company' | 'board' = 'company', user = JORDAN) {
+  async function open(params: Record<string, string> = {}, detail: HomeDetail | object = homeDetail(), mode: 'company' | 'board' = 'company', user = JORDAN, route = homesRoute(params, mode)) {
     svc = jasmine.createSpyObj<HomesService>('HomesService', ['get', 'add', 'edit']);
     if ('home' in detail) svc.get.and.resolveTo(detail as HomeDetail); else svc.get.and.rejectWith(detail);
+    settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident']);
+    settings.inviteResident.and.resolveTo({ invitationId: 'i', state: 'Pending', expiresAt: null });
     svc.add.and.resolveTo(HOMES[3]);
     svc.edit.and.resolveTo(HOMES[2]);
     const r = await render(HomePageComponent, {
-      providers: [provideRouter([]), homesRoute(params, mode), { provide: HomesService, useValue: svc }, { provide: AuthService, useValue: authServiceStub(user) }],
+      providers: [provideRouter([]), route, { provide: HomesService, useValue: svc }, { provide: CommunitySettingsService, useValue: settings }, { provide: AuthService, useValue: authServiceStub(user) }],
       configureTestBed: bed => { navigate = spyOn(bed.inject(Router), 'navigate').and.resolveTo(true); },
     });
     await settle(r);
@@ -139,6 +143,54 @@ describe('HomePageComponent (038 US1)', () => {
   it('shows the account number, access and balance', async () => {
     await open({ homeId: 'h16' });
     for (const text of ['H-7K2MQ9XD', 'No resident', '$20.00']) expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it('US3-AS5: invites the owner from the home\'s page', async () => {
+    const r = await open({ homeId: 'h16' });
+    press('Invite owner');
+    r.fixture.detectChanges();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Invite owner' }).at(-1)!);
+    await settle(r);
+    expect(settings.inviteResident).toHaveBeenCalledOnceWith('c-sh', 'h16', 'priya@example.com');
+    expect(toasts()).toEqual(['Priya Raman was invited.']);
+    expect(svc.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps unsaved edits: the owner can be invited only once they are saved', async () => {
+    const r = await open({ homeId: 'h16' });
+    type(/Owner email/, 'new@example.com');
+    r.fixture.detectChanges();
+    const button = screen.getByRole('button', { name: 'Invite owner' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toContain('Save your changes first.');
+    fireEvent.click(button);
+    r.fixture.detectChanges();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(box(/Owner email/).value).toBe('new@example.com');
+  });
+
+  it('US3-AS6: offers to invite again once the invitation expired', async () => {
+    await open({ homeId: 'h22' }, homeDetail(HOMES[4]));
+    expect(screen.getByRole('button', { name: 'Invite again' })).toBeTruthy();
+  });
+
+  it('asks for an email first when there is none, and goes to that field from "Add email"', async () => {
+    const route = homesRoute({ homeId: 'h18' }) as { useValue: { snapshot: { queryParamMap: unknown } } };
+    route.useValue.snapshot.queryParamMap = convertToParamMap({ field: 'ownerEmail' });
+    await open({ homeId: 'h18' }, homeDetail(HOMES[3]), 'company', JORDAN, route as never);
+    expect(screen.getByText('Add an owner email to invite them.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Invite owner' })).toBeNull();
+    expect(document.activeElement).toBe(box(/Owner email/));
+  });
+
+  it('US3-AS7: says what changing the email does to an invitation, and to access', async () => {
+    await open({ homeId: 'h14' }, homeDetail(HOMES[1]));
+    expect(screen.getByText(/that invitation stops working/)).toBeTruthy();
+  });
+
+  it('says that changing the email doesn\'t change access', async () => {
+    await open({ homeId: 'h12' }, homeDetail(HOMES[0]));
+    expect(screen.getByText("Changing it doesn't change who can see the home in the app.")).toBeTruthy();
   });
 
   it('US1-AS10: shows the home without a form, or a balance, to someone who may only look', async () => {
