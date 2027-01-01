@@ -108,7 +108,7 @@ As a manager, I add what the job can't know: a charge, a credit, a check that ca
 
 - **A due day of 29 to 31** (homes from before 038): dues are charged on the last day of a shorter month.
 - **Opening balances**: a community that moves to NekoHOA adds what each home already owes as a charge, before or after it is marked Active. It never gets a late fee.
-- **Dues are undone**: the month isn't charged again, and gets no late fee.
+- **Dues are undone**: the month isn't charged again, and gets no late fee. A late fee it already got stays until it is undone too, and the app says so first.
 - **A late fee is undone**: it isn't charged again for that month.
 - **A home's dues are paid ahead**: the credit covers the dues when they are charged, so they are never late.
 - **A card payment arrives while the job runs**: both are recorded, and the balance is right whichever is first.
