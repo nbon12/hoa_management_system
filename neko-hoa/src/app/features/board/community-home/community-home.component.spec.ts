@@ -66,6 +66,14 @@ describe('CommunityHomeComponent (044)', () => {
     expect(screen.queryByText('Needs your vote')).toBeNull();
     expect(screen.queryByText(/violations|applications/i)).toBeNull();
     expect(within(section('Needs attention')).getAllByRole('listitem').length).toBe(1);
+    const [tile] = within(section('Needs attention')).getAllByRole('listitem');
+    expect([tile.querySelector('.metric-head span')!.textContent, tile.querySelector('b')!.textContent, tile.querySelector('p')?.textContent])
+      .toEqual(['Homes that owe money', '3', '$1,025.00 in total']);
+    expect(row('Community numbers')).toEqual([
+      ['Dues collected this month January: $25,040.00 of $26,085.00', '96%'], ['Dues collected last month December: $25,900.00 of $26,085.00', '99%'],
+      ['Homes more than 30 days late 2 of 141 homes · $1,005.00', '1%'], ['Homes more than 60 days late 1 of 141 homes · $370.00', 'Under 1%'],
+      ['Homes on autopay 86 of 141 homes', '61%'], ['Homes with a resident account 112 of 141 homes', '79%']]);
+    expect(row('Done in the last 30 days')).toEqual([['Payments received', '128'], ['Late fees charged', '3'], ['Announcements published', '2']]);
   });
 
   it('US1-AS3: says that nothing is waiting, with the zeros', async () => {
