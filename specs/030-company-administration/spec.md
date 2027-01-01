@@ -433,6 +433,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 | End memberships in an Archived community | Yes (end only) | No | No |
 | Invite a resident to a property, or remove one; view the Residents area | Yes | Yes | No |
 | Resend or revoke an invitation | Yes | Yes, for invitations they could send | No |
+| List, add and change homes and their owners (spec 038) | Yes | Yes | No |
 | Edit ARC settings, reset to company defaults | Yes | Yes | No |
 | Read company defaults | Yes | Yes | No |
 | Change company defaults | Yes | No | No |
@@ -447,6 +448,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **FR-002**: System MUST store a company-level **Company Administrator** role, separate from community memberships, and resolve it server-side on every request. It MUST NOT be derived from any community role, and no community role may be derived from it.
 - **FR-003**: Holding the Company Administrator role MUST NOT by itself grant board powers in any community: no vote, no recording or resending of ARC outcomes, no reading of ARC applications or attachments, and no association-wide homeowner or financial data beyond what this spec's pages show. A Company Administrator who needs those must hold the matching community membership.
   - *Extended by 033 to 036 (2026-12-23):* the role also lets them read and manage the documents of their company's communities, ask the document chat, and prepare responsibility rows. Accepting, rejecting or changing a row in use still needs a Board Member membership (036 FR-004).
+  - *Extended by 038 (2027-01-01):* the role also lets them list, add and change the homes of their company's communities, with each home's owner, owner email, monthly dues and due day, and whether it has autopay. It never shows them a home's balance or ledger.
 - **FR-003a**: Nobody may grant a membership, appointment, invitation, resident link or Company Administrator role to their own account or to their own email. Such a request MUST be refused with `SELF_GRANT_NOT_ALLOWED`. A Company Administrator who needs a community role must get it from another Company Administrator or from that community's Community Manager. (A Community Manager becoming the first manager of a community they add, FR-008, is not a grant.)
 - **FR-004**: Every authorization check in this spec, except invitation acceptance, MUST be decided server-side through the spec 025 community-scope resolver. The resolver is extended so that its capabilities encode the permissions table exactly (FR-005). Capability names are set in the plan; the owner's examples are ManageCommunities, AppointCommunityManagers, ManageCompanyDefaults and ManageCompanyAdministrators. There are three kinds of check:
   - **(a) Community-scoped.** Passed by that community's effective Community Manager and by a Company Administrator, decided per community and never through the parent link. They cover:
@@ -454,7 +456,8 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
     - appointing, ending and downgrading Community Managers;
     - granting, ending and listing Board Member and Accountant memberships;
     - inviting, resending, revoking, removing and listing residents and invitations;
-    - reading, editing and resetting ARC settings.
+    - reading, editing and resetting ARC settings;
+    - listing, adding and changing homes and their owners (added by 038).
   - **(b) Company-level, shared.** Passed by a Company Administrator, or by a user with an effective Community Manager membership in at least one Onboarding or Active community. They cover adding a community and reading the company defaults. When a Community Manager chooses a parent, the parent MUST also pass check (a) for that user.
   - **(c) Company Administrator only.** They cover:
     - changing status and parent;
