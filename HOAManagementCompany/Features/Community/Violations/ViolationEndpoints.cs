@@ -2,7 +2,6 @@ using FastEndpoints;
 using HOAManagementCompany.Features.Board;
 using HOAManagementCompany.Features.Board.Homes;
 using HOAManagementCompany.Features.Board.Violations;
-using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Residents;
 
 namespace HOAManagementCompany.Features.Community.Violations;
@@ -44,6 +43,6 @@ public class MyViolationPhotoEndpoint(ResidentAccess access, ViolationPhotoStore
     {
         BoardHttp.NoStore(HttpContext);
         await access.RequireForViolationAsync(User, req.ViolationId, ResidentOperation.Read, ct);
-        await photos.SendAsync(HttpContext, HomeService.Actor(User), req.ViolationId, req.PhotoId, clock.GetUtcNow(), CompanyErrors.PropertyAccessDenied, ct);
+        await photos.SendAsync(HttpContext, HomeService.Actor(User), req.ViolationId, req.PhotoId, clock.GetUtcNow(), ResidentAccess.ViolationDenied, ct);
     }
 }

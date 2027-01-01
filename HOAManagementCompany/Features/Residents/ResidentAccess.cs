@@ -43,6 +43,9 @@ public sealed class ResidentAccess(ApplicationDbContext db)
         return await RecheckAsync(db, userId, propertyId, operation, ct);
     }
 
+    public static Auth.DomainException ViolationDenied() =>
+        new("FORBIDDEN", "You do not have access to this violation.", StatusCodes.Status403Forbidden);
+
     /// <summary>
     /// The same check on a violation's own home, which needn't be the selected one: an email can be about another
     /// home of the caller (041 US2-AS3). One at somebody else's home is refused like one that doesn't exist.
@@ -50,9 +53,11 @@ public sealed class ResidentAccess(ApplicationDbContext db)
     public async Task<ResidentContext> RequireForViolationAsync(ClaimsPrincipal user, Guid violationId, ResidentOperation operation, CancellationToken ct)
     {
         var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
-        var home = await db.Violations.Where(v => v.Id == violationId).Select(v => (Guid?)v.PropertyId).FirstOrDefaultAsync(ct);
+        var home = await db.Violations.Where(v => v.Id == violationId && v.Property.UserProperties.Any(up => up.UserId == userId))
+            .Select(v => (Guid?)v.PropertyId).FirstOrDefaultAsync(ct);
+        // Not PROPERTY_ACCESS_DENIED, which tells the app that the selected home is gone.
         if (string.IsNullOrEmpty(userId) || home is null)
-            throw CompanyErrors.PropertyAccessDenied();
+            throw ViolationDenied();
         return await RecheckAsync(db, userId, home.Value, operation, ct);
     }
 

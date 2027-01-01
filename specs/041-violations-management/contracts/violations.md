@@ -4,8 +4,7 @@ Responses are `no-store`. Errors use `{ code, message, errors? }`.
 
 | Refusal | Status |
 |---|---|
-| Not permitted, unknown community, or a violation or photo that isn't in it: `FORBIDDEN` | 403 |
-| A resident opens a violation or photo that isn't at one of their homes, or doesn't exist: `PROPERTY_ACCESS_DENIED` | 403 |
+| Not permitted, unknown community, or a violation or photo that isn't in it or, for residents, isn't at one of their homes: `FORBIDDEN` | 403 |
 | Writing in an archived community: `COMMUNITY_ARCHIVED`. Recording in one that isn't Active yet: `COMMUNITY_NOT_ACTIVE` | 409 |
 | Recording at a retired home: `HOME_RETIRED` | 409 |
 | Anything but reopening on a closed violation: `VIOLATION_CLOSED` | 409 |

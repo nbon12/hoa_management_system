@@ -68,7 +68,7 @@ public class MyViolationsTests(TestDatabaseFixture fixture) : ViolationsTestBase
         var photo = PhotoIds(v)[0];
 
         var missing = await next.Client.GetAsync(Mine($"/{Guid.NewGuid()}"));
-        await RefusedAsync(missing, HttpStatusCode.Forbidden, "PROPERTY_ACCESS_DENIED");
+        Assert.Equal("You do not have access to this violation.", Text(await JsonAsync(await next.Client.GetAsync(Mine($"/{Guid.NewGuid()}"))), "message"));
         foreach (var path in new[] { $"/{Id(v)}", $"/{Id(v)}/photos/{photo}", $"/{Id(own)}/photos/{photo}" })
         {
             var res = await next.Client.GetAsync(Mine(path));
@@ -101,8 +101,8 @@ public class MyViolationsTests(TestDatabaseFixture fixture) : ViolationsTestBase
 
         await WithDbAsync(async db => { await db.UserProperties.Where(up => up.UserId == s.ResidentId).ExecuteDeleteAsync(); });
 
-        foreach (var path in new[] { "", $"/{Id(v)}", $"/{Id(v)}/photos/{PhotoIds(v)[0]}" })
-            await RefusedAsync(await s.Resident.GetAsync(Mine(path)), HttpStatusCode.Forbidden, "PROPERTY_ACCESS_DENIED");
+        foreach (var (path, code) in new[] { ("", "PROPERTY_ACCESS_DENIED"), ($"/{Id(v)}", "FORBIDDEN"), ($"/{Id(v)}/photos/{PhotoIds(v)[0]}", "FORBIDDEN") })
+            await RefusedAsync(await s.Resident.GetAsync(Mine(path)), HttpStatusCode.Forbidden, code);
     }
 
     // 030 FR-012a: the community's status applies to one violation as it does to the list.
