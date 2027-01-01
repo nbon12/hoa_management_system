@@ -55,7 +55,7 @@ Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integratio
 | US3-AS1 | `Change.AChange_EndsTheOtherBrowser_AtItsNextRequest_AndNobodyElses` |
 | US3-AS2 | `Change.AReset_EndsEveryBrowser_AndNobodyElses` |
 | US3-AS3 | `Change.AConnectedAiApp_IsDisconnected` |
-| US3-AS4 | `Change.ASessionMadeDuringTheChange_DoesntWork` |
+| US3-AS4 | `Change.ASessionMadeDuringTheChange_DoesntWork`, and `Change.ASessionMadeDuringTheChange_DoesntWork_WhenTheChangeGoesFirst` for the other order |
 | US3-AS5 | `Change.AChange_EndsTheOtherBrowser_AtItsNextRequest_AndNobodyElses` and `Change.AReset_EndsEveryBrowser_AndNobodyElses` |
 | US3 Independent Test | The three tests of US3-AS1 to AS3 |
 | US4-AS1 | `Limit.ABurstFromOneClient_IsRefused_AndAnotherClientIsnt` |

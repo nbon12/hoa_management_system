@@ -299,7 +299,9 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
         var late = await made;
         if (other == "renews")
         {
-            // The renewal reads the old session after the change revoked it, so it gets none at all.
+            // The renewal reads the old session after the change revoked it, so it gets none at all. It waits for
+            // the account before it touches its token, so that the two never wait for each other.
+            Assert.DoesNotContain(LogSink.JsonLines, line => line.Contains("40P01"));
             await AssertRefusedAsync(late, HttpStatusCode.Unauthorized, "INVALID_REFRESH_TOKEN");
         }
         else
