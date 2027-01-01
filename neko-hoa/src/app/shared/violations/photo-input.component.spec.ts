@@ -90,5 +90,7 @@ describe('PhotoInputComponent (041 FR-007)', () => {
     host.errors.set([{ field: 'photos', message: 'These photos are too large together.' }]);
     r.fixture.detectChanges();
     expect(screen.getByLabelText(/^Photos/).getAttribute('aria-invalid')).toBe('true');
+    // Once in the form's summary, and once at the field.
+    expect(screen.getAllByText('These photos are too large together.').length).toBe(2);
   });
 });

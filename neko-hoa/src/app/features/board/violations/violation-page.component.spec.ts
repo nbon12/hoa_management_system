@@ -194,6 +194,7 @@ describe('ViolationPageComponent (041 US1, US3)', () => {
 
   it('US1-AS5: says when the home has no owner email', async () => {
     await open(violationDetail({ entries: [{ ...RECORDED, email: 'noAddress' }] }));
+    expect(screen.getByText(/The owner wasn't emailed, because this home has no owner email\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add one under Homes' })).toBeTruthy();
   });
 

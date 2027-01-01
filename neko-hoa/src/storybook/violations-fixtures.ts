@@ -3,7 +3,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { CurrentUser } from '../app/core/models';
 import { Home, HomesService } from '../app/core/services/homes.service';
-import { ViolationDetail, ViolationEntry, ViolationRow, ViolationsPage, ViolationsService } from '../app/core/services/violations.service';
+import { MyViolation, MyViolationsPage, ViolationDetail, ViolationEntry, ViolationRow, ViolationsPage, ViolationsService } from '../app/core/services/violations.service';
 
 // 041: invented violations for the stories and the tests.
 
@@ -56,11 +56,24 @@ export const CLOSED = violationDetail({ status: 'closed', closedOn: '2027-01-09'
 /** A drawing of a fence, in place of a photo. */
 export const PICTURE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#cfd8c0"/><path d="M0 200h400v20H0zM60 120h20v160H60zM180 120h20v160h-20zM300 120h20v160h-20z" fill="#7a5c3e"/></svg>');
 
+/** As a resident gets it: without what became of the emails, and nothing to manage. */
+export function asResident(v: ViolationDetail): ViolationDetail {
+  return { ...v, canManage: false, entries: v.entries.map(e => ({ ...e, email: null })) };
+}
+export const MY_VIOLATIONS: MyViolation[] = [
+  { id: 'v-fence', title: 'Fence needs repair', category: 'Maintenance', status: 'Open', overdue: false, dueDate: '2027-01-15' },
+  { id: 'v-hedge', title: 'Hedge over the sidewalk', category: 'Landscape', status: 'Open', overdue: true, dueDate: '2026-12-28' },
+];
+export function myViolationsPage(items = MY_VIOLATIONS, over: Partial<MyViolationsPage> = {}): MyViolationsPage {
+  return { items, totalCount: items.length, openCount: 2, closedCount: 1, ...over };
+}
+
 export function violationsServiceStub(over: Partial<Record<keyof ViolationsService, unknown>> = {}): Provider {
   const ok = <T>(value: T) => () => Promise.resolve(value);
   return {
     provide: ViolationsService,
-    useValue: { list: ok(violationsPage()), get: ok(violationDetail()), record: ok(violationDetail()), act: ok(violationDetail()), photo: ok(PICTURE), ...over },
+    useValue: { list: ok(violationsPage()), get: ok(violationDetail()), record: ok(violationDetail()), act: ok(violationDetail()), photo: ok(PICTURE),
+      mine: ok(myViolationsPage()), getMine: ok(asResident(violationDetail())), reply: ok(asResident(violationDetail())), myPhoto: ok(PICTURE), ...over },
   };
 }
 

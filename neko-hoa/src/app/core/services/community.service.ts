@@ -5,7 +5,7 @@ import { environment } from '../../../environments/environment';
 import { dayInZone } from '../../shared/date-format';
 import {
   Announcement, AnnouncementCategory,
-  Poll, Violation, ViolationStatus, ViolationCategory,
+  Poll,
   CalendarEvent, EventCategory,
   HOADocument, DocumentCategory,
 } from '../models';
@@ -28,13 +28,6 @@ interface ApiPoll {
   closingLabel: string;
   totalVotes: number;
   options: { optionIndex: number; optionText: string; voteCount: number; percentage: number }[];
-}
-
-interface ApiViolation {
-  id: string; title: string; description: string | null;
-  category: string; status: string;
-  issuedDate: string; resolvedDate: string | null; dueDate: string | null;
-  fineAmount: number | null;
 }
 
 interface ApiEvent {
@@ -72,23 +65,6 @@ export class CommunityService {
         closesLabel: p.closingLabel,
       };
     } catch { return null; }
-  }
-
-  // ── Violations ────────────────────────────────────────────────────────────
-
-  async getViolations(status?: 'open' | 'closed'): Promise<Violation[]> {
-    let params = new HttpParams().set('limit', '100');
-    if (status) params = params.set('status', status);
-    const res = await firstValueFrom(
-      this.http.get<ApiPage<ApiViolation>>(`${this.base}/community/violations`, { params })
-    );
-    return res.items.map(v => ({
-      id:       v.id,
-      issue:    v.title,
-      date:     v.issuedDate,
-      category: v.category as ViolationCategory,
-      status:   v.status.toLowerCase() as ViolationStatus,
-    }));
   }
 
   // ── Calendar ──────────────────────────────────────────────────────────────
