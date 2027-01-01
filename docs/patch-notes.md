@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · The resident's statement shows the right balance, for the dates you choose · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · The resident's statement shows the right balance, for the dates you choose · [#483](https://github.com/nbon12/hoa_management_system/pull/483)
 
 Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434).
 
