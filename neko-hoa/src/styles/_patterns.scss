@@ -72,6 +72,9 @@
 .edit-form__wide { grid-column: 1 / -1; }
 .edit-form__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .edit-form__actions .btn { min-height: 40px; }
+.edit-form__others { border: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.edit-form__others:empty { display: none; }
+.dlg-fieldset:focus { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
 @container (max-width: 520px) { .edit-form__grid { grid-template-columns: minmax(0, 1fr); } }
 .form-field { display: block; min-width: 0; }
 .form-field__label { display: block; font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }

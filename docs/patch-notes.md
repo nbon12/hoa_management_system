@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · MVP design foundation, part 3: shared form, confirmation and file import (037) · [#455](https://github.com/nbon12/hoa_management_system/pull/455)
+
+Spec: [037](../specs/037-mvp-design-foundation/spec.md), user stories 3 to 5. Finishes [#432](https://github.com/nbon12/hoa_management_system/issues/432).
+
+**Shared pieces to reuse** (`neko-hoa/src/app/shared/patterns/`)
+
+- `app-edit-form` with `app-form-field`, `appFieldControl` and `app-choice-group`: labels, help, an error summary that links to each field, server refusals and a guard against sending twice. The page checks the values and passes `errors` and `refusal` in.
+- `app-confirm-dialog`: what happens, what doesn't change, and a reason when the record needs one.
+- `app-file-import`: a CSV in two steps, all or nothing. The server checks the file and returns an `ImportCheck` with a preview or the row errors. The browser's type and size checks are only a convenience: repeat them on the server.
+
+**Behavior changes**
+
+- `app-dialog` handles Esc as a key press and opens again if the browser closes it by itself. Before, pressing Esc a few times closed a dialog while its change was still being saved.
+
+---
+
 ## 2027-01-01 · MVP design foundation, part 2: shared list and states (037) · [#451](https://github.com/nbon12/hoa_management_system/pull/451)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user story 2. Part of [#432](https://github.com/nbon12/hoa_management_system/issues/432).

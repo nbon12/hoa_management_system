@@ -18,7 +18,7 @@ let nextId = 1;
   standalone: true,
   template: `
     <dialog #dialog class="dlg" [attr.aria-labelledby]="titleId" [attr.aria-describedby]="subheading ? subId : null"
-            (cancel)="onCancel($event)">
+            (keydown.escape)="onCancel($event)" (cancel)="onCancel($event)" (close)="onClose()">
       <h2 class="section-title dlg__title" #title [id]="titleId" tabindex="-1">{{ heading }}</h2>
       @if (subheading) { <p class="muted dlg__sub" [id]="subId">{{ subheading }}</p> }
       <ng-content />
@@ -47,6 +47,7 @@ export class DialogComponent implements AfterViewInit, OnDestroy {
   @ViewChild('dialog', { static: true }) private dialog!: ElementRef<HTMLDialogElement>;
   @ViewChild('title', { static: true }) private title!: ElementRef<HTMLElement>;
 
+  private destroyed = false;
   private readonly uid = nextId++;
   readonly titleId = `dlg-title-${this.uid}`;
   readonly subId = `dlg-sub-${this.uid}`;
@@ -59,6 +60,7 @@ export class DialogComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     const dialog = this.dialog.nativeElement;
     if (dialog.open) dialog.close();
     const target = this.opener?.isConnected ? this.opener : this.fallbackFocus;
@@ -70,8 +72,20 @@ export class DialogComponent implements AfterViewInit, OnDestroy {
     setTimeout(() => this.dialog.nativeElement.querySelector<HTMLElement>(selector)?.focus());
   }
 
+  /**
+   * Esc is handled as a key press, because Chrome stops asking (`cancel`) after a few presses in a row
+   * and closes the dialog by itself, also while a change is being saved. `cancel` still covers the
+   * browser's other ways to close, such as Android's Back.
+   */
   onCancel(event: Event): void {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     this.dismiss.emit();
+  }
+
+  /** The page decides when the dialog goes. If the browser closed it anyway, it opens again. */
+  onClose(): void {
+    const dialog = this.dialog.nativeElement;
+    if (!this.destroyed && dialog.isConnected && !dialog.open) dialog.showModal();
   }
 }
