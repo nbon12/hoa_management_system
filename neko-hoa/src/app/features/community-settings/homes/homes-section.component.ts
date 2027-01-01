@@ -16,18 +16,19 @@ import { HomeAccessPillComponent } from './home-access-pill.component';
     <app-list-table heading="Homes" noun="homes" [columns]="columns" [rows]="rows()" [rowKey]="rowKey" [state]="state()"
                     [total]="page()?.total ?? 0" [offset]="offset()" [sort]="sort()" [filters]="filters()" [filter]="filter()" allFilter="current"
                     [searchPlaceholder]="isEmpty() ? '' : 'Address, owner or email'" [search]="search()"
-                    [emptyHeading]="name() + ' has no homes yet.'" [emptyDetail]="canWrite() ? 'Add the first one. You can invite its owner later.' : ''"
+                    [emptyHeading]="name() + ' has no homes yet.'" [emptyDetail]="canWrite() ? 'Import them from a spreadsheet, or add them one at a time.' : ''"
                     (sortChange)="ask({ sort: $event })" (filterChange)="ask({ filter: $event })" (searchChange)="ask({ search: $event })"
                     (pageChange)="ask({ offset: $event })" (retry)="load()" (cleared)="ask({ filter: 'current', search: '' })">
-      @if (canWrite() && !isEmpty()) {
-        <a list-actions class="btn btn--primary" [routerLink]="to('new')">Add a home</a>
-      }
+      <!-- One element in each block: Angular projects a block only if it has a single root. -->
+      @if (canWrite() && !isEmpty()) { <a list-actions class="btn" [routerLink]="to('import')">Import homes</a> }
+      @if (canWrite() && !isEmpty()) { <a list-actions class="btn btn--primary" [routerLink]="to('new')">Add a home</a> }
       <ng-template appListCell="address" let-row><a class="link" [routerLink]="to(row.homeId)">{{ row.address }}</a></ng-template>
       <ng-template appListCell="owner" let-row>{{ row.ownerName || 'No owner' }}<br /><span class="muted">{{ row.ownerEmail || 'No email' }}</span></ng-template>
       <ng-template appListCell="dues" let-row>{{ row.monthlyDues | currency }}</ng-template>
       <ng-template appListCell="dueDay" let-row>{{ row.dueDay }}</ng-template>
       <ng-template appListCell="access" let-row><app-home-access-pill [home]="row" /></ng-template>
-      @if (canWrite()) { <a list-empty class="btn btn--primary" [routerLink]="to('new')">Add a home</a> }
+      @if (canWrite()) { <a list-empty class="btn btn--primary" [routerLink]="to('import')">Import homes</a> }
+      @if (canWrite()) { <a list-empty class="btn" [routerLink]="to('new')">Add a home</a> }
     </app-list-table>
   `,
 })

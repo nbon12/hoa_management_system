@@ -6,6 +6,21 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Homes and owners, part 3: import homes from a CSV (038) · [#468](https://github.com/nbon12/hoa_management_system/pull/468)
+
+Spec: [038](../specs/038-properties-and-owners/spec.md), user story 2. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433).
+
+**What changed**
+
+- Managers import homes at `…/settings/homes/import`. `POST /communities/{id}/homes/import/check` returns a preview or the row errors, and `POST …/homes/import` checks the same file again and saves all of it or nothing. The server never keeps the file.
+- The template is `neko-hoa/src/assets/homes-template.csv`. A test fails if its columns and the import's differ.
+
+**Shared pieces to reuse**
+
+- `Csv.Read` reads any CSV, with row numbers that match a spreadsheet, and `HomeImport.Decode` handles UTF-8 and Excel's Western encoding.
+
+---
+
 ## 2027-01-01 · Homes and owners, part 2: screens to list, add and edit homes (038) · [#462](https://github.com/nbon12/hoa_management_system/pull/462)
 
 Spec: [038](../specs/038-properties-and-owners/spec.md), user story 1. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433).

@@ -1,6 +1,7 @@
 import { Provider } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { ImportCheck } from '../app/shared/patterns/file-import.component';
 import { Home, HomeDetail, HomesPage, HomesService } from '../app/core/services/homes.service';
 
 // 038: invented homes for the stories and the tests.
@@ -33,8 +34,22 @@ export function homeDetail(of: Home = HOMES[2], over: Partial<HomeDetail> = {}):
 
 export function homesServiceStub(over: Partial<Record<keyof HomesService, unknown>> = {}): Provider {
   const ok = <T>(value: T) => () => Promise.resolve(value);
-  return { provide: HomesService, useValue: { list: ok(homesPage()), get: ok(homeDetail()), add: ok(HOMES[3]), edit: ok(HOMES[2]), ...over } };
+  return { provide: HomesService, useValue: { list: ok(homesPage()), get: ok(homeDetail()), add: ok(HOMES[3]), edit: ok(HOMES[2]), checkFile: ok(CHECKED), importFile: ok({ added: 142 }), ...over } };
 }
+
+export const CHECKED: ImportCheck = {
+  fileName: 'willow-bend-homes.csv', count: 142, columns: ['Address', 'Owner', 'Owner email', 'Monthly dues', 'Due day'], errors: [],
+  preview: [
+    { row: 2, values: ['12 Lantern Way, Fairmont, NC 27513', 'Maya Ortiz', 'maya@example.com', '$185.00', '1'] },
+    { row: 3, values: ['18 Lantern Way, Fairmont, NC 27513', 'Samuel Okafor', 'No email', '$185.00', '1'] },
+  ],
+};
+export const WITH_ERRORS: ImportCheck = {
+  ...CHECKED, count: 0, preview: [], errors: [
+    { row: 17, column: 'Due day', value: '31', message: 'Due day must be 1 to 28.' },
+    { row: 58, column: 'Address', value: '12 Lantern Way', message: 'This address is also in row 2.' },
+  ],
+};
 
 /** The address of a page below Community settings › Homes. */
 export function homesRoute(params: Record<string, string> = {}, mode: 'company' | 'board' = 'company'): Provider {

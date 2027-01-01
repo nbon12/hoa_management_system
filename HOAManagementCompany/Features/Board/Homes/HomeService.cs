@@ -148,6 +148,24 @@ public sealed class HomeService(
         return Map(await Rows(communityId).FirstAsync(r => r.Home.Id == homeId, ct));
     }
 
+    /// <summary>Checks a file against the community as it is now. Saves nothing.</summary>
+    public async Task<ImportCheck> CheckImportAsync(Guid communityId, string fileName, string text, CancellationToken ct) =>
+        HomeImport.Read(fileName, text, await ExistingAsync(communityId, except: null, ct), await NameAsync(communityId, ct)).Check;
+
+    /// <summary>Checks the file again under the lock, then saves every home or none (FR-006). Returns how many were added.</summary>
+    public Task<int> ImportAsync(ClaimsPrincipal user, Guid communityId, string fileName, string text, CancellationToken ct) =>
+        WriteAsync(user, communityId, async now =>
+        {
+            var (check, homes) = HomeImport.Read(fileName, text, await ExistingAsync(communityId, except: null, ct), await NameAsync(communityId, ct));
+            if (check.Errors.Count > 0)
+                throw new DomainException("IMPORT_HAS_ERRORS", "Nothing was saved. Fix the problems in your file, then choose it again.",
+                    StatusCodes.Status422UnprocessableEntity, new Dictionary<string, object?> { ["check"] = check });
+            db.Properties.AddRange(homes.Select(h => HomeRules.NewHome(communityId, h, now)));
+            await db.SaveChangesAsync(ct);
+            CompanyLog.HomesImported(logger, Actor(user), communityId, homes.Count, now);
+            return homes.Count;
+        }, ct);
+
     /// <summary>Applies the fields that were sent and differ. Returns their names.</summary>
     private List<string> Apply(Domain.Entities.Property home, HomeFields f, DateTimeOffset now)
     {
@@ -204,15 +222,20 @@ public sealed class HomeService(
     private async Task RequireFreeAddressAsync(Guid communityId, string address, string zip, Guid? except, CancellationToken ct)
     {
         var key = HomeRules.AddressKey(address, zip);
-        var homes = await db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId && p.Id != except)
-            .Select(p => new { p.Address, p.Zip, p.Status }).ToListAsync(ct);
-        if (homes.FirstOrDefault(h => HomeRules.AddressKey(h.Address, h.Zip) == key) is not { } taken)
+        if ((await ExistingAsync(communityId, except, ct)).FirstOrDefault(h => HomeRules.AddressKey(h.Address, h.Zip) == key) is not { } taken)
             return;
-        var community = await db.Communities.Where(c => c.Id == communityId).Select(c => c.CommunityName).FirstAsync(ct);
+        var community = await NameAsync(communityId, ct);
         throw new DomainException("HOME_EXISTS", taken.Status == PropertyStatuses.Retired
             ? $"{taken.Address} is a retired home in {community}. Bring it back instead."
             : $"{taken.Address} is already a home in {community}.", StatusCodes.Status409Conflict);
     }
+
+    private Task<List<ExistingHome>> ExistingAsync(Guid communityId, Guid? except, CancellationToken ct) =>
+        db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId && p.Id != except)
+            .Select(p => new ExistingHome(p.Address, p.Zip, p.Status)).ToListAsync(ct);
+
+    private Task<string> NameAsync(Guid communityId, CancellationToken ct) =>
+        db.Communities.Where(c => c.Id == communityId).Select(c => c.CommunityName).FirstAsync(ct);
 
     private IQueryable<Row> Rows(Guid communityId)
     {

@@ -48,6 +48,4 @@ public abstract class HomesTestBase(TestDatabaseFixture fixture) : CompanyTestBa
         new[] { "current", "noResident", "invited", "retired" }.Select(k => page.GetProperty("counts").GetProperty(k).GetInt32()).ToArray();
 
     protected static async Task<string?> CodeAsync(HttpResponseMessage res) => (await JsonAsync(res)).GetProperty("code").GetString();
-
-    protected static async Task<string?> MessageAsync(HttpResponseMessage res) => (await JsonAsync(res)).GetProperty("message").GetString();
 }

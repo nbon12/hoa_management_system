@@ -26,12 +26,13 @@ describe('HomesSectionComponent (038 US1)', () => {
   }
   const rowOf = (address: string) => screen.getByRole('link', { name: address }).closest('tr')!;
 
-  it('US1-AS1: says the community has no homes, and offers to add one', async () => {
-    await open(NO_HOMES);
+  it('US1-AS1: says the community has no homes, and offers to import or add them', async () => {
+    const { container } = await open(NO_HOMES);
 
     expect(screen.getByText('Sakura Heights has no homes yet.')).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Add a home' }).map(a => a.getAttribute('href')))
-      .toEqual(['/app/company/communities/c-sh/settings/homes/new']);
+    expect(within(container as HTMLElement).getAllByRole('link').map(a => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Import homes', '/app/company/communities/c-sh/settings/homes/import'], ['Add a home', '/app/company/communities/c-sh/settings/homes/new'],
+    ]);
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
@@ -86,6 +87,7 @@ describe('HomesSectionComponent (038 US1)', () => {
 
     expect(screen.getByRole('link', { name: '12 Lantern Way' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Add a home' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Import homes' })).toBeNull();
   });
 
   it('marks a retired home, whatever its access', async () => {
