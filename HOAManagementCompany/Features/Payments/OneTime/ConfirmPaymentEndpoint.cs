@@ -58,14 +58,15 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
             await SendForbiddenAsync(ct);
             return;
         }
-        var (_, gross, fee, method) = intent;
+        var (_, gross, fee, _) = intent;
+        var method = intent.ChargedMethod(pi.PaymentMethodType);
 
         // A decline is a row of its own, so that a retry on this intent can still be recorded (FR-007).
         if (MapStatus(pi.Status) == TransactionStatus.Failed)
         {
-            var declined = await declines.RecordAsync(intent, new DeclinedAttempt(
-                pi.Id, pi.LatestChargeId, pi.Currency, pi.FailureCode, pi.FailureMessage,
-                pi.CardFunding, pi.CardBrand ?? pi.BankName, pi.Last4), ct);
+            var declined = await declines.RecordAsync(intent, pi.Id, pi.Currency, pi.Decline ?? new StripeDecline(
+                pi.LatestChargeId, null, pi.PaymentMethodType, pi.CardFunding, pi.CardBrand ?? pi.BankName, pi.Last4,
+                pi.FailureCode, pi.FailureMessage), ct);
             if (declined is null) { await SendNotFoundAsync(ct); return; }
             await SendOkAsync(Map(declined), ct);
             return;

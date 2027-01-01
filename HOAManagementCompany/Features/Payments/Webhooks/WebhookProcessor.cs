@@ -443,15 +443,12 @@ public sealed class WebhookProcessor(
         // transaction yet, or to an earlier try than the recorded one. Record it as its own attempt and
         // leave the transaction alone (FR-007). ACH has one try per intent.
         var intent = IntentDetails.From(pi.Metadata);
-        if (intent is not null && (txn is null
+        var decline = StripeDecline.From(pi.LastPaymentError);
+        if (intent is not null && decline is not null && (txn is null
             || (txn is { IsRecurring: false, PaymentMethod: PaymentMethod.Card, Status: not TransactionStatus.Pending }
-                && pi.LatestChargeId != txn.StripeChargeId)))
+                && (decline.ChargeId is null || decline.ChargeId != txn.StripeChargeId))))
         {
-            var method = pi.LastPaymentError?.PaymentMethod;
-            var recorded = await declines.RecordAsync(intent, new DeclinedAttempt(
-                pi.Id, pi.LatestChargeId, pi.Currency ?? "usd", pi.LastPaymentError?.Code, Scrub(pi.LastPaymentError?.Message),
-                StripeGateway.MapFunding(method?.Card?.Funding), method?.Card?.Brand ?? method?.UsBankAccount?.BankName,
-                method?.Card?.Last4 ?? method?.UsBankAccount?.Last4), ct);
+            var recorded = await declines.RecordAsync(intent, pi.Id, pi.Currency ?? "usd", decline, ct);
             if (recorded is not null) metrics.RecordPaymentProcessed("failed");
             return;
         }

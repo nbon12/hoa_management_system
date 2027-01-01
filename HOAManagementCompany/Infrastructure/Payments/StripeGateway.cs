@@ -230,7 +230,8 @@ public sealed class StripeGateway : IStripeGateway
             pi.LastPaymentError?.Code ?? charge?.FailureCode,
             pi.LastPaymentError?.Message ?? charge?.FailureMessage,
             pi.Metadata,
-            bank?.BankName);
+            bank?.BankName,
+            StripeDecline.From(pi.LastPaymentError));
     }
 
     internal static CardFunding? MapFunding(string? funding) => funding switch

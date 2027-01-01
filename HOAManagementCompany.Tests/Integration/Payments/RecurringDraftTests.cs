@@ -85,6 +85,19 @@ public class RecurringDraftTests(TestDatabaseFixture fixture) : PaymentTestBase(
     }
 
     [Fact]
+    public async Task Upsert_BankWithALongName_IsSaved()
+    {
+        await AuthenticateAsync();
+        var bank = "First Consolidated Savings and Loan Association of Mecklenburg County";
+        var res = await UpsertAsync("seti_long_bank", new
+        {
+            amountType = "fixed", fixedAmount = 100m, draftDay = 15, setupIntentId = "seti_long_bank", mandateAccepted = true,
+        }, new StripeVaultedMethod("pm_long_bank", "mandate_test", "us_bank_account", null, bank, "6789"));
+
+        Assert.Equal($"{bank[..50]} ····6789", (await JsonAsync(res)).GetProperty("maskedMethod").GetString());
+    }
+
+    [Fact]
     public async Task Upsert_MandateNotAccepted_Returns422()
     {
         await AuthenticateAsync();

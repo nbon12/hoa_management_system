@@ -122,7 +122,7 @@ public class PaymentService(
         existing.EnrolledByUserId = userId;
         existing.CancellationReason = null;
         existing.VaultedPaymentMethodId = vaulted.PaymentMethodId;
-        existing.MethodBrand = vaulted.Brand;
+        existing.MethodBrand = vaulted.Brand is { Length: > 50 } bank ? bank[..50] : vaulted.Brand;   // Bank names can be long.
         existing.MethodLast4 = vaulted.Last4;
         existing.MethodFunding = vaulted.CardFunding;
         existing.UpdatedAt = DateTimeOffset.UtcNow;

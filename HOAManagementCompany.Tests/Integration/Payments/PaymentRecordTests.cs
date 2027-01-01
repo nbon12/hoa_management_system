@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -64,16 +65,17 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
     }
 
     /// <summary>Stripe's event for a declined card on a one-time intent, with the metadata we stamped on it.</summary>
-    private Task PostDeclineAsync(string intentId, string chargeId) => PostWebhookAsync("payment_intent.payment_failed", new
+    private Task PostDeclineAsync(
+        string intentId, string? chargeId, string methodId = "pm_declined", string? latestCharge = null) => PostWebhookAsync("payment_intent.payment_failed", new
     {
-        id = intentId, @object = "payment_intent", currency = "usd", latest_charge = chargeId,
+        id = intentId, @object = "payment_intent", currency = "usd", latest_charge = latestCharge ?? chargeId,
         metadata = Stripe.CreatedIntents[^1].Metadata,
         last_payment_error = new
         {
-            code = "card_declined", message = "Your card was declined.",
+            code = "card_declined", message = "Your card was declined.", charge = chargeId,
             payment_method = new
             {
-                id = "pm_declined", @object = "payment_method", type = "card",
+                id = methodId, @object = "payment_method", type = "card",
                 card = new { brand = "visa", last4 = "0002", funding = "credit" },
             },
         },
@@ -135,7 +137,9 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
         var succeeded = await Stripe.GetPaymentIntentAsync(intentId);
         Stripe.SetOutcome(intentId, succeeded with
         {
-            Status = "requires_payment_method", FailureCode = "card_declined", FailureMessage = "Your card was declined.",
+            Status = "requires_payment_method",
+            Decline = new StripeDecline(succeeded.LatestChargeId, "pm_declined", "card", CardFunding.Credit, "visa", "0002",
+                "card_declined", "Your card was declined."),
         });
 
         var declined = await ConfirmAsync(intentId);
@@ -145,6 +149,69 @@ public class PaymentRecordTests(TestDatabaseFixture fixture) : AlertTestBase(fix
 
         Stripe.SetOutcome(intentId, succeeded with { LatestChargeId = $"ch_{Guid.NewGuid():N}" });
         Assert.Equal("Succeeded", (await ConfirmAsync(intentId)).GetProperty("status").GetString());
+    }
+
+    // A failed 3D Secure check makes no charge, and the intent keeps pointing at an earlier declined one.
+    [Fact]
+    public async Task AttemptsThatMadeNoCharge_AreEachRecordedOnce()
+    {
+        var intentId = await CreateIntentAsync("card");
+        var declinedCharge = $"ch_{Guid.NewGuid():N}";
+
+        await PostDeclineAsync(intentId, declinedCharge, "pm_1");
+        await PostDeclineAsync(intentId, null, "pm_2", latestCharge: declinedCharge);
+        await PostDeclineAsync(intentId, null, "pm_3", latestCharge: declinedCharge);
+        await PostDeclineAsync(intentId, null, "pm_3", latestCharge: declinedCharge);   // Stripe sends it again
+
+        var rows = await TransactionsAsync();
+        Assert.Equal([declinedCharge, null, null], rows.Select(t => t.StripeChargeId));
+        Assert.All(rows, t => Assert.Equal(TransactionStatus.Failed, t.Status));
+    }
+
+    // Stripe's form can offer a bank account whichever button the resident clicked. What was charged decides
+    // how the payment settles, and whether a return takes the credit back (FR-014c).
+    [Fact]
+    public async Task BankAccountUsedAfterClickingCard_IsAnAchPayment_AndItsReturnIsReversed()
+    {
+        var intentId = await CreateIntentAsync("card");
+        var intent = await Stripe.GetPaymentIntentAsync(intentId);
+        Stripe.SetOutcome(intentId, intent with
+        {
+            Status = "processing", PaymentMethodType = "us_bank_account", CardFunding = null, CardBrand = null,
+            BankName = "STRIPE TEST BANK", Last4 = "6789",
+        });
+        await ConfirmAsync(intentId);
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = intent.LatestChargeId, amount_received = 25750L,
+        });
+        var settled = Assert.Single(await TransactionsAsync());
+        Assert.Equal((PaymentMethod.Ach, TransactionStatus.Succeeded), (settled.PaymentMethod, settled.Status));
+
+        await PostWebhookAsync("payment_intent.payment_failed", new
+        {
+            id = intentId, @object = "payment_intent", currency = "usd", latest_charge = intent.LatestChargeId,
+            metadata = Stripe.CreatedIntents[^1].Metadata,
+            last_payment_error = new { code = "insufficient_funds", message = "Returned.", charge = intent.LatestChargeId },
+        });
+
+        var returned = Assert.Single(await TransactionsAsync());
+        Assert.Equal((TransactionStatus.Returned, "insufficient_funds"), (returned.Status, returned.ReturnCode));
+        Assert.Equal(250m, await WithDbAsync(db => db.LedgerEntries
+            .Where(e => e.TransactionId == returned.Id && e.EntryType == LedgerEntryType.Reversal).Select(e => e.ChargeAmount).SingleAsync()));
+    }
+
+    // The other way round: a card charge is settled at once, and no later event would credit it.
+    [Fact]
+    public async Task CardUsedAfterClickingBank_IsCreditedAtOnce()
+    {
+        var intentId = await CreateIntentAsync("ach");   // The fake's default outcome is a paid card.
+
+        Assert.Equal("Succeeded", (await ConfirmAsync(intentId)).GetProperty("status").GetString());
+
+        var paid = Assert.Single(await TransactionsAsync());
+        Assert.Equal(PaymentMethod.Card, paid.PaymentMethod);
+        Assert.Equal(1, await WithDbAsync(db => db.LedgerEntries.CountAsync(e => e.TransactionId == paid.Id)));
     }
 
     [Fact]

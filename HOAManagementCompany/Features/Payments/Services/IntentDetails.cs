@@ -21,6 +21,17 @@ public sealed record IntentDetails(Guid PropertyId, decimal Gross, decimal Fee, 
         return new IntentDetails(propertyId, Amount(metadata, "grossAmount"), Amount(metadata, "feeAmount"), method);
     }
 
+    /// <summary>
+    /// What was really charged. <see cref="Method"/> is the button the resident clicked, but Stripe's form
+    /// can offer other methods too. Only a bank debit settles later and can be returned.
+    /// </summary>
+    public PaymentMethod ChargedMethod(string? stripeType) => stripeType switch
+    {
+        null => Method,
+        "us_bank_account" => PaymentMethod.Ach,
+        _ => PaymentMethod.Card,
+    };
+
     private static decimal Amount(IReadOnlyDictionary<string, string> metadata, string key) =>
         metadata.TryGetValue(key, out var v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)
             ? d
