@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { ViolationDetail, ViolationsService } from '../../../core/services/violations.service';
 import { refused } from '../../../../storybook/company-fixtures';
-import { CLOSED, PICTURE, RECORDED, SAID_FIXED, asResident, violationDetail, violationRoute } from '../../../../storybook/violations-fixtures';
+import { CLOSED, MOVED, PICTURE, RECORDED, REPLIED, SAID_FIXED, asResident, entry, violationDetail, violationRoute } from '../../../../storybook/violations-fixtures';
 import { MyViolationComponent } from './my-violation.component';
 
 describe('MyViolationComponent (041 US2)', () => {
@@ -38,6 +38,64 @@ describe('MyViolationComponent (041 US2)', () => {
     expect(screen.queryByText(/Email sent/)).toBeNull();
     expect(svc.myPhoto.calls.allArgs()).toEqual([['v-fence', 'ph-1'], ['v-fence', 'ph-2']]);
     expect(screen.getByRole('button', { name: /^Photo 2, from June Hale/ })).toBeTruthy();
+  });
+
+  it('US2-AS1, US3-AS5: shows category, status, date and, newest first, what each person did and when', async () => {
+    const closed = entry('closed', '2026-12-20T15:00:00Z', { authorName: 'Sam Okafor', text: 'Thank you.' });
+    const reopened = entry('reopened', '2026-12-21T15:00:00Z', { authorName: 'Ana Ruiz', text: 'It fell down.', previousFixBy: '2027-01-15', fixBy: '2027-01-29' });
+    await open(asResident(violationDetail({ fixBy: '2027-01-29', entries: [reopened, closed, MOVED, REPLIED, RECORDED] })));
+    const facts = within(screen.getByRole('region', { name: 'Details' })).getAllByRole('definition').map(d => d.textContent!.trim());
+    expect(facts.slice(0, 3)).toEqual(['Open', 'Jan 29, 2027', 'Maintenance']);
+    const history = within(screen.getByRole('region', { name: 'History' })).getAllByRole('listitem').map(li => [...li.children].slice(0, 2).map(c => c.textContent));
+    expect(history).toEqual([
+      ['Violation reopened, to fix by Jan 29, 2027', 'Ana Ruiz · Dec 21, 2026, 10:00 AM EST'],
+      ['Violation closed', 'Sam Okafor · Dec 20, 2026, 10:00 AM EST'],
+      ['Fix-by date changed from Jan 8, 2027 to Jan 15, 2027', 'Rosa Valdez · Dec 19, 2026, 9:20 AM EST'],
+      ['June Hale replied', 'Dec 18, 2026, 4:12 PM EST'],
+      ['Violation recorded, to fix by Jan 8, 2027', 'Rosa Valdez · Dec 16, 2026, 10:01 AM EST'],
+    ]);
+  });
+
+  for (const [what, message, count] of [['only a message', 'On it.', 0], ['only a photo', '', 1]] as const) {
+    it(`US2-AS4: sends ${what}`, async () => {
+      const r = await open();
+      if (message) write(message);
+      r.fixture.componentInstance.photos = Array.from({ length: count }, () => new File(['x'], 'a.jpg'));
+      await send(r);
+      const [, reply, photos] = svc.reply.calls.mostRecent().args;
+      expect([reply.message, reply.fixed, photos.length]).toEqual([message, false, count]);
+      expect(screen.getByText('Your reply was sent to your Community Manager.')).toBeTruthy();
+    });
+  }
+
+  it('US2-AS5: after "Yes, it is fixed" it stays open, and I can still reply', async () => {
+    await open(FIXED);
+    const details = within(screen.getByRole('region', { name: 'Details' }));
+    expect(details.getByText('Open')).toBeTruthy();
+    expect(details.getByText('Owner says fixed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send reply' })).toBeTruthy();
+  });
+
+  it('US2-AS7: takes at most 5 photos, and only JPG or PNG', async () => {
+    const r = await open();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 8 });
+    canvas.getContext('2d')!.fillRect(0, 0, 8, 8);
+    const blob = await new Promise<Blob>(done => canvas.toBlob(b => done(b!), 'image/png'));
+    const choose = async (...files: File[]) => {
+      const list = new DataTransfer();
+      files.forEach(f => list.items.add(f));
+      const input = screen.getByLabelText<HTMLInputElement>(/^Photos/, { selector: 'input' });
+      input.files = list.files;
+      fireEvent.change(input);
+      for (let i = 0; i < 200 && r.fixture.componentInstance.preparing(); i++) await new Promise(next => setTimeout(next, 10));
+      await settle(r);
+    };
+    await choose(new File(['x'], 'plan.pdf', { type: 'application/pdf' }));
+    expect(screen.getByText('“plan.pdf” isn\'t a JPG or PNG photo.')).toBeTruthy();
+    await choose(...Array.from({ length: 6 }, (_, n) => new File([blob], `${n}.png`, { type: 'image/png' })));
+    expect(screen.getByText('Add at most 5 photos.')).toBeTruthy();
+    expect(r.fixture.componentInstance.photos.length).toBe(5);
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Message/).maxLength).toBe(2000);
   });
 
   it('US2-AS4, US2-AS5: sends a message, photos and that it is fixed, then shows a new empty form', async () => {

@@ -1,5 +1,5 @@
 import { provideRouter } from '@angular/router';
-import { fireEvent, render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { MyViolationsPage, ViolationsService } from '../../../core/services/violations.service';
 import { refused } from '../../../../storybook/company-fixtures';
 import { MY_VIOLATIONS, myViolationsPage } from '../../../../storybook/violations-fixtures';
@@ -25,6 +25,8 @@ describe('ViolationsComponent (041 US2)', () => {
     await open();
     expect(svc.mine).toHaveBeenCalledOnceWith('open', 0);
     expect(screen.getByRole('link', { name: 'Fence needs repair' }).getAttribute('href')).toBe('/app/community/violations/v-fence');
+    expect(within(screen.getByRole('region', { name: 'At your home' })).getAllByRole('link').map(l => l.textContent)).toEqual(['Fence needs repair', 'Hedge over the sidewalk']);
+    expect(screen.getByRole('button', { name: 'Open · 2' }).getAttribute('aria-pressed')).toBe('true');
     const hedge = screen.getByRole('link', { name: 'Hedge over the sidewalk' }).closest('tr')!;
     expect(hedge.textContent).toContain('Open Overdue');
     expect(hedge.textContent).toContain('Dec 28, 2026');
