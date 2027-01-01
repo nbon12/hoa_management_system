@@ -308,8 +308,8 @@ Updates alert opt-in preferences.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `smsOptIn` | bool | Yes | |
-| `emailOptIn` | bool | Yes | |
+| `smsOptIn` | bool | No | Left out: unchanged. The portal sends only the channels the resident changed, so a page opened before a STOP reply can't turn SMS back on |
+| `emailOptIn` | bool | No | Left out: unchanged |
 | `alertPhone` | string | Conditional | E.164; required when `smsOptIn = true` unless a phone is already on file |
 
 **Validation**:

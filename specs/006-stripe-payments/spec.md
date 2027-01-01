@@ -173,10 +173,13 @@ masked content; confirm no alert is sent when the resident has not opted in.
    for the same payment sends nothing more.
 7. **Given** a resident with SMS alerts on, **When** they reply STOP to an alert, or the SMS provider
    refuses a send because they have, **Then** SMS alerts are turned off, an opt-out consent record is
-   written, the portal shows SMS as off, and later failures send no SMS.
+   written, the portal shows SMS as off, and no more SMS is sent, not even one already queued.
 8. **Given** a reply that isn't from the SMS provider (its signature doesn't match), **When** it says
    STOP, **Then** it is refused with `403` and nothing changes; and a genuine reply that isn't an
    opt-out word changes nothing either.
+9. **Given** the alert settings were opened before a STOP reply, **When** the resident then saves a
+   change to email alerts only, **Then** SMS stays off, the page shows it as off, and no SMS opt-in is
+   recorded.
 
 ---
 

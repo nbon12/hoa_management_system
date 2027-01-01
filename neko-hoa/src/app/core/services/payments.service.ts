@@ -108,6 +108,9 @@ export interface AlertPreferences {
   alertPhone: string | null;
 }
 
+/** A change to the matrix. A channel left out keeps its state on the server. */
+export type AlertPreferencesUpdate = Partial<Pick<AlertPreferences, 'smsOptIn' | 'emailOptIn'>> & Pick<AlertPreferences, 'alertPhone'>;
+
 /** One scheduled/historical auto-pay draft row (mirrors backend DraftEntryDto). */
 export interface DraftRow {
   id: string;
@@ -254,8 +257,8 @@ export class PaymentsService {
     );
   }
 
-  /** Updates the opt-in matrix; the backend appends an immutable TCPA consent row per changed channel. */
-  async saveAlertPreferences(prefs: AlertPreferences): Promise<AlertPreferences> {
+  /** Updates the given channels; the backend appends an immutable TCPA consent row per changed channel. */
+  async saveAlertPreferences(prefs: AlertPreferencesUpdate): Promise<AlertPreferences> {
     return firstValueFrom(
       this.http.put<AlertPreferences>(`${this.base}/payments/alert-preferences`, prefs)
     );

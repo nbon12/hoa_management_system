@@ -24,11 +24,11 @@ public sealed class TwilioOptionsValidator : AbstractValidator<TwilioOptions>
                 .WithMessage("Twilio:FromNumber is required when Twilio is configured.");
 
             RuleFor(x => x)
-                .Must(HasUsableAuth)
+                .Must(o => o.HasSendingAuth)
                 .OverridePropertyName("Twilio:Auth")
                 .WithMessage(
                     "Twilio requires a usable auth pairing: ApiKeySid + ApiKeySecret (API-key " +
-                    "auth) or AuthToken (basic auth).");
+                    "auth), or AuthToken with no ApiKeySid (basic auth).");
         });
     }
 
@@ -38,8 +38,4 @@ public sealed class TwilioOptionsValidator : AbstractValidator<TwilioOptions>
         && string.IsNullOrWhiteSpace(o.ApiKeySecret)
         && string.IsNullOrWhiteSpace(o.FromNumber)
         && string.IsNullOrWhiteSpace(o.AuthToken);
-
-    private static bool HasUsableAuth(TwilioOptions o) =>
-        (!string.IsNullOrWhiteSpace(o.ApiKeySid) && !string.IsNullOrWhiteSpace(o.ApiKeySecret))
-        || !string.IsNullOrWhiteSpace(o.AuthToken);
 }

@@ -20,6 +20,7 @@ public class TwilioOptionsValidatorTests
     [InlineData("AC123", "", "", "tok", "+15005550006", true)]              // basic auth (sandbox)
     [InlineData("AC123", "", "", "", "+15005550006", false)]               // no usable auth
     [InlineData("AC123", "SK1", "", "", "+15005550006", false)]            // api-key sid without secret
+    [InlineData("AC123", "SK1", "", "tok", "+15005550006", false)]         // token for inbound replies, no secret
     [InlineData("AC123", "SK1", "secret", "", "", false)]                  // missing from-number
     [InlineData("", "SK1", "secret", "", "+15005550006", false)]           // missing account sid
     public void Twilio_PartialConfig_RejectedFullOrEmptyAccepted(

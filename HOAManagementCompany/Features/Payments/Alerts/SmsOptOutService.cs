@@ -1,4 +1,3 @@
-using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,19 +16,21 @@ public sealed class SmsOptOutService(ApplicationDbContext db)
     /// <summary>Like the carriers, matches the whole message only: "don't stop" is not an opt-out.</summary>
     public static bool IsStop(string? body) => StopWords.Contains((body ?? string.Empty).Trim().TrimEnd('.', '!'));
 
-    /// <summary>Opts the phone's owners out. Tracked, not saved. Returns how many were opted in.</summary>
-    public async Task<int> OptOutAsync(string phone, string evidence, CancellationToken ct = default)
+    /// <summary>
+    /// Opts the phone's owners out. One statement, and nothing tracked, so each owner's switch and consent
+    /// row always change together, also when the caller's transaction is retried. Joins that transaction if
+    /// there is one. Returns how many owners were opted in.
+    /// </summary>
+    public Task<int> OptOutAsync(string phone, string evidence, CancellationToken ct = default)
     {
-        var owners = await db.Owners.Where(o => o.AlertPhone == phone && o.AlertSmsOptIn).ToListAsync(ct);
-        foreach (var owner in owners)
-        {
-            owner.AlertSmsOptIn = false;
-            owner.UpdatedAt = DateTimeOffset.UtcNow;
-            db.AlertConsents.Add(new AlertConsent
-            {
-                OwnerId = owner.Id, Channel = "sms", Action = "opt_out", ConsentText = evidence,
-            });
-        }
-        return owners.Count;
+        var now = DateTimeOffset.UtcNow;
+        return db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH opted_out AS (
+                UPDATE "Owners" SET "AlertSmsOptIn" = FALSE, "UpdatedAt" = {now}
+                WHERE "AlertPhone" = {phone} AND "AlertSmsOptIn"
+                RETURNING "Id")
+            INSERT INTO "AlertConsents" ("Id", "OwnerId", "Channel", "Action", "ConsentText", "OccurredAt")
+            SELECT gen_random_uuid(), "Id", 'sms', 'opt_out', {evidence}, {now} FROM opted_out
+            """, ct);
     }
 }

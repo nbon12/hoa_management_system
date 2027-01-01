@@ -73,7 +73,7 @@ public class SmsStopTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
         await db.AlertConsents.AsNoTracking().Where(c => c.OwnerId == ownerId).ToListAsync()));
 
     /// <summary>A recurring payment fails, and the outbox is sent.</summary>
-    private async Task FailRecurringPaymentAsync(Guid ownerId)
+    private async Task FailRecurringPaymentAsync(Guid ownerId, Func<Task>? beforeSending = null)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -85,6 +85,7 @@ public class SmsStopTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
         db.PaymentTransactions.Add(txn);
         await db.SaveChangesAsync();
         await scope.ServiceProvider.GetRequiredService<WebhookProcessor>().FailAsync(txn, "card_declined", "declined");
+        if (beforeSending is not null) await beforeSending();
         await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync();
     }
 
@@ -115,6 +116,26 @@ public class SmsStopTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
     }
 
     [Fact]
+    public async Task TextQueuedBeforeTheStop_IsNotSent()
+    {
+        var ownerId = await OptInAsync();
+
+        await FailRecurringPaymentAsync(ownerId, beforeSending: () => ReplyAsync("STOP"));
+
+        Assert.Empty(Sms.Sent);
+        var queued = await WithDbAsync(db => db.OutboxMessages.AsNoTracking().SingleAsync(m => m.Kind == "sms_alert"));
+        Assert.Equal(OutboxStatus.Failed, queued.Status);
+    }
+
+    [Fact]
+    public async Task ReplyWithoutASignature_IsRefused()
+    {
+        var res = await Client.PostAsync("/api/v1/payments/webhooks/twilio/sms",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["From"] = Phone, ["Body"] = "STOP" }));
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
     public async Task RefusedSend_BecauseTheyRepliedStop_TurnsSmsOff_AndRecordsConsent()
     {
         var ownerId = await OptInAsync();
@@ -139,6 +160,54 @@ public class SmsStopTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
         var (optedIn, consents) = await StateAsync(ownerId);
         Assert.True(optedIn);
         Assert.Empty(consents);
+    }
+
+    [Fact]
+    public async Task PageLoadedBeforeTheStop_SavingEmail_LeavesSmsOff()
+    {
+        var ownerId = await OptInAsync();
+        Assert.Equal(HttpStatusCode.OK, (await ReplyAsync("STOP")).StatusCode);
+
+        await AuthenticateAsync();
+        // What the page sends when only the email box changed.
+        var res = await Client.PutAsJsonAsync("/api/v1/payments/alert-preferences", new { emailOptIn = true, alertPhone = Phone });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var saved = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(saved.GetProperty("smsOptIn").GetBoolean());
+        Assert.True(saved.GetProperty("emailOptIn").GetBoolean());
+        var (optedIn, consents) = await StateAsync(ownerId);
+        Assert.False(optedIn);
+        Assert.DoesNotContain(consents, c => c is { Channel: "sms", Action: "opt_in" });
+    }
+
+    // The outbox sends inside a transaction that is retried after a lost connection.
+    [Fact]
+    public async Task OptOut_RolledBackAndRunAgain_TurnsSmsOffWithOneConsent()
+    {
+        var ownerId = await OptInAsync();
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var optOuts = scope.ServiceProvider.GetRequiredService<SmsOptOutService>();
+            var commit = false;
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                for (; ; commit = true)
+                {
+                    await using var tx = await db.Database.BeginTransactionAsync();
+                    Assert.Equal(1, await optOuts.OptOutAsync(Phone, "Replied STOP."));
+                    await db.SaveChangesAsync();
+                    if (!commit) { await tx.RollbackAsync(); continue; }
+                    await tx.CommitAsync();
+                    return;
+                }
+            });
+        }
+
+        var (optedIn, consents) = await StateAsync(ownerId);
+        Assert.False(optedIn);
+        Assert.Single(consents);
     }
 
     [Theory]

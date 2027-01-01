@@ -14,10 +14,13 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US3 scenarios 7 and 8, FR-031
 
 - New `POST /payments/webhooks/twilio/sms`: a signed STOP reply turns `AlertSmsOptIn` off for every owner with that phone and writes the `AlertConsent` opt-out. It answers 404 until `Twilio:AuthToken` and `Twilio:InboundSmsUrl` are set. **It is off everywhere today.**
 - With no setup at all, a send that Twilio refuses because the recipient replied STOP (error 21610) turns the channel off the same way. A provider reports it with `AlertSendResult.OptedOut`.
+- The outbox checks the opt-in again right before it sends a text, so one queued before a STOP isn't sent.
+- `Twilio:AuthToken` no longer counts as sending auth when `Twilio:ApiKeySid` is set: startup then needs `Twilio:ApiKeySecret` too.
+- `PUT /payments/alert-preferences` leaves a channel alone when the request leaves it out. The portal sends only what the resident changed, so a page opened before a STOP can't undo it.
 
 **Assumptions**
 
-- Texting START doesn't turn alerts back on. The resident does that in the portal, which records fresh consent.
+- Turning alerts back on takes two steps. Twilio blocks the number until the person texts START, and the portal switch records fresh consent. START alone turns nothing on here, and the portal now says to text START first.
 
 ---
 

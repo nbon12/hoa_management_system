@@ -1,6 +1,5 @@
 using FastEndpoints;
 using HOAManagementCompany.Features.Payments.Alerts;
-using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.Extensions.Options;
 using Twilio.Security;
 
@@ -13,7 +12,7 @@ namespace HOAManagementCompany.Features.Payments.Webhooks;
 /// <see cref="TwilioOptions.InboundSmsEnabled"/>.
 /// </summary>
 public class TwilioInboundSmsEndpoint(
-    IOptions<TwilioOptions> options, SmsOptOutService optOuts, ApplicationDbContext db) : EndpointWithoutRequest
+    IOptions<TwilioOptions> options, SmsOptOutService optOuts) : EndpointWithoutRequest
 {
     public override void Configure()
     {
@@ -31,8 +30,9 @@ public class TwilioInboundSmsEndpoint(
         var form = HttpContext.Request.HasFormContentType
             ? (await HttpContext.Request.ReadFormAsync(ct)).ToDictionary(f => f.Key, f => f.Value.ToString())
             : [];
-        var signature = HttpContext.Request.Headers["X-Twilio-Signature"].FirstOrDefault() ?? string.Empty;
-        if (!new RequestValidator(twilio.AuthToken).Validate(twilio.InboundSmsUrl, form, signature))
+        var signature = HttpContext.Request.Headers["X-Twilio-Signature"].FirstOrDefault();
+        if (string.IsNullOrEmpty(signature)   // The validator throws on an empty one.
+            || !new RequestValidator(twilio.AuthToken).Validate(twilio.InboundSmsUrl, form, signature))
         {
             await SendForbiddenAsync(ct);
             return;
@@ -41,7 +41,6 @@ public class TwilioInboundSmsEndpoint(
         if (SmsOptOutService.IsStop(form.GetValueOrDefault("Body")) && form.TryGetValue("From", out var phone))
         {
             var count = await optOuts.OptOutAsync(phone, $"Replied {form["Body"].Trim()} to a text from NekoHOA.", ct);
-            await db.SaveChangesAsync(ct);
             Logger.LogInformation("audit payments.alerts.sms-stop opted out {Count} owner(s)", count);
         }
         await SendStringAsync("<Response/>", contentType: "text/xml", cancellation: ct);   // No reply of our own.

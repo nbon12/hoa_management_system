@@ -97,16 +97,19 @@ public sealed class TwilioOptions
         !string.IsNullOrWhiteSpace(InboundSmsUrl) && !string.IsNullOrWhiteSpace(AuthToken);
 
     /// <summary>
-    /// Configured when an account + from-number plus a usable auth pair are present. Production uses
-    /// API-key auth (<see cref="ApiKeySid"/> + <see cref="ApiKeySecret"/>); the Stage 2 sandbox uses
-    /// basic auth (<see cref="AuthToken"/>). Either pair satisfies the adapter — mirror its auth
-    /// selection so an Auth-Token-only test credential isn't reported as "not configured".
+    /// Whether the auth the adapter would send with is complete. Production uses API-key auth
+    /// (<see cref="ApiKeySid"/> + <see cref="ApiKeySecret"/>). The Stage 2 sandbox, with no API key, uses
+    /// basic auth (<see cref="AuthToken"/>). A token that is there for inbound replies doesn't make up for a
+    /// missing API-key secret.
     /// </summary>
+    public bool HasSendingAuth =>
+        !string.IsNullOrWhiteSpace(string.IsNullOrWhiteSpace(ApiKeySid) ? AuthToken : ApiKeySecret);
+
+    /// <summary>Configured when an account + from-number plus a usable auth pair are present.</summary>
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(AccountSid)
         && !string.IsNullOrWhiteSpace(FromNumber)
-        && ((!string.IsNullOrWhiteSpace(ApiKeySid) && !string.IsNullOrWhiteSpace(ApiKeySecret))
-            || !string.IsNullOrWhiteSpace(AuthToken));
+        && HasSendingAuth;
 }
 
 /// <summary>

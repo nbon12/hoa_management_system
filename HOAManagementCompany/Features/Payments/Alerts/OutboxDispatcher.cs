@@ -114,6 +114,11 @@ public sealed class OutboxDispatcher(
 
     private async Task<AlertSendResult> AttemptAsync(OutboxMessage msg, string channel, CancellationToken ct)
     {
+        // A text queued before a STOP must not go out after it (FR-031: the opt-out is immediate).
+        if (channel == "sms" && msg.OwnerId is not null
+            && !await db.Owners.AnyAsync(o => o.Id == msg.OwnerId && o.AlertSmsOptIn, ct))
+            return AlertSendResult.Fail("The recipient has turned SMS alerts off.");
+
         var provider = providers.FirstOrDefault(p => p.Channel == channel);
         if (provider is null || !provider.IsConfigured)
             return AlertSendResult.Fail($"No configured provider for channel '{channel}'.");

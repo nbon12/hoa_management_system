@@ -18,6 +18,7 @@ public class TwilioOptionsTests
     [InlineData("AC123", "SK1", "secret", "tok", "+15005550006", true)] // both present
     [InlineData("AC123", "", "", "", "+15005550006", false)]           // no usable auth
     [InlineData("AC123", "SK1", "", "", "+15005550006", false)]        // api-key sid without secret, no token
+    [InlineData("AC123", "SK1", "", "tok", "+15005550006", false)]     // the token for inbound replies is no substitute for the secret
     [InlineData("", "SK1", "secret", "tok", "+15005550006", false)]    // missing account sid
     [InlineData("AC123", "SK1", "secret", "tok", "", false)]           // missing from-number
     public void IsConfigured_AcceptsEitherAuthPath(

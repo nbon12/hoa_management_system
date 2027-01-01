@@ -1,6 +1,6 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PaymentsService, AlertPreferences } from '../../../../core/services/payments.service';
+import { PaymentsService, AlertPreferences, AlertPreferencesUpdate } from '../../../../core/services/payments.service';
 
 // E.164 mirror of the backend validator (UpdateAlertPreferencesValidator): leading '+', country digit
 // 1–9, up to 15 digits total. We guard client-side so the common case never round-trips a 422.
@@ -47,7 +47,8 @@ const SMS_CONSENT =
               <input id="alert-phone-input" class="field mono" type="tel" placeholder="+19195551234"
                      aria-describedby="alert-sms-consent"
                      [(ngModel)]="alertPhone" data-testid="alert-phone">
-              <div id="alert-sms-consent" class="muted" style="font-size:10px;line-height:1.5;margin-top:6px;">{{ smsConsent }}</div>
+              <div id="alert-sms-consent" class="muted" style="font-size:10px;line-height:1.5;margin-top:6px;">{{ smsConsent }}
+                <br>If you replied STOP to us before, text START to the same number first. Our texts stay blocked until you do.</div>
             </div>
           }
 
@@ -84,9 +85,13 @@ export class PaymentAlertsComponent implements OnInit {
   emailOptIn = false;
   alertPhone = '';
 
+  /** What the server last told us, so that save() sends only what the resident changed. */
+  private loaded?: AlertPreferences;
+
   async ngOnInit() {
     try {
       const prefs = await this.svc.getAlertPreferences();
+      this.loaded = prefs;
       this.smsOptIn = prefs.smsOptIn;
       this.emailOptIn = prefs.emailOptIn;
       this.alertPhone = prefs.alertPhone ?? '';
@@ -108,13 +113,16 @@ export class PaymentAlertsComponent implements OnInit {
 
     this.saving.set(true);
     try {
-      const prefs: AlertPreferences = {
-        smsOptIn:   this.smsOptIn,
-        emailOptIn: this.emailOptIn,
+      // Only the channels changed here: a STOP reply may have turned SMS off since this page loaded,
+      // and sending the old value back would opt the resident in again.
+      const prefs: AlertPreferencesUpdate = {
+        ...(this.smsOptIn   !== this.loaded?.smsOptIn   && { smsOptIn:   this.smsOptIn }),
+        ...(this.emailOptIn !== this.loaded?.emailOptIn && { emailOptIn: this.emailOptIn }),
         // The phone is only relevant while SMS is on; drop it on opt-out so we don't resend a stale value.
         alertPhone: this.smsOptIn ? (phone || null) : null,
       };
       const saved = await this.svc.saveAlertPreferences(prefs);
+      this.loaded = saved;
       this.smsOptIn = saved.smsOptIn;
       this.emailOptIn = saved.emailOptIn;
       this.alertPhone = saved.alertPhone ?? '';
