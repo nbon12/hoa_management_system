@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Tests.Fixtures;
@@ -190,17 +191,23 @@ public class PasswordResetTests(TestDatabaseFixture fixture) : AccountRecoveryTe
         await NewLinkAsync(user);
     }
 
-    // FR-012: the limit is against floods of email, so what was never sent doesn't count.
-    [Fact]
-    public async Task LinksThatCouldntBeSent_DontUseUpTheLimit()
+    // FR-012: the limit is against floods of email. What was certainly never sent doesn't count, and what may
+    // have arrived does.
+    [Theory]
+    [InlineData("out of service", 0)]
+    [InlineData("unclear", 5)]
+    public async Task OnlyLinksThatMayHaveArrived_UseUpTheLimit(string outcome, int counted)
     {
         var user = await NewAccountAsync();
-        Email.RejectSends = true;
+        Email.Unavailable = outcome == "out of service";
+        Email.RejectSends = outcome == "unclear";
         for (var i = 0; i < 6; i++) await Client.PostAsJsonAsync(Requests, new { email = EmailOf(user) });
+        Assert.Equal(counted, await WithDbAsync(db => db.PasswordResets.CountAsync(r => r.UserId == user && !r.NotSent)));
 
-        Email.RejectSends = false;
+        (Email.Unavailable, Email.RejectSends) = (false, false);
+        await Client.PostAsJsonAsync(Requests, new { email = EmailOf(user) });
 
-        Assert.Equal(HttpStatusCode.NoContent, (await ResetAsync(await NewLinkAsync(user))).StatusCode);
+        Assert.Equal(counted == 0 ? 1 : 0, MailTo(EmailOf(user)).Count);
     }
 
     // US4-AS3, FR-014
@@ -274,18 +281,26 @@ public class PasswordLinkAnswerTests(TestDatabaseFixture fixture) : AccountRecov
         await AssertSignedInAsync(renewed);
     }
 
-    // FR-011: an outage of the mail service can't lose the notice. The hourly sweep sends it.
-    [Fact]
-    public async Task TheNotice_IsSentLater_WhenTheMailServiceDoesntTakeIt()
+    // FR-011: neither an outage nor an unclear answer loses the notice, and only the hourly sweep uses up its tries.
+    [Theory]
+    [InlineData("out of service")]
+    [InlineData("unclear")]
+    public async Task TheNotice_IsSentByTheHourlySweep_WhenItCouldntBeSentAtOnce(string outcome)
     {
         var user = await NewAccountAsync();
-        Email.Unavailable = true;
+        Email.Unavailable = outcome == "out of service";
+        Email.RejectSends = outcome == "unclear";
         Assert.Equal(HttpStatusCode.OK, (await ChangeAsync(await SignInAsync(user))).StatusCode);
-        Assert.Empty(MailTo(EmailOf(user)));
+        using var scope = NewScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
+        for (var i = 0; i < 30; i++) await dispatcher.DispatchPendingAsync(); // webhooks and board actions
+        var waiting = await WithDbAsync(db => db.OutboxMessages.SingleAsync(m => m.RecipientUserId == user));
+        Assert.Equal((OutboxStatus.Pending, 1), (waiting.Status, waiting.Attempts));
 
-        Email.Unavailable = false;
-        using (var scope = NewScope())
-            await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchPendingAsync();
+        (Email.Unavailable, Email.RejectSends) = (false, false);
+        var sweep = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/jobs/reconcile");
+        sweep.Headers.Add("X-Scheduler-Secret", "test-scheduler-shared-secret-placeholder");
+        Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(sweep)).StatusCode);
 
         Assert.Equal("Your NekoHOA password was changed", Assert.Single(MailTo(EmailOf(user))).Subject);
     }

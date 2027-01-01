@@ -7,7 +7,7 @@ public interface IAuthNotifier
 {
     Task SendVerificationCodeAsync(string email, string code, CancellationToken ct = default);
     Task SendClaimCodeAsync(string contact, string code, CancellationToken ct = default);
-    /// <summary>042: a link that lets its holder choose a new password. False when it certainly wasn't sent.</summary>
+    /// <summary>042: a link that lets its holder choose a new password. False only when it certainly wasn't sent. An email that timed out may still arrive.</summary>
     Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default);
 }
 
@@ -32,15 +32,15 @@ public sealed class EmailAuthNotifier(
     public Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default) =>
         SendAsync(email, "Choose a new NekoHOA password",
             $"Someone asked to choose a new password for your NekoHOA account. If it was you, open this link:\n\n{link}\n\n" +
-            "It works once, for 1 hour. If it wasn't you, you can ignore this email. Your password stays as it is.", ct);
+            "It works once, for 1 hour. If it wasn't you, you can ignore this email. Your password stays as it is.", ct, singleAttempt: true);
 
-    private async Task<bool> SendAsync(string target, string subject, string body, CancellationToken ct)
+    private async Task<bool> SendAsync(string target, string subject, string body, CancellationToken ct, bool singleAttempt = false)
     {
         var result = await emailProvider.SendAsync(
-            new Infrastructure.Payments.Alerts.AlertMessage(target, subject, body), ct);
+            new Infrastructure.Payments.Alerts.AlertMessage(target, subject, body) { SingleAttempt = singleAttempt }, ct);
         if (!result.Success)
             logger.LogError("Auth code email delivery failed: {Error} (code withheld from logs).", result.Error);
-        return result.Success;
+        return !result.NotAccepted;
     }
 }
 

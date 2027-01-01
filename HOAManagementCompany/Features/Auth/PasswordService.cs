@@ -13,11 +13,12 @@ using Microsoft.EntityFrameworkCore;
 namespace HOAManagementCompany.Features.Auth;
 
 /// <summary>How long recovery takes. Tests shorten <see cref="AnswerAfter"/>.</summary>
-/// <param name="MailLimit">An email that takes longer is given up on.</param>
+/// <param name="MailLimit">A link that takes longer to send is given up on.</param>
 /// <param name="AnswerAfter">When a request for a link is answered. Later than any work can last.</param>
-public sealed record PasswordTiming(TimeSpan MailLimit, TimeSpan AnswerAfter)
+/// <param name="NoticeWait">How long a changed password waits for its notice. Short: until the answer, other tabs have no session.</param>
+public sealed record PasswordTiming(TimeSpan MailLimit, TimeSpan AnswerAfter, TimeSpan NoticeWait)
 {
-    public static readonly PasswordTiming Default = new(TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(3));
+    public static readonly PasswordTiming Default = new(TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1));
 }
 
 /// <summary>
@@ -62,7 +63,7 @@ public class PasswordService(
                 logger.LogWarning("PasswordLinkRequested: User={UserId} over the hourly limit", user.Id);
                 return;
             }
-            if (await SendLinkAsync(user, token, ct))
+            if (await notifier.SendPasswordLinkAsync(user.Email!, links.Link($"/reset-password#t={token}"), ct))
                 logger.LogInformation("PasswordLinkRequested: User={UserId} issued", user.Id);
             else
                 await db.PasswordResets.Where(r => r.TokenHash == AuthCrypto.Hash(token))
@@ -72,19 +73,6 @@ public class PasswordService(
         {
             // A provider's message can hold the address or the link, so only the type is logged.
             logger.LogError("PasswordLinkFailed: {ErrorType}", ex.GetType().Name);
-        }
-    }
-
-    private async Task<bool> SendLinkAsync(ApplicationUser user, string token, CancellationToken ct)
-    {
-        try
-        {
-            return await notifier.SendPasswordLinkAsync(user.Email!, links.Link($"/reset-password#t={token}"), ct);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError("PasswordLinkNotSent: User={UserId} {ErrorType}", user.Id, ex.GetType().Name);
-            return false;
         }
     }
 
@@ -232,7 +220,7 @@ public class PasswordService(
     /// Sends the notice now, and waits for it only so long: this browser's new session is in the answer, and its
     /// old one has ended. What isn't sent by then goes out with the next hourly sweep of the outbox.
     /// </summary>
-    private Task SendNoticeAsync(Guid id) => Task.WhenAny(SendInItsOwnScopeAsync(id), Task.Delay(timing.MailLimit));
+    private Task SendNoticeAsync(Guid id) => Task.WhenAny(SendInItsOwnScopeAsync(id), Task.Delay(timing.NoticeWait));
 
     private async Task SendInItsOwnScopeAsync(Guid id)
     {
