@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Receipts are emailed; failure alerts carry the date and a link · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Receipts are emailed; failure alerts carry the date and a link · [#452](https://github.com/nbon12/hoa_management_system/pull/452)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 5 and 6, US2 scenario 2. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); parts 1 and 2 of [#277](https://github.com/nbon12/hoa_management_system/issues/277).
 
