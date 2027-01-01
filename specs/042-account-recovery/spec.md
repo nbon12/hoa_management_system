@@ -96,6 +96,7 @@ As an account holder, I am not flooded with emails, and nobody can guess their w
 - **The email can't be delivered**: the answer stays the same, so that it says nothing about the account. The failure is logged without the address. An email that takes longer than 2.5 seconds to hand over is given up on, and the person asks again.
 - **A tab's session ends while it signs out**: signing out still ends the session of that browser.
 - **The person's sign-in email changes after a link was sent**: the link stops working, because whoever reads the old mailbox may be somebody else. It is refused with `RESET_LINK_INVALID`.
+- **Somebody finds a signed-in browser**: without the password they can neither change it nor move the sign-in email to get a link.
 - **The account's email isn't the owner record's email**: links only go to the address the person signs in with.
 - **The person has no home or community left**: recovery works for every account.
 - **Somebody is signed in in the browser where they open a link**: the link decides whose password changes, and the browser is signed out after it.
@@ -123,6 +124,7 @@ As an account holder, I am not flooded with emails, and nobody can guess their w
 - **FR-012**: All four requests MUST use the per-client sign-in limit. One account MUST get at most 5 links an hour, not counting those that the mail service certainly didn't take.
 - **FR-013**: The initials in the top bar MUST open an account menu with "Password" and "Sign out". It replaces the bell with a made-up number, which signed people out, and the separate "Sign out".
 - **FR-014**: Every request, reset, change and refusal MUST be logged with the account's id where there is one, and never with an email address, a link or a password.
+- **FR-015**: Moving the sign-in email to another address MUST take the current password, because a link sent to it can replace the password. The old address MUST be emailed when it moves, as in FR-011.
 
 ### Key Entities
 

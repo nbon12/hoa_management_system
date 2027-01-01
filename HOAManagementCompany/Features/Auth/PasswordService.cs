@@ -1,11 +1,8 @@
-using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Features.Auth.Models;
 using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Features.Invitations;
-using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Configuration;
-using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +30,7 @@ public class PasswordService(
     AppLinks links,
     TimeProvider clock,
     PasswordTiming timing,
-    IServiceScopeFactory scopes,
+    AccountNotices notices,
     ILogger<PasswordService> logger)
 {
     public static readonly TimeSpan LinkLifetime = TimeSpan.FromHours(1);
@@ -107,7 +104,7 @@ public class PasswordService(
             logger.LogInformation("PasswordReset: User={UserId}", user.Id);
             return queued;
         }, ct);
-        await SendNoticeAsync(notice);
+        await notices.SendAsync(notice);
     }
 
     /// <summary>Sets the caller's password and gives this browser a new session on the same home (FR-007, FR-010).</summary>
@@ -116,30 +113,42 @@ public class PasswordService(
         var (session, notice, refusal) = await InTransactionAsync<(AuthResult?, Guid, DomainException?)>(async () =>
         {
             var user = await LockUserAsync(userId, ct);
-            if (await users.IsLockedOutAsync(user))
-            {
-                logger.LogWarning("PasswordChangeRefused: User={UserId} locked", userId);
-                return (null, default, new DomainException("TOO_MANY_ATTEMPTS",
-                    "Too many wrong passwords. Wait, or get a link by email to choose a new one.", StatusCodes.Status429TooManyRequests));
-            }
-            if (!await users.CheckPasswordAsync(user, currentPassword))
-            {
-                // Returned and not thrown, because the failed try has to be saved.
-                await users.AccessFailedAsync(user);
-                logger.LogWarning("PasswordChangeRefused: User={UserId} wrong current password", userId);
-                return (null, default, CompanyErrors.Validation(new CompanyErrors.FieldError("currentPassword", "That isn't your current password.")));
-            }
+            if (await CheckCurrentAsync(user, currentPassword) is { } wrong)
+                return (null, default, wrong);
             var queued = await ReplacePasswordAsync(user, newPassword, ct);
             logger.LogInformation("PasswordChanged: User={UserId}", userId);
             return (await auth.SignInAsync(user, ct, propertyId), queued, null);
         }, ct);
         if (refusal is not null)
             throw refusal;
-        await SendNoticeAsync(notice);
+        await notices.SendAsync(notice);
         return session!;
     }
 
+    /// <summary>FR-015: refuses unless the caller knows their password. Call it before loading anything else.</summary>
+    public async Task RequireCurrentAsync(string userId, string currentPassword, CancellationToken ct)
+    {
+        if (await InTransactionAsync(async () => await CheckCurrentAsync(await LockUserAsync(userId, ct), currentPassword), ct) is { } refusal)
+            throw refusal;
+    }
+
     // ── Shared pieces ───────────────────────────────────────────────────────
+
+    /// <summary>The refusal, or null. Returned and not thrown, because a failed try has to be saved.</summary>
+    private async Task<DomainException?> CheckCurrentAsync(ApplicationUser user, string currentPassword)
+    {
+        if (await users.IsLockedOutAsync(user))
+        {
+            logger.LogWarning("CurrentPasswordRefused: User={UserId} locked", user.Id);
+            return new DomainException("TOO_MANY_ATTEMPTS",
+                "Too many wrong passwords. Wait, or get a link by email to choose a new one.", StatusCodes.Status429TooManyRequests);
+        }
+        if (await users.CheckPasswordAsync(user, currentPassword))
+            return null;
+        await users.AccessFailedAsync(user);
+        logger.LogWarning("CurrentPasswordRefused: User={UserId} wrong", user.Id);
+        return CompanyErrors.Validation(new CompanyErrors.FieldError("currentPassword", "That isn't your current password."));
+    }
 
     /// <summary>Returns the queued notice.</summary>
     private async Task<Guid> ReplacePasswordAsync(ApplicationUser user, string newPassword, CancellationToken ct)
@@ -151,7 +160,7 @@ public class PasswordService(
         if (!result.Succeeded)
             throw CompanyErrors.Validation(result.Errors.Select(e => new CompanyErrors.FieldError("newPassword", e.Description)).ToArray());
 
-        var notice = QueueNotice(user);
+        var notice = notices.QueuePasswordChanged(user);
         await db.SaveChangesAsync(ct);
 
         // Access tokens end by themselves: the security stamp is a new one (SessionStamp).
@@ -199,39 +208,4 @@ public class PasswordService(
             await tx.CommitAsync(ct);
             return result;
         });
-
-    // ── The notice (FR-011) ─────────────────────────────────────────────────
-
-    /// <summary>Queued in the transaction of the new password, because it is how an owner learns that somebody took over.</summary>
-    private Guid QueueNotice(ApplicationUser user)
-    {
-        var notice = new OutboxMessage
-        {
-            Id = Guid.NewGuid(), Kind = OutboxDispatcher.PasswordChanged, RecipientUserId = user.Id,
-            PayloadJson = JsonSerializer.Serialize(new AlertMessage(user.Email!, "Your NekoHOA password was changed",
-                "The password of your NekoHOA account was just changed. Other devices were signed out, and any AI app you " +
-                $"connected was disconnected.\n\nIf it wasn't you, choose a new password now:\n\n{links.Link("/forgot-password")}")),
-        };
-        db.OutboxMessages.Add(notice);
-        return notice.Id;
-    }
-
-    /// <summary>
-    /// Sends the notice now, and waits for it only so long: this browser's new session is in the answer, and its
-    /// old one has ended. What isn't sent by then goes out with the next hourly sweep of the outbox.
-    /// </summary>
-    private Task SendNoticeAsync(Guid id) => Task.WhenAny(SendInItsOwnScopeAsync(id), Task.Delay(timing.NoticeWait));
-
-    private async Task SendInItsOwnScopeAsync(Guid id)
-    {
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(id);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError("PasswordChangedEmailFailed: {ErrorType}", ex.GetType().Name);
-        }
-    }
 }

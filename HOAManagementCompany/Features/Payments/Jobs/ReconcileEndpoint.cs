@@ -33,7 +33,7 @@ public class ReconcileEndpoint(
 
         var resolvedAch = await reconciliation.ResolvePendingAchAsync(ct);
         var retriedWebhooks = await reconciliation.RetryPendingWebhooksAsync(ct);
-        var dispatchedAlerts = await dispatcher.DispatchPendingAsync(ct) + await dispatcher.DispatchPasswordNoticesAsync(ct);
+        var dispatchedAlerts = await dispatcher.DispatchPendingAsync(ct) + await dispatcher.DispatchAccountNoticesAsync(ct);
 
         var capturedPayouts = await reconciliation.CapturePayoutsAsync(ct);   // Last: only bookkeeping.
 

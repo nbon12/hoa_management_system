@@ -45,7 +45,9 @@ public class RefreshEndpoint(
         }
         catch (DomainException ex)
         {
-            RefreshCookie.Clear(HttpContext, cookieOptions.Value);
+            // 042: not for a page on another site, which could sign people out with it.
+            if (RefreshCookie.IsFromAllowedOrigin(HttpContext, corsOrigins))
+                RefreshCookie.Clear(HttpContext, cookieOptions.Value);
             HttpContext.Response.StatusCode = ex.StatusCode;
             await HttpContext.Response.WriteAsJsonAsync(new { code = ex.Code, message = ex.Message }, ct);
         }
