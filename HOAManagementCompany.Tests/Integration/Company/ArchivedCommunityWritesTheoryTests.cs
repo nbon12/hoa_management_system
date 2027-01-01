@@ -104,6 +104,8 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
         ["announcement remove"] = new(HttpMethod.Delete, "/communities/{communityId}/posts/announcements/{homeId}", _ => new { }, Caller.Manager),
         ["event edit"] = new(HttpMethod.Put, "/communities/{communityId}/posts/events/{homeId}",
             _ => new { title = "Meeting", startsAt = "2040-01-14T19:00", category = "Board", location = "Clubhouse", publish = "now", version = 1 }, Caller.Manager),
+        // 041 US1-AS9
+        ["violation record"] = new(HttpMethod.Post, "/communities/{communityId}/violations", _ => new MultipartFormDataContent { { new StringContent("Fence"), "title" } }, Caller.Manager),
         ["event remove"] = new(HttpMethod.Delete, "/communities/{communityId}/posts/events/{homeId}", _ => new { }, Caller.Manager),
     };
 
@@ -221,7 +223,7 @@ public class ArchivedCommunityWritesTheoryTests(TestDatabaseFixture fixture) : C
             .Replace("{residentId}", a.ResidentId);
         return client.SendAsync(new HttpRequestMessage(write.Method, "/api/v1" + path)
         {
-            Content = JsonContent.Create(write.Body(a)),
+            Content = write.Body(a) is var body && body is HttpContent form ? form : JsonContent.Create(body),
         });
     }
 

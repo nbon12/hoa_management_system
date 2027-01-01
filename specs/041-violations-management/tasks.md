@@ -10,13 +10,13 @@
 
 ## Slice 2: API to record and read (US1, US2)
 
-- [ ] T004 Migration: `ViolationEvents`, `ViolationPhotos`, and the rule and version of a violation (FR-002, FR-003)
-- [ ] T005 `ViewViolations` and `ManageViolations` (FR-001)
-- [ ] T006 Field, date and photo rules, with unit theories (FR-002, FR-007, FR-013)
-- [ ] T007 Record with photos, history and the owner's email (FR-003, FR-006, FR-008, FR-009)
-- [ ] T008 Managers' list, read and photo (FR-001, FR-006, FR-011)
-- [ ] T009 Residents' list, read and photo (FR-005, FR-006)
-- [ ] T010 Integration tests for US1, and US2-AS1 to AS3 and AS8
+- [x] T004 Migration: `ViolationEvents`, `ViolationPhotos`, and the rule and version of a violation (FR-002, FR-003)
+- [x] T005 `ViewViolations` and `ManageViolations` (FR-001)
+- [x] T006 Field, date and photo rules, with unit theories (FR-002, FR-007, FR-013)
+- [x] T007 Record with photos, history and the owner's email (FR-003, FR-006, FR-008, FR-009)
+- [x] T008 Managers' list, read and photo (FR-001, FR-006, FR-011)
+- [x] T009 Residents' list, read and photo (FR-005, FR-006)
+- [x] T010 Integration tests for US1, and US2-AS1 to AS3 and AS8
 
 ## Slice 3: API to follow through (US2, US3)
 
@@ -39,4 +39,20 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands.
+Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integration/Violations/RecordViolationTests.cs`, and `Mine` is `HOAManagementCompany.Tests/Integration/Violations/MyViolationsTests.cs`.
+
+| Scenario | Test |
+|---|---|
+| US1-AS1 | `Record.Recording_SavesIt_StartsTheHistory_AndEmailsTheOwnerOnce` |
+| US1-AS2 | `Record.Photos_AreKeptInStorage_AndServedOnlyByTheApi` and `Record.OneBadFile_RefusesTheWholeRequest` |
+| US1-AS3 | `Record.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `ViolationRulesTests` |
+| US1-AS4 | `Record.TheSameRequestTwice_RecordsOneViolation_AndSendsOneEmail`, `Record.ARetry_IsToldItWasRecorded_EvenIfTheDatePassedOrStorageIsDown` and `Record.TheSameRequestTwiceAtOnce_RecordsItOnce_AndLeavesNoPhotoBehind` |
+| US1-AS5 | `Record.AnEmailThatDidntReachTheOwner_IsShown`, the "noAddress" row |
+| US1-AS6 | `Record.TheList_ShowsOpenOnesSoonestFirst_WithSignsAndCounts`, `Record.TheList_FiltersSearchesSortsAndPages` and `Record.TheList_SortsByHome_TheWayPeopleCount_AndShows25AtATime` |
+| US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` |
+| US1-AS8 | `Record.NobodyElse_MayListReadRecordOrOpenAPhoto` and `Record.AnotherCommunitysViolationOrPhoto_UnderMyOwnAddress_IsRefusedTheSameWay` |
+| US1-AS9 | `Record.ARetiredHome_OrACommunityThatIsntActive_TakesNoViolation`; `ArchivedCommunityWritesTheoryTests`, "violation record" |
+| US2-AS1 | `Mine.IReadMyHomesViolations_OpenOnesFirst_WithPhotosAndHistory` |
+| US2-AS2 | `Mine.ANeighborsViolation_IsRefusedLikeOneThatDoesntExist`, for reading |
+| US2-AS3 | `Mine.ALinkAboutMyOtherHome_Opens` |
+| US2-AS8 | `Mine.OnceIAmNoLongerAResident_MyNextRequestIsRefused` |

@@ -18,9 +18,9 @@ public record PollVoteRequest(int OptionIndex);
 
 public record ViolationListRequest(int? Page = null, int? PageSize = null, string? Status = null, string? Category = null, int? Limit = null, int? Offset = null);
 
-public record ViolationListResponse(IEnumerable<ViolationDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
+public record ViolationListResponse(IEnumerable<ViolationDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset, int OpenCount, int ClosedCount);
 
-public record ViolationDto(Guid Id, string Title, string? Description, string Category, string Status, DateOnly IssuedDate, DateOnly? ResolvedDate, DateOnly? DueDate, decimal? FineAmount, string? ImageUrl);
+public record ViolationDto(Guid Id, string Title, string? Description, string Category, string Status, DateOnly IssuedDate, DateOnly? ResolvedDate, DateOnly? DueDate, decimal? FineAmount, string? ImageUrl, string? RuleCited, bool Overdue);
 
 public record EventListRequest(int? Page = null, int? PageSize = null, string? StartDate = null, string? EndDate = null, string[]? Category = null, int? Limit = null, int? Offset = null);
 
