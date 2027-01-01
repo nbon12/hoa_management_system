@@ -79,3 +79,9 @@ export async function loginAs(
   await page.getByRole('button', { name: /Sign in/i }).click();
   await page.waitForURL(expectedLanding, { timeout: 15_000 });
 }
+
+/** Signs out through the menu under the person's initials (042). */
+export async function signOut(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Your account/ }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+}

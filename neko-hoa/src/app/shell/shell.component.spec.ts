@@ -119,6 +119,21 @@ describe('ShellComponent — nav per role (025 T039)', () => {
 
     expect(findItem(el, 'My Communities')).toBeTruthy();
   });
+
+  // 042 FR-013
+  it('has one menu for the account, in place of the made-up bell and the separate "Sign out"', () => {
+    setUser([]);
+    const logout = spyOn(TestBed.inject(AuthService), 'logout');
+    const f = TestBed.createComponent(ShellComponent);
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.textContent).not.toContain('🔔');
+    expect([...el.querySelectorAll('button')].filter(b => b.textContent?.trim() === 'Sign out').length).toBe(0);
+    el.querySelector<HTMLButtonElement>('app-account-menu button')!.click();
+    f.detectChanges();
+    [...el.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find(b => b.textContent?.trim() === 'Sign out')!.click();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
 });
 
 @Component({ standalone: true, template: '<h1>Page</h1>' })

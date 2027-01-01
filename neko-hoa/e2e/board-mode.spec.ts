@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { establishSession, loginAs, setMode, BOARD_HOME_LANDING } from './helpers/auth';
+import { API, provisionResident, TEST_PASSWORD } from './helpers/accounts';
+import { establishSession, loginAs, setMode, signOut, BOARD_HOME_LANDING } from './helpers/auth';
 
 /**
  * 025 US1 (T026) — the enter/leave board-mode journey.
@@ -20,49 +21,13 @@ import { establishSession, loginAs, setMode, BOARD_HOME_LANDING } from './helper
  * separately in the mode-toggle unit spec and in the role-gate Playwright spec.
  */
 
-const API = process.env.PLAYWRIGHT_API_URL || 'http://localhost:5212';
-const SECRET = process.env.PLAYWRIGHT_SCHEDULER_SECRET || 'dev-scheduler-shared-secret-placeholder';
-const COMPANY_EMAIL = process.env.PLAYWRIGHT_COMPANY_EMAIL || 'company@nekohoa.dev';
-const COMPANY_PASSWORD = process.env.PLAYWRIGHT_COMPANY_PASSWORD || 'Password1!';
-const COMMUNITY = process.env.PLAYWRIGHT_RESIDENT_COMMUNITY || 'Sakura Heights HOA';
-// The 017 registration journey claims this home, so it must stay unclaimed.
-const REGISTRATION_HOME = '3 Sakura Drive';
-const PASSWORD = 'Password1!';
+const PASSWORD = TEST_PASSWORD;
 
 /** A resident of a seeded home who is also an active Board Member there. */
 async function provisionResidentBoardMember(request: APIRequestContext): Promise<string> {
-  const email = `e2e+boardmode-${Date.now()}${Math.floor(Math.random() * 1000)}@test.dev`;
-  const login = await request.post(`${API}/api/v1/auth/login`, { data: { email: COMPANY_EMAIL, password: COMPANY_PASSWORD } });
-  expect(login.ok(), `login as ${COMPANY_EMAIL}`).toBeTruthy();
-  const headers = { Authorization: `Bearer ${(await login.json()).token}` };
-
-  const communities = await request.get(
-    `${API}/api/v1/company/communities?status=active&search=${encodeURIComponent(COMMUNITY)}`, { headers });
-  const communityId = ((await communities.json()).items as { id: string }[])[0].id;
-  const homes = await request.get(`${API}/api/v1/communities/${communityId}/residents?limit=100`, { headers });
-  const home = ((await homes.json()).items as { propertyId: string; address: string }[])
-    .find(h => h.address !== REGISTRATION_HOME)!;
-
-  const invite = await request.post(`${API}/api/v1/communities/${communityId}/residents/invitations`,
-    { headers, data: { propertyId: home.propertyId, email } });
-  expect(invite.status(), 'invite the resident').toBe(201);
-
-  let link: string | null = null;
-  for (let attempt = 0; !link && attempt < 20; attempt++) {
-    const res = await request.get(`${API}/api/v1/e2e/auth-codes?contact=${encodeURIComponent(email)}`,
-      { headers: { 'X-Scheduler-Secret': SECRET } });
-    link = res.ok() ? (await res.json()).invitationLink as string | null : null;
-    if (!link) await new Promise(r => setTimeout(r, 500));
-  }
-  expect(link, 'invitation link in the dev vault').toBeTruthy();
-  const token = new URL(link!, 'http://localhost').hash.replace(/^#t=/, '');
-  const registered = await request.post(`${API}/api/v1/invitations/register`,
-    { data: { token, firstName: 'Bea', lastName: 'Board', password: PASSWORD } });
-  expect(registered.status(), 'sign up from the link').toBe(201);
-  const userId = (await registered.json()).user.id as string;
-
+  const { email, userId, communityId, adminHeaders } = await provisionResident(request, 'boardmode', 'Bea Board');
   const appoint = await request.post(`${API}/api/v1/communities/${communityId}/memberships`,
-    { headers, data: { role: 'BoardMember', userId } });
+    { headers: adminHeaders, data: { role: 'BoardMember', userId } });
   expect(appoint.status(), 'appoint as Board Member').toBe(201);
   return email;
 }
@@ -150,8 +115,7 @@ test.describe('Board mode: enter / leave journey (US1)', () => {
     await page.waitForURL(/\/app\/board\/home/, { timeout: 15_000 });
     await expect(page.locator('.board-banner')).toBeVisible();
 
-    // Sign out.
-    await page.getByRole('button', { name: /Sign out/i }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
 
     // Sign back in — the server-persisted last-used mode is Board, so sign-in must resume board
