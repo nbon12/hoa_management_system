@@ -135,7 +135,7 @@ As a manager, I add what the job can't know: a charge, a credit, a check that ca
 - **FR-013**: The reason and the name of the person MUST NOT be sent to residents.
 - **FR-014**: The same manual entry sent twice MUST be recorded once.
 - **FR-015**: An autopay notice or preview of the full balance MUST include dues and late fees that will be charged up to the draft date, if nothing more is paid.
-- **FR-015a**: An autopay draft of the full balance MUST NOT take more than its notice announced. Without a notice, because nothing was owed or the schedule was just saved, it takes no more than was owed at the last run before the draft day, or than the resident saw when they saved it. What was added to the balance later waits for the next draft. Dues charged by the day of such a draft get no late fee before the next one, unless the draft failed or was returned, or autopay was cancelled.
+- **FR-015a**: An autopay draft of the full balance MUST NOT take more than its notice announced, before the processing fee. Without a notice, because nothing was owed or the schedule was just saved, it takes no more than was owed at the last run before the draft day, or than the resident saw when they saved it. What was added to the balance later waits for the next draft. Dues charged by the day of such a draft get no late fee before the next one, unless the draft failed or was returned, or autopay was cancelled.
 - **FR-016**: The resident's property page MUST show the community's late fee rule, or that there is none.
 
 ### Key Entities

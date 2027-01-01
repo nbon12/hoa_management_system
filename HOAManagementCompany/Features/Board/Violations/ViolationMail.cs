@@ -36,6 +36,25 @@ public sealed class ViolationMail(ApplicationDbContext db, AppLinks links)
         Queue(entry, home.Email, $"{home.Community}: {Subject(entry.Kind)}: {violation.Title}", b.ToString(), home.OwnerId, null);
     }
 
+    /// <summary>Queues an email about a reply to every effective Community Manager (FR-010). The caller saves.</summary>
+    public async Task QueueForManagersAsync(Violation violation, ViolationEvent entry, int photos, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var managers = await db.CommunityMemberships.Where(m => m.CommunityId == violation.CommunityId && m.Role == CommunityRole.CommunityManager
+                && m.Status == MembershipStatus.Active && (m.EndDate == null || m.EndDate >= today) && m.User.Email != null && m.User.Email != "")
+            .Select(m => new { m.UserId, m.User.Email }).Distinct().ToListAsync(ct);
+        var address = await db.Properties.Where(p => p.Id == violation.PropertyId).Select(p => p.Address).SingleAsync(ct);
+
+        var b = new StringBuilder();
+        b.AppendLine($"{entry.AuthorName} replied about the violation at {address}{(entry.SaysFixed == true ? ", and says it is fixed" : "")}.").AppendLine();
+        b.AppendLine($"Violation: {violation.Title}");
+        if (photos > 0) b.AppendLine($"Photos: {photos}");
+        if (entry.Text is not null) b.AppendLine().AppendLine(entry.Text);
+        b.AppendLine().AppendLine($"See it: {links.Link($"/app/board/violations/{violation.Id}")}");
+        foreach (var manager in managers)
+            Queue(entry, manager.Email!, $"Reply about {address}: {violation.Title}", b.ToString(), null, manager.UserId);
+    }
+
     /// <summary>What became of the owner's email of each entry. An entry that isn't in the answer had no address to go to.</summary>
     public async Task<Dictionary<Guid, string>> StatesAsync(IEnumerable<ViolationEvent> entries, CancellationToken ct)
     {
@@ -65,11 +84,21 @@ public sealed class ViolationMail(ApplicationDbContext db, AppLinks links)
     private static string Subject(ViolationEventKind kind) => kind switch
     {
         ViolationEventKind.Recorded => "Something to fix at your home",
+        ViolationEventKind.Message => "A message about the violation at your home",
+        ViolationEventKind.FixByChanged => "New fix-by date",
+        ViolationEventKind.Closed => "Closed",
+        ViolationEventKind.Reopened => "Open again",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The owner gets no email about this."),
     };
 
     private static string Opening(ViolationEvent entry) => entry.Kind switch
     {
-        _ => $"{entry.AuthorName} recorded a rule violation at your home.",
+        ViolationEventKind.Recorded => $"{entry.AuthorName} recorded a rule violation at your home.",
+        ViolationEventKind.Message => $"{entry.AuthorName} wrote to you about the violation at your home.",
+        ViolationEventKind.FixByChanged when entry.PreviousDueDate is { } before =>
+            $"{entry.AuthorName} changed the date to fix the violation at your home from {Day(before)} to {Day(entry.DueDate!.Value)}.",
+        ViolationEventKind.FixByChanged => $"{entry.AuthorName} set {Day(entry.DueDate!.Value)} as the date to fix the violation at your home.",
+        ViolationEventKind.Closed => $"{entry.AuthorName} closed the violation at your home. You have nothing more to do.",
+        _ => $"{entry.AuthorName} opened the violation at your home again.",
     };
 }

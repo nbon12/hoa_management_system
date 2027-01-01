@@ -44,7 +44,7 @@ public sealed class VariableNoticeService(
         foreach (var r in mandates)
         {
             var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
-            var leadDays = config.VariableNoticeLeadDays;
+            var leadDays = RecurringDraftService.LeadDays(config);
 
             // The next draft strictly after today. The notice goes out leadDays ahead of it, or on the
             // first run after that if the schedule is newer or a run was missed; DedupKey keeps it to one.

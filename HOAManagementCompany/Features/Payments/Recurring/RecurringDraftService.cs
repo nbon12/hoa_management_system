@@ -89,6 +89,12 @@ public sealed class RecurringDraftService(
     }
 
     /// <summary>
+    /// How many days ahead a draft is announced. Less than a month, whatever is configured: a schedule keeps one
+    /// limit, so the next draft must not be announced before this one is taken.
+    /// </summary>
+    internal static int LeadDays(HoaPaymentConfig config) => Math.Min(config.VariableNoticeLeadDays, 27);
+
+    /// <summary>
     /// The preview for a schedule that is being saved. The resident accepts the amount it shows, so a draft so soon
     /// that no notice may come before it takes no more than that. The caller saves.
     /// </summary>
@@ -97,7 +103,7 @@ public sealed class RecurringDraftService(
         (r.NoticePeriod, r.NoticeGross) = (null, null);
         var preview = await PreviewAsync(r, today, ct);
         var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
-        if (preview.NextDraftDate.DayNumber - today.DayNumber <= config.VariableNoticeLeadDays)
+        if (preview.NextDraftDate.DayNumber - today.DayNumber <= LeadDays(config))
             (r.NoticePeriod, r.NoticeGross) = (preview.NextDraftDate.ToString("yyyy-MM"), preview.Gross);
         return preview;
     }
@@ -166,16 +172,10 @@ public sealed class RecurringDraftService(
 
             var owed = await ResolveGrossAsync(r, ct);
             var gross = AtMostAnnounced(r, owed, period);
-            r.LimitedOn = null;   // Of the last draft; set again below, once this one went through.
+            // Saved before the charge, so that it also holds for one whose answer is lost and that the sweep records.
+            var limited = gross < owed;
+            (r.LimitedOn, r.LimitedTo) = (limited ? asOf : null, limited ? gross : null);
             await db.SaveChangesAsync(ct);
-
-            async Task RememberLimitAsync()
-            {
-                if (gross >= owed) return;
-                r.LimitedOn = asOf;
-                await db.SaveChangesAsync(ct);
-            }
-
             // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
             // that resident was told their first draft is next month, so a retry must not charge them today.
             var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;
@@ -208,7 +208,6 @@ public sealed class RecurringDraftService(
                 var earlier = await FindEarlierAsync();
                 if (earlier is null && noNewCharge)
                 {
-                    await RememberLimitAsync();
                     skipped++;
                     continue;
                 }
@@ -260,8 +259,6 @@ public sealed class RecurringDraftService(
                 continue;
             }
 
-            if (txnStatus is TransactionStatus.Succeeded or TransactionStatus.Pending)
-                await RememberLimitAsync();
             switch (txnStatus)
             {
                 case TransactionStatus.Succeeded: charged++; break;

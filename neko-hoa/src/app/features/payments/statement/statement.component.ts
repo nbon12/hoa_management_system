@@ -3,12 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { PaymentsService, TransactionSummary } from '../../../core/services/payments.service';
-import { LedgerEntry } from '../../../core/models';
+import { Statement } from '../../../core/models';
+import { formatPlainDate } from '../../../shared/date-format';
+import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 
 @Component({
   selector: 'app-statement',
   standalone: true,
-  imports: [FormsModule, RouterLink, CurrencyPipe, DatePipe],
+  imports: [FormsModule, RouterLink, CurrencyPipe, DatePipe, StatePanelComponent],
   template: `
     <!-- Header -->
     <div class="page-header">
@@ -31,19 +33,21 @@ import { LedgerEntry } from '../../../core/models';
         <button class="tab" role="tab" [attr.aria-selected]="activeTab==='balance'" [class.tab--active]="activeTab==='balance'" (click)="switchTab('balance')" data-testid="tab-balance">Open balance</button>
         <button class="tab" role="tab" [attr.aria-selected]="activeTab==='payments'" [class.tab--active]="activeTab==='payments'" (click)="switchTab('payments')" data-testid="tab-payments">Payments</button>
       </div>
-      <div class="field-label" style="margin:0;">From</div>
-      <input class="field field--dashed" type="date" style="width:150px;" [(ngModel)]="startDate">
-      <span class="muted">to</span>
-      <input class="field field--dashed" type="date" style="width:150px;" [(ngModel)]="endDate">
-      <button class="btn" (click)="refresh()">↻ Refresh</button>
-      <div style="margin-left:auto;text-align:right;">
-        <div class="field-label" style="margin:0;">Balance</div>
+      <label class="field-label" style="margin:0;" for="statement-from">From</label>
+      <input class="field field--dashed" type="date" id="statement-from" style="width:150px;" [(ngModel)]="startDate">
+      <label class="muted" for="statement-to">to</label>
+      <input class="field field--dashed" type="date" id="statement-to" style="width:150px;" [(ngModel)]="endDate">
+      <button class="btn" (click)="refresh()">Show these dates</button>
+      @if (statement(); as s) {
+      <div style="margin-left:auto;text-align:right;" data-testid="statement-balance">
+        <div class="field-label" style="margin:0;">Balance on {{ day(s.endDate) }}</div>
         <div class="mono" style="font-size:18px;font-weight:600;color:var(--rose);">{{ balance | currency }}</div>
       </div>
+      }
     </div>
 
     <!-- Summary cards (only in statement view) -->
-    @if (activeTab === 'balance') {
+    @if (activeTab === 'balance' && statement()) {
       <div class="grid-3">
         <div class="card card--pink">
           <div class="field-label">Total charges</div>
@@ -61,15 +65,19 @@ import { LedgerEntry } from '../../../core/models';
     }
 
     <!-- Search + filters (ledger views) -->
-    @if (activeTab !== 'payments') {
+    @if (activeTab !== 'payments' && state() !== 'ready') {
+      <app-state-panel [kind]="state() === 'error' ? 'error' : 'loading'" noun="your statement" (retry)="refresh()" />
+    }
+    @if (activeTab !== 'payments' && state() === 'ready') {
     <div class="card" style="padding:0;overflow:hidden;">
       <div style="padding:10px 14px;display:flex;gap:8px;align-items:center;border-bottom:1.5px dashed var(--line);">
-        <input class="field field--dashed" placeholder="🔍 Search ledger…" style="max-width:220px;" [(ngModel)]="searchTerm">
-        <select class="field field--dashed" style="width:120px;" [(ngModel)]="typeFilter">
+        <input class="field field--dashed" placeholder="🔍 Search ledger…" aria-label="Search the statement" style="max-width:220px;" [(ngModel)]="searchTerm">
+        <select class="field field--dashed" aria-label="Type" style="width:120px;" [(ngModel)]="typeFilter">
           <option value="">Type: All</option>
           <option value="Regular Assessment">Assessment</option>
           <option value="Payment">Payment</option>
           <option value="Late Fee">Late Fee</option>
+          <option value="Other">Other</option>
         </select>
       </div>
 
@@ -105,6 +113,12 @@ import { LedgerEntry } from '../../../core/models';
             @empty {
               <tr><td colspan="7" style="text-align:center;padding:32px;color:var(--ink-mute);">No entries found.</td></tr>
             }
+            @if (statement(); as s) { @if (s.openingBalance !== 0) {
+              <tr data-testid="opening-balance">
+                <td></td><td>{{ s.startDate | date:'MM/dd/yy' }}</td><td></td><td>Balance before these dates</td>
+                <td class="num">—</td><td class="num">—</td><td class="num">{{ s.openingBalance | currency }}</td>
+              </tr>
+            } }
           </tbody>
         </table>
       </div>
@@ -175,11 +189,14 @@ export class StatementComponent implements OnInit {
   private svc = inject(PaymentsService);
 
   activeTab  = 'statement';
-  startDate  = '2025-05-04';
-  endDate    = '2026-06-01';
+  /** Empty until the first answer, which is for the last 12 months. */
+  startDate  = '';
+  endDate    = '';
+  readonly day = formatPlainDate;
 
-  private _entries    = signal<LedgerEntry[]>([]);
-  private _balance    = signal(0);
+  readonly statement = signal<Statement | null>(null);
+  readonly state     = signal<'loading' | 'ready' | 'error'>('loading');
+  private _seq = 0;
   private _searchTerm = signal('');
   private _typeFilter = signal('');
 
@@ -196,7 +213,7 @@ export class StatementComponent implements OnInit {
   filteredEntries = computed(() => {
     const term = this._searchTerm();
     const type = this._typeFilter();
-    let entries = this._entries();
+    let entries = this.statement()?.entries ?? [];
     if (term)
       entries = entries.filter(e =>
         e.description.toLowerCase().includes(term.toLowerCase()) ||
@@ -207,20 +224,27 @@ export class StatementComponent implements OnInit {
     return entries;
   });
 
-  get balance(): number      { return this._balance(); }
-  get totalCharges(): number { return this._entries().reduce((s, e) => s + (e.charge ?? 0), 0); }
-  get totalPayments(): number{ return this._entries().reduce((s, e) => s + (e.payment ?? 0), 0); }
+  get balance(): number      { return this.statement()?.closingBalance ?? 0; }
+  get totalCharges(): number { return this.statement()?.totalCharges ?? 0; }
+  get totalPayments(): number{ return this.statement()?.totalPayments ?? 0; }
 
-  async ngOnInit() {
-    const entries = await this.svc.getLedger();
-    this._entries.set(entries);
-    this._balance.set(entries.at(-1)?.balance ?? 0);
+  ngOnInit() {
+    return this.refresh();
   }
 
   async refresh() {
-    const entries = await this.svc.getLedger();
-    this._entries.set(entries);
-    this._balance.set(entries.at(-1)?.balance ?? 0);
+    const seq = ++this._seq;
+    this.state.set('loading');
+    try {
+      const statement = await this.svc.getStatement(this.startDate, this.endDate);
+      if (seq !== this._seq) return;
+      this.statement.set(statement);
+      this.startDate = statement.startDate;
+      this.endDate = statement.endDate;
+      this.state.set('ready');
+    } catch {
+      if (seq === this._seq) this.state.set('error');
+    }
   }
 
   switchTab(tab: string) {
