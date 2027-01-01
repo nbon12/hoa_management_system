@@ -69,9 +69,9 @@ import { ordinal } from '../../../shared/date-format';
             <td>Late fee</td>
             @if (prop()?.lateFeeAmount) {
             <td><b>{{ prop()?.lateFeeAmount | currency }}</b> for each month whose dues aren't paid {{ lateAfter() }} after they're charged.</td>
-            } @else {
+            } @else if (prop()) {
             <td>None. Your community doesn't charge one.</td>
-            }
+            } @else { <td></td> }
           </tr>
         </tbody>
       </table>

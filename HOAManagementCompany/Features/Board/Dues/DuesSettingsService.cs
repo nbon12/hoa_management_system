@@ -91,25 +91,34 @@ public sealed class DuesSettingsService(ApplicationDbContext db, ICommunityScope
     private IQueryable<Domain.Entities.Property> ChargedHomes(Guid communityId) =>
         db.Properties.AsNoTracking().Where(p => p.CommunityId == communityId && p.Status != PropertyStatuses.Retired && p.MonthlyAssessment > 0m);
 
-    /// <summary>The earliest deadline from today on: of dues already charged under the rule, or of any home's next dues.</summary>
-    private async Task<DateOnly?> FirstPossibleAsync(CommunityDuesSettings rule, CancellationToken ct)
+    /// <summary>The earliest day from today on that a fee can be charged: for dues already charged under the rule, or for any home's next dues.</summary>
+    private async Task<DateOnly?> FirstPossibleAsync(CommunityDuesSettings settings, CancellationToken ct)
     {
-        var community = await db.Communities.Where(c => c.Id == rule.CommunityId).Select(c => new { c.Status, c.ActivatedAt, c.RestoredAt }).FirstAsync(ct);
-        if (community.Status != CommunityStatus.Active) return null;
+        var communityId = settings.CommunityId;
+        var zone = await db.CommunityZoneAsync(communityId, ct);
+        if (await db.LateFeeRuleAsync(communityId, zone, ct) is not { } rule) return null;
 
-        var zone = await db.CommunityZoneAsync(rule.CommunityId, ct);
         var today = zone.DateAt(clock.GetUtcNow());
-        var since = DuesSchedule.MonthOf(today).AddMonths(-1);
-        var dues = await db.LedgerEntries.Where(e => e.Property.CommunityId == rule.CommunityId
-                && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null && (e.DuesMonth >= since || e.EntryDate >= since))
-            .Select(e => new { e.PropertyId, e.EntryDate, Month = e.DuesMonth!.Value }).ToListAsync(ct);
+        var lastMonth = DuesSchedule.MonthOf(today).AddMonths(-1);
+        // A fee can come up to 60 days after the dues, so this looks back further than the months to be charged.
+        var since = today.AddDays(-rule.Days) < lastMonth ? today.AddDays(-rule.Days) : lastMonth;
+        // After a restore the days count from that day, however old the dues are.
+        if (rule.Restored is { } restored && restored.AddDays(rule.Days) >= today) since = DateOnly.MinValue;
+        var dues = await db.LedgerEntries.Where(e => e.Property.CommunityId == communityId && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null
+                && (e.DuesMonth >= lastMonth || e.EntryDate >= since))
+            .Select(e => new
+            {
+                e.PropertyId, e.EntryDate, Month = e.DuesMonth!.Value,
+                Open = e.Property.Status != PropertyStatuses.Retired && !db.LedgerEntries.Any(x => x.UndoesEntryId == e.Id)
+                    && !db.LedgerEntries.Any(f => f.PropertyId == e.PropertyId && f.EntryType == LedgerEntryType.LateFee && f.DuesMonth == e.DuesMonth),
+            }).ToListAsync(ct);
         var charged = dues.ToLookup(e => e.PropertyId, e => e.Month);
-        var homes = await ChargedHomes(rule.CommunityId).Select(p => new { p.Id, p.AssessmentDueDay, p.DuesFrom }).ToListAsync(ct);
+        var community = await db.Communities.Where(c => c.Id == communityId).Select(c => new { c.ActivatedAt, c.RestoredAt }).FirstAsync(ct);
+        var homes = await ChargedHomes(communityId).Select(p => new { p.Id, p.AssessmentDueDay, p.DuesFrom }).ToListAsync(ct);
 
-        var days = dues.Where(e => e.EntryDate >= rule.LateFeeFrom).Select(e => e.EntryDate.AddDays(rule.LateFeeDays)).Where(d => d >= today)
-            .Concat(homes.Select(h => DuesSchedule.NextDueDate(h.AssessmentDueDay,
-                DuesSchedule.Start(h.DuesFrom, zone.DateAt(community.ActivatedAt), zone.DateAt(community.RestoredAt)), today, charged[h.Id].ToHashSet())
-                .AddDays(rule.LateFeeDays)))
+        var days = dues.Where(e => e.Open && e.EntryDate >= rule.From).Select(e => rule.LateOn(e.EntryDate)).Where(d => d >= today)
+            .Concat(homes.Select(h => rule.LateOn(DuesSchedule.NextDueDate(h.AssessmentDueDay,
+                DuesSchedule.Start(h.DuesFrom, zone.DateAt(community.ActivatedAt), zone.DateAt(community.RestoredAt)), today, charged[h.Id].ToHashSet()))))
             .ToList();
         return days.Count > 0 ? days.Min() : null;
     }

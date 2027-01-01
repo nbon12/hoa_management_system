@@ -4,6 +4,7 @@ using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Ledger;
+using HOAManagementCompany.Features.Payments.Recurring;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -334,6 +335,87 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal(JsonValueKind.Null, read.GetProperty("lateFee").GetProperty("firstPossible").ValueKind);
         var res = await PutAsync(admin, s.CommunityId, 30m);
         Assert.Equal((HttpStatusCode.Conflict, "COMMUNITY_ARCHIVED"), (res.StatusCode, await CodeAsync(res)));
+    }
+
+    // FR-006, US2-AS4: January was paid in time, so February's fee must not take January's money.
+    [Fact]
+    public async Task OneMonthsFee_NeverMakesAnotherMonthLate_WhateverTheCommunitysOrder()
+    {
+        var (s, home) = await ChargedAsync();
+        await WithDbAsync(async db =>
+        {
+            db.HoaPaymentConfigs.Add(new HoaPaymentConfig { Id = Guid.NewGuid(), CommunityId = s.CommunityId, AllocationOrderJson = "[\"LateFee\",\"RegularAssessment\"]" });
+            await db.SaveChangesAsync();
+        });
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        SetDay(2, 1);
+        await RunAsync();
+        SetDay(2, 16);
+        await RunAsync();
+        await RunAsync();
+
+        Assert.Equal(["Late fee for February 2024 dues"], (await LedgerAsync(home)).Where(e => e.EntryType == LedgerEntryType.LateFee).Select(e => e.Description));
+    }
+
+    // FR-006: while the community was archived nobody could pay.
+    [Fact]
+    public async Task DaysBeforeARestore_DontCount()
+    {
+        var (s, home) = await ChargedAsync();
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == s.CommunityId).ExecuteUpdateAsync(u => u.SetProperty(c => c.RestoredAt, new DateTimeOffset(2024, 2, 20, 15, 0, 0, TimeSpan.Zero))));
+
+        SetDay(2, 20);
+        await RunAsync();
+        Assert.Single(await LedgerAsync(home));
+        Assert.Equal("2024-03-06", (await GetAsync(s.Manager, $"communities/{s.CommunityId}/dues")).GetProperty("lateFee").GetProperty("firstPossible").GetString());
+
+        SetDay(3, 5);
+        await RunAsync();
+        Assert.DoesNotContain(await LedgerAsync(home), e => e.EntryType == LedgerEntryType.LateFee);
+        SetDay(3, 6);
+        await RunAsync();
+        Assert.Contains("Late fee for January 2024 dues", await DescriptionsAsync(home));
+    }
+
+    // FR-015: what is announced is what is drafted.
+    [Theory]
+    [InlineData(20, 1, 210)]    // the fee comes on the 16th, before the draft
+    [InlineData(16, 1, 210)]    // on the day of the draft, which is later that day
+    [InlineData(15, 1, 185)]
+    [InlineData(5, 2, 395)]     // January's dues and fee, and February's dues
+    public async Task AnAutopayNotice_IncludesTheLateFeeChargedBeforeTheDraft(int draftDay, int draftMonth, int expected)
+    {
+        var (_, home) = await ChargedAsync();
+        var autopay = await CreateAutopayAsync(home, null);
+        await WithDbAsync(db => db.RecurringPayments.Where(r => r.Id == autopay).ExecuteUpdateAsync(u => u.SetProperty(r => r.DraftDay, draftDay)));
+        var schedule = await WithDbAsync(db => db.RecurringPayments.AsNoTracking().FirstAsync(r => r.Id == autopay));
+        SetDay(1, 10);
+
+        var announced = await WithServiceAsync<RecurringDraftService, decimal>(async drafts => (await drafts.PreviewAsync(schedule, Day(1, 10))).Gross);
+
+        Assert.Equal(expected, announced);
+        for (var day = Day(1, 11); day <= Day(draftMonth, draftDay); day = day.AddDays(1))
+        {
+            SetDay(day.Month, day.Day);
+            await RunAsync();
+        }
+        Assert.Equal(expected, await WithServiceAsync<RecurringDraftService, decimal>(drafts => drafts.ResolveGrossAsync(schedule)));
+    }
+
+    // US2-AS7: a fee can come up to 60 days after the dues, which is more than a month back.
+    [Fact]
+    public async Task TheNextFee_IsNamed_EvenForDuesChargedTwoMonthsAgo()
+    {
+        var s = await DuesSetupAsync();
+        await DuesHomeAsync(s.CommunityId, dueDay: 10);
+        await SaveAsync(s.Manager, s.CommunityId, days: 60);
+        SetDay(1, 10);
+        await RunAsync();
+
+        SetDay(3, 5);
+        var rule = await SaveAsync(s.Manager, s.CommunityId, 20m, 60);
+
+        Assert.Equal("2024-03-10", rule.GetProperty("firstPossible").GetString());
     }
 
     // US2-AS10

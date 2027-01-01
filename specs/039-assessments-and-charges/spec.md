@@ -125,7 +125,7 @@ As a manager, I add what the job can't know: a charge, a credit, a check that ca
 - **FR-003**: A missed month MUST be caught up until the end of the following month.
 - **FR-004**: The job MUST be callable only with the scheduler's secret, run several times a day with the first run before the day's first autopay run, be safe to repeat, and go on when one home fails.
 - **FR-005**: The late fee rule MUST be one per community: on or off, days after the charge date (1 to 60) and a flat fee ($0.01 to $1,000.00). It MUST be off until someone turns it on.
-- **FR-006**: A late fee MUST be charged at most once for a home and month of dues, only for dues charged on or after the day the rule took effect, and only while part of those dues is unpaid, with payments that are still clearing counted as paid.
+- **FR-006**: A late fee MUST be charged at most once for a home and month of dues, only for dues charged on or after the day the rule took effect, and only while part of those dues is unpaid, with payments that are still clearing counted as paid. For this, payments go to dues before anything else, so that one month's fee never makes another month late. Days before the community was last restored don't count, because residents couldn't pay.
 - **FR-007**: Turning the rule on, raising the fee or cutting the days MUST move the day it takes effect to the day of the change.
 - **FR-008**: Balances MUST list the community's homes with the filters "Owes money" (default), "Paid up", "In credit" and "All" with counts, search by address and owner, sorting by home and balance in either direction, and pages of 25 (at most 100).
 - **FR-009**: Managers MUST be able to add a charge or credit (amount, description of at most 200 characters, reason of at most 500) and record a check (amount, number of at most 20 characters, date received within the last year). Amounts are $0.01 to $100,000.00 with at most two decimals.
@@ -134,7 +134,7 @@ As a manager, I add what the job can't know: a charge, a credit, a check that ca
 - **FR-012**: When payments are applied to charges, an undone entry and its undo MUST both be left out.
 - **FR-013**: The reason and the name of the person MUST NOT be sent to residents.
 - **FR-014**: The same manual entry sent twice MUST be recorded once.
-- **FR-015**: An autopay notice or preview of the full balance MUST include dues that will be charged up to the draft date.
+- **FR-015**: An autopay notice or preview of the full balance MUST include dues and late fees that will be charged up to the draft date, if nothing more is paid.
 - **FR-016**: The resident's property page MUST show the community's late fee rule, or that there is none.
 
 ### Key Entities

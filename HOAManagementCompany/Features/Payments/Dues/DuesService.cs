@@ -16,8 +16,7 @@ public sealed record DuesRunResult(int Charged, int LateFees, int Errors);
 // Posts each home's monthly dues, and the late fee where the community has one (039 US1, US2). It reads every Active community on purpose: a job has no user,
 // and it returns only counts. Each home is charged in its own transaction, so one failure stops no other.
 // <!-- REPOWISE:END -->
-public sealed class DuesService(
-    ApplicationDbContext db, LedgerService ledger, PaymentConfigService configs, TimeProvider clock, ILogger<DuesService> logger)
+public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, TimeProvider clock, ILogger<DuesService> logger)
 {
     public async Task<DuesRunResult> RunAsync(CancellationToken ct)
     {
@@ -108,61 +107,46 @@ public sealed class DuesService(
     }
 
     /// <summary>
-    /// Homes that owe something and have dues past the deadline with no late fee yet. Whether those dues are
-    /// unpaid is decided per home, under its locks.
+    /// Homes that owe something and have dues old enough for a late fee that wasn't charged yet. Whether those
+    /// dues are late and unpaid is decided per home, under its locks.
     /// </summary>
-    private async Task<List<Guid>> HomesLateAsync(Guid communityId, CancellationToken ct) =>
-        await RuleAsync(communityId, ct) is { } rule
-            ? await Overdue(communityId, rule)
-                .Where(e => db.LedgerEntries.Where(x => x.PropertyId == e.PropertyId).OrderByDescending(x => x.Sequence).Select(x => x.RunningBalance).First() > 0m)
-                .Select(e => e.PropertyId).Distinct().OrderBy(id => id).ToListAsync(ct)
-            : [];
-
-    private sealed record Rule(decimal Amount, DateOnly From, DateOnly Deadline, DateOnly Today);
-
-    private async Task<Rule?> RuleAsync(Guid communityId, CancellationToken ct)
+    private async Task<List<Guid>> HomesLateAsync(Guid communityId, CancellationToken ct)
     {
-        var s = await db.CommunityDuesSettings.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.CommunityId == communityId && x.LateFeeEnabled && x.Community.Status == CommunityStatus.Active, ct);
-        if (s is null) return null;
-        var today = (await db.CommunityZoneAsync(communityId, ct)).DateAt(clock.GetUtcNow());
-        return new Rule(s.LateFeeAmount, s.LateFeeFrom, today.AddDays(-s.LateFeeDays), today);
+        var (rule, today) = await RuleAsync(communityId, ct);
+        if (rule is null) return [];
+        var latest = today.AddDays(-rule.Days);
+        return await db.LedgerEntries.Where(e => e.Property.CommunityId == communityId && e.Property.Status != PropertyStatuses.Retired
+                && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null && e.EntryDate >= rule.From && e.EntryDate <= latest
+                && !db.LedgerEntries.Any(f => f.PropertyId == e.PropertyId && f.EntryType == LedgerEntryType.LateFee && f.DuesMonth == e.DuesMonth)
+                && db.LedgerEntries.Where(x => x.PropertyId == e.PropertyId).OrderByDescending(x => x.Sequence).Select(x => x.RunningBalance).First() > 0m)
+            .Select(e => e.PropertyId).Distinct().OrderBy(id => id).ToListAsync(ct);
     }
 
-    private IQueryable<LedgerEntry> Overdue(Guid communityId, Rule rule) => db.LedgerEntries.Where(e =>
-        e.Property.CommunityId == communityId && e.Property.Status != PropertyStatuses.Retired
-        && e.EntryType == LedgerEntryType.RegularAssessment && e.DuesMonth != null
-        && e.EntryDate >= rule.From && e.EntryDate <= rule.Deadline
-        && !db.LedgerEntries.Any(f => f.PropertyId == e.PropertyId && f.EntryType == LedgerEntryType.LateFee && f.DuesMonth == e.DuesMonth));
+    private async Task<(LateFeeRule? Rule, DateOnly Today)> RuleAsync(Guid communityId, CancellationToken ct)
+    {
+        var zone = await db.CommunityZoneAsync(communityId, ct);
+        return (await db.LateFeeRuleAsync(communityId, zone, ct), zone.DateAt(clock.GetUtcNow()));
+    }
 
-    /// <summary>Adds the late fee for each overdue month that is still unpaid, in whole or in part (FR-006).</summary>
+    /// <summary>Adds the late fee for each month that is late and still unpaid, in whole or in part (FR-006).</summary>
     private Task<int> ChargeLateFeesAsync(Guid communityId, Guid homeId, CancellationToken ct) =>
         CommunityLocks.RunAsync(db, communityId, async () =>
         {
             db.ChangeTracker.Clear();
-            if (await RuleAsync(communityId, ct) is not { } rule) return 0;
+            var (rule, today) = await RuleAsync(communityId, ct);
+            if (rule is null || await db.Properties.AnyAsync(p => p.Id == homeId && p.Status == PropertyStatuses.Retired, ct)) return 0;
             // A payment that settles now is either counted below, or waits until the fee is decided.
             await ledger.LockAsync(homeId, ct);
-            var overdue = await Overdue(communityId, rule).Where(e => e.PropertyId == homeId).OrderBy(e => e.DuesMonth)
-                .Select(e => new { e.Id, Month = e.DuesMonth!.Value }).ToListAsync(ct);
-
-            var lines = await db.LedgerEntries.Where(e => e.PropertyId == homeId).OrderBy(e => e.Sequence).Lines().ToListAsync(ct);
-            // A bank payment reaches the ledger days later, when it settles. Until then it counts as paid.
-            var clearing = await db.PaymentTransactions.Where(t => t.PropertyId == homeId && t.Status == TransactionStatus.Pending).SumAsync(t => t.GrossAmount, ct);
-            lines.Add(new LedgerLine(Guid.Empty, LedgerEntryType.Payment, rule.Today, 0m, clearing, null, null));
-            var order = AllocationService.ParseOrder(await configs.GetForCommunityAsync(communityId, ct));
-            var unpaid = OpenCharges.Of(lines, order).Unpaid.Select(c => c.Id).ToHashSet();
-
-            var late = overdue.Where(e => unpaid.Contains(e.Id)).ToList();
-            foreach (var dues in late)
+            var late = LateFees.MonthsLate(rule, await db.LedgerWithClearingAsync(homeId, today, ct), today);
+            foreach (var month in late)
                 await ledger.AppendAsync(new LedgerEntry
                 {
                     PropertyId = homeId,
                     EntryType = LedgerEntryType.LateFee,
-                    EntryDate = rule.Today,
+                    EntryDate = today,
                     CreatedAt = clock.GetUtcNow(),
-                    DuesMonth = dues.Month,
-                    Description = $"Late fee for {MonthName(dues.Month)} dues",
+                    DuesMonth = month,
+                    Description = $"Late fee for {MonthName(month)} dues",
                     ChargeAmount = rule.Amount,
                 }, ct);
             return late.Count;

@@ -59,13 +59,14 @@ Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration
 | US2-AS1 | `Fees.WithoutARule_NoFeeIsCharged_OrMentioned`; `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
 | US2-AS2 | `Fees.UnpaidDues_GetOneFee_OnTheDayItIsDue_AndNeverAnother` |
 | US2-AS3 | `Fees.UnpaidDues_GetOneFee_OnTheDayItIsDue_AndNeverAnother` and `Fees.TwoRunsAtTheSameMoment_ChargeOneFee` |
-| US2-AS4 | `Fees.DuesThatArePaid_OrStillClearing_GetNoFee` |
+| US2-AS4 | `Fees.DuesThatArePaid_OrStillClearing_GetNoFee`, `Fees.OneMonthsFee_NeverMakesAnotherMonthLate_WhateverTheCommunitysOrder` and `Fees.DaysBeforeARestore_DontCount` |
 | US2-AS5, FR-007 | `Fees.AStricterRule_DoesntReachBack` and `Fees.ALooserRule_KeepsItsStart` |
 | US2-AS6 | `Fees.APaymentThatWasReturned_LeavesTheDuesUnpaid` |
-| US2-AS7 | `Fees.SavingTheRule_SaysWhenItStarts_AndResidentsSeeIt`; `Rule`; `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
+| US2-AS7 | `Fees.SavingTheRule_SaysWhenItStarts_AndResidentsSeeIt` and `Fees.TheNextFee_IsNamed_EvenForDuesChargedTwoMonthsAgo`; `Rule`; `neko-hoa/src/app/features/property/info/property-info.component.spec.ts` |
 | US2-AS8 | `Fees.AWrongRule_IsRefusedAtItsField_AndNothingIsSaved`; `Rule` |
 | US2-AS9 | `Fees.OnlyManagersAndTheCompanysAdministrators_MayReadOrChangeTheRule`; `Rule` |
 | US2-AS10 | `Fees.ARetiredHome_GetsNoFee` |
+| FR-015, late fee | `Fees.AnAutopayNotice_IncludesTheLateFeeChargedBeforeTheDraft` |
 | Edge cases, late fee | `Fees.UndoneDues_GetNoFee_AndAnUndoneFee_IsntChargedAgain` |
 | FR-004 | `SchedulerJobsTests`, "payments_post_dues" and `Dues_ArePostedBeforeTheDaysFirstDraftRun` |
 | FR-012, edge cases | `Schedule` |

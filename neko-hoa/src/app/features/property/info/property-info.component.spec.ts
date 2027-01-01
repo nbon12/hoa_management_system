@@ -65,6 +65,13 @@ describe('PropertyInfoComponent', () => {
     expect(el.textContent).not.toContain('$0.00');
   });
 
+  it('claims nothing about a late fee before the home has loaded', () => {
+    fixture.componentInstance.prop.set(null);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Late fee');
+    expect(el.textContent).not.toContain("Your community doesn't charge one.");
+  });
+
   it('shows property details grid', () => {
     expect(el.textContent).toContain('Property details');
   });
