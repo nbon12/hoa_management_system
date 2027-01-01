@@ -47,6 +47,10 @@ public class ViolationFollowThroughTests(TestDatabaseFixture fixture) : Violatio
     public async Task AMessage_IsInTheHistory_AndEmailedToTheOwnerOnce()
     {
         var (s, id) = await RecordedAsync();
+        await WithDbAsync(async db =>
+        {
+            await db.Users.Where(u => u.Id == s.ManagerId).ExecuteUpdateAsync(u => u.SetProperty(x => x.FirstName, "Rosa").SetProperty(x => x.LastName, "Valdez"));
+        });
         var message = new { id = Guid.NewGuid(), message = "Any news on the contractor?" };
 
         var v = await DoneAsync(s.Manager, s.CommunityId, id, "messages", message);
@@ -55,6 +59,7 @@ public class ViolationFollowThroughTests(TestDatabaseFixture fixture) : Violatio
         Assert.Equal(["message", "recorded"], Kinds(again));
         Assert.Equal(("Any news on the contractor?", "sent"), (Text(Entries(v)[0], "text"), Text(Entries(v)[0], "email")));
         Assert.NotEqual("", Text(Entries(v)[0], "authorName"));
+        Assert.Equal("Rosa Valdez", Text(Entries(v)[0], "authorName"));
         var mail = Assert.Single(Email.Sent);
         Assert.Equal(OwnerEmail(s.HomeId), mail.Target);
         Assert.Contains("Any news on the contractor?", mail.Body);
