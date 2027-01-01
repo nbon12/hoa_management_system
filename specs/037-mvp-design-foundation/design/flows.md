@@ -125,12 +125,15 @@ flowchart LR
   G --> B
   E --> H[Email, if chosen]
   H --> N[Notification settings]
+  E --> G2[Residents answer an event]
+  G2 --> W[Who is coming]
   C -.starts in the past.-> C
 ```
 
 | What can go wrong | What the person sees | Where they end up |
 |---|---|---|
 | Someone else edited it | "Someone else changed this announcement" | On the form, with a way to reload |
+| An event moves or is called off | The people who are going are named in the confirmation, and get an email | On the list |
 | It was posted by mistake | "Remove", with a warning that sent emails can't be called back | On the list |
 | A resident doesn't want the email | Notification settings, linked from every email | On their settings, saved as they change them |
 

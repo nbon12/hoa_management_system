@@ -185,7 +185,7 @@
             "Board Member"
           ],
           "flow": "post-news-and-events",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/posts.html",
+          "artboard": "specs/040-community-publishing/design/artboards/posts.html",
           "states": [
             "default",
             "loading",
@@ -193,7 +193,9 @@
             "denied",
             "empty",
             "no-match",
-            "confirm"
+            "confirm",
+            "saved",
+            "emailed"
           ]
         },
         {
@@ -207,16 +209,18 @@
             "Board Member"
           ],
           "flow": "post-news-and-events",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/announcement-form.html",
+          "artboard": "specs/040-community-publishing/design/artboards/announcement-form.html",
           "states": [
             "default",
             "loading",
             "error",
             "denied",
-            "invalid",
+            "schedule",
             "confirm",
+            "edit",
+            "invalid",
             "refused",
-            "schedule"
+            "limit"
           ]
         },
         {
@@ -230,16 +234,39 @@
             "Board Member"
           ],
           "flow": "post-news-and-events",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/event-form.html",
+          "artboard": "specs/040-community-publishing/design/artboards/event-form.html",
+          "states": [
+            "default",
+            "loading",
+            "error",
+            "denied",
+            "edit",
+            "confirm-change",
+            "confirm",
+            "nobody",
+            "invalid",
+            "refused"
+          ]
+        },
+        {
+          "title": "Calendar",
+          "routes": [
+            "/app/community/calendar"
+          ],
+          "roles": [
+            "Resident"
+          ],
+          "flow": "post-news-and-events",
+          "artboard": "specs/040-community-publishing/design/artboards/resident-calendar.html",
           "states": [
             "default",
             "loading",
             "error",
             "denied",
             "empty",
-            "invalid",
-            "edit",
-            "confirm"
+            "not-answered",
+            "answer-failed",
+            "closed"
           ]
         }
       ]
