@@ -1,7 +1,8 @@
-import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, ViewChild, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { SessionRefreshService } from '../../core/services/session-refresh';
 import { NewPassword, NewPasswordComponent, newPasswordErrors } from '../../shared/new-password.component';
 import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf } from '../../shared/refusal-messages';
 import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from '../../shared/patterns/form.component';
@@ -41,9 +42,10 @@ import { EditFormComponent, FieldControlDirective, FormError, FormFieldComponent
   styles: [`:host { display: flex; flex-direction: column; gap: 14px; } .card { padding: 16px; } .pw__who { overflow-wrap: anywhere; }`],
 })
 export class PasswordPageComponent {
-  private readonly auth = inject(AuthService);
-  readonly email = this.auth.user()?.email ?? '';
+  private readonly session = inject(SessionRefreshService);
+  readonly email = inject(AuthService).user()?.email ?? '';
   readonly origin = inject(Router).url.startsWith('/app/company/') ? 'company-account' : 'account';
+  private readonly injector = inject(Injector);
   @ViewChild('done') private done?: ElementRef<HTMLElement>;
 
   current = '';
@@ -64,11 +66,11 @@ export class PasswordPageComponent {
     if (this.errors().length) return;
     this.saving.set(true);
     try {
-      await this.auth.changePassword(this.current, this.password.first);
+      await this.session.changePassword(this.current, this.password.first);
       this.current = '';
       this.password = { first: '', second: '' };
       this.saved.set(true);
-      setTimeout(() => this.done?.nativeElement.focus());
+      afterNextRender(() => this.done?.nativeElement.focus(), { injector: this.injector });
     } catch (err) {
       this.refuse(err);
     } finally {

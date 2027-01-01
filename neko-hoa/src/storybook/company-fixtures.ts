@@ -273,7 +273,6 @@ export function authServiceStub(user: CurrentUser | null): Partial<AuthService> 
     login: () => Promise.resolve(),
     logout: () => undefined,
     endLocalSession: () => undefined,
-    changePassword: () => Promise.resolve(),
     refreshCurrentUser: () => Promise.resolve(current()!),
     switchProperty: () => Promise.resolve(),
     switchMode: () => Promise.resolve(),

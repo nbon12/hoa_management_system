@@ -1,6 +1,6 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
-import { AuthService } from '../../core/services/auth.service';
-import { ROBIN, authServiceStub, refused, withServices } from '../../../storybook/company-fixtures';
+import { SessionRefreshService } from '../../core/services/session-refresh';
+import { ROBIN, refused, withServices } from '../../../storybook/company-fixtures';
 import { FillComponent } from '../../../storybook/recovery-fixtures';
 import { AccountMenuComponent } from '../../shell/account-menu.component';
 import { PasswordPageComponent } from './password-page.component';
@@ -12,7 +12,7 @@ type Story = StoryObj;
 
 const page = (changePassword: () => Promise<void>, press = true, values: Record<string, string> = {}): Story => ({
   decorators: [
-    withServices({ extra: [{ provide: AuthService, useValue: { ...authServiceStub(ROBIN), changePassword } }] }),
+    withServices({ extra: [{ provide: SessionRefreshService, useValue: { changePassword } }] }),
     moduleMetadata({ imports: [FillComponent, PasswordPageComponent] }),
   ],
   render: () => ({

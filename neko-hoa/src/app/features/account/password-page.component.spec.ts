@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fireEvent, screen } from '@testing-library/angular';
 import { until } from '../board/architectural/arc-testing';
 import { environment } from '../../../environments/environment';
+import { authInterceptor } from '../../core/interceptors/auth.interceptor';
 import { AuthService } from '../../core/services/auth.service';
+import { SessionRefreshService } from '../../core/services/session-refresh';
 import { TokenService } from '../../core/services/token.service';
 import { ForgotPasswordComponent } from '../auth/forgot-password.component';
 import { PasswordPageComponent } from './password-page.component';
@@ -22,7 +24,7 @@ describe('PasswordPageComponent (042)', () => {
 
   async function open(at = '/app/account/password') {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([
       { path: 'app/account/password', component: PasswordPageComponent },
       { path: 'app/company/account/password', component: PasswordPageComponent },
       { path: 'forgot-password', component: ForgotPasswordComponent },
@@ -33,7 +35,14 @@ describe('PasswordPageComponent (042)', () => {
   }
   afterEach(() => http.verify());
 
-  const settled = async () => { await new Promise(r => setTimeout(r)); harness.detectChanges(); };
+  const settled = async () => { await new Promise(r => setTimeout(r, 20)); harness.detectChanges(); };
+  /** The browser grants the lock in its own time, so wait for the request. */
+  async function request(url = CHANGE): Promise<TestRequest> {
+    let found: TestRequest[] = [];
+    await until(() => (found = http.match(url)).length > 0);
+    expect(found.length).toBe(1);
+    return found[0];
+  }
   const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
   async function save(current: string, first: string, second = first) {
     await settled();
@@ -44,7 +53,7 @@ describe('PasswordPageComponent (042)', () => {
     await settled();
   }
   const refuse = async (status: number, body: object | null) => {
-    http.expectOne(CHANGE).flush(body, { status, statusText: 'x' });
+    (await request()).flush(body, { status, statusText: 'x' });
     await settled();
   };
 
@@ -53,7 +62,7 @@ describe('PasswordPageComponent (042)', () => {
     const told = spyOn(TestBed.inject(TokenService), 'broadcastToken');
     expect(screen.getByText('You sign in as maya@example.com.')).toBeTruthy();
     await save('Password1!', 'An0ther!Password');
-    const req = http.expectOne(CHANGE);
+    const req = (await request());
     expect(req.request.body).toEqual({ currentPassword: 'Password1!', newPassword: 'An0ther!Password' });
     expect(req.request.withCredentials).toBeTrue();
     req.flush(session('new'));
@@ -67,6 +76,33 @@ describe('PasswordPageComponent (042)', () => {
     expect(told).toHaveBeenCalledOnceWith('new');
     await settled();
     expect(['Current password', 'New password', 'New password again'].map(l => input(l).value)).toEqual(['', '', '']);
+  });
+
+  it('US2-AS2: renews a session that ran out while the form was open, and saves', async () => {
+    await open();
+    await save('Password1!', 'An0ther!Password');
+    (await request()).flush({ code: 'UNAUTHORIZED' }, { status: 401, statusText: 'x' });
+    await settled();
+    (await request(`${environment.apiBaseUrl}/auth/refresh`)).flush(session('renewed'));
+    await settled();
+    (await request()).flush(session('new'));
+    await settled();
+    await settled();
+    expect(screen.getByRole('status').textContent).toContain('Your password was changed.');
+  });
+
+  it('keeps another request from renewing the session until the change is answered, and gives it the new one', async () => {
+    await open();
+    await save('Password1!', 'An0ther!Password');
+    const change = (await request());
+    const renewed = TestBed.inject(SessionRefreshService).refresh();
+    await new Promise(r => setTimeout(r, 50));
+    http.expectNone(`${environment.apiBaseUrl}/auth/refresh`);
+    const token = 'h.' + btoa(JSON.stringify({ exp: 9_999_999_999 })) + '.s';
+    change.flush(session(token));
+    expect(await renewed).toBe(token);
+    http.expectNone(`${environment.apiBaseUrl}/auth/refresh`);
+    await settled();
   });
 
   it('US2-AS3: names a wrong current password at its field and clears only that', async () => {

@@ -23,32 +23,52 @@ export class SessionRefreshService {
     return this.inFlight;
   }
 
-  private async doRefresh(): Promise<string | null> {
-    const before = this.tokens.getAccessToken();
+  /**
+   * 042: changes the password while no tab of this browser renews its session. A tab that did so between
+   * the change and its answer would use the old cookie, and its refusal would sign out every tab.
+   */
+  changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    return this.exclusive(async () => {
+      try {
+        await this.auth.changePassword(currentPassword, newPassword);
+      } catch (err) {
+        // The interceptor leaves this one to us: it would wait for the lock that is held here.
+        if (!(err instanceof HttpErrorResponse && err.status === 401) || !await this.renew()) throw err;
+        await this.auth.changePassword(currentPassword, newPassword);
+      }
+    });
+  }
 
-    const run = async (): Promise<string | null> => {
+  private doRefresh(): Promise<string | null> {
+    const before = this.tokens.getAccessToken();
+    return this.exclusive(async () => {
       // While waiting on the lock another tab may have refreshed — adopt its broadcast token.
       const current = this.tokens.getAccessToken();
       if (current && current !== before && !this.tokens.isTokenExpired(current)) return current;
+      return this.renew();
+    });
+  }
 
-      try {
-        const res = await firstValueFrom(this.http.post<AuthSessionResponse>(
-          `${environment.apiBaseUrl}/auth/refresh`, {}, { withCredentials: true }));
-        this.auth.applySession(res);
-        this.tokens.broadcastToken(res.token);
-        return res.token;
-      } catch (err) {
-        if (err instanceof HttpErrorResponse && err.status === 401) {
-          // Cookie invalid/rotated away — the session is over for every tab.
-          this.auth.clearSession();
-          this.tokens.broadcastLogout();
-        }
-        // Transient failures (network blip) do not end the session; caller sees null.
-        return null;
+  private async renew(): Promise<string | null> {
+    try {
+      const res = await firstValueFrom(this.http.post<AuthSessionResponse>(
+        `${environment.apiBaseUrl}/auth/refresh`, {}, { withCredentials: true }));
+      this.auth.applySession(res);
+      this.tokens.broadcastToken(res.token);
+      return res.token;
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        // Cookie invalid/rotated away — the session is over for every tab.
+        this.auth.clearSession();
+        this.tokens.broadcastLogout();
       }
-    };
+      // Transient failures (network blip) do not end the session; caller sees null.
+      return null;
+    }
+  }
 
-    const locks = (navigator as unknown as { locks?: { request<T>(name: string, cb: () => Promise<T>): Promise<T> } }).locks;
+  private exclusive<T>(run: () => Promise<T>): Promise<T> {
+    const locks = (navigator as unknown as { locks?: { request<R>(name: string, cb: () => Promise<R>): Promise<R> } }).locks;
     return locks?.request ? locks.request('neko-refresh', run) : run();
   }
 }

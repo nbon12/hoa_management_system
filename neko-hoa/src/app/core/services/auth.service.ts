@@ -173,7 +173,8 @@ export class AuthService {
 
   /**
    * 042 FR-010: changes the password and adopts the new session that comes with it. The other tabs of
-   * this browser get it too, because their old one has ended.
+   * this browser get it too, because their old one has ended. Call it through
+   * `SessionRefreshService.changePassword`, which keeps those tabs from renewing meanwhile.
    */
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
     const res = await firstValueFrom(

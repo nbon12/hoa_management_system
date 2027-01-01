@@ -21,7 +21,8 @@ import { environment } from '../../../environments/environment';
 // 042: a password change ends access tokens early, so switching homes or modes can meet one too. These
 // have no session to renew, and sign-out drops the one there is.
 const NEVER_RENEWED = ['login', 'logout', 'refresh', 'register', 'verify-email/request', 'verify-email/confirm']
-  .map(path => `${environment.apiBaseUrl}/auth/${path}`);
+  .map(path => `${environment.apiBaseUrl}/auth/${path}`)
+  .concat(`${environment.apiBaseUrl}/account/password`); // SessionRefreshService.changePassword renews for it.
 
 export const authInterceptor: HttpInterceptorFn = (req: HttpRequest<unknown>, next: HttpHandlerFn) => {
   const tokens = inject(TokenService);
