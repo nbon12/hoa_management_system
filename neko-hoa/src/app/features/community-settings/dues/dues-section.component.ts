@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { DuesService, DuesSettings } from '../../../core/services/dues.service';
 import { parseAmount } from '../../../shared/amount';
 import { formatPlainDate } from '../../../shared/date-format';
+import { money } from '../../../shared/money';
 import { ChoiceGroupComponent, EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from '../../../shared/patterns/form.component';
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 import { RATE_LIMITED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
@@ -88,7 +89,7 @@ export class DuesSectionComponent {
   readonly readOnlyRule = computed(() => {
     const fee = this.dues()?.lateFee;
     if (!fee?.enabled) return 'There is no late fee.';
-    return `A late fee of ${dollars(fee.amount)} was charged ${days(fee.days)} after the dues. This community is archived, so nothing is charged.`;
+    return `A late fee of ${money(fee.amount ?? 0)} was charged ${days(fee.days)} after the dues. This community is archived, so nothing is charged.`;
   });
   private seq = 0;
 
@@ -154,7 +155,6 @@ export class DuesSectionComponent {
   }
 }
 
-const dollars = (amount: number | null) => (amount ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const days = (count: number | null) => count === 1 ? '1 day' : `${count} days`;
 
 function savedMessage({ lateFee }: DuesSettings): string {

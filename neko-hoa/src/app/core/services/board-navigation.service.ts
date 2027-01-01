@@ -74,6 +74,8 @@ const BOARD_NAV: NavGroupDescriptor[] = [
     { label: 'Community settings',         route: '/app/board/settings/profile', requiredRoles: ['CommunityManager'] },
   ]},
   { group: 'Finance', items: [
+    // 039: managers add charges and checks; board members and accountants look.
+    { label: 'Balances',    route: '/app/board/balances', requiredRoles: ['BoardMember', 'CommunityManager', 'Accountant'] },
     { label: 'AP Ledger',   route: null, stub: true, requiredRoles: ['CommunityManager', 'Accountant'] },
     { label: 'Vendor Aging', route: null, stub: true, requiredRoles: ['CommunityManager', 'Accountant'] },
   ]},
