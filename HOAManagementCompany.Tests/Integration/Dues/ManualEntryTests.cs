@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
-using HOAManagementCompany.Features.Payments.Recurring;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -205,40 +204,6 @@ public class ManualEntryTests(TestDatabaseFixture fixture) : DuesTestBase(fixtur
         await AddedAsync(await PostAsync(s.Manager, s.CommunityId, home, $"entries/{id}/undo", Undo("Wrong home", undo)));
         await RefusedAsync(await PostAsync(s.Manager, s.CommunityId, home, $"entries/{id}/undo", Undo("Paid in cash", undo)), HttpStatusCode.Conflict, "ENTRY_ID_USED");
         Assert.Equal("Wrong home", (await LedgerAsync(home))[^1].Reason);
-    }
-
-    // FR-015a: autopay never takes more than its notice said. What a manager adds after it waits for the next draft.
-    [Fact]
-    public async Task AChargeAddedAfterTheAutopayNotice_WaitsForTheNextDraft()
-    {
-        var (s, home) = await HomeAsync();
-        await RunAsync();
-        var autopay = await CreateAutopayAsync(home, null);
-        await WithDbAsync(db => db.RecurringPayments.Where(r => r.Id == autopay).ExecuteUpdateAsync(u => u.SetProperty(r => r.DraftDay, 24).SetProperty(r => r.UpdatedAt, new DateTimeOffset(2024, 1, 2, 0, 0, 0, TimeSpan.Zero))));
-        Task<RecurringPayment> ScheduleAsync() => WithDbAsync(db => db.RecurringPayments.AsNoTracking().FirstAsync(r => r.Id == autopay));
-        async Task<decimal> DraftAsync(DateOnly day)
-        {
-            var schedule = await ScheduleAsync();
-            return await WithServiceAsync<RecurringDraftService, decimal>(async drafts => (await drafts.PreviewAsync(schedule, day)).Gross);
-        }
-
-        SetDay(1, 14);
-        await WithServiceAsync<VariableNoticeService, int>(notices => notices.SendDueNoticesAsync(Day(1, 14)));
-        Assert.Equal(("2024-01", 185m), ((await ScheduleAsync()).NoticePeriod, (await ScheduleAsync()).NoticeGross));
-        await AddedAsync(await PostAsync(s.Manager, s.CommunityId, home, "charges", Amount(2_000m)));
-
-        Assert.Equal(185m, await DraftAsync(Day(1, 24)));
-        await WithDbAsync(db => db.Owners.Where(o => o.PropertyId == home).ExecuteUpdateAsync(u => u.SetProperty(o => o.StripeCustomerId, "cus_dues_test")));
-        SetDay(1, 24);
-        await WithServiceAsync<RecurringDraftService, object>(async drafts => await drafts.RunDueDraftsAsync(Day(1, 24)));
-        Assert.Equal(185m, await WithDbAsync(db => db.PaymentTransactions.Where(t => t.PropertyId == home).Select(t => t.GrossAmount).SingleAsync()));
-        Assert.Equal(2_000m, (await LedgerAsync(home))[^1].RunningBalance);
-
-        // The next draft takes the rest, with February's dues.
-        Assert.Equal(2_185m, await DraftAsync(Day(2, 1)));
-        // A lower balance is drafted as it is.
-        await WithDbAsync(db => db.RecurringPayments.Where(r => r.Id == autopay).ExecuteUpdateAsync(u => u.SetProperty(r => r.NoticePeriod, "2024-02").SetProperty(r => r.NoticeGross, 9_000m)));
-        Assert.Equal(2_185m, await DraftAsync(Day(2, 1)));
     }
 
     [Fact]

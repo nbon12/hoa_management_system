@@ -14,7 +14,7 @@ using NpgsqlTypes;
 namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20270101135851_AddAutopayNoticeAmount")]
+    [Migration("20270101141022_AddAutopayNoticeAmount")]
     partial class AddAutopayNoticeAmount
     {
         /// <inheritdoc />
@@ -2538,6 +2538,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 
                     b.Property<decimal?>("FixedAmount")
                         .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateOnly?>("LimitedOn")
+                        .HasColumnType("date");
 
                     b.Property<string>("Method")
                         .IsRequired()

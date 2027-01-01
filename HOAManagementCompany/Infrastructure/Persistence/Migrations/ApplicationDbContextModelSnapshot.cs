@@ -2536,6 +2536,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("FixedAmount")
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<DateOnly?>("LimitedOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasColumnType("text");

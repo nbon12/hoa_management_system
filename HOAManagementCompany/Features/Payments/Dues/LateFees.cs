@@ -1,6 +1,7 @@
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Ledger;
+using HOAManagementCompany.Features.Payments.Recurring;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,9 @@ public sealed record LateFeeRule(decimal Amount, int Days, DateOnly From, DateOn
     public DateOnly LateOn(DateOnly charged) => (Open > charged ? Open : charged).AddDays(Days);
 }
 
+/// <param name="On">The day of the draft that took less than was owed.</param>
+public sealed record HeldBack(DateOnly On, DateOnly NextDraft);
+
 /// <summary>
 /// Which months of dues get a late fee (039 US2). The job, the autopay notice and the settings page all ask
 /// here, so a notice never names less than what is drafted.
@@ -22,12 +26,14 @@ public sealed record LateFeeRule(decimal Amount, int Days, DateOnly From, DateOn
 public static class LateFees
 {
     /// <summary>The months whose dues are late by <paramref name="through"/>, are unpaid in whole or in part, and have no fee yet.</summary>
-    public static IReadOnlyList<DateOnly> MonthsLate(LateFeeRule rule, IReadOnlyCollection<LedgerLine> ledger, DateOnly through)
+    public static IReadOnlyList<DateOnly> MonthsLate(LateFeeRule rule, IReadOnlyCollection<LedgerLine> ledger, DateOnly through, HeldBack? heldBack)
     {
-        var unpaid = UnpaidDues(rule, ledger);
+        // Autopay took what it had announced, and takes the rest next time. Until then the resident can't be late.
+        var excused = heldBack is not null && through <= heldBack.NextDraft ? heldBack.On : DateOnly.MinValue;
         var charged = ledger.Where(e => e.Type == LedgerEntryType.LateFee).Select(e => e.DuesMonth).ToHashSet();
+        var unpaid = UnpaidDues(rule, ledger, charged);
         return ledger.Where(e => e.Type == LedgerEntryType.RegularAssessment && e.DuesMonth is not null && !charged.Contains(e.DuesMonth)
-                && e.Date >= rule.From && rule.LateOn(e.Date) <= through && unpaid.Contains(e.Id))
+                && e.Date >= rule.From && e.Date > excused && rule.LateOn(e.Date) <= through && unpaid.Contains(e.Id))
             .Select(e => e.DuesMonth!.Value).Order().ToList();
     }
 
@@ -37,7 +43,7 @@ public static class LateFees
     /// be late in every month after it, although it pays each of them in time. Other charges, late fees included, take
     /// nothing here, whatever order the community applies payments in.
     /// </summary>
-    private static HashSet<Guid> UnpaidDues(LateFeeRule rule, IReadOnlyCollection<LedgerLine> ledger)
+    private static HashSet<Guid> UnpaidDues(LateFeeRule rule, IReadOnlyCollection<LedgerLine> ledger, HashSet<DateOnly?> charged)
     {
         var lines = OpenCharges.Standing(ledger);
         var dues = lines.Where(e => e.Type == LedgerEntryType.RegularAssessment && e.Charge > 0m).OrderBy(e => e.Date).ToList();
@@ -47,8 +53,11 @@ public static class LateFees
         foreach (var (paidOn, money) in payments.Select(p => (p.Date, p.Payment)))
         {
             var left = money;
-            // Dues charged later come last: that is what was paid ahead.
-            foreach (var due in dues.OrderBy(d => d.Date > paidOn ? 2 : d.Date >= rule.From && rule.LateOn(d.Date) >= paidOn ? 0 : 1))
+            // Dues charged later come last: a payment covers a
+            // missed month before it pays ahead. Dues that have their fee were missed, also
+            // when a restore or more days has moved their deadline since.
+            foreach (var due in dues.OrderBy(d => d.Date > paidOn ? 2
+                         : d.Date >= rule.From && rule.LateOn(d.Date) >= paidOn && !(d.DuesMonth is not null && charged.Contains(d.DuesMonth)) ? 0 : 1))
             {
                 var part = Math.Min(left, owed[due.Id]);
                 owed[due.Id] -= part;
@@ -65,9 +74,10 @@ public static class LateFees
         foreach (var returned in lines.Where(e => e.Charge > 0m && OpenCharges.MoneyReturned.Contains(e.Type)))
         {
             var left = returned.Charge;
-            // The payment it belongs to, and the latest ones when that isn't known.
-            foreach (var i in Enumerable.Range(0, payments.Count).Reverse()
-                         .OrderBy(i => returned.Transaction is not null && payments[i].Transaction == returned.Transaction ? 0 : 1).ToList())
+            // From the payment it belongs to, or the latest ones when that isn't known. What is beyond that payment, as
+            // when a partly refunded one is disputed in full, touches no other.
+            var own = returned.Transaction is null ? -1 : payments.FindIndex(p => p.Transaction == returned.Transaction);
+            foreach (var i in own >= 0 ? [own] : Enumerable.Range(0, payments.Count).Reverse().ToList())
             {
                 var part = Math.Min(left, payments[i].Payment);
                 payments[i] = payments[i] with { Payment = payments[i].Payment - part };
@@ -75,6 +85,23 @@ public static class LateFees
             }
         }
         return payments;
+    }
+
+    /// <summary>
+    /// Set while autopay has left part of what was owed for its next draft, because it was added after the notice
+    /// (FR-015a). Null when that draft failed or was returned, or the schedule was cancelled since.
+    /// </summary>
+    public static async Task<HeldBack?> HeldBackAsync(this ApplicationDbContext db, Guid homeId, CancellationToken ct)
+    {
+        var schedule = await db.RecurringPayments.Where(r => r.PropertyId == homeId && r.Status == "active" && r.LimitedOn != null)
+            .Select(r => new { r.Id, r.DraftDay, On = r.LimitedOn!.Value }).FirstOrDefaultAsync(ct);
+        if (schedule is null) return null;
+        var key = RecurringDraftService.PeriodKey(schedule.Id, schedule.On.ToString("yyyy-MM"));
+        var draft = await db.PaymentTransactions.Where(t => t.IdempotencyKey == key).Select(t => (TransactionStatus?)t.Status).FirstOrDefaultAsync(ct);
+        if (draft is not (null or TransactionStatus.Pending or TransactionStatus.Succeeded or TransactionStatus.PartiallyRefunded)) return null;
+        // A month drafts once, so a draft day moved later in the same month starts with the next one.
+        var from = draft is null ? schedule.On.AddDays(1) : DuesSchedule.MonthOf(schedule.On).AddMonths(1);
+        return new HeldBack(schedule.On, RecurringDraftService.NextDraftDate(schedule.DraftDay, from));
     }
 
     /// <summary>The community's rule, or null when it has none or isn't Active.</summary>

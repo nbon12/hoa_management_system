@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Tests.Fixtures;
 using HOAManagementCompany.Tests.Integration.Homes;
@@ -87,4 +89,14 @@ public abstract class DuesTestBase : HomesTestBase
         res.EnsureSuccessStatusCode();
         return await JsonAsync(res);
     }
+
+    protected Task AddAsync(Guid home, LedgerEntryType type, decimal charge = 0m, decimal payment = 0m, Guid? undoes = null, Guid? transaction = null) =>
+        WithServiceAsync<LedgerService, LedgerEntry>(ledger => ledger.AppendAsync(new LedgerEntry
+        {
+            PropertyId = home, EntryDate = DateOnly.FromDateTime(Clock.UtcNow.UtcDateTime), Description = type.ToString(), EntryType = type,
+            ChargeAmount = charge, PaymentAmount = payment, UndoesEntryId = undoes, TransactionId = transaction,
+        }));
+
+    protected async Task<string[]> FeesAsync(Guid home) =>
+        (await LedgerAsync(home)).Where(e => e.EntryType == LedgerEntryType.LateFee).Select(e => e.Description).ToArray();
 }

@@ -137,7 +137,7 @@ public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, T
             if (rule is null || await db.Properties.AnyAsync(p => p.Id == homeId && p.Status == PropertyStatuses.Retired, ct)) return 0;
             // A payment that settles now is either counted below, or waits until the fee is decided.
             await ledger.LockAsync(homeId, ct);
-            var late = LateFees.MonthsLate(rule, await db.LedgerWithClearingAsync(homeId, zone, ct), today);
+            var late = LateFees.MonthsLate(rule, await db.LedgerWithClearingAsync(homeId, zone, ct), today, await db.HeldBackAsync(homeId, ct));
             foreach (var month in late)
                 await ledger.AppendAsync(new LedgerEntry
                 {

@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -10,6 +11,12 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<DateOnly>(
+                name: "LimitedOn",
+                table: "RecurringPayments",
+                type: "date",
+                nullable: true);
+
             migrationBuilder.AddColumn<decimal>(
                 name: "NoticeGross",
                 table: "RecurringPayments",
@@ -27,6 +34,10 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropColumn(
+                name: "LimitedOn",
+                table: "RecurringPayments");
+
             migrationBuilder.DropColumn(
                 name: "NoticeGross",
                 table: "RecurringPayments");
