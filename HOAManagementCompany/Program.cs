@@ -509,6 +509,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Auth.IAuthNotifier>(sp 
         : notifier;
 });
 builder.Services.AddSingleton(HOAManagementCompany.Features.Auth.PasswordTiming.Default);
+builder.Services.AddScoped<HOAManagementCompany.Features.Auth.AccountNotices>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Auth.PasswordService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Dashboard.DashboardService>();
 // Invitations (030 R6): one lifecycle for every kind, with a handler per kind for what it offers.

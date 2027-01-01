@@ -47,9 +47,11 @@ describe('OwnerComponent', () => {
     svc.confirmOwnerEmail.and.resolveTo({ ...owner, email: 'new@nekohoa.dev', pendingEmail: null });
 
     cmp.emailCode = '123456';
+    cmp.emailPassword = 'Password1!';
     await cmp.confirmEmail();
 
-    expect(svc.confirmOwnerEmail).toHaveBeenCalledOnceWith('new@nekohoa.dev', '123456');
+    expect(svc.confirmOwnerEmail).toHaveBeenCalledOnceWith('new@nekohoa.dev', '123456', 'Password1!');
+    expect(cmp.emailPassword).toBe('');
     expect(cmp.form.email).toBe('new@nekohoa.dev');
     expect(cmp.form.pendingEmail).toBeNull();
   });

@@ -29,8 +29,10 @@ public class LogoutEndpoint(
         else if (HttpContext.Request.Cookies[RefreshCookieOptions.CookieName] is { Length: > 0 } rawToken
                  && RefreshCookie.IsFromAllowedOrigin(HttpContext, corsOrigins))
             await authService.EndSessionAsync(rawToken, ct);
-        // 020-D FR-D1: clear the HttpOnly refresh cookie alongside server-side revocation.
-        RefreshCookie.Clear(HttpContext, cookieOptions.Value);
+        // 020-D FR-D1: clear the HttpOnly refresh cookie alongside server-side revocation, but not for a page on
+        // another site that has only the cookie (042).
+        if (userId.Length > 0 || RefreshCookie.IsFromAllowedOrigin(HttpContext, corsOrigins))
+            RefreshCookie.Clear(HttpContext, cookieOptions.Value);
         await SendNoContentAsync(ct);
     }
 }

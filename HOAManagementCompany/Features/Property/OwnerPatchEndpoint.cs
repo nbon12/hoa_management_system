@@ -74,5 +74,6 @@ public class OwnerEmailConfirmValidator : Validator<OwnerEmailConfirmRequest>
     {
         RuleFor(x => x.Email).NotEmpty().MaximumLength(OwnerPatchValidator.EmailMax).EmailAddress();
         RuleFor(x => x.Code).NotEmpty().Length(6);
+        RuleFor(x => x.CurrentPassword).NotEmpty().OverridePropertyName("currentPassword");
     }
 }

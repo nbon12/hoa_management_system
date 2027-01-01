@@ -21,5 +21,6 @@ Answers are `no-store`. Errors use `{ code, message, errors? }`. Every route use
 - The link is `<app>/reset-password#t=<token>`.
 - The routes are under `account`, not `auth`, because the app renews an expired session for every route except those under `auth`.
 - **Access tokens** have a new claim, `sst`, which ties them to the password. A token without it, or with an old one, is refused with 401 `UNAUTHORIZED` on every route that needs a session.
+- `POST /api/v1/property/owner/email/confirm` (spec 019) also takes `currentPassword`. A wrong one is refused as in `POST /api/v1/account/password`.
 - `POST /api/v1/auth/logout` also works without a live access token: it then ends the session of the refresh cookie.
 - **End-to-end tests** read the newest link with `GET /api/v1/e2e/auth-codes`, as `resetLink`.

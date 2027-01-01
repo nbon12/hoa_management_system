@@ -189,7 +189,7 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
         request.Headers.Add("Cookie", browser.Cookie);
         request.Headers.Add("Origin", "https://evil.example");
 
-        await Client.SendAsync(request);
+        Assert.False((await Client.SendAsync(request)).Headers.Contains("Set-Cookie"));
 
         Assert.Equal(HttpStatusCode.OK, (await RenewAsync(browser)).StatusCode);
     }
