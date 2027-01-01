@@ -32,6 +32,9 @@ public abstract record PostInput
     public string? Publish { get; init; }
     public string? PublishAt { get; init; }
 
+    /// <summary>Whether to email it to the residents when it is published. Ignored once it is.</summary>
+    public bool EmailResidents { get; init; }
+
     /// <summary>The version that was opened. Needed when changing a post.</summary>
     public int? Version { get; init; }
 
@@ -79,11 +82,15 @@ public sealed record PostCounts(int All, int Published, int Scheduled, int Draft
 
 public sealed record PostsResponse(IReadOnlyList<PostRowDto> Items, int Total, int Limit, int Offset, PostCounts Counts, string TimeZoneId);
 
-public sealed record PostOptionsDto(string TimeZoneId);
+/// <summary>The zone to type times in, and how many residents an email of each kind would go to now.</summary>
+public sealed record PostOptionsDto(string TimeZoneId, int AnnouncementRecipients, int EventRecipients);
+
+/// <summary>How far the emails of one post are.</summary>
+public sealed record PostMailProgressDto(int Total, int Sent, int Failed, int Remaining);
 
 /// <param name="PublishedAt">The moment of <paramref name="PublishAt"/>.</param>
 public sealed record AnnouncementDetailDto(Guid Id, string Status, int Version, string Title, string Body, string Category, bool Pinned,
-    string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId);
+    string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount);
 
 public sealed record EventDetailDto(Guid Id, string Status, int Version, string Title, string StartsAt, string Category, string Location,
-    string Description, bool RsvpEnabled, int Going, string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId);
+    string Description, bool RsvpEnabled, int Going, string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount);

@@ -50,6 +50,7 @@ public class SchedulerJobsTests(TestDatabaseFixture fixture) : PaymentTestBase(f
     [Theory]
     [InlineData("payments_run_drafts", "^\\d+ 1[4-9],22 \\* \\* \\*$")]   // US morning and evening
     [InlineData("payments_reconcile", "^\\d+ \\* \\* \\* \\*$")]        // once an hour
+    [InlineData("community_send_posts", "^1,31 \\* \\* \\* \\*$")]      // 040 FR-010: just after each hour and half hour
     public async Task PaymentJob_IsScheduled_AndItsRequestIsAccepted(string resource, string cadence)
     {
         var job = Assert.Contains(resource, (IReadOnlyDictionary<string, Job>)DeclaredJobs());

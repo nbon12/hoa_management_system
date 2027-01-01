@@ -183,3 +183,21 @@ public class EventRemoveEndpoint(PostService posts, ICommunityScopeResolver scop
         await SendNoContentAsync(ct);
     }
 }
+
+/// <summary>POST /communities/{communityId}/posts/{postId}/emails — sends waiting emails of a post for a few seconds, and says how many are left.</summary>
+public class PostMailEndpoint(PostService posts, ICommunityScopeResolver scope) : Endpoint<PostRoute, PostMailProgressDto>
+{
+    public override void Configure()
+    {
+        Post("/communities/{communityId}/posts/{postId}/emails");
+        Description(x => x.WithName("SendPostEmails").WithTags("Community posts").RequireRateLimiting("board-writes"));
+    }
+
+    public override async Task HandleAsync(PostRoute req, CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        if (await BoardHttp.SendDecisionAsync(HttpContext, await scope.DecideAsync(User, req.CommunityId, CommunityCapability.ManagePosts, ScopeOperation.Write, ct), ct))
+            return;
+        await SendOkAsync(await posts.SendMailAsync(req.CommunityId, req.PostId, ct), ct);
+    }
+}

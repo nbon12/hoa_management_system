@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { AuthService } from '../../../core/services/auth.service';
+import { PostMailService, PostMailState } from '../../../core/services/post-mail.service';
 import { PostsPage, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { authServiceStub, refused } from '../../../../storybook/company-fixtures';
@@ -90,6 +91,7 @@ describe('PostsPageComponent (040 US1)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Remove “Pool opens Saturday”?' });
     expect(within(dialog).getByText('Residents can no longer see it.')).toBeTruthy();
     expect(within(dialog).getByText("You can't bring it back.")).toBeTruthy();
+    expect(within(dialog).getByText("Emails already sent can't be called back.")).toBeTruthy();
     expect(svc.remove).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove announcement' }));
@@ -138,6 +140,23 @@ describe('PostsPageComponent (040 US1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle(r);
     expect(screen.getByText("You don't have access to this.")).toBeTruthy();
+  });
+
+  it('US3-AS1: says how the emails are going, and how many could not be delivered', async () => {
+    const r = await open();
+    const mail = TestBed.inject(PostMailService);
+    const says = (state: Partial<PostMailState>) => {
+      mail.state.set({ title: 'Pool', total: 131, sent: 131, failed: 0, phase: 'done', ...state });
+      r.fixture.detectChanges();
+      return screen.getAllByRole('status')[0].textContent!.replace(/\s+/g, ' ').trim();
+    };
+    expect(says({ sent: 50, phase: 'sending' })).toBe('“Pool” is published. Emailing residents: 50 of 131 sent. You can keep working.');
+    expect(says({})).toBe('“Pool” is published. 131 residents were emailed.');
+    expect(says({ total: 1, sent: 1 })).toBe('“Pool” is published. 1 resident was emailed.');
+    expect(says({ sent: 128, failed: 3 })).toBe("“Pool” is published. 128 of 131 emails were sent, and 3 couldn't be delivered.");
+    expect(says({ sent: 50, phase: 'waiting' })).toBe('“Pool” is published. 50 of 131 emails were sent. The rest go out within half an hour.');
+    r.fixture.destroy();
+    expect(mail.state()).toBeNull();
   });
 
   it('asks for a community first when there is none', async () => {

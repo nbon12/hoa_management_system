@@ -24,11 +24,14 @@ public sealed class OutboxDispatcher(
 {
     private const int BatchSize = 100;
 
-    /// <summary>Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered.</summary>
+    /// <summary>
+    /// Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered. Leaves out mail about
+    /// announcements and events (040 FR-011): hundreds of them would hold up a receipt, and the request that waits for this.
+    /// </summary>
     public async Task<int> DispatchPendingAsync(CancellationToken ct = default)
     {
         var pending = await db.OutboxMessages
-            .Where(m => m.Status == OutboxStatus.Pending)
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
             .Select(m => m.Id)
@@ -58,6 +61,33 @@ public sealed class OutboxDispatcher(
             .ToListAsync(CancellationToken.None);
         foreach (var id in pending) await DispatchOneAsync(id);
     }
+
+    /// <summary>
+    /// Sends waiting mail about one announcement or event, or about all of them, until the time is up. Each row
+    /// is tried once per call. Returns the count delivered.
+    /// </summary>
+    public async Task<int> DispatchPostsAsync(Guid? postId, TimeSpan budget, CancellationToken ct = default)
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        var pending = await db.OutboxMessages
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId != null && (postId == null || m.PostId == postId))
+            .OrderBy(m => m.CreatedAt)
+            .Select(m => m.Id)
+            .ToListAsync(ct);
+
+        var delivered = 0;
+        foreach (var id in pending)
+        {
+            if (TimeProvider.System.GetElapsedTime(started) >= budget || ct.IsCancellationRequested) break;
+            if (await DispatchOneAsync(id))
+                delivered++;
+            db.ChangeTracker.Clear();   // Hundreds of sent rows would otherwise be looked through at every save.
+        }
+        return delivered;
+    }
+
+    public Task<int> CountPendingPostsAsync(CancellationToken ct = default) =>
+        db.OutboxMessages.CountAsync(m => m.Status == OutboxStatus.Pending && m.PostId != null, ct);
 
     /// <summary>
     /// Sends one row under its row lock. A row another dispatcher holds, or has already finished, is

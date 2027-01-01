@@ -17,14 +17,14 @@ All routes start with `/api/v1/communities/{communityId}/posts`. They need a sig
 | Route | Body and query | Answer |
 |---|---|---|
 | `GET /` | `search` (100 characters); `filter` = `all` (default), `published`, `scheduled`, `draft`; `sort` = `date` (default) or `title`; `dir` = `desc` (default) or `asc`; `limit` (default 25, at most 100); `offset` | `{ items: PostRow[], total, limit, offset, counts: { all, published, scheduled, draft }, timeZoneId }` |
-| `GET /options` | | `{ timeZoneId, emailRecipients }`. `emailRecipients` is how many residents an email would go to now |
+| `GET /options` | | `{ timeZoneId, announcementRecipients, eventRecipients }`: how many residents an email of each kind would go to now |
 | `POST /announcements` | `AnnouncementInput` | 201 `Announcement` |
 | `GET /announcements/{id}` | | `Announcement` |
 | `PUT /announcements/{id}` | `AnnouncementInput` with `version` | `Announcement` |
 | `DELETE /announcements/{id}` | | 204. Repeating it answers 403, like any removed post |
 | `POST /events`, `GET`, `PUT`, `DELETE /events/{id}` | `EventInput` | The same with `Event` |
 | `GET /events/{id}/going` | `limit` (default 25, at most 100), `offset` | `{ items: [{ name, address }], total, limit, offset }` |
-| `POST /emails/send` | | `{ sent, remaining }`. Sends waiting post emails of this community for a few seconds. The open app repeats it until `remaining` is 0 |
+| `POST /{id}/emails` | `{}` | `{ total, sent, failed, remaining }`. Sends the waiting emails of one post for a few seconds. The numbers are for the whole post. The open app repeats it until `remaining` is 0 |
 
 - `PostRow`: `{ id, kind, title, status, date, publishAt, pinned, going }`. `kind` is `announcement` or `event`. `status` is `draft`, `scheduled` or `published`. `date` is an event's start, an announcement's publishing time, or for a draft announcement its last change. `going` is null unless the event asks for answers.
 - `AnnouncementInput`: `{ title, body, category, pinned, publish, publishAt?, emailResidents, version?, id?, timeZoneId? }`. `id` is a GUID the app makes when the form opens: sending the same new post twice adds it once.
@@ -32,7 +32,7 @@ All routes start with `/api/v1/communities/{communityId}/posts`. They need a sig
 - `timeZoneId` is the zone the form showed. Without it, times are read in the community's current zone.
 - `publish` is `draft`, `now` or `at`. `publishAt` is needed for `at`. Both, and `emailResidents`, are ignored for a post that is already published.
 - `startsAt` and `publishAt` are community-local, `yyyy-MM-ddTHH:mm`.
-- `Announcement` and `Event`: the same fields, with `id`, `status`, `version`, `authorName`, `publishAt` and `startsAt` in community-local form, `publishedAt` as a moment, `timeZoneId`, and `emailedCount` (how many were emailed, null if nobody was asked to be).
+- `Announcement` and `Event`: the same fields, with `id`, `status`, `version`, `authorName`, `emailResidents`, `publishAt` and `startsAt` in community-local form, `publishedAt` as a moment, `timeZoneId`, and `emailedCount` (how many were emailed, null if nobody was asked to be).
 
 ## For residents
 

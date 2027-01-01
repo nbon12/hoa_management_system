@@ -13,8 +13,9 @@ describe('PostPageComponent (040 US1, US2)', () => {
   let navigate: jasmine.Spy;
 
   async function open(kind: PostKind = 'announcement', existing?: ReturnType<typeof announcementDetail | typeof eventDetail> | object) {
-    svc = jasmine.createSpyObj<PostsService>('PostsService', ['get', 'options', 'add', 'save', 'remove']);
-    svc.options.and.resolveTo({ timeZoneId: 'America/New_York' });
+    svc = jasmine.createSpyObj<PostsService>('PostsService', ['get', 'options', 'add', 'save', 'remove', 'sendEmails']);
+    svc.options.and.resolveTo({ timeZoneId: 'America/New_York', announcementRecipients: 131, eventRecipients: 90 });
+    svc.sendEmails.and.resolveTo({ total: 131, sent: 131, failed: 0, remaining: 0 });
     if (existing) { if ('version' in existing) svc.get.and.resolveTo(existing as never); else svc.get.and.rejectWith(existing); }
     svc.add.and.resolveTo(kind === 'event' ? eventDetail() : announcementDetail());
     svc.save.and.resolveTo(kind === 'event' ? eventDetail() : announcementDetail());
@@ -53,7 +54,7 @@ describe('PostPageComponent (040 US1, US2)', () => {
     expect([community, kind]).toEqual(['c-sh', 'announcement']);
     expect(input.id).toMatch(/^[0-9a-f-]{36}$/);
     expect({ ...input, id: undefined }).toEqual({
-      id: undefined, title: 'Pool opens Saturday', body: 'At 9:00 AM.', category: 'Events', pinned: true, publish: 'now', publishAt: null, timeZoneId: 'America/New_York',
+      id: undefined, title: 'Pool opens Saturday', body: 'At 9:00 AM.', category: 'Events', pinned: true, publish: 'now', publishAt: null, timeZoneId: 'America/New_York', emailResidents: false,
     });
     expect(toasts()).toEqual(['“Pool opens Saturday” is published.']);
     expect(navigate).toHaveBeenCalledWith(LIST);
@@ -162,13 +163,74 @@ describe('PostPageComponent (040 US1, US2)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Ask residents/ }));
     await press(r, 'Publish');
     expect({ ...svc.add.calls.mostRecent().args[2], id: undefined }).toEqual({
-      id: undefined, title: 'Annual meeting', category: 'Board', publish: 'now', publishAt: null, timeZoneId: 'America/New_York', startsAt: '2027-01-14T19:00', location: 'Clubhouse',
+      id: undefined, title: 'Annual meeting', category: 'Board', publish: 'now', publishAt: null, timeZoneId: 'America/New_York', emailResidents: false, startsAt: '2027-01-14T19:00', location: 'Clubhouse',
       description: 'We vote.', rsvpEnabled: true,
     });
   });
 
+  it('US3-AS1: says how many would be emailed, and asks before it sends anything', async () => {
+    const r = await open();
+    expect(screen.getByText('Goes to 131 residents.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Also email it/ }));
+    type(/^Title/, 'Pool opens Saturday');
+    await press(r, 'Publish');
+    expect(screen.getByRole('dialog', { name: 'Publish “Pool opens Saturday”?' })).toBeTruthy();
+    expect(screen.getByText('131 residents get an email with the whole message.')).toBeTruthy();
+    expect(svc.add).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+    await settle(r);
+    expect(svc.add).not.toHaveBeenCalled();
+
+    svc.add.and.resolveTo(announcementDetail({ emailResidents: true, emailedCount: 131 }));
+    await press(r, 'Publish');
+    await press(r, 'Publish and email');
+
+    expect(svc.add.calls.mostRecent().args[2]).toEqual(jasmine.objectContaining({ publish: 'now', emailResidents: true }));
+    expect(svc.sendEmails).toHaveBeenCalledOnceWith('c-sh', 'p-pool');
+    expect(toasts()).toEqual([]); // the list says it instead
+  });
+
+  it('US3-AS3: scheduling with the email asks too, and sends nothing yet', async () => {
+    const r = await open('event');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Also email it/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /At a date and time/ }));
+    r.fixture.detectChanges();
+    expect(screen.getByText('Goes to everyone who is a resident then, 90 today, within half an hour of that time.')).toBeTruthy();
+    await press(r, 'Schedule');
+    expect(screen.getByText('Everyone who is a resident then gets an email, 90 today.')).toBeTruthy();
+    svc.add.and.resolveTo(eventDetail({ status: 'scheduled', emailResidents: true }));
+    await press(r, 'Schedule with email');
+    expect(svc.add.calls.mostRecent().args[2]).toEqual(jasmine.objectContaining({ publish: 'at', emailResidents: true }));
+    expect(svc.sendEmails).not.toHaveBeenCalled();
+    expect(toasts().length).toBe(1);
+  });
+
+  it('asks nothing when no resident would get it, or for a draft', async () => {
+    const r = await open();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Also email it/ }));
+    await press(r, 'Save as draft');
+    expect(svc.add.calls.mostRecent().args[2].publish).toBe('draft');
+    r.fixture.componentInstance.recipients.set(0);
+    r.fixture.detectChanges();
+    expect(screen.getByText('No resident would get it yet.')).toBeTruthy();
+    await press(r, 'Publish');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(svc.add).toHaveBeenCalledTimes(2);
+  });
+
+  it('a published one says how many were emailed, and can not be emailed again', async () => {
+    const r = await open('announcement', announcementDetail({ emailResidents: true, emailedCount: 131 }));
+    expect(screen.getByText('Since Dec 28, 2026, 10:04 AM EST, by Rosa Valdez. Emailed to 131 residents.')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /Also email it/ })).toBeNull();
+    svc.save.and.resolveTo(announcementDetail({ emailResidents: true, emailedCount: 131 }));
+    await press(r, 'Save changes');
+    expect(svc.sendEmails).not.toHaveBeenCalled();
+    expect(toasts()).toEqual(['Your changes to “Pool opens Saturday” are saved.']);
+  });
+
   for (const [what, err, words] of [
     ['a refusal in the server\'s words', { error: { code: 'COMMUNITY_ARCHIVED', message: "This community is archived, so it can't be changed." } }, "This community is archived, so it can't be changed."],
+    ['too many emailed posts', { error: { code: 'POST_EMAIL_LIMIT', message: "This wasn't saved. Residents can be emailed about 10 posts a day." } }, "This wasn't saved. Residents can be emailed about 10 posts a day."],
     ['too many saves', refused(429, 'RATE_LIMITED'), 'Too many requests. Wait a few minutes, then try again.'],
     ['no connection', new Error('offline'), "Couldn't save. Check your connection and try again."],
     ['access lost', refused(403, 'FORBIDDEN'), "You don't have access to this."],

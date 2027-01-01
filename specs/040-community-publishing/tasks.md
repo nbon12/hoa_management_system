@@ -25,10 +25,10 @@
 
 ## Slice 4: email (US3)
 
-- [ ] T013 Recipients, renderer, daily limit, and queuing with the post (FR-009, FR-012, FR-013)
-- [ ] T014 Post mail kept apart in the dispatcher; the send route and the job (FR-010, FR-011)
-- [ ] T015 Scheduler job in `infra/`
-- [ ] T016 Email choice, confirmation and progress in the app
+- [x] T013 Recipients, renderer, daily limit, and queuing with the post (FR-009, FR-012, FR-013)
+- [x] T014 Post mail kept apart in the dispatcher; the send route and the job (FR-010, FR-011)
+- [x] T015 Scheduler job in `infra/`
+- [x] T016 Email choice, confirmation and progress in the app
 - [ ] T017 Note on the MVP board for M09
 
 ## Slice 5: who is coming (US4)
@@ -40,7 +40,7 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`. On the screens, `List` is `neko-hoa/src/app/features/board/posts/posts-page.component.spec.ts`, `Form` is `neko-hoa/src/app/features/board/posts/post-page.component.spec.ts`, and `Calendar` is `neko-hoa/src/app/features/community/calendar/calendar.component.spec.ts`; their tests name the scenario.
+Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`. `Mail` is `HOAManagementCompany.Tests/Integration/Posts/PostMailTests.cs`. On the screens, `List` is `neko-hoa/src/app/features/board/posts/posts-page.component.spec.ts`, `Form` is `neko-hoa/src/app/features/board/posts/post-page.component.spec.ts`, and `Calendar` is `neko-hoa/src/app/features/community/calendar/calendar.component.spec.ts`; their tests name the scenario.
 
 | Scenario | Test |
 |---|---|
@@ -60,3 +60,13 @@ Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/In
 | US2-AS3 | `Events.AnEventThatIsOver_OrPublishedTooLate_IsRefusedAtThatField` and `Events.AnEventThatIsOver_CanStillBeCorrected_ButNotMovedWithinThePast` |
 | US2-AS4 | `Calendar`, "shows an event on its community day, at its community time"; `Events.TonightsEvent_StaysOnTheDashboard_AfterMidnightUtc` |
 | US2-AS5 | `Calendar`, "the timeline lists every coming event under its own month and year" |
+| US3-AS1 | `Mail.PublishingWithTheEmail_SendsEachResidentOne_AndNobodyElse` (the number); `Form`, which asks first; `List`, which shows the progress |
+| US3-AS2 | `Mail.PublishingWithTheEmail_SendsEachResidentOne_AndNobodyElse` and `Mail.AnEventsEmail_SaysWhenAndWhere_InCommunityTime` |
+| US3-AS3 | `Mail.AScheduledPost_IsEmailedOnce_ByTheFirstRunAfterItsTime`; its schedule in `SchedulerJobsTests`, "community_send_posts" |
+| US3-AS4 | `Mail.NobodyIsEmailed_AboutAPostThatNeverCameOut` |
+| US3-AS5 | `Mail.RemovingAPost_StopsTheEmailsThatHaventGoneOut` |
+| US3-AS6 | `Mail.AResidentWhoDoesntWantThem_IsNeitherCountedNorEmailed` |
+| US3-AS7 | `Mail.AnEleventhEmailedPostInADay_IsRefused_ButNotWithoutTheEmail`; `Form` |
+| US3-AS8 | `Mail.TheJob_NeedsTheSchedulersSecret` |
+| FR-011 | `Mail.OtherMail_DoesntWaitForPostMail_AndDoesntSendIt` |
+| SC-003 | `Mail.PublishingTo500Residents_AnswersInUnderFiveSeconds` |

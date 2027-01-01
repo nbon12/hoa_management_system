@@ -8,7 +8,7 @@ describe('PostsService (040)', () => {
   let svc: PostsService;
   let http: HttpTestingController;
   const url = (path = '') => `${environment.apiBaseUrl}/communities/c-1/posts${path}`;
-  const input: PostInput = { title: 'T', category: 'Board', publish: 'now', publishAt: null, timeZoneId: 'America/New_York' };
+  const input: PostInput = { title: 'T', category: 'Board', publish: 'now', publishAt: null, timeZoneId: 'America/New_York', emailResidents: false };
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
@@ -31,10 +31,11 @@ describe('PostsService (040)', () => {
     void svc.add('c-1', 'announcement', input);
     void svc.save('c-1', 'event', 'e1', input);
     void svc.remove('c-1', 'announcement', 'a1');
+    void svc.sendEmails('c-1', 'a1');
     const sent = http.match(() => true).map(r => [r.request.method, r.request.url, r.request.body]);
     expect(sent).toEqual([
       ['GET', url('/options'), null], ['GET', url('/events/e%201'), null], ['POST', url('/announcements'), input],
-      ['PUT', url('/events/e1'), input], ['DELETE', url('/announcements/a1'), null],
+      ['PUT', url('/events/e1'), input], ['DELETE', url('/announcements/a1'), null], ['POST', url('/a1/emails'), {}],
     ]);
   });
 });

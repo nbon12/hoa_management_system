@@ -47,7 +47,13 @@ interface PostDetail {
   publishedAt: string | null;
   authorName: string;
   timeZoneId: string;
+  /** Whether it is to be emailed when it comes out. */
+  emailResidents: boolean;
+  /** How many residents it was emailed to. Null if nobody asked for that, or its time hasn't come. */
+  emailedCount: number | null;
 }
+
+export interface PostOptions { timeZoneId: string; announcementRecipients: number; eventRecipients: number }
 export interface AnnouncementDetail extends PostDetail { body: string; category: AnnouncementCategory; pinned: boolean }
 export interface EventDetail extends PostDetail {
   startsAt: string;
@@ -69,6 +75,7 @@ export interface PostInput {
   publishAt: string | null;
   /** The zone the form showed, so that times typed in it aren't read in another. */
   timeZoneId: string;
+  emailResidents: boolean;
   body?: string;
   pinned?: boolean;
   startsAt?: string;
@@ -94,8 +101,8 @@ export class PostsService {
     return firstValueFrom(this.http.get<PostsPage>(this.url(communityId), { params }));
   }
 
-  options(communityId: string): Promise<{ timeZoneId: string }> {
-    return firstValueFrom(this.http.get<{ timeZoneId: string }>(this.url(communityId, '/options')));
+  options(communityId: string): Promise<PostOptions> {
+    return firstValueFrom(this.http.get<PostOptions>(this.url(communityId, '/options')));
   }
 
   get(communityId: string, kind: PostKind, id: string): Promise<AnnouncementDetail | EventDetail> {
@@ -108,6 +115,12 @@ export class PostsService {
 
   save(communityId: string, kind: PostKind, id: string, input: PostInput): Promise<AnnouncementDetail | EventDetail> {
     return firstValueFrom(this.http.put<AnnouncementDetail | EventDetail>(this.url(communityId, `/${kind}s/${encodeURIComponent(id)}`), input));
+  }
+
+  /** Sends waiting emails for a few seconds. The numbers are for the whole post, not for this turn. */
+  sendEmails(communityId: string, id: string): Promise<{ total: number; sent: number; failed: number; remaining: number }> {
+    return firstValueFrom(this.http.post<{ total: number; sent: number; failed: number; remaining: number }>(
+      this.url(communityId, `/${encodeURIComponent(id)}/emails`), {}));
   }
 
   remove(communityId: string, kind: PostKind, id: string): Promise<void> {

@@ -1,8 +1,10 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { PostMailService } from '../../../core/services/post-mail.service';
 import { AnnouncementDetail, EventDetail, PostInput, PostKind, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { formatDateTimeInZone, zoneLabel } from '../../../shared/date-format';
+import { ConfirmDialogComponent } from '../../../shared/patterns/confirm-dialog.component';
 import { ChoiceGroupComponent, EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from '../../../shared/patterns/form.component';
 import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
 import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
@@ -18,10 +20,10 @@ const CATEGORIES: Record<PostKind, string[]> = {
 interface Draft {
   title: string; body: string; category: string; pinned: boolean;
   startsAt: string; location: string; description: string; rsvpEnabled: boolean;
-  when: 'now' | 'at'; publishAt: string;
+  when: 'now' | 'at'; publishAt: string; emailResidents: boolean;
 }
 const BLANK: Draft = {
-  title: '', body: '', category: 'Board', pinned: false, startsAt: '', location: '', description: '', rsvpEnabled: false, when: 'now', publishAt: '',
+  title: '', body: '', category: 'Board', pinned: false, startsAt: '', location: '', description: '', rsvpEnabled: false, when: 'now', publishAt: '', emailResidents: false,
 };
 
 function draftOf(post: AnnouncementDetail | EventDetail): Draft {
@@ -35,7 +37,7 @@ function draftOf(post: AnnouncementDetail | EventDetail): Draft {
 @Component({
   selector: 'app-post-page',
   standalone: true,
-  imports: [RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, ChoiceGroupComponent, StatePanelComponent, RemovePostDialogComponent],
+  imports: [RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, ChoiceGroupComponent, StatePanelComponent, ConfirmDialogComponent, RemovePostDialogComponent],
   template: `
     <nav aria-label="Breadcrumb">
       <ol class="pp__crumbs">
@@ -52,7 +54,7 @@ function draftOf(post: AnnouncementDetail | EventDetail): Draft {
         </p>
       }
       <app-edit-form [label]="title()" [submitLabel]="published() ? 'Save changes' : draft().when === 'at' ? 'Schedule' : 'Publish'" [saving]="saving()"
-                     [errors]="errors()" [refusal]="refusal()" (submitted)="save(draft().when)" (cancelled)="leave()">
+                     [errors]="errors()" [refusal]="refusal()" (submitted)="submit()" (cancelled)="leave()">
         <div class="edit-form__grid">
           <app-form-field name="title" label="Title" [wide]="true">
             <input class="field" appFieldControl maxlength="150" autocomplete="off" [value]="draft().title" (input)="set('title', $event)" />
@@ -99,6 +101,10 @@ function draftOf(post: AnnouncementDetail | EventDetail): Draft {
               <label class="dlg-radio"><input type="checkbox" [checked]="draft().rsvpEnabled" (change)="change({ rsvpEnabled: !draft().rsvpEnabled })" />
                 <span>Ask residents if they're coming<br /><span class="muted">They answer on the calendar. You see who is going.</span></span></label>
             }
+            @if (!published()) {
+              <label class="dlg-radio"><input type="checkbox" [checked]="draft().emailResidents" (change)="change({ emailResidents: !draft().emailResidents })" />
+                <span>Also email it to residents<br /><span class="muted">{{ emailHelp() }}</span></span></label>
+            }
           </app-choice-group>
         </div>
         @if (!published()) { <button form-actions type="button" class="btn" (click)="save('draft')">Save as draft</button> }
@@ -111,12 +117,16 @@ function draftOf(post: AnnouncementDetail | EventDetail): Draft {
       }
       @if (post()) {
         <div class="pp__after">
-          @if (published()) { <p class="muted">Residents see your changes at once.</p> }
+          @if (published()) { <p class="muted">Residents see your changes at once.@if (post()?.emailedCount) { They aren't emailed again. }</p> }
           <button type="button" class="btn btn--danger" [disabled]="saving()" (click)="removing.set(true)">Remove {{ kind }}</button>
         </div>
       }
     } @else {
       <app-state-panel [kind]="state() === 'denied' ? 'denied' : state() === 'error' ? 'error' : 'loading'" [noun]="'this ' + kind" (retry)="load()" />
+    }
+    @if (confirming(); as publish) {
+      <app-confirm-dialog [heading]="(publish === 'at' ? 'Schedule' : 'Publish') + ' “' + draft().title + '”?'" [confirmLabel]="publish === 'at' ? 'Schedule with email' : 'Publish and email'"
+                          [happens]="happens()" [note]="noRecall" (confirmed)="confirming.set(null); save(publish)" (dismissed)="confirming.set(null)" />
     }
     @if (removing() && post(); as p) {
       <app-remove-post-dialog [communityId]="ctx.communityId()!" [post]="{ id: p.id, kind, title: p.title, status: p.status }" [fallbackFocus]="heading"
@@ -134,6 +144,7 @@ export class PostPageComponent {
   private router = inject(Router);
   private posts = inject(PostsService);
   private toasts = inject(ToastService);
+  private mail = inject(PostMailService);
 
   readonly STATUS = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published' } as const;
   readonly kind: PostKind = inject(ActivatedRoute).snapshot.data['kind'];
@@ -155,8 +166,23 @@ export class PostPageComponent {
     if (!p) return '';
     const at = p.publishedAt ? formatDateTimeInZone(p.publishedAt, p.timeZoneId) : '';
     const by = p.authorName ? `, by ${p.authorName}` : '';
-    return p.status === 'published' ? `Since ${at}${by}.` : p.status === 'scheduled' ? `Residents see it ${at}.` : "Residents can't see it.";
+    const mailed = p.emailedCount ? ` Emailed to ${p.emailedCount === 1 ? '1 resident' : p.emailedCount + ' residents'}.` : '';
+    return p.status === 'published' ? `Since ${at}${by}.${mailed}` : p.status === 'scheduled' ? `Residents see it ${at}.` : "Residents can't see it.";
   });
+
+  /** How many residents an email would go to now. */
+  readonly recipients = signal(0);
+  readonly people = computed(() => this.recipients() === 1 ? '1 resident' : `${this.recipients()} residents`);
+  readonly emailHelp = computed(() => this.draft().when === 'at'
+    ? `Goes to everyone who is a resident then, ${this.recipients()} today, within half an hour of that time.`
+    : this.recipients() ? `Goes to ${this.people()}.` : 'No resident would get it yet.');
+  /** What is being confirmed, because it emails people. */
+  readonly noRecall = ["Emails can't be called back."];
+  readonly confirming = signal<'now' | 'at' | null>(null);
+  readonly happens = computed(() => this.confirming() === 'at'
+    ? ['Residents see it from the time you chose.', `Everyone who is a resident then gets an email, ${this.recipients()} today.`]
+    : [this.kind === 'event' ? 'Residents see it on their calendar now.' : 'Residents see it now.',
+      `${this.people()} ${this.recipients() === 1 ? 'gets' : 'get'} an email with ${this.kind === 'event' ? 'the time, place and details' : 'the whole message'}.`]);
 
   readonly saving = signal(false);
   readonly errors = signal<FormError[]>([]);
@@ -186,11 +212,13 @@ export class PostPageComponent {
     this.failed([], '');
     try {
       const post = postId ? await this.posts.get(communityId, this.kind, postId) : null;
-      const zone = post?.timeZoneId ?? (await this.posts.options(communityId)).timeZoneId;
+      // A published post asks nothing that depends on the options.
+      const options = post?.status === 'published' ? null : await this.posts.options(communityId);
       if (seq !== this.seq) return;
       this.newId = crypto.randomUUID();
       this.post.set(post);
-      this.timeZoneId.set(zone);
+      this.timeZoneId.set(post?.timeZoneId ?? options!.timeZoneId);
+      this.recipients.set(options ? (this.kind === 'event' ? options.eventRecipients : options.announcementRecipients) : 0);
       this.draft.set(post ? draftOf(post) : BLANK);
       this.state.set('ready');
     } catch (err) {
@@ -206,6 +234,13 @@ export class PostPageComponent {
     this.draft.update(d => ({ ...d, ...part }));
   }
 
+  /** Publishing or scheduling with the email asks first (037: confirm what emails people). */
+  submit(): void {
+    if (this.saving()) return;
+    const { when, emailResidents } = this.draft();
+    if (!this.published() && emailResidents && this.recipients()) this.confirming.set(when); else void this.save(when);
+  }
+
   async save(publish: 'draft' | 'now' | 'at'): Promise<void> {
     const communityId = this.ctx.communityId();
     if (!communityId || this.saving()) return;
@@ -215,7 +250,9 @@ export class PostPageComponent {
     try {
       const input = this.input(publish);
       const after = before ? await this.posts.save(communityId, this.kind, before.id, input) : await this.posts.add(communityId, this.kind, input);
-      this.toasts.show(this.result(before, after));
+      // The list shows how the emails are going, and says that the post is published.
+      if (before?.status !== 'published' && after.emailedCount) void this.mail.send(communityId, after);
+      else this.toasts.show(this.result(before, after));
       if (!this.gone) this.leave();
     } catch (err) {
       this.refuse(err);
@@ -233,7 +270,7 @@ export class PostPageComponent {
     const post = this.post();
     return {
       ...(post ? { version: post.version } : { id: this.newId }),
-      title: d.title, category: d.category, publish, publishAt: publish === 'at' ? d.publishAt : null, timeZoneId: this.timeZoneId(),
+      title: d.title, category: d.category, publish, publishAt: publish === 'at' ? d.publishAt : null, timeZoneId: this.timeZoneId(), emailResidents: d.emailResidents,
       ...(this.kind === 'announcement' ? { body: d.body, pinned: d.pinned }
         : { startsAt: d.startsAt, location: d.location, description: d.description, rsvpEnabled: d.rsvpEnabled }),
     };

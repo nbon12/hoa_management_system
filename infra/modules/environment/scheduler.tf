@@ -55,6 +55,33 @@ resource "google_cloud_scheduler_job" "document_conversion" {
   }
 }
 
+# 040-community-publishing (FR-010): emails residents about announcements and events that were scheduled, and
+# sends what is left of those published while the editor closed the app. Scheduled posts appear in the app
+# without it. Most are scheduled on the hour or half hour, so it runs a minute after each. Running every few minutes
+# would keep the database awake all day. Each email is sent once however often this runs.
+resource "google_cloud_scheduler_job" "community_send_posts" {
+  project          = var.gcp_project_id
+  region           = var.gcp_region
+  name             = "nekohoa-community-send-posts-${var.env_name}"
+  description      = "Twice-hourly emails about scheduled announcements and events."
+  schedule         = "1,31 * * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "180s"
+
+  retry_config {
+    retry_count = 1
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.api.uri}/api/v1/community/jobs/send-posts"
+
+    headers = {
+      "X-Scheduler-Secret" = google_secret_manager_secret_version.operator["scheduler-secret"].secret_data
+    }
+  }
+}
+
 # 006-stripe-payments (FR-010, FR-011c): the auto-pay run. It charges the schedules whose draft day is
 # today in UTC, first at mid-morning US time, when the UTC and US dates agree, and again in the
 # US evening, for residents who enrolled on their draft day after the first run. Each schedule is
