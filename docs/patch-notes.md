@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Announcements and events, part 1: API to write, schedule, publish and remove (040) · [#NNN](https://github.com/nbon12/hoa_management_system/pull/NNN)
+## 2027-01-01 · Announcements and events, part 1: API to write, schedule, publish and remove (040) · [#465](https://github.com/nbon12/hoa_management_system/pull/465)
 
 Spec: [040](../specs/040-community-publishing/spec.md), user stories 1 and 2. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436). Contract: [posts.md](../specs/040-community-publishing/contracts/posts.md).
 
