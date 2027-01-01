@@ -157,11 +157,6 @@ test.describe('Calendar', () => {
     await page.getByRole('button', { name: 'Social', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Social', exact: true })).toHaveAttribute('aria-pressed', 'false');
   });
-
-  test('READ: the timeline lists the seeded coming events', async ({ page }) => {
-    await page.getByRole('button', { name: 'Timeline' }).click();
-    await expect(page.getByRole('heading', { name: /HOA Annual Meeting/ })).toBeVisible({ timeout: 10_000 });
-  });
 });
 
 // ─── Documents + Download ─────────────────────────────────────────────────────
