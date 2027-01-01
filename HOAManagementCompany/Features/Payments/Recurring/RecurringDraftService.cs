@@ -71,11 +71,18 @@ public sealed class RecurringDraftService(
         }
     }
 
+    /// <summary>
+    /// A balance can grow after the notice, for example by a charge a manager adds. Then the draft takes what was
+    /// announced, and the rest waits for the next one, which is announced too (039 FR-015a).
+    /// </summary>
+    private static decimal AtMostAnnounced(RecurringPayment r, decimal gross, string period) =>
+        r.AmountType == RecurringAmountType.Balance && r.NoticePeriod == period && r.NoticeGross < gross ? r.NoticeGross.Value : gross;
+
     /// <summary>Previews the next draft: amount due, fee, total, and the next draft date.</summary>
     public async Task<DraftPreview> PreviewAsync(RecurringPayment r, DateOnly today, CancellationToken ct = default)
     {
         var draftDate = NextDraftDate(r.DraftDay, today);
-        var gross = await ResolveGrossAsync(r, ct, comingThrough: draftDate);
+        var gross = AtMostAnnounced(r, await ResolveGrossAsync(r, ct, comingThrough: draftDate), draftDate.ToString("yyyy-MM"));
         var config = await configService.GetForPropertyAsync(r.PropertyId, ct);
         var fee = feeCalculator.Calculate(gross, r.Method, r.MethodFunding, config);
         return new DraftPreview(fee.Gross, fee.Fee, fee.Total, draftDate);
@@ -143,7 +150,7 @@ public sealed class RecurringDraftService(
                 continue;
             }
 
-            var gross = await ResolveGrossAsync(r, ct);
+            var gross = AtMostAnnounced(r, await ResolveGrossAsync(r, ct), period);
             // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
             // that resident was told their first draft is next month, so a retry must not charge them today.
             var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;

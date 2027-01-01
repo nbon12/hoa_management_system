@@ -73,12 +73,12 @@ public sealed class VariableNoticeService(
 
             // Email is a transactional compliance notice — sent whenever an address is on file.
             if (!string.IsNullOrWhiteSpace(owner.Email))
-                enqueued += await EnqueueAsync(owner, r, "variable_notice_email", period,
+                enqueued += await EnqueueAsync(owner, r, "variable_notice_email", period, preview.Gross,
                     new AlertMessage(owner.Email, copy.EmailSubject, copy.EmailBody), ct);
 
             // SMS still requires TCPA opt-in plus a number on file.
             if (owner.AlertSmsOptIn && !string.IsNullOrWhiteSpace(owner.AlertPhone))
-                enqueued += await EnqueueAsync(owner, r, "variable_notice_sms", period,
+                enqueued += await EnqueueAsync(owner, r, "variable_notice_sms", period, preview.Gross,
                     new AlertMessage(owner.AlertPhone!, null, copy.Sms), ct);
         }
 
@@ -89,7 +89,7 @@ public sealed class VariableNoticeService(
     }
 
     private async Task<int> EnqueueAsync(
-        Owner owner, RecurringPayment r, string kind, string period, AlertMessage payload, CancellationToken ct)
+        Owner owner, RecurringPayment r, string kind, string period, decimal gross, AlertMessage payload, CancellationToken ct)
     {
         var dedupKey = $"varnotice:{r.Id:N}:{period}:{kind}";
         if (await db.OutboxMessages.AnyAsync(m => m.DedupKey == dedupKey, ct))
@@ -103,6 +103,7 @@ public sealed class VariableNoticeService(
             Status = OutboxStatus.Pending,
             DedupKey = dedupKey,
         });
+        (r.NoticePeriod, r.NoticeGross) = (period, gross);   // The draft takes no more than this.
         await db.SaveChangesAsync(ct);
         return 1;
     }

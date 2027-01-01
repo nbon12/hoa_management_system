@@ -16,6 +16,7 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4.
 - `POST …/balances/{homeId}/charges`, `/credits`, `/checks` and `/entries/{entryId}/undo` add entries. Community Managers only, with the new capability `ManageCharges`. Each entry keeps who made it, their name at the time and the reason. The reason and name are never sent to residents.
 - An undo is a new, linked entry for the same amount in the other direction. `OpenCharges` leaves out both.
 - The id of an entry comes from the app, so sending it twice adds it once.
+- An autopay draft of the full balance never takes more than its notice announced (`RecurringPayments.NoticePeriod`, `NoticeGross`). A charge added after the notice waits for the next draft. The notice says so.
 
 **Shared pieces to reuse**
 

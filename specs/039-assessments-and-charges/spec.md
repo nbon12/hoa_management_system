@@ -135,6 +135,7 @@ As a manager, I add what the job can't know: a charge, a credit, a check that ca
 - **FR-013**: The reason and the name of the person MUST NOT be sent to residents.
 - **FR-014**: The same manual entry sent twice MUST be recorded once.
 - **FR-015**: An autopay notice or preview of the full balance MUST include dues and late fees that will be charged up to the draft date, if nothing more is paid.
+- **FR-015a**: An autopay draft of the full balance MUST NOT take more than its notice announced. What was added to the balance after the notice waits for the next draft.
 - **FR-016**: The resident's property page MUST show the community's late fee rule, or that there is none.
 
 ### Key Entities

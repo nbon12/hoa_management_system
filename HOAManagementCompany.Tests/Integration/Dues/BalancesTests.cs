@@ -153,6 +153,35 @@ public class BalancesTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal((185m, null, "2024-01-01"), (row.GetProperty("balance").GetDecimal(), row.GetProperty("lastPayment").GetString(), row.GetProperty("oldestUnpaid").GetString()));
     }
 
+    // US3-AS1: nor is one that the bank took back, which is linked by its online payment and not as an undo
+    [Theory]
+    [InlineData(TransactionStatus.Returned, null)]
+    [InlineData(TransactionStatus.Refunded, null)]
+    [InlineData(TransactionStatus.Disputed, null)]
+    [InlineData(TransactionStatus.DisputeLost, null)]
+    [InlineData(TransactionStatus.Succeeded, "2024-01-05")]
+    [InlineData(TransactionStatus.PartiallyRefunded, "2024-01-05")]
+    public async Task AnOnlinePaymentWhoseMoneyIsGone_IsntTheLastPayment(TransactionStatus status, string? expected)
+    {
+        var s = await DuesSetupAsync();
+        var home = await DuesHomeAsync(s.CommunityId);
+        await AddAsync(home, Day(1, 1), charge: 285m);
+        await AddAsync(home, Day(1, 5), payment: 185m);
+        await WithDbAsync(async db =>
+        {
+            var txn = new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = home, OwnerId = await db.Owners.Where(o => o.PropertyId == home).Select(o => o.Id).FirstAsync(),
+                GrossAmount = 185m, Total = 185m, Status = status, PaymentMethod = PaymentMethod.Ach,
+            };
+            db.PaymentTransactions.Add(txn);
+            (await db.LedgerEntries.SingleAsync(e => e.PropertyId == home && e.PaymentAmount > 0m)).TransactionId = txn.Id;
+            await db.SaveChangesAsync();
+        });
+
+        Assert.Equal(expected, (await BalancesAsync(s.Manager, s.CommunityId)).GetProperty("items")[0].GetProperty("lastPayment").GetString());
+    }
+
     // US3-AS4, SC-005
     [Fact]
     public async Task ALedger_ShowsEveryEntry_NewestFirst_AndWhoMadeIt()
