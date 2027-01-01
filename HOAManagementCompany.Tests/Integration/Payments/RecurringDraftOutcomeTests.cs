@@ -1,0 +1,408 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Payments.Webhooks;
+using HOAManagementCompany.Infrastructure.Payments;
+using HOAManagementCompany.Infrastructure.Persistence;
+using HOAManagementCompany.Tests.Fixtures;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using PaymentMethod = HOAManagementCompany.Domain.Enums.PaymentMethod;
+
+namespace HOAManagementCompany.Tests.Integration.Payments;
+
+/// <summary>
+/// What a scheduled draft records for each charge outcome (US2 scenarios 5 and 6, US3 scenario 6): an
+/// ACH debit still processing is Pending until its webhook or the reconcile sweep decides it, and a
+/// declined draft alerts the opted-in owner exactly once. Everything runs through the real endpoints.
+/// </summary>
+public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
+{
+    // A home and draft day no other test uses, so other mandates never join this sweep.
+    private static readonly Guid PropertyId = Guid.Parse("cccccccc-0000-0000-0000-000000000276");
+    private const string DraftDate = "2026-07-23";
+
+    private async Task SeedMandateAsync(PaymentMethod method, string vaultedId, bool optedIn)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        if (!await db.Properties.AnyAsync(p => p.Id == PropertyId))
+        {
+            db.Properties.Add(new HOAManagementCompany.Domain.Entities.Property
+            {
+                Id = PropertyId, CommunityId = TestDataSeeder.SakuraCommunityId,
+                AccountNumber = "R0276L0276", Address = "276 Draft Way",
+                City = "San Jose", State = "CA", Zip = "95101", Lot = "A276", Section = "1",
+                FiscalYear = 2026, YearBuilt = 2005, Status = "active",
+                MonthlyAssessment = 250m, AnnualAssessment = 3000m,
+                AssessmentDueDay = 1, LateFeeAmount = 50m, LateFeeGraceDays = 15, FinanceChargeRate = 0.015m,
+            });
+            db.Owners.Add(new Owner
+            {
+                Id = Guid.NewGuid(), PropertyId = PropertyId, FirstName = "Dana", LastName = "Draft",
+                Email = "draft-outcome@nekohoa.dev", Phone = "408-555-0276",
+                MailingToProperty = true, VotingRights = true, StripeCustomerId = "cus_outcome_test",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await db.OutboxMessages.ExecuteDeleteAsync();
+        await db.LedgerEntries.Where(e => e.PropertyId == PropertyId).ExecuteDeleteAsync();
+        await db.DraftEntries.Where(d => d.PropertyId == PropertyId).ExecuteDeleteAsync();
+        await db.PaymentTransactions.Where(t => t.PropertyId == PropertyId).ExecuteDeleteAsync();
+        await db.RecurringPayments.Where(r => r.PropertyId == PropertyId).ExecuteDeleteAsync();
+        var owner = await db.Owners.SingleAsync(o => o.PropertyId == PropertyId);
+        owner.AlertSmsOptIn = owner.AlertEmailOptIn = optedIn;
+        owner.AlertPhone = "+19195550276";
+        db.RecurringPayments.Add(new RecurringPayment
+        {
+            Id = Guid.NewGuid(), PropertyId = PropertyId, AmountType = RecurringAmountType.Fixed,
+            FixedAmount = 100m, Method = method, DraftDay = 23, Status = "active",
+            VaultedPaymentMethodId = vaultedId,
+            MethodFunding = method == PaymentMethod.Card ? CardFunding.Debit : null,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Makes the next draft against <paramref name="vaultedId"/> end in <paramref name="status"/>.</summary>
+    private string SetCharge(string vaultedId, string status, string? failureCode = null)
+    {
+        var intentId = $"pi_test_{Guid.NewGuid():N}";
+        Stripe.SetOffSessionOutcome(vaultedId, new StripePaymentIntentResult(
+            intentId, "secret", status, 0, "usd", null, status == "processing" ? $"ch_{intentId}" : null,
+            null, null, null, failureCode, failureCode is null ? null : "declined"));
+        return intentId;
+    }
+
+    private async Task<JsonElement> RunJobAsync(string job)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/jobs/{job}");
+        req.Headers.Add("X-Scheduler-Secret", "test-scheduler-secret");
+        var res = await Client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+    }
+
+    private async Task PostWebhookAsync(string type, object intent)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}", @object = "event", type,
+            api_version = global::Stripe.StripeConfiguration.ApiVersion,
+            request = (string?)null,
+            data = new { @object = intent },
+        });
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/webhooks/stripe")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Add("Stripe-Signature", "valid");
+        Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(req)).StatusCode);
+    }
+
+    private Task PostFailedAsync(string intentId, string code) => PostWebhookAsync("payment_intent.payment_failed",
+        new { id = intentId, @object = "payment_intent", last_payment_error = new { code, message = "declined" } });
+
+    private sealed record Recorded(
+        PaymentTransaction Transaction, DraftEntry Draft, List<LedgerEntry> Ledger, int Receipts, List<OutboxMessage> Alerts);
+
+    private async Task<Recorded> ReadAsync()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var txn = await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.PropertyId == PropertyId);
+        return new Recorded(
+            txn,
+            await db.DraftEntries.AsNoTracking().SingleAsync(d => d.TransactionId == txn.Id),
+            await db.LedgerEntries.AsNoTracking().Where(e => e.TransactionId == txn.Id).OrderBy(e => e.Sequence).ToListAsync(),
+            await db.Receipts.CountAsync(r => r.TransactionId == txn.Id),
+            await db.OutboxMessages.AsNoTracking()
+                .Where(m => m.TransactionId == txn.Id && (m.Kind == "sms_alert" || m.Kind == "email_alert")).ToListAsync());
+    }
+
+    private async Task ExecuteSqlAsync(string sql)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlRawAsync(sql);
+    }
+
+    /// <summary>Backdates a transaction past the window reconcile waits before asking Stripe.</summary>
+    private async Task AgeAsync(string intentId)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().PaymentTransactions
+            .Where(t => t.StripePaymentIntentId == intentId)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.CreatedAt, DateTimeOffset.UtcNow.AddDays(-7)));
+    }
+
+    private async Task<string> ArrangePendingAchDraftAsync(string vaultedId, bool optedIn = false)
+    {
+        await SeedMandateAsync(PaymentMethod.Ach, vaultedId, optedIn);
+        var intentId = SetCharge(vaultedId, "processing");
+        await RunJobAsync($"run-drafts?date={DraftDate}");
+        return intentId;
+    }
+
+    [Fact]
+    public async Task RunDrafts_AchProcessing_RecordsPendingThenWebhookSettles()
+    {
+        await SeedMandateAsync(PaymentMethod.Ach, "pm_ach_settles", optedIn: true);
+        var intentId = SetCharge("pm_ach_settles", "processing");
+
+        var run = await RunJobAsync($"run-drafts?date={DraftDate}");
+        Assert.Equal(1, run.GetProperty("pending").GetInt32());
+        Assert.Equal(0, run.GetProperty("charged").GetInt32());
+        Assert.Equal(0, run.GetProperty("failed").GetInt32());
+
+        var submitted = await ReadAsync();
+        Assert.Equal(TransactionStatus.Pending, submitted.Transaction.Status);
+        Assert.Equal(DraftStatus.Scheduled, submitted.Draft.Status);
+        Assert.Empty(submitted.Ledger);
+        Assert.Equal(0, submitted.Receipts);
+        Assert.Empty(submitted.Alerts);
+
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+        });
+
+        var settled = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, settled.Transaction.Status);
+        Assert.Equal(DraftStatus.Paid, settled.Draft.Status);
+        var credit = Assert.Single(settled.Ledger);
+        Assert.Equal(LedgerEntryType.Payment, credit.EntryType);
+        Assert.Equal(100m, credit.PaymentAmount);
+        Assert.StartsWith("Auto-Pay – ACH", credit.Description);
+        Assert.Equal(1, settled.Receipts);
+        Assert.Empty(settled.Alerts);
+    }
+
+    [Fact]
+    public async Task RunDrafts_AchStillProcessing_SamePeriodRerun_DoesNotChargeAgain()
+    {
+        await ArrangePendingAchDraftAsync("pm_ach_rerun");
+
+        var rerun = await RunJobAsync($"run-drafts?date={DraftDate}");
+
+        Assert.Equal(1, rerun.GetProperty("skipped").GetInt32());
+        Assert.Single(Stripe.OffSessionCharges);
+        Assert.Equal(TransactionStatus.Pending, (await ReadAsync()).Transaction.Status);
+    }
+
+    [Fact]
+    public async Task PendingAchDraft_FailedWebhook_MarksDraftFailedAndAlertsOnce()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_fails", optedIn: true);
+
+        await PostFailedAsync(intentId, "R01");
+        await PostFailedAsync(intentId, "R01");   // a second event for the same failure
+
+        var failed = await ReadAsync();
+        Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);
+        Assert.Equal("R01", failed.Transaction.FailureCode);
+        Assert.Equal(DraftStatus.Failed, failed.Draft.Status);
+        Assert.Empty(failed.Ledger);
+        Assert.Equal(["email_alert", "sms_alert"], failed.Alerts.Select(a => a.Kind).Order());
+        Assert.Single(Sms.Sent);
+        Assert.Single(Email.Sent);
+    }
+
+    [Fact]
+    public async Task SettledAchDraft_ReturnedByBank_MarksDraftFailedAndReversesCredit()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_returns", optedIn: true);
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+        });
+
+        await PostFailedAsync(intentId, "R01");
+
+        var returned = await ReadAsync();
+        Assert.Equal(TransactionStatus.Returned, returned.Transaction.Status);
+        Assert.Equal(DraftStatus.Failed, returned.Draft.Status);
+        Assert.Equal(100m, returned.Ledger.Single(e => e.EntryType == LedgerEntryType.Reversal).ChargeAmount);
+        Assert.Equal(2, returned.Alerts.Count);
+    }
+
+    // Recording the return fails after its reversal is written: nothing of it may be saved with the webhook's
+    // error, and the retry records it once.
+    [Fact]
+    public async Task AchReturn_FailsPartway_LeavesNothingBehind_AndTheRetryRecordsItOnce()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_partway", optedIn: true);
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+        });
+
+        await ExecuteSqlAsync("""
+            CREATE FUNCTION fail_draft_alert() RETURNS trigger AS $$
+            BEGIN
+              IF NEW."Kind" = 'sms_alert' THEN RAISE EXCEPTION 'simulated crash'; END IF;
+              RETURN NEW;
+            END $$ LANGUAGE plpgsql;
+            CREATE TRIGGER fail_draft_alert BEFORE INSERT ON "OutboxMessages" FOR EACH ROW EXECUTE FUNCTION fail_draft_alert();
+            """);
+        try
+        {
+            await PostFailedAsync(intentId, "R01");
+        }
+        finally
+        {
+            await ExecuteSqlAsync("DROP TRIGGER fail_draft_alert ON \"OutboxMessages\"; DROP FUNCTION fail_draft_alert();");
+        }
+
+        var untouched = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, untouched.Transaction.Status);
+        Assert.Equal(DraftStatus.Paid, untouched.Draft.Status);
+        Assert.Single(untouched.Ledger);
+        Assert.Empty(untouched.Alerts);
+
+        await RunJobAsync("reconcile");   // retries the webhook it kept
+
+        var returned = await ReadAsync();
+        Assert.Equal(TransactionStatus.Returned, returned.Transaction.Status);
+        Assert.Single(returned.Ledger, e => e.EntryType == LedgerEntryType.Reversal);
+        Assert.Equal(["email_alert", "sms_alert"], returned.Alerts.Select(a => a.Kind).Order());
+        Assert.Single(Sms.Sent);
+    }
+
+    // The failure webhook never arrived: the sweep must leave the same records and alert behind.
+    [Fact]
+    public async Task Reconcile_AchDraftFailedAtStripe_MarksDraftFailedAndAlerts()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_missed", optedIn: true);
+        await AgeAsync(intentId);
+        Stripe.SetOutcome(intentId, new StripePaymentIntentResult(
+            intentId, "secret", "requires_payment_method", 0, "usd", "us_bank_account", $"ch_{intentId}",
+            null, null, null, FailureCode: "R02", FailureMessage: "closed"));
+
+        await RunJobAsync("reconcile");
+
+        var failed = await ReadAsync();
+        Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);
+        Assert.Equal("R02", failed.Transaction.FailureCode);
+        Assert.Equal(DraftStatus.Failed, failed.Draft.Status);
+        Assert.Empty(failed.Ledger);
+        Assert.All(failed.Alerts, a => Assert.Equal(OutboxStatus.Sent, a.Status));
+        Assert.Contains("bank account is closed", Assert.Single(Sms.Sent).Body);
+        Assert.Single(Email.Sent);
+    }
+
+    // The webhook lands between the sweep's read and its write: whatever the webhook decided stands.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReconcileFailure_AfterAConcurrentWebhook_ChangesNothing(bool webhookSettled)
+    {
+        var intentId = await ArrangePendingAchDraftAsync($"pm_ach_race_{webhookSettled}", optedIn: true);
+        using var sweep = Services.CreateScope();
+        var stale = await sweep.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .PaymentTransactions.SingleAsync(t => t.StripePaymentIntentId == intentId);
+        Assert.Equal(TransactionStatus.Pending, stale.Status);
+
+        if (webhookSettled)
+            await PostWebhookAsync("payment_intent.succeeded", new
+            {
+                id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 10000L,
+            });
+        else
+            await PostFailedAsync(intentId, "R01");
+        var decided = await ReadAsync();
+
+        var changed = await sweep.ServiceProvider.GetRequiredService<WebhookProcessor>()
+            .FailAsync(stale, "R02", "closed", pendingOnly: true);
+
+        Assert.False(changed);
+        var after = await ReadAsync();
+        Assert.Equal(webhookSettled ? TransactionStatus.Succeeded : TransactionStatus.Failed, after.Transaction.Status);
+        Assert.Equal(webhookSettled ? DraftStatus.Paid : DraftStatus.Failed, after.Draft.Status);
+        Assert.Equal(webhookSettled ? 0 : 2, after.Alerts.Count);
+        Assert.Equal(decided.Ledger.Count, after.Ledger.Count);
+        Assert.Equal(decided.Transaction.FailureCode, after.Transaction.FailureCode);
+    }
+
+    // 018 FR-B5: a draft held for review and then refunded in full never settles, so it isn't left Scheduled.
+    [Fact]
+    public async Task HeldAchDraft_RefundedInFull_MarksDraftFailed()
+    {
+        var intentId = await ArrangePendingAchDraftAsync("pm_ach_held");
+        await PostWebhookAsync("payment_intent.succeeded", new
+        {
+            id = intentId, @object = "payment_intent", latest_charge = $"ch_{intentId}", amount_received = 9900L,
+        });
+        Assert.Equal(DraftStatus.Scheduled, (await ReadAsync()).Draft.Status);
+
+        await PostWebhookAsync("charge.refunded", new { id = $"ch_{intentId}", @object = "charge", amount_refunded = 10000L });
+
+        var refunded = await ReadAsync();
+        Assert.Equal(TransactionStatus.Refunded, refunded.Transaction.Status);
+        Assert.Equal(DraftStatus.Failed, refunded.Draft.Status);
+        Assert.Empty(refunded.Ledger);
+    }
+
+    // A card rarely stays processing, but when its webhook is missed the sweep still settles it.
+    [Fact]
+    public async Task Reconcile_CardDraftLeftProcessing_SettlesAsCard()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_card_slow", optedIn: false);
+        var intentId = SetCharge("pm_card_slow", "processing");
+        await RunJobAsync($"run-drafts?date={DraftDate}");
+        await AgeAsync(intentId);
+        Stripe.SetOutcome(intentId, new StripePaymentIntentResult(
+            intentId, "secret", "succeeded", 10000, "usd", "card", $"ch_{intentId}", CardFunding.Debit, "visa", "4242"));
+
+        await RunJobAsync("reconcile");
+
+        var settled = await ReadAsync();
+        Assert.Equal(TransactionStatus.Succeeded, settled.Transaction.Status);
+        Assert.Equal(DraftStatus.Paid, settled.Draft.Status);
+        Assert.StartsWith("Auto-Pay – Card", Assert.Single(settled.Ledger).Description);
+        using var scope = Services.CreateScope();
+        var receipt = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .Receipts.SingleAsync(x => x.TransactionId == settled.Transaction.Id);
+        Assert.StartsWith("Card", receipt.MaskedMethod);
+    }
+
+    [Fact]
+    public async Task RunDrafts_DeclinedCharge_OptedInOwner_EnqueuesAndDispatchesAlert()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_card_declined", optedIn: true);
+        var intentId = SetCharge("pm_card_declined", "requires_payment_method", "card_declined");
+
+        var run = await RunJobAsync($"run-drafts?date={DraftDate}");
+        Assert.Equal(1, run.GetProperty("failed").GetInt32());
+
+        var failed = await ReadAsync();
+        Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);
+        Assert.Equal(DraftStatus.Failed, failed.Draft.Status);
+        Assert.Equal(["email_alert", "sms_alert"], failed.Alerts.Select(a => a.Kind).Order());
+        Assert.All(failed.Alerts, a => Assert.Equal(OutboxStatus.Sent, a.Status));
+        Assert.Equal("+19195550276", Assert.Single(Sms.Sent).Target);
+        Assert.Equal("draft-outcome@nekohoa.dev", Assert.Single(Email.Sent).Target);
+
+        // Stripe also reports the decline by webhook; the owner isn't told twice.
+        await PostFailedAsync(intentId, "card_declined");
+        Assert.Equal(2, (await ReadAsync()).Alerts.Count);
+        Assert.Single(Sms.Sent);
+    }
+
+    [Fact]
+    public async Task RunDrafts_DeclinedCharge_NoOptIn_SendsNothing()
+    {
+        await SeedMandateAsync(PaymentMethod.Card, "pm_card_quiet", optedIn: false);
+        SetCharge("pm_card_quiet", "requires_payment_method", "card_declined");
+
+        await RunJobAsync($"run-drafts?date={DraftDate}");
+
+        var failed = await ReadAsync();
+        Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);
+        Assert.Empty(failed.Alerts);
+        Assert.Empty(Sms.Sent);
+        Assert.Empty(Email.Sent);
+    }
+}

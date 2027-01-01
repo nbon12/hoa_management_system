@@ -55,7 +55,8 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
 3. If found and status is not terminal: set `Status = Succeeded`, `UpdatedAt = now`.
 4. If `IsRecurring = false` AND previous status was `Pending` (ACH one-time): write `LedgerEntry` with `PaymentAmount = Transaction.Amount`, `RunningBalance = previous + Payment` (debits reduce balance).
 5. If `IsRecurring = true` AND previous status was `Pending` (ACH recurring): write `LedgerEntry` same way.
-6. Mark the `WebhookEventInbox` row `Processed`.
+6. For an auto-pay draft, set the linked `DraftEntry` to `Paid` in the same transaction.
+7. Mark the `WebhookEventInbox` row `Processed`.
 
 *(Amended 2026-12-25 by PR #399, 018 FR-B1 to FR-B5.)* For a `Pending` ACH payment:
 - The status change, the ledger entry and the receipt commit in one transaction. A redelivery or a
@@ -80,7 +81,9 @@ This makes duplicate, out-of-order, missed, and crash-interrupted deliveries all
    - `AlertService` checks `Owner.AlertSmsOptIn` and `Owner.AlertEmailOptIn`.
    - Sends on opted-in channels only.
    - If send fails: record `alert.sent` metric `success=false`, mark span errored; do not rethrow.
-5. Mark the `WebhookEventInbox` row `Processed`.
+   - A transaction that is already `Failed` (a declined draft, which the draft job alerted on) is not alerted again.
+5. For an auto-pay draft, set the linked `DraftEntry` to `Failed`. The reconcile sweep takes the same path when this webhook was missed.
+6. Mark the `WebhookEventInbox` row `Processed`.
 
 **OTel**: `payment.processed{status="failed"}` (or `"returned"`), plus `webhook.processed{type, outcome}`; `alert.sent{channel, success}` is recorded per outbox send.
 
