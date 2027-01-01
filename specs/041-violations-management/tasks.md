@@ -35,7 +35,7 @@
 - [x] T017 The list without dead controls, with rows that open (FR-014)
 - [x] T018 A violation with the reply form
 - [x] T019 End-to-end test from recording to closing (SC-001)
-- [ ] T020 Note on the MVP board for M04, M10 and M13
+- [x] T020 Note on the MVP board for M04, M10 and M13
 
 ## Tests per scenario
 

@@ -43,7 +43,7 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 
 ---
 
-## 2027-01-01 · Violations, part 4: the residents' screens (041) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Violations, part 4: the residents' screens (041) · [#488](https://github.com/nbon12/hoa_management_system/pull/488)
 
 Spec: [041](../specs/041-violations-management/spec.md), user story 2. Finishes [#437](https://github.com/nbon12/hoa_management_system/issues/437), apart from fines.
 
