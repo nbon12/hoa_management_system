@@ -38,11 +38,11 @@ All routes start with `/api/v1/communities/{communityId}/posts`. They need a sig
 
 | Route | Change |
 |---|---|
-| `GET /api/v1/community/announcements` | Published only. Pinned first, then newest |
+| `GET /api/v1/community/announcements` | Published only. Pinned first, then newest. Each gains `timeZoneId` |
 | `GET /api/v1/community/announcements/{id}` | 404 unless published |
 | `GET /api/v1/community/events` | Published only. Each event gains `timeZoneId` and `attending` (true, false, or null for no answer). `rsvpCount` is counted from answers |
 | `POST /api/v1/community/events/{id}/rsvp` | `{ attending }`. 404 unless published; 409 `RSVP_CLOSED` if it doesn't ask for answers or has started |
-| `GET /api/v1/dashboard` | Published only. Its events gain `timeZoneId` |
+| `GET /api/v1/dashboard` | Published only. Its events and pinned announcement gain `timeZoneId` |
 
 ## The job
 

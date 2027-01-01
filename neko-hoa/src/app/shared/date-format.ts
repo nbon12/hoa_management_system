@@ -39,3 +39,24 @@ export function ordinal(day: number): string {
   const teen = day % 100 >= 11 && day % 100 <= 13;
   return day + (teen ? 'th' : ['th', 'st', 'nd', 'rd'][day % 10] ?? 'th');
 }
+
+/** The calendar day, `2027-01-31`, that an instant falls on in `timeZoneId`, whatever zone the device is in. */
+export function dayInZone(isoInstant: string, timeZoneId: string): string {
+  // Swedish writes dates as 2027-01-31.
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: timeZoneId, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(isoInstant));
+}
+
+/** "Thu, Jan 14, 7:00 PM EST": a day close enough not to need its year. */
+export function formatDayAndTimeInZone(isoInstant: string, timeZoneId: string): string {
+  return normalizeSpaces(new Intl.DateTimeFormat('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: timeZoneId,
+  }).format(new Date(isoInstant)));
+}
+
+/** "Eastern Time (New York)", for a form that asks for a time in the community's zone. */
+export function zoneLabel(timeZoneId: string): string {
+  const generic = new Intl.DateTimeFormat('en-US', { timeZone: timeZoneId, timeZoneName: 'longGeneric' })
+    .formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value ?? timeZoneId;
+  const city = timeZoneId.split('/').pop()!.replace(/_/g, ' ');
+  return generic === timeZoneId || !timeZoneId.includes('/') ? generic : `${generic} (${city})`;
+}

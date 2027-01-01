@@ -8,7 +8,7 @@ public record AnnouncementListRequest(int? Page = null, int? PageSize = null, st
 
 public record AnnouncementListResponse(IEnumerable<AnnouncementDto> Items, int TotalCount, int Page, int PageSize, int Limit, int Offset);
 
-public record AnnouncementDto(Guid Id, string Title, string Body, string Category, DateTimeOffset PublishedAt, bool Pinned, int LikeCount, int CommentCount, string AuthorName, string? AuthorRole, string? ImageUrl);
+public record AnnouncementDto(Guid Id, string Title, string Body, string Category, DateTimeOffset PublishedAt, bool Pinned, int LikeCount, int CommentCount, string AuthorName, string? AuthorRole, string? ImageUrl, string TimeZoneId);
 
 public record PollDto(Guid Id, string Question, string ClosingLabel, int TotalVotes, IEnumerable<PollOptionDto> Options);
 

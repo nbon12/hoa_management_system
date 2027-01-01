@@ -27,7 +27,7 @@ test.describe('Announcements', () => {
   });
 
   test('READ: list has at least one announcement', async ({ page }) => {
-    const cards = page.locator('.card').filter({ hasText: /Read more/i });
+    const cards = page.getByRole('article');
     await expect(cards.first()).toBeVisible({ timeout: 10_000 });
   });
 
@@ -40,7 +40,7 @@ test.describe('Announcements', () => {
   test('READ: "Board" tab filter shows announcements', async ({ page }) => {
     await page.locator('.tab-bar .tab').filter({ hasText: /Board/i }).first().click();
     await page.waitForTimeout(400);
-    const cards = page.locator('.card').filter({ hasText: /Read more/i });
+    const cards = page.getByRole('article');
     await expect(cards.first()).toBeVisible({ timeout: 10_000 });
   });
 
@@ -133,86 +133,34 @@ test.describe('Calendar', () => {
     await expect(page.getByRole('heading', { name: /calendar/i })).toBeVisible();
   });
 
-  test('READ: "Month" tab is active by default', async ({ page }) => {
-    await expect(page.locator('.tab--active').filter({ hasText: /Month/i })).toBeVisible();
+  test('READ: "Month" is the view it opens on', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Month', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('READ: calendar grid has 42 day cells', async ({ page }) => {
-    // Each calendar day cell has aspect-ratio in its inline style, unique to day cells
-    // Using substring match [style*="aspect-ratio"] is resilient to CSS formatting differences
-    const cells = page.locator('div[style*="aspect-ratio"]');
-    await expect(cells).toHaveCount(42, { timeout: 10_000 });
+    await expect(page.locator('.cal__day')).toHaveCount(42, { timeout: 10_000 });
   });
 
-  test('READ: day-of-week headers include Sun and Sat', async ({ page }) => {
-    await expect(page.getByText('Sun')).toBeVisible();
-    await expect(page.getByText('Sat')).toBeVisible();
+  test('READ: the next and previous buttons change the month', async ({ page }) => {
+    const month = page.locator('#cal-month');
+    const first = await month.textContent();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await expect(month).not.toHaveText(first!);
+    await page.getByRole('button', { name: 'Previous month' }).click();
+    await expect(month).toHaveText(first!);
   });
 
-  test('READ: month label is shown in header', async ({ page }) => {
-    // Month label is in a <b> tag between the ‹ and › nav buttons
-    const monthLabel = page.locator('b').filter({ hasText: /\d{4}/ });
-    await expect(monthLabel).toBeVisible({ timeout: 5_000 });
+  test('READ: each category can be switched off', async ({ page }) => {
+    for (const name of ['Board', 'Amenity', 'Social', 'Maintenance']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await page.getByRole('button', { name: 'Social', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Social', exact: true })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('READ: clicking "›" advances to next month', async ({ page }) => {
-    const monthLabel = page.locator('b').filter({ hasText: /\d{4}/ });
-    const textBefore = await monthLabel.textContent();
-    await page.locator('button').filter({ hasText: '›' }).click();
-    await page.waitForTimeout(300);
-    const textAfter = await monthLabel.textContent();
-    expect(textBefore).not.toEqual(textAfter);
-  });
-
-  test('READ: clicking "‹" goes back to previous month', async ({ page }) => {
-    const monthLabel = page.locator('b').filter({ hasText: /\d{4}/ });
-    const textBefore = await monthLabel.textContent();
-    await page.locator('button').filter({ hasText: '›' }).click();
-    await page.waitForTimeout(200);
-    await page.locator('button').filter({ hasText: '‹' }).click();
-    await page.waitForTimeout(200);
-    const textAfter = await monthLabel.textContent();
-    expect(textAfter).toEqual(textBefore);
-  });
-
-  test('READ: category filter pills are visible (Board, Amenity, Social, Maintenance)', async ({ page }) => {
-    // Category pills are inside the first .card--lav (the filter bar, which contains "Filter:" text)
-    const filterCard = page.locator('.card--lav').filter({ hasText: 'Filter:' });
-    await expect(filterCard.locator('.pill').filter({ hasText: /Board/i }).first()).toBeVisible();
-    await expect(filterCard.locator('.pill').filter({ hasText: /Amenity/i }).first()).toBeVisible();
-    await expect(filterCard.locator('.pill').filter({ hasText: /Social/i }).first()).toBeVisible();
-    await expect(filterCard.locator('.pill').filter({ hasText: /Maintenance/i }).first()).toBeVisible();
-  });
-
-  test('READ: switching to Timeline view shows "Subscribe" card', async ({ page }) => {
-    await page.locator('.tab').filter({ hasText: 'Timeline' }).click();
-    await page.waitForTimeout(400);
-    // The subscribe card (.card--dashed) is always visible with "Subscribe" section title
-    await expect(page.locator('.card--dashed').filter({ hasText: /Subscribe/ })).toBeVisible({ timeout: 5_000 });
-  });
-
-  test('READ: Timeline view has a Subscribe (.ics) button', async ({ page }) => {
-    await page.locator('.tab').filter({ hasText: 'Timeline' }).click();
-    // The "📅 Subscribe (.ics)" button is inside the filter card
-    await expect(
-      page.locator('button').filter({ hasText: /\.ics/i }).first(),
-    ).toBeVisible({ timeout: 5_000 });
-  });
-
-  test('CREATE (RSVP): RSVP button changes state or is confirmed', async ({ page }) => {
-    await page.locator('.tab').filter({ hasText: 'Timeline' }).click();
-    await page.waitForTimeout(1_000);
-
-    const rsvpLinks = page.locator('a, button').filter({ hasText: /RSVP/i });
-    const count = await rsvpLinks.count();
-
-    if (count === 0) { test.skip(); return; }
-
-    await rsvpLinks.first().click();
-    await page.waitForTimeout(2_000);
-    // Either button changes text or a fewer RSVP buttons remain
-    const newCount = await rsvpLinks.count();
-    expect(newCount <= count).toBeTruthy();
+  test('READ: the timeline lists the seeded coming events', async ({ page }) => {
+    await page.getByRole('button', { name: 'Timeline' }).click();
+    await expect(page.getByRole('heading', { name: /HOA Annual Meeting/ })).toBeVisible({ timeout: 10_000 });
   });
 });
 

@@ -127,12 +127,11 @@ export interface Announcement {
   id: string;
   title: string;
   body: string;
-  date: ISODate;
+  /** The moment it was published, to show in `timeZoneId`. */
+  publishedAt: string;
+  timeZoneId: string;
   category: AnnouncementCategory;
   pinned: boolean;
-  commentCount: number;
-  likeCount: number;
-  imageUrl: string | null;
   authorInitials: string;
   authorLabel: string;
 }
@@ -160,8 +159,13 @@ export type EventCategory = 'Board' | 'Amenity' | 'Social' | 'Maintenance';
 export interface CalendarEvent {
   id: string;
   title: string;
-  date: ISODate; // "2026-05-20"
+  /** The moment it starts, and the community's time zone to show it in. */
+  startsAt: string;
+  timeZoneId: string;
+  /** The day it starts on in the community: "2026-05-20". */
+  date: ISODate;
   location: string;
+  description: string;
   category: EventCategory;
   rsvpEnabled: boolean;
 }

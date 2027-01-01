@@ -1,0 +1,266 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AnnouncementDetail, EventDetail, PostInput, PostKind, PostsService } from '../../../core/services/posts.service';
+import { ToastService } from '../../../core/services/toast.service';
+import { formatDateTimeInZone, zoneLabel } from '../../../shared/date-format';
+import { ChoiceGroupComponent, EditFormComponent, FieldControlDirective, FormError, FormFieldComponent } from '../../../shared/patterns/form.component';
+import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
+import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessageOf } from '../../../shared/refusal-messages';
+import { libraryContext } from '../../library/library-context';
+import { RemovePostDialogComponent } from './remove-post-dialog.component';
+
+const LIST = '/app/board/posts';
+const CATEGORIES: Record<PostKind, string[]> = {
+  announcement: ['Board', 'Maintenance', 'Events', 'Emergencies'],
+  event: ['Board', 'Amenity', 'Social', 'Maintenance'],
+};
+
+interface Draft {
+  title: string; body: string; category: string; pinned: boolean;
+  startsAt: string; location: string; description: string; rsvpEnabled: boolean;
+  when: 'now' | 'at'; publishAt: string;
+}
+const BLANK: Draft = {
+  title: '', body: '', category: 'Board', pinned: false, startsAt: '', location: '', description: '', rsvpEnabled: false, when: 'now', publishAt: '',
+};
+
+function draftOf(post: AnnouncementDetail | EventDetail): Draft {
+  return { ...BLANK, ...post, when: post.status === 'scheduled' ? 'at' : 'now', publishAt: post.publishAt ?? '' };
+}
+
+/**
+ * 040 US1, US2: write or change one announcement (`…/posts/announcements/…`) or event (`…/posts/events/…`). The
+ * server holds every rule and knows the community's clock, so this page sends times as they were typed.
+ */
+@Component({
+  selector: 'app-post-page',
+  standalone: true,
+  imports: [RouterLink, EditFormComponent, FormFieldComponent, FieldControlDirective, ChoiceGroupComponent, StatePanelComponent, RemovePostDialogComponent],
+  template: `
+    <nav aria-label="Breadcrumb">
+      <ol class="pp__crumbs">
+        <li><a class="link" routerLink="/app/board/posts">Announcements and events</a></li>
+        <li><span aria-hidden="true">› </span><span aria-current="page">{{ title() }}</span></li>
+      </ol>
+    </nav>
+    <h1 class="page-title" #heading tabindex="-1">{{ title() }}</h1>
+    @if (state() === 'ready') {
+      @if (post(); as p) {
+        <p>
+          <span class="pill" [class.pill--ok]="p.status === 'published'" [class.pill--warn]="p.status === 'draft'">{{ STATUS[p.status] }}</span>
+          <span class="muted"> {{ about() }}</span>
+        </p>
+      }
+      <app-edit-form [label]="title()" [submitLabel]="published() ? 'Save changes' : draft().when === 'at' ? 'Schedule' : 'Publish'" [saving]="saving()"
+                     [errors]="errors()" [refusal]="refusal()" (submitted)="save(draft().when)" (cancelled)="leave()">
+        <div class="edit-form__grid">
+          <app-form-field name="title" label="Title" [wide]="true">
+            <input class="field" appFieldControl maxlength="150" autocomplete="off" [value]="draft().title" (input)="set('title', $event)" />
+          </app-form-field>
+          @if (kind === 'announcement') {
+            <app-form-field name="body" label="Message" help="Up to 5,000 characters." [wide]="true">
+              <textarea class="field" appFieldControl rows="6" maxlength="5000" [value]="draft().body" (input)="set('body', $event)"></textarea>
+            </app-form-field>
+          } @else {
+            <app-form-field name="startsAt" label="Starts" [help]="zone() + '.'">
+              <input class="field" type="datetime-local" appFieldControl [value]="draft().startsAt" (input)="set('startsAt', $event)" />
+            </app-form-field>
+          }
+          <app-form-field name="category" label="Category" help="Residents can filter by it.">
+            <select class="field" appFieldControl (change)="set('category', $event)">
+              @for (c of categories; track c) { <option [value]="c" [selected]="c === draft().category">{{ c }}</option> }
+            </select>
+          </app-form-field>
+          @if (kind === 'event') {
+            <app-form-field name="location" label="Place" [wide]="true">
+              <input class="field" appFieldControl maxlength="200" autocomplete="off" [value]="draft().location" (input)="set('location', $event)" />
+            </app-form-field>
+            <app-form-field name="description" label="Details" [optional]="true" [wide]="true">
+              <textarea class="field" appFieldControl rows="4" maxlength="5000" [value]="draft().description" (input)="set('description', $event)"></textarea>
+            </app-form-field>
+          }
+          @if (!published()) {
+            <app-choice-group name="publish" label="When should residents see it?" [wide]="true">
+              <label class="dlg-radio"><input type="radio" name="when" [checked]="draft().when === 'now'" (change)="change({ when: 'now' })" /><span>Now</span></label>
+              <label class="dlg-radio"><input type="radio" name="when" [checked]="draft().when === 'at'" (change)="change({ when: 'at' })" />
+                <span>At a date and time<br /><span class="muted">Until then, residents can't see it.</span></span></label>
+            </app-choice-group>
+            @if (draft().when === 'at') {
+              <app-form-field name="publishAt" label="Residents see it from" [help]="zone() + '.'">
+                <input class="field" type="datetime-local" appFieldControl [value]="draft().publishAt" (input)="set('publishAt', $event)" />
+              </app-form-field>
+            }
+          }
+          <app-choice-group name="options" label="Options" [wide]="true">
+            @if (kind === 'announcement') {
+              <label class="dlg-radio"><input type="checkbox" [checked]="draft().pinned" (change)="change({ pinned: !draft().pinned })" />
+                <span>Pin it to the top<br /><span class="muted">It stays first until you unpin it, and shows on the dashboard.</span></span></label>
+            } @else {
+              <label class="dlg-radio"><input type="checkbox" [checked]="draft().rsvpEnabled" (change)="change({ rsvpEnabled: !draft().rsvpEnabled })" />
+                <span>Ask residents if they're coming<br /><span class="muted">They answer on the calendar. You see who is going.</span></span></label>
+            }
+          </app-choice-group>
+        </div>
+        @if (!published()) { <button form-actions type="button" class="btn" (click)="save('draft')">Save as draft</button> }
+      </app-edit-form>
+      @if (conflict()) {
+        <div class="pp__after">
+          <a class="link" [href]="here" target="_blank" rel="noopener">See their version in a new tab</a>
+          <button type="button" class="btn" (click)="load()">Discard my changes and reload</button>
+        </div>
+      }
+      @if (post()) {
+        <div class="pp__after">
+          @if (published()) { <p class="muted">Residents see your changes at once.</p> }
+          <button type="button" class="btn btn--danger" [disabled]="saving()" (click)="removing.set(true)">Remove {{ kind }}</button>
+        </div>
+      }
+    } @else {
+      <app-state-panel [kind]="state() === 'denied' ? 'denied' : state() === 'error' ? 'error' : 'loading'" [noun]="'this ' + kind" (retry)="load()" />
+    }
+    @if (removing() && post(); as p) {
+      <app-remove-post-dialog [communityId]="ctx.communityId()!" [post]="{ id: p.id, kind, title: p.title, status: p.status }" [fallbackFocus]="heading"
+                              (removed)="leave()" (dismissed)="removing.set(false)" />
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; gap: 14px; }
+    .pp__crumbs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-soft); }
+    .pp__after { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  `],
+})
+export class PostPageComponent {
+  readonly ctx = libraryContext();
+  private router = inject(Router);
+  private posts = inject(PostsService);
+  private toasts = inject(ToastService);
+
+  readonly STATUS = { draft: 'Draft', scheduled: 'Scheduled', published: 'Published' } as const;
+  readonly kind: PostKind = inject(ActivatedRoute).snapshot.data['kind'];
+  readonly categories = CATEGORIES[this.kind];
+  /** Null when writing a new one. */
+  readonly postId = computed(() => this.ctx.params().get('postId'));
+  readonly here = location.href;
+
+  readonly state = signal<'loading' | 'ready' | 'error' | 'denied'>('loading');
+  readonly post = signal<AnnouncementDetail | EventDetail | null>(null);
+  readonly draft = signal<Draft>(BLANK);
+  readonly timeZoneId = signal('UTC');
+  readonly zone = computed(() => zoneLabel(this.timeZoneId()));
+  readonly published = computed(() => this.post()?.status === 'published');
+  readonly title = computed(() => this.post()?.title
+    ?? (this.postId() ? (this.kind === 'event' ? 'Event' : 'Announcement') : this.kind === 'event' ? 'Add an event' : 'Write an announcement'));
+  readonly about = computed(() => {
+    const p = this.post();
+    if (!p) return '';
+    const at = p.publishedAt ? formatDateTimeInZone(p.publishedAt, p.timeZoneId) : '';
+    const by = p.authorName ? `, by ${p.authorName}` : '';
+    return p.status === 'published' ? `Since ${at}${by}.` : p.status === 'scheduled' ? `Residents see it ${at}.` : "Residents can't see it.";
+  });
+
+  readonly saving = signal(false);
+  readonly errors = signal<FormError[]>([]);
+  readonly refusal = signal('');
+  readonly conflict = signal(false);
+  readonly removing = signal(false);
+  private newId = '';
+  private seq = 0;
+  /** The person went somewhere else while a save was running, so don't pull them back. */
+  private gone = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => { this.gone = true; });
+    effect(() => {
+      this.ctx.communityId();
+      this.postId();
+      untracked(() => void this.load());
+    });
+  }
+
+  async load(): Promise<void> {
+    const [communityId, postId] = [this.ctx.communityId(), this.postId()];
+    const seq = ++this.seq;
+    if (!communityId) { void this.router.navigate(['/app/board/communities']); return; }
+    this.state.set('loading');
+    this.post.set(null);
+    this.failed([], '');
+    try {
+      const post = postId ? await this.posts.get(communityId, this.kind, postId) : null;
+      const zone = post?.timeZoneId ?? (await this.posts.options(communityId)).timeZoneId;
+      if (seq !== this.seq) return;
+      this.newId = crypto.randomUUID();
+      this.post.set(post);
+      this.timeZoneId.set(zone);
+      this.draft.set(post ? draftOf(post) : BLANK);
+      this.state.set('ready');
+    } catch (err) {
+      if (seq === this.seq) this.state.set(refusalCodeOf(err) === 'FORBIDDEN' ? 'denied' : 'error');
+    }
+  }
+
+  set(field: 'title' | 'body' | 'category' | 'startsAt' | 'location' | 'description' | 'publishAt', event: Event): void {
+    this.change({ [field]: (event.target as HTMLInputElement).value });
+  }
+
+  change(part: Partial<Draft>): void {
+    this.draft.update(d => ({ ...d, ...part }));
+  }
+
+  async save(publish: 'draft' | 'now' | 'at'): Promise<void> {
+    const communityId = this.ctx.communityId();
+    if (!communityId || this.saving()) return;
+    const before = this.post();
+    this.saving.set(true);
+    this.failed([], '');
+    try {
+      const input = this.input(publish);
+      const after = before ? await this.posts.save(communityId, this.kind, before.id, input) : await this.posts.add(communityId, this.kind, input);
+      this.toasts.show(this.result(before, after));
+      if (!this.gone) this.leave();
+    } catch (err) {
+      this.refuse(err);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  leave(): void {
+    void this.router.navigate([LIST]);
+  }
+
+  private input(publish: 'draft' | 'now' | 'at'): PostInput {
+    const d = this.draft();
+    const post = this.post();
+    return {
+      ...(post ? { version: post.version } : { id: this.newId }),
+      title: d.title, category: d.category, publish, publishAt: publish === 'at' ? d.publishAt : null, timeZoneId: this.timeZoneId(),
+      ...(this.kind === 'announcement' ? { body: d.body, pinned: d.pinned }
+        : { startsAt: d.startsAt, location: d.location, description: d.description, rsvpEnabled: d.rsvpEnabled }),
+    };
+  }
+
+  /** The server's answer decides the words: a scheduled post may have come out while the form was open. */
+  private result(before: { status: string } | null, after: AnnouncementDetail | EventDetail): string {
+    const name = `“${after.title}”`;
+    if (after.status === 'draft') return `${name} is saved as a draft. Residents can't see it.`;
+    if (after.status === 'scheduled') return `${name} is scheduled. Residents see it ${formatDateTimeInZone(after.publishedAt!, after.timeZoneId)}.`;
+    return before?.status === 'published' ? `Your changes to ${name} are saved.` : `${name} is published.`;
+  }
+
+  private failed(errors: FormError[], refusal: string, conflict = false): void {
+    this.errors.set(errors);
+    this.refusal.set(refusal);
+    this.conflict.set(conflict);
+  }
+
+  private refuse(err: unknown): void {
+    const code = refusalCodeOf(err);
+    const errors = (err as { error?: { errors?: FormError[] } | null } | null)?.error?.errors ?? [];
+    if (code === 'FORBIDDEN') this.state.set('denied');
+    else if (code === 'VALIDATION_ERROR' && errors.length) this.failed(errors.map(e => ({ field: e.field, message: e.message })), '');
+    else if (code === 'POST_CHANGED') {
+      if (this.post()) this.failed([], `Someone else changed this ${this.kind} while you were editing. Your changes aren't saved.`, true);
+      else this.failed([], `An earlier copy of this ${this.kind} was already saved. Open it from Announcements and events to change it.`);
+    } else this.failed([], code === 'RATE_LIMITED' ? RATE_LIMITED_MESSAGE : (code && serverMessageOf(err)) || SAVE_FAILED_MESSAGE);
+  }
+}

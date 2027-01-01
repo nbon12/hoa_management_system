@@ -15,9 +15,8 @@ const MOCK_SUMMARY: DashboardSummary = {
   documentCount:         18,
   newDocumentsThisMonth: 3,
   pinnedAnnouncement: {
-    id: 'a1', title: 'Board Meeting', body: 'Meeting June 10', date: '2026-05-19',
-    category: 'Board', pinned: true, commentCount: 2, likeCount: 5,
-    imageUrl: null, authorInitials: 'DC', authorLabel: 'David Chen',
+    id: 'a1', title: 'Board Meeting', body: 'Meeting June 10', publishedAt: '2026-05-19T12:00:00Z', timeZoneId: 'America/New_York',
+    category: 'Board', pinned: true, authorInitials: 'DC', authorLabel: 'David Chen',
   },
   thisWeekEvents: [],
   nextEvent: null,
