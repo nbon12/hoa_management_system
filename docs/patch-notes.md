@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Announcements and events, part 3: emailing residents (040) · [#NNN](https://github.com/nbon12/hoa_management_system/pull/NNN)
+## 2027-01-01 · Announcements and events, part 3: emailing residents (040) · [#469](https://github.com/nbon12/hoa_management_system/pull/469)
 
 Spec: [040](../specs/040-community-publishing/spec.md), user story 3. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436).
 
