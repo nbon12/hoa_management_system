@@ -57,7 +57,8 @@ public static class ViolationRules
         DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
 
     public static ViolationCategory? ParseCategory(string? value) =>
-        value is not null && !char.IsDigit(value[0]) && value[0] != '-' && Enum.TryParse<ViolationCategory>(value, out var category) && Enum.IsDefined(category) ? category : null;
+        // Not TryParse alone, which also takes numbers and several names at once.
+        Enum.GetNames<ViolationCategory>().Contains(value) ? Enum.Parse<ViolationCategory>(value!) : null;
 
     /// <summary>"recorded", "fixByChanged", …, as the contract names them.</summary>
     public static string Name(ViolationEventKind kind) => char.ToLowerInvariant(kind.ToString()[0]) + kind.ToString()[1..];

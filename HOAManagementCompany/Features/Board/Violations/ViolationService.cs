@@ -26,6 +26,8 @@ public sealed class ViolationService(ApplicationDbContext db, ICommunityScopeRes
         var i = ViolationRules.Clean(input);
         if (i.Id == Guid.Empty)
             throw CompanyErrors.Validation(new CompanyErrors.FieldError("id", "Send an id for the new violation."));
+        // Before any check or upload: a retry after a lost answer must not be told that nothing was saved.
+        if (await RecordedBeforeAsync(i.Id, communityId, ct)) return i.Id;
         var status = await db.Communities.Where(c => c.Id == communityId).Select(c => c.Status).SingleAsync(ct);
         if (status == CommunityStatus.Onboarding)
             throw CompanyErrors.CommunityNotActive("This community isn't live yet, so its owners can't see or answer a violation. Mark it Active first.");
@@ -41,8 +43,7 @@ public sealed class ViolationService(ApplicationDbContext db, ICommunityScopeRes
         var entryId = Guid.NewGuid();
         await photoStore.SaveWithAsync(communityId, i.Id, entryId, photos, rows => WriteAsync(user, communityId, async now =>
         {
-            if (await db.Violations.Where(v => v.Id == i.Id).Select(v => (Guid?)v.CommunityId).FirstOrDefaultAsync(ct) is { } owner)
-                return owner == communityId ? true : throw CompanyErrors.Forbidden();
+            if (await RecordedBeforeAsync(i.Id, communityId, ct)) return true;
             // Read again under the lock, which retiring a home takes too.
             if (await db.Properties.AnyAsync(p => p.Id == i.HomeId && p.Status == PropertyStatuses.Retired, ct))
                 throw CompanyErrors.HomeRetired("This home is retired, so a violation can't be recorded there. Bring it back first.");
@@ -63,6 +64,11 @@ public sealed class ViolationService(ApplicationDbContext db, ICommunityScopeRes
         await dispatcher.DispatchPendingAsync(ct);
         return i.Id;
     }
+
+    /// <summary>True if this community has the violation already. An id of another community is refused.</summary>
+    private async Task<bool> RecordedBeforeAsync(Guid id, Guid communityId, CancellationToken ct) =>
+        await db.Violations.Where(v => v.Id == id).Select(v => (Guid?)v.CommunityId).FirstOrDefaultAsync(ct) is { } owner
+        && (owner == communityId ? true : throw CompanyErrors.Forbidden());
 
     /// <summary>Takes the violation's next step: its version goes up by one, and the history gets the entry for it. The caller saves.</summary>
     private async Task<ViolationEvent> AddAsync(Violation violation, Guid entryId, ViolationEventKind kind, string actor, DateTimeOffset now,

@@ -46,7 +46,7 @@ Filled in as each slice lands. `Record` is `HOAManagementCompany.Tests/Integrati
 | US1-AS1 | `Record.Recording_SavesIt_StartsTheHistory_AndEmailsTheOwnerOnce` |
 | US1-AS2 | `Record.Photos_AreKeptInStorage_AndServedOnlyByTheApi` and `Record.OneBadFile_RefusesTheWholeRequest` |
 | US1-AS3 | `Record.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `ViolationRulesTests` |
-| US1-AS4 | `Record.TheSameRequestTwice_RecordsOneViolation_AndSendsOneEmail` |
+| US1-AS4 | `Record.TheSameRequestTwice_RecordsOneViolation_AndSendsOneEmail`, `Record.ARetry_IsToldItWasRecorded_EvenIfTheDatePassedOrStorageIsDown` and `Record.TheSameRequestTwiceAtOnce_RecordsItOnce_AndLeavesNoPhotoBehind` |
 | US1-AS5 | `Record.AnEmailThatDidntReachTheOwner_IsShown`, the "noAddress" row |
 | US1-AS6 | `Record.TheList_ShowsOpenOnesSoonestFirst_WithSignsAndCounts`, `Record.TheList_FiltersSearchesSortsAndPages` and `Record.TheList_SortsByHome_TheWayPeopleCount_AndShows25AtATime` |
 | US1-AS7 | `Record.ABoardMember_ReadsEverything_AndRecordsNothing` |

@@ -1,8 +1,10 @@
 using System.Net;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Violations;
@@ -10,6 +12,14 @@ namespace HOAManagementCompany.Tests.Integration.Violations;
 /// <summary>041 user story 1: record a violation, and find it in the list.</summary>
 public class RecordViolationTests(TestDatabaseFixture fixture) : ViolationsTestBase(fixture)
 {
+    private readonly BeforeTakingTheLock _lock = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        base.ConfigureTestServices(services);
+        services.ConfigureDbContext<ApplicationDbContext>(o => o.AddInterceptors(_lock));
+    }
+
     // US1-AS1
     [Fact]
     public async Task Recording_SavesIt_StartsTheHistory_AndEmailsTheOwnerOnce()
@@ -136,12 +146,44 @@ public class RecordViolationTests(TestDatabaseFixture fixture) : ViolationsTestB
         Assert.Equal(PhotoIds(first), PhotoIds(again));
         Assert.Equal(1, await CountAsync(s.CommunityId));
         Assert.Single(Email.Sent);
-        // The second copy of the photo isn't left in storage.
-        var stored = await Task.WhenAll(Storage.Uploaded.Select(StoredAsync));
-        Assert.Equal((2, 1), (stored.Length, stored.Count(x => x)));
+        Assert.Single(Storage.Uploaded);
         // Its id is no way into another community.
         var other = await SetupAsync();
         await RefusedAsync(await PostRecordAsync(other.Manager, other.CommunityId, Violation(other.HomeId, id: Id(first))), HttpStatusCode.Forbidden, "FORBIDDEN");
+    }
+
+    // US1-AS4: the first answer was lost, and by now the same request couldn't be saved any more.
+    [Fact]
+    public async Task ARetry_IsToldItWasRecorded_EvenIfTheDatePassedOrStorageIsDown()
+    {
+        var s = await SetupAsync();
+        var fields = Violation(s.HomeId, fixBy: Day(0));
+        var first = await RecordAsync(s.Manager, s.CommunityId, fields, ("front.jpg", Jpeg));
+
+        Clock.UtcNow = Clock.UtcNow.AddDays(1);
+        Storage.WorksFor = 0;
+        var again = await RecordAsync(ClientWithToken(MintToken(s.ManagerId)), s.CommunityId, fields, ("front.jpg", Jpeg));
+
+        Assert.Equal((Id(first), 1), (Id(again), await CountAsync(s.CommunityId)));
+        Assert.Single(Email.Sent);
+    }
+
+    // US1-AS4: both copies arrive together.
+    [Fact]
+    public async Task TheSameRequestTwiceAtOnce_RecordsItOnce_AndLeavesNoPhotoBehind()
+    {
+        var s = await SetupAsync();
+        var fields = Violation(s.HomeId);
+        _lock.WaitForBoth();
+
+        var both = await Task.WhenAll(RecordAsync(s.Manager, s.CommunityId, fields, ("front.jpg", Jpeg)), RecordAsync(s.Manager, s.CommunityId, fields, ("front.jpg", Jpeg)));
+
+        Assert.True(_lock.BothArrived);
+        Assert.Equal(PhotoIds(both[0]), PhotoIds(both[1]));
+        Assert.Equal(1, await CountAsync(s.CommunityId));
+        Assert.Single(Email.Sent);
+        var stored = await Task.WhenAll(Storage.Uploaded.Select(StoredAsync));
+        Assert.Equal((2, 1), (stored.Length, stored.Count(x => x)));
     }
 
     // US1-AS5 and US3-AS8
