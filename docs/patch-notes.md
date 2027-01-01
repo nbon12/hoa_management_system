@@ -18,10 +18,6 @@ Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](h
 
 ---
 
-## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#PRNUM2](https://github.com/nbon12/hoa_management_system/pull/PRNUM2)
-
----
-
 ## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#497](https://github.com/nbon12/hoa_management_system/pull/497)
 
 Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Design: [screens.mjs](../specs/044-board-overview/design/screens.mjs).
