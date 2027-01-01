@@ -1,21 +1,27 @@
+using HOAManagementCompany.Features.Board.Home;
+
 namespace HOAManagementCompany.Features.Board;
 
-// The single metric descriptor contract (spec FR-029). Every metric surface —
-// hero statistics, metric tables, and the glossary — renders from one collection
-// of these, resolved from DI as IEnumerable<MetricDescriptor> (FR-030). Adding or
-// retiring a metric is a one-line data change (FR-031, SC-004). Concrete
-// descriptors are spec 2's responsibility; this spec ships the type, the registry
-// mechanism, and the endpoint, with an empty registry (a valid state per the
-// spec's Edge Cases).
+/// <summary>
+/// One number of a metric surface (025 FR-029; 044 FR-003). The tiles, the tables and the definitions are all drawn
+/// from one collection of these, resolved as IEnumerable&lt;MetricDescriptor&gt; (025 FR-030), so adding or retiring a
+/// number only changes that collection: <see cref="HomeMetrics"/>.
+/// </summary>
+/// <param name="Id">Stable, for example "late-30".</param>
+/// <param name="DefinitionText">What it counts. The definitions panel shows exactly this (025 FR-034).</param>
+/// <param name="RequiredCapability">The number is left out for a caller without it (025 FR-035).</param>
+/// <param name="Link">Where the records behind it are, as an address in the app.</param>
 public sealed record MetricDescriptor(
-    string Id,                                        // stable, e.g. "over-60-days-delinquent"
-    MetricSurface Surface,                            // which page/table section renders it
+    string Id,
+    MetricSurface Surface,
     string Label,
-    string DefinitionText,                            // glossary copy — same source as the row (FR-034)
-    Func<MetricContext, Task<MetricValue>> Resolve,   // computes value/detail/status per request
-    MetricEmphasis Emphasis,
-    CommunityCapability RequiredCapability             // FR-035: not rendered if the caller lacks it
-);
+    string DefinitionText,
+    Func<MetricContext, Task<MetricValue>> Resolve,
+    MetricEmphasis Emphasis = MetricEmphasis.Normal,
+    CommunityCapability RequiredCapability = CommunityCapability.ViewAssociationData,
+    MetricLink? Link = null);
+
+public sealed record MetricLink(string Label, string Path);
 
 // Which page/section a descriptor routes to. Sibling specs extend this set.
 public enum MetricSurface
@@ -41,10 +47,11 @@ public enum MetricStatus
 // The resolved value of one metric for one request.
 public sealed record MetricValue(string Value, string? Detail, MetricStatus Status)
 {
-    public static MetricValue Unavailable(string? detail = null) =>
-        new("—", detail, MetricStatus.Unavailable);
+    public static MetricValue Ok(string value, string? detail = null) => new(value, detail, MetricStatus.Ok);
+
+    /// <param name="reason">Shown under the number, in plain words.</param>
+    public static MetricValue Unavailable(string reason) => new("Not available", reason, MetricStatus.Unavailable);
 }
 
-// Context handed to MetricDescriptor.Resolve. Kept minimal; sibling specs extend it
-// with the services their concrete metrics need.
-public sealed record MetricContext(Guid CommunityId);
+/// <summary>What a number needs to work itself out for one request.</summary>
+public sealed record MetricContext(Guid CommunityId, CommunityFigures Figures, CancellationToken Ct);
