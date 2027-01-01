@@ -137,7 +137,7 @@ public class PaymentService(
         existing.MethodFunding = vaulted.CardFunding;
         existing.UpdatedAt = DateTimeOffset.UtcNow;
 
-        var preview = await draftService.PreviewAsync(existing, RecurringDraftService.FirstDraftDate(DateTimeOffset.UtcNow), ct);
+        var preview = await draftService.PreviewSavedAsync(existing, RecurringDraftService.FirstDraftDate(DateTimeOffset.UtcNow), ct);
         existing.ProcessingFee = preview.Fee;
 
         var auth = new PaymentAuthorization

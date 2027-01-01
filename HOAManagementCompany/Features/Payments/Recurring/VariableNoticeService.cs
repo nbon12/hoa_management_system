@@ -61,24 +61,32 @@ public sealed class VariableNoticeService(
             if (await db.PaymentTransactions.AnyAsync(t => t.IdempotencyKey == periodKey, ct))
                 continue;
 
+            // Until the notice goes out, the limit follows the balance: 0 when nothing is owed. So whatever is added
+            // after the last run before the draft waits for the next one. After the notice it stays.
+            var period = draftDate.ToString("yyyy-MM");
+            string[] notices = [DedupKey(r, period, EmailKind), DedupKey(r, period, SmsKind)];
+            var announced = await db.OutboxMessages.AnyAsync(m => notices.Contains(m.DedupKey), ct);
+            if (!announced || r.NoticePeriod != period)
+                (r.NoticePeriod, r.NoticeGross) = (null, null);
             var preview = await draftService.PreviewAsync(r, asOf.AddDays(1), ct);
+            (r.NoticePeriod, r.NoticeGross) = (period, preview.Gross);
+            await db.SaveChangesAsync(ct);
             if (preview.Gross <= 0m)   // Not Total: a flat fee alone is never drafted.
                 continue; // Nothing will be drafted (paid-up / in credit) — no notice required.
 
             var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == r.PropertyId, ct);
             if (owner is null) continue;
 
-            var period = draftDate.ToString("yyyy-MM");
             var copy = AlertContent.VariableAmountNotice(preview.Total, draftDate);
 
             // Email is a transactional compliance notice — sent whenever an address is on file.
             if (!string.IsNullOrWhiteSpace(owner.Email))
-                enqueued += await EnqueueAsync(owner, r, "variable_notice_email", period,
+                enqueued += await EnqueueAsync(owner, r, EmailKind, period,
                     new AlertMessage(owner.Email, copy.EmailSubject, copy.EmailBody), ct);
 
             // SMS still requires TCPA opt-in plus a number on file.
             if (owner.AlertSmsOptIn && !string.IsNullOrWhiteSpace(owner.AlertPhone))
-                enqueued += await EnqueueAsync(owner, r, "variable_notice_sms", period,
+                enqueued += await EnqueueAsync(owner, r, SmsKind, period,
                     new AlertMessage(owner.AlertPhone!, null, copy.Sms), ct);
         }
 
@@ -88,10 +96,14 @@ public sealed class VariableNoticeService(
         return enqueued;
     }
 
+    private const string EmailKind = "variable_notice_email", SmsKind = "variable_notice_sms";
+
+    private static string DedupKey(RecurringPayment r, string period, string kind) => $"varnotice:{r.Id:N}:{period}:{kind}";
+
     private async Task<int> EnqueueAsync(
         Owner owner, RecurringPayment r, string kind, string period, AlertMessage payload, CancellationToken ct)
     {
-        var dedupKey = $"varnotice:{r.Id:N}:{period}:{kind}";
+        var dedupKey = DedupKey(r, period, kind);
         if (await db.OutboxMessages.AnyAsync(m => m.DedupKey == dedupKey, ct))
             return 0;
 

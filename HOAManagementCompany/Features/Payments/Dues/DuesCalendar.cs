@@ -37,7 +37,7 @@ public sealed class DuesCalendar(ApplicationDbContext db, PaymentConfigService c
             var due = DuesSchedule.DueDate(month, h.DueDay);
             return new LedgerLine(Guid.NewGuid(), LedgerEntryType.RegularAssessment, due > h.Today ? due : h.Today, h.Dues, 0m, month, null);
         }));
-        return total + rule.Amount * LateFees.MonthsLate(rule, ledger, through).Count;
+        return total + rule.Amount * LateFees.MonthsLate(rule, ledger, through, await db.AutopayLimitedOnAsync(homeId, ct)).Count;
     }
 
     /// <summary>The date of the oldest charge that isn't paid in full, or null when nothing is owed.</summary>

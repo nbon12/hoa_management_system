@@ -39,6 +39,13 @@ public class RecurringPayment
     /// <summary>Why the schedule became inactive: one of <see cref="RecurringCancellationReasons"/>.</summary>
     public string? CancellationReason { get; set; }
 
+    /// <summary>The month ("yyyy-MM") of the coming draft, and the most it may take, before fees: what the notice said, or what was owed while there is none yet (039 FR-015a).</summary>
+    public string? NoticePeriod { get; set; }
+    public decimal? NoticeGross { get; set; }
+
+    /// <summary>The day of the last draft, if that limit made it smaller than what was owed. Dues charged by then get no late fee before the next draft.</summary>
+    public DateOnly? LimitedOn { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public Property Property { get; set; } = null!;
