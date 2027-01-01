@@ -51,7 +51,7 @@ const YES = { allowed: true, reasonCode: null };
 export function settings(over: Partial<CommunitySettings> = {}, can: Partial<CommunitySettings['can']> = {}): CommunitySettings {
   return {
     id: 'c-sh', communityName: 'Sakura Heights', legalName: 'Sakura Heights Homeowners Association, Inc.', status: 'Active',
-    parent: null, noManager: false, missingRequiredFields: [], sections: ['profile', 'managers-and-memberships', 'architectural-review'],
+    parent: null, noManager: false, missingRequiredFields: [], sections: ['profile', 'managers-and-memberships', 'homes', 'architectural-review'],
     can: {
       editProfile: true, changeParent: true, activate: NONE, archive: YES, restore: NONE, manageManagers: true,
       replaceLastManager: true, manageMemberships: true, manageResidents: true, editArcSettings: true, endMembershipsWhileArchived: false,

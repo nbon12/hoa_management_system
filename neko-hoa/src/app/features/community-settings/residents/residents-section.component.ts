@@ -1,4 +1,5 @@
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   CommunitySettingsService, PropertyInvitation, ResidentProperty, ResidentRow, ResidentsFilter, ResidentsPage,
 } from '../../../core/services/community-settings.service';
@@ -57,11 +58,11 @@ function sortInvitations(list: PropertyInvitation[]): PropertyInvitation[] {
 @Component({
   selector: 'app-residents-section',
   standalone: true,
-  imports: [PropertyDrawerComponent, PaginationComponent, DisabledReasonDirective, InviteResidentDialogComponent, ResidentChangeDialogComponent],
+  imports: [RouterLink, PropertyDrawerComponent, PaginationComponent, DisabledReasonDirective, InviteResidentDialogComponent, ResidentChangeDialogComponent],
   template: `
     @if (loaded() && !propertiesLoaded()) {
-      <p>Properties haven't been loaded for {{ name() }} yet.</p>
-      <p class="muted">Residents can be invited once its properties are loaded.</p>
+      <p>{{ name() }} has no homes yet.</p>
+      <p class="muted">Add them in <a class="link" [routerLink]="homesAddress()">Homes</a>, then invite their residents.</p>
     } @else {
       <div class="rs__head">
         <p class="muted rs__helper">Every property in {{ name() }}, its residents and its resident invitations. Invitation links work for 72 hours. Times are in {{ name() }}' time zone. A property with no resident can also be claimed with the claim code mailed to its owner.</p>
@@ -265,6 +266,9 @@ export class ResidentsSectionComponent implements OnDestroy {
 
   readonly communityId = computed(() => this.ctx.communityId() ?? '');
   readonly name = computed(() => this.ctx.settings()?.communityName ?? '');
+  /** 038: where homes are added. */
+  readonly homesAddress = computed(() => this.ctx.mode() === 'company'
+    ? ['/app/company/communities', this.ctx.communityId() ?? '', 'settings', 'homes'] : ['/app/board/settings/homes']);
   readonly onboarding = computed(() => this.ctx.settings()?.status === 'Onboarding');
   readonly canWrite = computed(() => !this.ctx.readOnly() && this.ctx.settings()?.can.manageResidents === true);
 

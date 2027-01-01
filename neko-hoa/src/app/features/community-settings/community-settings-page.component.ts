@@ -8,7 +8,7 @@ import { LifecycleAction } from '../../core/services/company.service';
 import { AuthService } from '../../core/services/auth.service';
 import { BoardNavigationService } from '../../core/services/board-navigation.service';
 import { ToastService } from '../../core/services/toast.service';
-import { boardMemberships, landingTargetFor } from '../../core/services/landing';
+import { landingTargetFor } from '../../core/services/landing';
 import { DisabledReasonDirective } from '../../shared/disabled-reason.directive';
 import { refusalCodeOf, refusalMessage } from '../../shared/refusal-messages';
 import { CommunitySettingsContext, SettingsMode } from './community-settings-context';
@@ -16,8 +16,10 @@ import { SettingsSideNavComponent, SettingChoice } from './settings-side-nav.com
 import { ManagersMembershipsSectionComponent } from './managers-memberships.component';
 import { ProfileSectionComponent } from './profile-section.component';
 import { ResidentsSectionComponent } from './residents/residents-section.component';
+import { HomesSectionComponent } from './homes/homes-section.component';
 import { ArchitecturalReviewSectionComponent } from './architectural-review-section.component';
 import { LifecycleDialogsComponent } from './lifecycle-dialogs.component';
+import { injectSettingsAddress } from './settings-address';
 import { sectionsFor } from './settings-registry';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -48,7 +50,7 @@ interface StatusAction {
   selector: 'app-community-settings-page',
   standalone: true,
   imports: [RouterLink, DisabledReasonDirective, SettingsSideNavComponent, ManagersMembershipsSectionComponent,
-    ProfileSectionComponent, LifecycleDialogsComponent, ResidentsSectionComponent, ArchitecturalReviewSectionComponent],
+    ProfileSectionComponent, LifecycleDialogsComponent, ResidentsSectionComponent, HomesSectionComponent, ArchitecturalReviewSectionComponent],
   providers: [CommunitySettingsContext],
   template: `
     @switch (state()) {
@@ -108,6 +110,7 @@ interface StatusAction {
                   @case ('managers-and-memberships') {
                     <app-managers-memberships-section><app-residents-section residents /></app-managers-memberships-section>
                   }
+                  @case ('homes') { <app-homes-section /> }
                   @case ('architectural-review') { <app-architectural-review-section /> }
                 }
               }
@@ -145,20 +148,13 @@ export class CommunitySettingsPageComponent implements AfterViewChecked {
 
   @ViewChild('outlet') private outlet?: ElementRef<HTMLElement>;
 
-  readonly mode: SettingsMode = this.route.snapshot.data['settingsMode'] === 'board' ? 'board' : 'company';
+  private readonly address = injectSettingsAddress();
+  readonly mode: SettingsMode = this.address.mode;
+  readonly communityId = this.address.communityId;
+  readonly basePath = this.address.base;
 
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   private readonly sectionParam = computed(() => this.params().get('section') ?? '');
-
-  /** Company area: the address names it. Board mode: the active community, or the only one this person manages. */
-  readonly communityId = computed<string | null>(() => {
-    if (this.mode === 'company') return this.params().get('communityId');
-    const active = this.nav.activeCommunityId();
-    if (active) return active;
-    const managed = Array.from(new Set(boardMemberships(this.auth.user())
-      .filter(m => m.role === 'CommunityManager').map(m => m.communityId)));
-    return managed.length === 1 ? managed[0] : null;
-  });
 
   readonly state = signal<LoadState>('loading');
   readonly loadError = signal<string | null>(null);
@@ -167,10 +163,6 @@ export class CommunitySettingsPageComponent implements AfterViewChecked {
 
   readonly sections = computed(() => sectionsFor(this.settings()?.sections ?? []));
   readonly current = computed(() => this.sections().find(s => s.id === this.sectionParam()) ?? null);
-
-  readonly basePath = computed(() => this.mode === 'company'
-    ? ['/app/company/communities', this.communityId() ?? '', 'settings']
-    : ['/app/board/settings']);
 
   readonly statusActions = computed<StatusAction[]>(() => {
     const s = this.settings();

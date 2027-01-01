@@ -1,0 +1,47 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { environment } from '../../../environments/environment';
+import { HomesService } from './homes.service';
+import { HOMES, homesPage } from '../../../storybook/homes-fixtures';
+
+describe('HomesService (038)', () => {
+  const url = `${environment.apiBaseUrl}/communities/c%2F1/homes`;
+  let svc: HomesService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    svc = TestBed.inject(HomesService);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('asks for a page with what was chosen, and leaves out what wasn\'t', async () => {
+    const all = svc.list('c/1');
+    http.expectOne(`${url}?limit=25&offset=0`).flush(homesPage());
+    expect((await all).items.length).toBe(HOMES.length);
+
+    const some = svc.list('c/1', { search: ' maya ', filter: 'invited', sort: 'owner', dir: 'desc', offset: 50 });
+    http.expectOne(`${url}?limit=25&offset=50&search=maya&filter=invited&sort=owner&dir=desc`).flush(homesPage());
+    await some;
+  });
+
+  it('reads, adds and edits one home', async () => {
+    const got = svc.get('c/1', 'h/2');
+    http.expectOne(`${url}/h%2F2`).flush({});
+    await got;
+
+    const added = svc.add('c/1', { address: '1 A St' });
+    const post = http.expectOne(url);
+    expect([post.request.method, post.request.body]).toEqual(['POST', { address: '1 A St' }]);
+    post.flush(HOMES[0]);
+    expect((await added).homeId).toBe('h12');
+
+    const edited = svc.edit('c/1', 'h2', { dueDay: 5 });
+    const patch = http.expectOne(`${url}/h2`);
+    expect([patch.request.method, patch.request.body]).toEqual(['PATCH', { dueDay: 5 }]);
+    patch.flush(HOMES[0]);
+    await edited;
+  });
+});

@@ -1,4 +1,4 @@
-import { formatDateTimeInZone, formatPlainDate, formatTodayUtc } from './date-format';
+import { formatDateTimeInZone, formatPlainDate, formatTodayUtc, ordinal } from './date-format';
 
 // 030 conventions §7.9: "Oct 14, 2026, 9:15 AM EDT" in the community's time zone; plain dates "Oct 14, 2026".
 describe('date-format (030 conventions §7.9)', () => {
@@ -26,5 +26,11 @@ describe('date-format (030 conventions §7.9)', () => {
 
   it("shows today's UTC date", () => {
     expect(formatTodayUtc(new Date('2026-10-12T14:00:00Z'))).toBe('Oct 12, 2026');
+  });
+});
+
+describe('ordinal', () => {
+  it('writes a day of the month', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 15, 20, 21, 22, 23, 28].map(ordinal).join(' ')).toBe('1st 2nd 3rd 4th 11th 12th 13th 15th 20th 21st 22nd 23rd 28th');
   });
 });

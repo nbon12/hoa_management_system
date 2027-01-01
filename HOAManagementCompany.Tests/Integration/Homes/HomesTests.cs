@@ -25,6 +25,22 @@ public class HomesTests(TestDatabaseFixture fixture) : HomesTestBase(fixture)
         Assert.True(page.GetProperty("canWrite").GetBoolean());
     }
 
+    // US1, Independent Test
+    [Fact]
+    public async Task AHome_CanBeAdded_FoundByItsOwnersEmail_AndCorrected()
+    {
+        var s = await SetupAsync(CommunityStatus.Onboarding);
+        Assert.Empty(Addresses(await ListAsync(s.Manager, s.CommunityId)));
+
+        await AddHomeAsync(s.Manager, s.CommunityId, Home("12 Lantern Way", email: "maya@example.com", dues: 185m));
+        var found = (await ListAsync(s.Manager, s.CommunityId, "?search=maya@example.com")).GetProperty("items").EnumerateArray().Single();
+        var edit = await s.Manager.PatchAsJsonAsync(Homes(s.CommunityId, $"/{found.GetProperty("homeId").GetGuid()}"), new { monthlyDues = 200m });
+
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        var listed = (await ListAsync(s.Manager, s.CommunityId)).GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(("12 Lantern Way", 200m), (listed.GetProperty("address").GetString(), listed.GetProperty("monthlyDues").GetDecimal()));
+    }
+
     // US1-AS2, FR-003
     [Fact]
     public async Task AddingAHome_SavesItAndItsOwner_InThatCommunityOnly()

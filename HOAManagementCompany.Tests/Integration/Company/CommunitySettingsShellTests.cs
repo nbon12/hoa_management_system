@@ -13,7 +13,7 @@ namespace HOAManagementCompany.Tests.Integration.Company;
 /// </summary>
 public class CommunitySettingsShellTests(TestDatabaseFixture fixture) : CompanyTestBase(fixture)
 {
-    private static readonly string[] Sections = ["profile", "managers-and-memberships", "architectural-review"];
+    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "architectural-review"];
 
     // US5-S1, per status: every section, and the status actions that fit the status.
     [Theory]

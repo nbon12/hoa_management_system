@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WIDTHS, expectAccessible, expectNoSidewaysScroll, offline } from './checks';
 
-// 037 FR-006 / SC-002: every "Patterns/…" story, read from the Storybook build, so a new story is
+// 037 FR-006 / SC-002: every "Patterns/…" and "Screens/…" story, read from the Storybook build, so a new story is
 // checked without being listed here.
 interface Entry { id: string; title: string; name: string; type: string }
 const index = JSON.parse(readFileSync(join(__dirname, '../storybook-static/index.json'), 'utf8')) as { entries: Record<string, Entry> };
-const stories = Object.values(index.entries).filter(e => e.type === 'story' && e.title.startsWith('Patterns/'));
+const stories = Object.values(index.entries).filter(e => e.type === 'story' && /^(Patterns|Screens)\//.test(e.title));
 
 test('each shared component has its stories', () => {
   const states = (title: string) => stories.filter(s => s.title === `Patterns/${title}`).length;

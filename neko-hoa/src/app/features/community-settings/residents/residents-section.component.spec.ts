@@ -230,12 +230,20 @@ describe('ResidentsSectionComponent (030 T116)', () => {
 
     it('shows the empty state and no invite action when properties are not loaded (US8-S14, 8.06.u)', async () => {
       await setup({ settings: settings({ communityName: 'Keystone Park', status: 'Onboarding' }), page: page([], { total: 0, propertiesLoaded: false }) });
-      expect(screen.getByText("Properties haven't been loaded for Keystone Park yet.")).toBeTruthy();
-      expect(screen.getByText('Residents can be invited once its properties are loaded.')).toBeTruthy();
+      expect(screen.getByText('Keystone Park has no homes yet.')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Homes' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Homes' }).getAttribute('href')).toBe('/app/board/settings/homes');
       expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
       expect(screen.queryByRole('searchbox')).toBeNull();
       expect(screen.queryByRole('group', { name: 'Filter properties' })).toBeNull();
       expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it('links the empty state to the community\'s Homes section in the company area (US8-S14)', async () => {
+      await setup({ mode: 'company', settings: settings({ communityName: 'Keystone Park', status: 'Onboarding' }), page: page([], { total: 0, propertiesLoaded: false }) });
+      expect(screen.getByText('Keystone Park has no homes yet.')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Homes' }).getAttribute('href')).toBe('/app/company/communities/c-sh/settings/homes');
+      expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
     });
 
     it('says when residents could not load, and tries again', async () => {
