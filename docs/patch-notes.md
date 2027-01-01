@@ -32,7 +32,7 @@ Spec: [039](../specs/039-assessments-and-charges/spec.md), user story 1. Part of
 
 ---
 
-## 2027-01-01 · Violations, part 3: the managers' screens (041) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Violations, part 3: the managers' screens (041) · [#487](https://github.com/nbon12/hoa_management_system/pull/487)
 
 Spec: [041](../specs/041-violations-management/spec.md), user stories 1 and 3. Part of [#437](https://github.com/nbon12/hoa_management_system/issues/437).
 
