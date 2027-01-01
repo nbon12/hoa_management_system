@@ -41,7 +41,10 @@ describe('CalendarComponent', () => {
   });
 
   it('shows month label with year', () => {
-    expect(el.textContent).toContain('2026');
+    comp.currentYear.set(2026);
+    comp.currentMonth.set(4);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('May 2026');
   });
 
   it('renders 42 calendar day cells', () => {
