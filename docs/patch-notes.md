@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Declined cards, bank names and payouts are on record · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-01 · Declined cards, bank names and payouts are on record · [#457](https://github.com/nbon12/hoa_management_system/pull/457)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 2 and 3, FR-037. MVP chunk [#435](https://github.com/nbon12/hoa_management_system/issues/435); issue [#278](https://github.com/nbon12/hoa_management_system/issues/278).
 
