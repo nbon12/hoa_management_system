@@ -6,6 +6,24 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Homes and owners, part 1: API to list, read, add and edit homes (038) · [#459](https://github.com/nbon12/hoa_management_system/pull/459)
+
+Spec: [038](../specs/038-properties-and-owners/spec.md), user story 1. Part of [#433](https://github.com/nbon12/hoa_management_system/issues/433). Contract: [homes.md](../specs/038-properties-and-owners/contracts/homes.md).
+
+**Behavior and contract changes**
+
+- Homes no longer come only from seed code. `GET`, `POST` and `PATCH /communities/{id}/homes` list, add and edit them, for Community Managers and Company Administrators (new capability `ManageHomes`). Nothing in the app links to them yet.
+- A home added this way has no lot, section or year built (empty, or 0), no late fee, and a directory that shares nothing. Its owner's email may be empty.
+- An owner has one name on screen. It is stored in `FirstName` and `LastName`, split at the last space, and `LastName` is empty for a one-word name. Join the two with `HomeRules.OwnerName`.
+- Company Administrators see a home's dues but never its balance (030 FR-003).
+
+**Shared pieces to reuse**
+
+- `HomeRules` holds the field rules, the address comparison and `NewHome`. Use `NewHome` wherever a home is created, so that it gets its owner and directory rows.
+- `PropertyStatuses` names the two values of `Property.Status`.
+
+---
+
 ## 2027-01-01 · MVP design foundation, part 3: shared form, confirmation and file import (037) · [#455](https://github.com/nbon12/hoa_management_system/pull/455)
 
 Spec: [037](../specs/037-mvp-design-foundation/spec.md), user stories 3 to 5. Finishes [#432](https://github.com/nbon12/hoa_management_system/issues/432).
