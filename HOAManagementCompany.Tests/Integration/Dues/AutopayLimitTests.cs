@@ -79,6 +79,49 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
         Assert.Equal([165m], await DraftAsync(home, 1, 24));
     }
 
+    // Another payment lowered the balance for a while, and then failed.
+    [Fact]
+    public async Task ABankPaymentThatFailsAfterTheNotice_DoesntLowerTheDraft()
+    {
+        var (_, home, autopay) = await AutopayAsync(draftDay: 24, lateAfter: 0);
+        await NoticesAsync(autopay, 1, 14);
+        var payment = Guid.NewGuid();
+        await WithDbAsync(async db =>
+        {
+            db.PaymentTransactions.Add(new PaymentTransaction
+            {
+                Id = payment, PropertyId = home, OwnerId = await db.Owners.Where(o => o.PropertyId == home).Select(o => o.Id).FirstAsync(),
+                GrossAmount = 185m, Total = 185m, Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach,
+            });
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 15));
+        Assert.Equal(0m, await PreviewAsync(autopay, Day(1, 24)));
+        await WithDbAsync(db => db.PaymentTransactions.Where(t => t.Id == payment).ExecuteDeleteAsync());   // failed: it counts for nothing
+
+        Assert.Equal([185m], await DraftAsync(home, 1, 24));
+    }
+
+    // The draft was announced for the 14th, and then moved.
+    [Fact]
+    public async Task ADraftMovedToALaterDay_GetsItsOwnNotice()
+    {
+        var (_, home, autopay) = await AutopayAsync(draftDay: 14, lateAfter: 0);
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 4));
+        await WithDbAsync(async db =>
+        {
+            var schedule = await db.RecurringPayments.FirstAsync(r => r.Id == autopay);
+            schedule.DraftDay = 28;
+            await WithServiceAsync<RecurringDraftService, object>(async drafts => await drafts.PreviewSavedAsync(schedule, Day(1, 5)));
+            await db.SaveChangesAsync();
+        });
+        await AddAsync(home, LedgerEntryType.Adjustment, charge: 2_000m);
+
+        Assert.Equal(2, await NoticesAsync(autopay, 1, 18));
+        await AddAsync(home, LedgerEntryType.Adjustment, charge: 50m);
+        Assert.Equal([2_185m], await DraftAsync(home, 1, 28));
+    }
+
     // A paid-up home gets no notice, so its draft takes nothing that it wasn't told about.
     [Fact]
     public async Task APaidUpHome_ChargedOnItsDraftDay_IsntDraftedThatMonth()

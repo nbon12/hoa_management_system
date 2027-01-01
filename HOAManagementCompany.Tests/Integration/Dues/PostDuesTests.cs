@@ -340,7 +340,7 @@ public class PostDuesTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
 
         SetDay(2, 12);
         await WithServiceAsync<VariableNoticeService, int>(notices => notices.SendDueNoticesAsync(Day(2, 12)));
-        var notice = await WithDbAsync(db => db.OutboxMessages.AsNoTracking().SingleAsync(m => m.DedupKey == $"varnotice:{autopay:N}:2024-02:variable_notice_email"));
+        var notice = await WithDbAsync(db => db.OutboxMessages.AsNoTracking().SingleAsync(m => m.DedupKey == $"varnotice:{autopay:N}:2024-02-20:variable_notice_email"));
         Assert.Contains("370.00", notice.PayloadJson);
 
         // Once February is charged it is part of the balance, not counted twice.
