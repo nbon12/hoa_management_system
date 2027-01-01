@@ -27,6 +27,28 @@ public static class RefreshCookie
         });
     }
 
+    /// <summary>
+    /// CSRF defense for a request that acts on the cookie alone: a browser's Origin, or else its Referer, must be
+    /// one that CORS allows. Without either it isn't a browser, and can't ride on somebody's cookie.
+    /// </summary>
+    public static bool IsFromAllowedOrigin(HttpContext ctx, CorsOriginSettings corsOrigins)
+    {
+        var origin = ctx.Request.Headers.Origin.FirstOrDefault();
+        if (string.IsNullOrEmpty(origin))
+        {
+            var referer = ctx.Request.Headers.Referer.FirstOrDefault();
+            if (string.IsNullOrEmpty(referer))
+                return true; // no browser-context headers — not a cookie-riding CSRF vector
+            origin = Uri.TryCreate(referer, UriKind.Absolute, out var uri)
+                ? uri.GetLeftPart(UriPartial.Authority)
+                : referer;
+        }
+
+        // Shared resolved policy (incl. the local-Development localhost fallback) — must never
+        // diverge from what the CORS middleware itself allows.
+        return corsOrigins.IsAllowed(origin);
+    }
+
     private static SameSiteMode ParseSameSite(string value) => value switch
     {
         "Strict" => SameSiteMode.Strict,

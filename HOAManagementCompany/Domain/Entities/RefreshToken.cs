@@ -8,6 +8,8 @@ public class RefreshToken
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? RevokedAt { get; set; }
+    /// <summary>042: the password it was made under (SessionStamp). Null on tokens from before 042.</summary>
+    public string? SessionStamp { get; set; }
 
     public ApplicationUser User { get; set; } = null!;
 

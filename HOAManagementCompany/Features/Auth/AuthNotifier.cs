@@ -7,6 +7,8 @@ public interface IAuthNotifier
 {
     Task SendVerificationCodeAsync(string email, string code, CancellationToken ct = default);
     Task SendClaimCodeAsync(string contact, string code, CancellationToken ct = default);
+    /// <summary>042: a link that lets its holder choose a new password. False only when it certainly wasn't sent. An email that timed out may still arrive.</summary>
+    Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default);
 }
 
 // Email delivery via the SES alert provider. Delivery failures are logged (code withheld)
@@ -27,12 +29,18 @@ public sealed class EmailAuthNotifier(
             "Use it during registration to claim your property. It is single-use and expires in 90 days. " +
             "If you did not request this, contact your HOA office.", ct);
 
-    private async Task SendAsync(string target, string subject, string body, CancellationToken ct)
+    public Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default) =>
+        SendAsync(email, "Choose a new NekoHOA password",
+            $"Someone asked to choose a new password for your NekoHOA account. If it was you, open this link:\n\n{link}\n\n" +
+            "It works once, for 1 hour. If it wasn't you, you can ignore this email. Your password stays as it is.", ct, singleAttempt: true);
+
+    private async Task<bool> SendAsync(string target, string subject, string body, CancellationToken ct, bool singleAttempt = false)
     {
         var result = await emailProvider.SendAsync(
-            new Infrastructure.Payments.Alerts.AlertMessage(target, subject, body), ct);
+            new Infrastructure.Payments.Alerts.AlertMessage(target, subject, body) { SingleAttempt = singleAttempt }, ct);
         if (!result.Success)
             logger.LogError("Auth code email delivery failed: {Error} (code withheld from logs).", result.Error);
+        return !result.NotAccepted;
     }
 }
 
@@ -51,5 +59,11 @@ public sealed class LoggingAuthNotifier(ILogger<LoggingAuthNotifier> logger) : I
     {
         logger.LogInformation("Property claim code issued (delivery adapter not configured; code withheld from logs).");
         return Task.CompletedTask;
+    }
+
+    public Task<bool> SendPasswordLinkAsync(string email, string link, CancellationToken ct = default)
+    {
+        logger.LogWarning("Password link not delivered: email isn't set up (link withheld from logs).");
+        return Task.FromResult(false);
     }
 }
