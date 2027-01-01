@@ -388,6 +388,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal(["email_alert", "sms_alert"], failed.Alerts.Select(a => a.Kind).Order());
         Assert.All(failed.Alerts, a => Assert.Equal(OutboxStatus.Sent, a.Status));
         Assert.Equal("+19195550276", Assert.Single(Sms.Sent).Target);
+        Assert.Contains("on Jul 23, 2026", Sms.Sent[0].Body);
         Assert.Equal("draft-outcome@nekohoa.dev", Assert.Single(Email.Sent).Target);
 
         // Stripe also reports the decline by webhook; the owner isn't told twice.
@@ -412,6 +413,8 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
         Assert.Equal("draft-outcome@nekohoa.dev", email.Target);
         Assert.Contains("Payment method: Visa •• 4242", email.Body);
         Assert.Contains("Total charged: $100.00", email.Body);
+        Assert.Contains("Date: July 23, 2026", email.Body);   // the draft's day, as on the statement
+        Assert.Equal(new DateOnly(2026, 7, 23), Assert.Single(paid.Ledger).EntryDate);
         Assert.Empty(Sms.Sent);
     }
 

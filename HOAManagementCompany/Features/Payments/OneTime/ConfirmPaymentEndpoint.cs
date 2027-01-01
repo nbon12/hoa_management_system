@@ -114,7 +114,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
                 {
                     await ledger.AddPaymentAsync(propertyId, txn.Id, gross,
                         $"Online Payment – Card – {txn.StripeChargeId}", ct: ct);
-                    receipt = await alerts.IssueReceiptAsync(txn, pi.CardBrand, pi.Last4, ct);
+                    receipt = await alerts.IssueReceiptAsync(txn, pi.CardBrand, pi.Last4, ct: ct);
                     await db.SaveChangesAsync(ct);
                 }
 

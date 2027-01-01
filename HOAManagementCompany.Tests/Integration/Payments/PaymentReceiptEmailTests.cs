@@ -157,6 +157,41 @@ public class PaymentReceiptEmailTests(TestDatabaseFixture fixture) : AlertTestBa
         Assert.Equal("resident@nekohoa.dev", Assert.Single(Email.Sent).Target);
     }
 
+    // The receipt links to the statement, so both must show the same day. The community's clock is set to
+    // whichever side of the world is on another date than UTC right now.
+    [Fact]
+    public async Task Receipt_AndStatement_ShowTheSameDate_WhenUtcIsOnAnotherDay()
+    {
+        var zone = DateTime.UtcNow.Hour < 11 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";   // UTC-11 and UTC+14
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(zone)).DateTime);
+        Assert.NotEqual(DateOnly.FromDateTime(DateTime.UtcNow), today);
+        var intentId = await CreateIntentAsync("card");
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.CommunityArcSettings.Where(s => s.CommunityId == TestDataSeeder.SakuraCommunityId).ExecuteDeleteAsync();
+            db.CommunityArcSettings.Add(new CommunityArcSettings { CommunityId = TestDataSeeder.SakuraCommunityId, TimeZoneId = zone });
+            await db.SaveChangesAsync();
+        }
+        try
+        {
+            var confirmed = await ConfirmAsync(intentId);
+
+            Assert.Contains($"Date: {today.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))}",
+                Assert.Single(Email.Sent).Body);
+            using var scope = Services.CreateScope();
+            var id = Guid.Parse(confirmed.GetProperty("transactionId").GetString()!);
+            Assert.Equal(today, (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .LedgerEntries.SingleAsync(e => e.TransactionId == id)).EntryDate);
+        }
+        finally
+        {
+            using var scope = Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().CommunityArcSettings
+                .Where(s => s.CommunityId == TestDataSeeder.SakuraCommunityId).ExecuteDeleteAsync();
+        }
+    }
+
     // 11:30 pm on July 15 in Charlotte is already July 16 in UTC; the receipt says July 15.
     [Fact]
     public async Task Receipt_IsDatedInTheCommunitysTimeZone()

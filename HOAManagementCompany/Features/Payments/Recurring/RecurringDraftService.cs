@@ -203,13 +203,13 @@ public sealed class RecurringDraftService(
                     TransactionId = txn.Id,
                 });
                 if (txnStatus == TransactionStatus.Failed)
-                    await alerts.EnqueueFailureAlertAsync(txn, txn.FailureCode, ct);
+                    await alerts.EnqueueFailureAlertAsync(txn, txn.FailureCode, asOf, ct);
                 await db.SaveChangesAsync(ct);
 
                 if (txnStatus == TransactionStatus.Succeeded)
                 {
                     await alerts.IssueReceiptAsync(
-                        txn, result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, ct);
+                        txn, result.CardBrand ?? r.MethodBrand, result.Last4 ?? r.MethodLast4, asOf, ct);
                     await ledger.AddPaymentAsync(r.PropertyId, txn.Id, fee.Gross,
                         $"Auto-Pay – {methodLabel} – {txn.StripeChargeId}",
                         entryDate: asOf, ct: ct);

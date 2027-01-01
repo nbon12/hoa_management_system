@@ -35,8 +35,12 @@ public sealed class OutboxDispatcher(
 
         var delivered = 0;
         foreach (var id in pending)
-            if (await DispatchOneAsync(id, ct))
+        {
+            // Stop between messages only: once a provider has accepted one, recording that must finish.
+            ct.ThrowIfCancellationRequested();
+            if (await DispatchOneAsync(id))
                 delivered++;
+        }
 
         return delivered;
     }
@@ -51,15 +55,17 @@ public sealed class OutboxDispatcher(
             .Where(m => m.TransactionId == transactionId && m.Status == OutboxStatus.Pending)
             .Select(m => m.Id)
             .ToListAsync(CancellationToken.None);
-        foreach (var id in pending) await DispatchOneAsync(id, CancellationToken.None);
+        foreach (var id in pending) await DispatchOneAsync(id);
     }
 
     /// <summary>
     /// Sends one row under its row lock. A row another dispatcher holds, or has already finished, is
-    /// skipped. If this process dies mid-send the lock goes with it, and the row is sent next time.
+    /// skipped. Not cancellable, so a caller that gives up can't undo the record of a sent
+    /// message. If this process dies mid-send the lock goes with it, and the row is sent next time.
     /// </summary>
-    private async Task<bool> DispatchOneAsync(Guid id, CancellationToken ct)
+    private async Task<bool> DispatchOneAsync(Guid id)
     {
+        var ct = CancellationToken.None;
         AlertSendResult? result = null;   // Kept across a database retry, so the retry never resends.
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>

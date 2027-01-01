@@ -476,7 +476,7 @@ public sealed class WebhookProcessor(
                 txn.UpdatedAt = DateTimeOffset.UtcNow;
                 await SetDraftStatusAsync(txn, DraftStatus.Failed, ct);
                 // Only a recurring payment alerts (FR-014c, FR-015): a one-time failure is shown inline.
-                if (txn.IsRecurring) await alerts.EnqueueFailureAlertAsync(txn, code, ct);
+                if (txn.IsRecurring) await alerts.EnqueueFailureAlertAsync(txn, code, ct: ct);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             });

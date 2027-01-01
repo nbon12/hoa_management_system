@@ -14,6 +14,7 @@ Spec: [006](../specs/006-stripe-payments/spec.md), US1 scenarios 5 and 6, US2 sc
 
 - Every successful payment queues one `receipt_email`: one-time card at confirm, ACH at settlement, and auto-pay drafts, which had no receipt at all before. It goes to the resident who paid (new `PaymentTransaction.PaidByUserId`; for auto-pay, whoever enrolled it), or to the owner on file when that is unknown, and ignores the alert opt-in. Payments made before this aren't emailed.
 - Failure alerts now include the payment date and a link to the auto-pay page, and the SMS ends with "Reply STOP to opt out."
+- New payments, refunds and reversals are dated in the community's time zone on the ledger, as on receipts and alerts (`db.CommunityDateAsync`). They were dated in UTC, so an evening payment showed as the next day.
 - The unused `Payments:AutoPayPageUrl` setting is gone. Links come from `AppLinks`.
 
 **Shared pieces to reuse**
