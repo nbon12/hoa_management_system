@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PostMailService } from '../../../core/services/post-mail.service';
-import { AnnouncementDetail, EventDetail, PostInput, PostKind, PostsService } from '../../../core/services/posts.service';
+import { AnnouncementDetail, EventDetail, PostEmails, PostInput, PostKind, PostsService } from '../../../core/services/posts.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { formatDateTimeInZone, zoneLabel } from '../../../shared/date-format';
 import { ConfirmDialogComponent } from '../../../shared/patterns/confirm-dialog.component';
@@ -28,6 +28,12 @@ const BLANK: Draft = {
 
 function draftOf(post: AnnouncementDetail | EventDetail): Draft {
   return { ...BLANK, ...post, when: post.status === 'scheduled' ? 'at' : 'now', publishAt: post.publishAt ?? '' };
+}
+
+function mailResult(m: PostEmails): string {
+  const all = m.total === 1 ? '1 resident' : `${m.total} residents`;
+  if (m.remaining) return `Emails: ${m.sent} of ${m.total} sent so far.`;
+  return m.failed ? `Emailed to ${m.sent} of ${all}. ${m.failed} couldn't be delivered.` : `Emailed to ${all}.`;
 }
 
 /**
@@ -166,7 +172,7 @@ export class PostPageComponent {
     if (!p) return '';
     const at = p.publishedAt ? formatDateTimeInZone(p.publishedAt, p.timeZoneId) : '';
     const by = p.authorName ? `, by ${p.authorName}` : '';
-    const mailed = p.emailedCount ? ` Emailed to ${p.emailedCount === 1 ? '1 resident' : p.emailedCount + ' residents'}.` : '';
+    const mailed = p.emails?.total ? ` ${mailResult(p.emails)}` : '';
     return p.status === 'published' ? `Since ${at}${by}.${mailed}` : p.status === 'scheduled' ? `Residents see it ${at}.` : "Residents can't see it.";
   });
 

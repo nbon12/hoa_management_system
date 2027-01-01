@@ -62,7 +62,7 @@ public sealed class SesEmailProvider(
             // recipient address or access key ID (026 FR-009).
             var reason = SesErrorMapper.Map(ex);
             logger.LogWarning("SES email send failed: {Reason}", reason);
-            return AlertSendResult.Fail(reason);
+            return SesErrorMapper.IsNotAccepted(ex) ? AlertSendResult.Unavailable(reason) : AlertSendResult.Fail(reason);
         }
     }
 }

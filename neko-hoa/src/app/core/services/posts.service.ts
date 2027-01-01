@@ -51,7 +51,11 @@ interface PostDetail {
   emailResidents: boolean;
   /** How many residents it was emailed to. Null if nobody asked for that, or its time hasn't come. */
   emailedCount: number | null;
+  /** How those emails went. Only when the post is read. */
+  emails?: PostEmails | null;
 }
+
+export interface PostEmails { total: number; sent: number; failed: number; remaining: number }
 
 export interface PostOptions { timeZoneId: string; announcementRecipients: number; eventRecipients: number }
 export interface AnnouncementDetail extends PostDetail { body: string; category: AnnouncementCategory; pinned: boolean }
@@ -118,8 +122,8 @@ export class PostsService {
   }
 
   /** Sends waiting emails for a few seconds. The numbers are for the whole post, not for this turn. */
-  sendEmails(communityId: string, id: string): Promise<{ total: number; sent: number; failed: number; remaining: number }> {
-    return firstValueFrom(this.http.post<{ total: number; sent: number; failed: number; remaining: number }>(
+  sendEmails(communityId: string, id: string): Promise<PostEmails> {
+    return firstValueFrom(this.http.post<PostEmails>(
       this.url(communityId, `/${encodeURIComponent(id)}/emails`), {}));
   }
 

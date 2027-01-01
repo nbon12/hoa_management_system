@@ -218,8 +218,17 @@ describe('PostPageComponent (040 US1, US2)', () => {
     expect(svc.add).toHaveBeenCalledTimes(2);
   });
 
+  it('says when emails are still going out, or could not be delivered', async () => {
+    const r = await open('announcement', announcementDetail({ emails: { total: 131, sent: 50, failed: 0, remaining: 81 } }));
+    expect(screen.getByText(/Emails: 50 of 131 sent so far\./)).toBeTruthy();
+    svc.get.and.resolveTo(announcementDetail({ emails: { total: 131, sent: 0, failed: 131, remaining: 0 } }));
+    await r.fixture.componentInstance.load();
+    r.fixture.detectChanges();
+    expect(screen.getByText(/Emailed to 0 of 131 residents\. 131 couldn't be delivered\./)).toBeTruthy();
+  });
+
   it('a published one says how many were emailed, and can not be emailed again', async () => {
-    const r = await open('announcement', announcementDetail({ emailResidents: true, emailedCount: 131 }));
+    const r = await open('announcement', announcementDetail({ emailResidents: true, emailedCount: 131, emails: { total: 131, sent: 131, failed: 0, remaining: 0 } }));
     expect(screen.getByText('Since Dec 28, 2026, 10:04 AM EST, by Rosa Valdez. Emailed to 131 residents.')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: /Also email it/ })).toBeNull();
     svc.save.and.resolveTo(announcementDetail({ emailResidents: true, emailedCount: 131 }));

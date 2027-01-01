@@ -1,3 +1,4 @@
+using Amazon.Runtime;
 using System.Net;
 using System.Net.Sockets;
 using Amazon.SimpleEmailV2;
@@ -47,6 +48,27 @@ public class SesErrorMapperTests
     [MemberData(nameof(Permanent))]
     public void Permanent_failures_map_to_rejected(Exception ex) =>
         Assert.StartsWith(SesErrorMapper.RejectedPrefix, SesErrorMapper.Map(ex));
+
+    // 040: only these may be sent again. After a timeout, SES may have taken the message.
+    public static TheoryData<Exception, bool> Acceptance => new()
+    {
+        { new TooManyRequestsException("throttled"), true },
+        { new LimitExceededException("limit"), true },
+        { new AmazonServiceException("down") { StatusCode = HttpStatusCode.ServiceUnavailable }, true },
+        { new HttpRequestException(HttpRequestError.ConnectionError), true },
+        { new HttpRequestException(HttpRequestError.NameResolutionError), true },
+        { new SocketException((int)SocketError.ConnectionRefused), true },
+        { new HttpRequestException(HttpRequestError.ResponseEnded), false },
+        { new SocketException((int)SocketError.TimedOut), false },
+        { new TimeoutException(), false },
+        { new OperationCanceledException(), false },
+        { new MessageRejectedException("rejected"), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Acceptance))]
+    public void Only_failures_before_acceptance_may_be_sent_again(Exception ex, bool safe) =>
+        Assert.Equal(safe, SesErrorMapper.IsNotAccepted(ex));
 
     [Fact]
     public void Reason_includes_http_status_for_service_errors()

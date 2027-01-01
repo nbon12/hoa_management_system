@@ -106,16 +106,14 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             && !await db.CalendarEvents.AnyAsync(p => p.Id == postId && p.CommunityId == communityId, ct))
             throw CompanyErrors.Forbidden();
         await dispatcher.DispatchPostsAsync(postId, TimeSpan.FromSeconds(5), ct);
-        var counts = await db.OutboxMessages.Where(m => m.PostId == postId).GroupBy(m => m.Status)
-            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        int Of(OutboxStatus status) => counts.GetValueOrDefault(status);
-        return new PostMailProgressDto(counts.Values.Sum(), Of(OutboxStatus.Sent), Of(OutboxStatus.Failed), Of(OutboxStatus.Pending));
+        return await mail.ProgressAsync(postId, ct) ?? new PostMailProgressDto(0, 0, 0, 0);
     }
 
     // ── Announcements ────────────────────────────────────────────────────────
 
     public async Task<AnnouncementDetailDto> GetAnnouncementAsync(Guid communityId, Guid id, CancellationToken ct) =>
-        Map(await FindAsync(db.Announcements.AsNoTracking(), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct));
+        Map(await FindAsync(db.Announcements.AsNoTracking(), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct))
+            with { Emails = await mail.ProgressAsync(id, ct) };
 
     public Task<AnnouncementDetailDto> SaveAnnouncementAsync(ClaimsPrincipal user, AnnouncementInput input, bool isNew, CancellationToken ct)
     {
@@ -138,7 +136,8 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
     // ── Events ───────────────────────────────────────────────────────────────
 
     public async Task<EventDetailDto> GetEventAsync(Guid communityId, Guid id, CancellationToken ct) =>
-        Map(await FindAsync(db.CalendarEvents.AsNoTracking().Include(e => e.Rsvps), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct));
+        Map(await FindAsync(db.CalendarEvents.AsNoTracking().Include(e => e.Rsvps), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct))
+            with { Emails = await mail.ProgressAsync(id, ct) };
 
     public Task<EventDetailDto> SaveEventAsync(ClaimsPrincipal user, EventInput input, bool isNew, CancellationToken ct)
     {
@@ -200,7 +199,7 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             var changed = apply(post, time, now);
             if (!IsPublished(post, now))
             {
-                Set(changed, "emailResidents", p.EmailResidents, post.EmailResidents, v => post.EmailResidents = v);
+                Set(changed, "emailResidents", p.EmailResidents ?? false, post.EmailResidents, v => post.EmailResidents = v);
                 Set(changed, "publishedAt", p.Publish switch
                 {
                     PublishChoice.Now => now,
@@ -208,9 +207,12 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
                     _ => (DateTimeOffset?)null,
                 }, post.PublishedAt, v => post.PublishedAt = v);
             }
+            else if (post.EmailedAt is null && (p.EmailResidents == false || p.Publish == PublishChoice.Draft))
+                // It came out while the form was open, and its emails aren't queued yet: they can still be called off.
+                Set(changed, "emailResidents", false, post.EmailResidents, v => post.EmailResidents = v);
             // The same new post sent twice is saved once. Another text under its id is somebody's other copy.
             if (repeated)
-                return changed.Count == 0 ? map(post, time) : throw Changed();
+                return changed.Count == 0 && post.EmailResidents == (p.EmailResidents ?? false) ? map(post, time) : throw Changed();
             if (!created && changed.Count == 0)
                 return map(post, time);
 

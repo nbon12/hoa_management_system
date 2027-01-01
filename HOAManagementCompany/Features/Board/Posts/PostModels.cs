@@ -32,8 +32,8 @@ public abstract record PostInput
     public string? Publish { get; init; }
     public string? PublishAt { get; init; }
 
-    /// <summary>Whether to email it to the residents when it is published. Ignored once it is.</summary>
-    public bool EmailResidents { get; init; }
+    /// <summary>Whether to email it to the residents when it is published. Once it is, this can only call off emails that aren't queued yet.</summary>
+    public bool? EmailResidents { get; init; }
 
     /// <summary>The version that was opened. Needed when changing a post.</summary>
     public int? Version { get; init; }
@@ -90,7 +90,9 @@ public sealed record PostMailProgressDto(int Total, int Sent, int Failed, int Re
 
 /// <param name="PublishedAt">The moment of <paramref name="PublishAt"/>.</param>
 public sealed record AnnouncementDetailDto(Guid Id, string Status, int Version, string Title, string Body, string Category, bool Pinned,
-    string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount);
+    string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount,
+    PostMailProgressDto? Emails = null);
 
 public sealed record EventDetailDto(Guid Id, string Status, int Version, string Title, string StartsAt, string Category, string Location,
-    string Description, bool RsvpEnabled, int Going, string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount);
+    string Description, bool RsvpEnabled, int Going, string? PublishAt, DateTimeOffset? PublishedAt, string AuthorName, string TimeZoneId, bool EmailResidents, int? EmailedCount,
+    PostMailProgressDto? Emails = null);

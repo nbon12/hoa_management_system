@@ -91,6 +91,21 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
     public Task<int> StopAsync(Guid postId, CancellationToken ct) =>
         db.OutboxMessages.Where(m => m.PostId == postId && m.Status == OutboxStatus.Pending).ExecuteDeleteAsync(ct);
 
+    /// <summary>Stops all waiting emails about a community's posts. Called when it is archived.</summary>
+    public Task<int> StopAllAsync(Guid communityId, CancellationToken ct) =>
+        db.OutboxMessages.Where(m => m.Status == OutboxStatus.Pending && m.PostId != null
+            && (db.Announcements.Any(a => a.Id == m.PostId && a.CommunityId == communityId)
+                || db.CalendarEvents.Any(e => e.Id == m.PostId && e.CommunityId == communityId))).ExecuteDeleteAsync(ct);
+
+    /// <summary>How far the email to all residents is. Null if there was none.</summary>
+    public async Task<PostMailProgressDto?> ProgressAsync(Guid postId, CancellationToken ct)
+    {
+        var counts = await db.OutboxMessages.Where(m => m.PostId == postId).GroupBy(m => m.Status)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        return counts.Count == 0 ? null : new PostMailProgressDto(counts.Values.Sum(), counts.GetValueOrDefault(OutboxStatus.Sent),
+            counts.GetValueOrDefault(OutboxStatus.Failed), counts.GetValueOrDefault(OutboxStatus.Pending));
+    }
+
     private async Task<string> CommunityNameAsync(Guid communityId, CancellationToken ct) =>
         await db.Communities.Where(c => c.Id == communityId).Select(c => c.CommunityName == "" ? c.LegalName : c.CommunityName).FirstAsync(ct);
 

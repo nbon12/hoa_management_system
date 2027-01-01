@@ -47,7 +47,9 @@ public sealed class PostMailJob(ApplicationDbContext db, PostMail mail, OutboxDi
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // The others still go out, and the next run tries this one again.
+                // The others still go out, and the next run tries this one again. What this one tracked must not be
+                // saved by the sending below.
+                db.ChangeTracker.Clear();
                 logger.LogError(ex, "Queuing the emails of post {PostId} failed", post.Id);
             }
         }

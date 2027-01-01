@@ -16,6 +16,8 @@ Spec: [040](../specs/040-community-publishing/spec.md), user story 3. Part of [#
 - **`OutboxDispatcher.DispatchPendingAsync` skips rows with a `PostId`,** so a mail to everyone never holds up a receipt. Those rows are sent by `DispatchPostsAsync`, from the open app in short turns and from a new job.
 - New Cloud Scheduler job `nekohoa-community-send-posts-<env>`, at minutes 1 and 31: `POST /community/jobs/send-posts`. Scheduled posts appear in the app without it.
 
+- Post mail that the provider certainly didn't take (`AlertSendResult.Unavailable`: a limit, a server error or no connection) stays pending for up to five tries. Every other message is still tried once.
+
 **For M09 (043)**
 
 - Replace `EveryoneWantsPostMail` with your own `IPostMailPreferences`. It filters the query that both the count and the sending use. Add your settings link to the footer in `PostMail.Render`.

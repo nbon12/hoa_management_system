@@ -293,6 +293,88 @@ public class PostMailTests(TestDatabaseFixture fixture) : PostsTestBase(fixture)
         Assert.Equal((1, 0, 1, 0), Progress(await SendAsync(s.Manager, s.CommunityId, Id(added))));
     }
 
+    // An outage loses nobody's email: it is kept, and given up only after five tries
+    [Fact]
+    public async Task DuringAnOutage_EmailsWait_AndGoOutLater()
+    {
+        var s = await SetupAsync();
+        var second = await ResidentOfAsync(s.CommunityId);
+        var post = Id(await AddAsync(s.Manager, s.CommunityId, "announcements", WithEmail(Announcement())));
+        Email.Unavailable = true;
+        Assert.Equal((2, 0, 0, 2), Progress(await SendAsync(s.Manager, s.CommunityId, post)));
+
+        Email.Unavailable = false;
+        Assert.Equal((2, 2, 0, 0), Progress(await SendAsync(s.Manager, s.CommunityId, post)));
+        Assert.Equal(2, SentTo(s.ResidentId, second.UserId).Length);
+
+        var next = Id(await AddAsync(s.Manager, s.CommunityId, "announcements", WithEmail(Announcement())));
+        Email.Unavailable = true;
+        for (var i = 0; i < 4; i++) Assert.Equal((2, 0, 0, 2), Progress(await SendAsync(s.Manager, s.CommunityId, next)));
+        Assert.Equal((2, 0, 1, 1), Progress(await SendAsync(s.Manager, s.CommunityId, next)));
+    }
+
+    // US3-AS4: archived after the emails were queued
+    [Fact]
+    public async Task ArchivingACommunity_StopsEmailsThatAreWaiting()
+    {
+        var s = await SetupAsync();
+        var (_, admin) = await CreateCompanyAdminAsync(s.CompanyId);
+        var post = Id(await AddAsync(s.Manager, s.CommunityId, "events", WithEmail(Event())));
+        Assert.Equal(1, await QueuedAsync(post));
+
+        var archived = await (await ClientForAsync(admin)).PostAsJsonAsync($"/api/v1/communities/{s.CommunityId}/archive", new { });
+        Assert.True(archived.IsSuccessStatusCode, await archived.Content.ReadAsStringAsync());
+        (await RunJobAsync()).EnsureSuccessStatusCode();
+
+        Assert.Equal(0, await QueuedAsync(post));
+        Assert.DoesNotContain(Email.Sent, m => m.Subject!.Contains("Annual meeting"));
+    }
+
+    // It came out while the form was open, and the job hasn't run yet: unticking the email still counts
+    [Theory]
+    [InlineData("at", false)]
+    [InlineData("draft", true)]
+    public async Task TheEmail_CanBeCalledOff_UntilItIsQueued(string publish, bool ticked)
+    {
+        var s = await SetupAsync();
+        var at = In(TimeSpan.FromHours(1));
+        var post = Id(await AddAsync(s.Manager, s.CommunityId, "announcements", WithEmail(Announcement(publish: "at", publishAt: Local(at)))));
+        Clock.UtcNow = at.AddMinutes(5);
+        var edit = Announcement(body: "Corrected.", publish: publish, publishAt: Local(at), version: 1);
+        edit["emailResidents"] = ticked;
+
+        (await PutAsync(s.Manager, s.CommunityId, "announcements", post, edit)).EnsureSuccessStatusCode();
+        (await RunJobAsync()).EnsureSuccessStatusCode();
+
+        Assert.Empty(SentTo(s.ResidentId));
+        Assert.Equal(["Pool opens Saturday"], await FeedAsync(s.Resident));
+    }
+
+    // A retry with the box now ticked isn't the same request
+    [Fact]
+    public async Task TheSameNewPost_WithTheEmailAdded_IsRefused()
+    {
+        var s = await SetupAsync();
+        var body = Announcement();
+        body["id"] = Guid.NewGuid();
+        await AddAsync(s.Manager, s.CommunityId, "announcements", body);
+
+        await RefusedAsync(await s.Manager.PostAsJsonAsync(Posts(s.CommunityId, "/announcements"), WithEmail(body)), HttpStatusCode.Conflict, "POST_CHANGED");
+    }
+
+    [Fact]
+    public async Task ThePostItself_SaysHowTheEmailsWent()
+    {
+        var s = await SetupAsync();
+        var post = Id(await AddAsync(s.Manager, s.CommunityId, "announcements", WithEmail(Announcement())));
+        Email.RejectSends = true;
+        await SendAsync(s.Manager, s.CommunityId, post);
+
+        var emails = (await GetJsonAsync(s.Manager, Posts(s.CommunityId, $"/announcements/{post}"))).GetProperty("emails");
+
+        Assert.Equal((1, 0, 1, 0), Progress(emails));
+    }
+
     [Fact]
     public async Task APostFromBeforeTheCommunityWasLive_IsNeverEmailed()
     {

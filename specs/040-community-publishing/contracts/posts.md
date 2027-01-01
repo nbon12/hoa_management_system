@@ -30,9 +30,9 @@ All routes start with `/api/v1/communities/{communityId}/posts`. They need a sig
 - `AnnouncementInput`: `{ title, body, category, pinned, publish, publishAt?, emailResidents, version?, id?, timeZoneId? }`. `id` is a GUID the app makes when the form opens: sending the same new post twice adds it once.
 - `EventInput`: `{ title, startsAt, category, location, description?, rsvpEnabled, publish, publishAt?, emailResidents, version?, id?, timeZoneId? }`.
 - `timeZoneId` is the zone the form showed. Without it, times are read in the community's current zone.
-- `publish` is `draft`, `now` or `at`. `publishAt` is needed for `at`. Both, and `emailResidents`, are ignored for a post that is already published.
+- `publish` is `draft`, `now` or `at`. `publishAt` is needed for `at`. Both are ignored for a post that is already published. So is `emailResidents`, except that until the emails are queued, leaving it false or sending `draft` calls them off.
 - `startsAt` and `publishAt` are community-local, `yyyy-MM-ddTHH:mm`.
-- `Announcement` and `Event`: the same fields, with `id`, `status`, `version`, `authorName`, `emailResidents`, `publishAt` and `startsAt` in community-local form, `publishedAt` as a moment, `timeZoneId`, and `emailedCount` (how many were emailed, null if nobody was asked to be).
+- `Announcement` and `Event`: the same fields, with `id`, `status`, `version`, `authorName`, `emailResidents`, `publishAt` and `startsAt` in community-local form, `publishedAt` as a moment, `timeZoneId`, and `emailedCount` (how many it was queued for, null if nobody was asked to be). Reading one post also gives `emails`: `{ total, sent, failed, remaining }`, or null.
 
 ## For residents
 

@@ -23,6 +23,19 @@ public static class SesErrorMapper
             : $"{prefix} {ex.GetType().Name}";
     }
 
+    /// <summary>
+    /// True when SES certainly didn't accept the message: a limit, a server error, or no connection at all. Not after a
+    /// timeout, when it may have been accepted and sending again could deliver it twice.
+    /// </summary>
+    public static bool IsNotAccepted(Exception ex) => ex switch
+    {
+        TooManyRequestsException or LimitExceededException => true,
+        AmazonServiceException svc => (int)svc.StatusCode >= 500,
+        HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError } => true,
+        SocketException { SocketErrorCode: not SocketError.TimedOut } => true,
+        _ => false,
+    };
+
     private static bool IsTransient(Exception ex) => ex switch
     {
         TooManyRequestsException or LimitExceededException => true,
