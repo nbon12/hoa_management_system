@@ -28,7 +28,7 @@
 - [x] T013 The account menu (FR-013)
 - [x] T014 "Password", in the resident, board and company areas (FR-007, FR-010)
 - [x] T015 End-to-end test from "Forgot password" to being signed in (SC-001)
-- [ ] T016 Note on the MVP board for M09, M11 and M13
+- [x] T016 Note on the MVP board for M09, M11 and M13
 
 ## Tests per scenario
 
