@@ -12,7 +12,8 @@ namespace HOAManagementCompany.Infrastructure.Payments.Alerts;
 /// </summary>
 public interface ISesClientFactory
 {
-    IAmazonSimpleEmailServiceV2 Create(SesOptions options);
+    /// <param name="singleAttempt">Turns off the SDK's own retries.</param>
+    IAmazonSimpleEmailServiceV2 Create(SesOptions options, bool singleAttempt);
 }
 
 /// <summary>
@@ -22,12 +23,13 @@ public interface ISesClientFactory
 [ExcludeFromCodeCoverage]
 public sealed class SesClientFactory : ISesClientFactory
 {
-    public IAmazonSimpleEmailServiceV2 Create(SesOptions options)
+    public IAmazonSimpleEmailServiceV2 Create(SesOptions options, bool singleAttempt)
     {
-        var region = RegionEndpoint.GetBySystemName(options.Region);
+        var config = new AmazonSimpleEmailServiceV2Config { RegionEndpoint = RegionEndpoint.GetBySystemName(options.Region) };
+        if (singleAttempt) config.MaxErrorRetry = 0;
         return !string.IsNullOrWhiteSpace(options.AccessKeyId) && !string.IsNullOrWhiteSpace(options.SecretAccessKey)
             ? new AmazonSimpleEmailServiceV2Client(
-                new BasicAWSCredentials(options.AccessKeyId, options.SecretAccessKey), region)
-            : new AmazonSimpleEmailServiceV2Client(region);
+                new BasicAWSCredentials(options.AccessKeyId, options.SecretAccessKey), config)
+            : new AmazonSimpleEmailServiceV2Client(config);
     }
 }

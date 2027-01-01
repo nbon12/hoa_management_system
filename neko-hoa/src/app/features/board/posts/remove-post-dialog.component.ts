@@ -11,7 +11,7 @@ import { RATE_LIMITED_MESSAGE, SAVE_FAILED_MESSAGE, refusalCodeOf, serverMessage
   imports: [ConfirmDialogComponent],
   template: `
     <app-confirm-dialog [heading]="'Remove “' + post().title + '”?'" [confirmLabel]="'Remove ' + post().kind" busyLabel="Removing…" [danger]="true"
-                        [happens]="happens()" [note]="note" [busy]="busy()" [refusal]="refusal()" [canRetry]="canRetry()" [fallbackFocus]="fallbackFocus()"
+                        [happens]="happens()" [unchanged]="unchanged()" [note]="note" [busy]="busy()" [refusal]="refusal()" [canRetry]="canRetry()" [fallbackFocus]="fallbackFocus()"
                         (confirmed)="remove()" (dismissed)="dismissed.emit()" />
   `,
 })
@@ -30,6 +30,7 @@ export class RemovePostDialogComponent {
     this.post().status !== 'published' ? 'Residents will never see it.'
       : this.post().kind === 'event' ? "It leaves the residents' calendar." : 'Residents can no longer see it.',
   ]);
+  readonly unchanged = computed(() => this.post().status === 'published' ? ["Emails already sent can't be called back."] : []);
   readonly busy = signal(false);
   readonly refusal = signal('');
   readonly canRetry = signal(false);

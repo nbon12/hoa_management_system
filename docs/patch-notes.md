@@ -41,6 +41,28 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [
 
 ---
 
+## 2027-01-01 · Announcements and events, part 3: emailing residents (040) · [#469](https://github.com/nbon12/hoa_management_system/pull/469)
+
+Spec: [040](../specs/040-community-publishing/spec.md), user story 3. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436).
+
+**Behavior and contract changes**
+
+- An editor can have an announcement or event emailed to the community's residents when it comes out. Each person gets it once, at most 10 posts a community are emailed in 24 hours, and removing a post stops the emails that haven't gone out.
+- **`OutboxDispatcher.DispatchPendingAsync` skips rows with a `PostId`,** so a mail to everyone never holds up a receipt. Those rows are sent by `DispatchPostsAsync`, from the open app in short turns and from a new job.
+- New Cloud Scheduler job `nekohoa-community-send-posts-<env>`, at minutes 1 and 31: `POST /community/jobs/send-posts`. Scheduled posts appear in the app without it.
+
+- Post mail that the provider certainly didn't take (`AlertSendResult.Unavailable`: a limit, a 503 or no connection) stays pending for up to five tries. It is sent with the AWS SDK's own retries off (`AlertMessage.SingleAttempt`), because those could deliver it twice. Every other message works as before.
+
+**For M09 (043)**
+
+- Replace `EveryoneWantsPostMail` with your own `IPostMailPreferences`. It filters the query that both the count and the sending use. Add your settings link to the footer in `PostMail.Render`.
+
+**Assumptions**
+
+- Dev delivers no email yet (#463). The messages are recorded as failed, and the list says so.
+
+---
+
 ## 2027-01-01 · Announcements and events, part 2: the screens, and a resident calendar that works (040) · [#467](https://github.com/nbon12/hoa_management_system/pull/467)
 
 Spec: [040](../specs/040-community-publishing/spec.md), user stories 1 and 2. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436).

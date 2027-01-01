@@ -5,6 +5,7 @@ using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Board.Homes;
 using HOAManagementCompany.Features.Company;
+using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ namespace HOAManagementCompany.Features.Board.Posts;
 // never stored: it follows from PublishedAt and the clock. Residents read through CommunityService and
 // PostVisibility instead.
 // <!-- REPOWISE:END -->
-public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver scope, TimeProvider clock, ILogger<PostService> logger)
+public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver scope, PostMail mail, OutboxDispatcher dispatcher, TimeProvider clock, ILogger<PostService> logger)
 {
     /// <summary>One announcement or event, in the shape both tables are listed in.</summary>
     private sealed class Row
@@ -91,12 +92,28 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
     }
 
     public async Task<PostOptionsDto> OptionsAsync(Guid communityId, CancellationToken ct) =>
-        new((await CommunityTime.ForAsync(db, communityId, ct)).ZoneId);
+        new((await CommunityTime.ForAsync(db, communityId, ct)).ZoneId,
+            await mail.CountRecipientsAsync(communityId, PostMailKinds.Announcement, ct),
+            await mail.CountRecipientsAsync(communityId, PostMailKinds.Event, ct));
+
+    /// <summary>
+    /// Sends the waiting emails of one post for a few seconds (FR-010). The app calls this until none remain, because
+    /// Cloud Run gives a request no CPU once it has answered. The job sends what is left if the app is closed.
+    /// </summary>
+    public async Task<PostMailProgressDto> SendMailAsync(Guid communityId, Guid postId, CancellationToken ct)
+    {
+        if (!await db.Announcements.AnyAsync(p => p.Id == postId && p.CommunityId == communityId, ct)
+            && !await db.CalendarEvents.AnyAsync(p => p.Id == postId && p.CommunityId == communityId, ct))
+            throw CompanyErrors.Forbidden();
+        await dispatcher.DispatchPostsAsync(postId, TimeSpan.FromSeconds(5), ct);
+        return await mail.ProgressAsync(postId, ct) ?? new PostMailProgressDto(0, 0, 0, 0);
+    }
 
     // ── Announcements ────────────────────────────────────────────────────────
 
     public async Task<AnnouncementDetailDto> GetAnnouncementAsync(Guid communityId, Guid id, CancellationToken ct) =>
-        Map(await FindAsync(db.Announcements.AsNoTracking(), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct));
+        Map(await FindAsync(db.Announcements.AsNoTracking(), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct))
+            with { Emails = await mail.ProgressAsync(id, ct) };
 
     public Task<AnnouncementDetailDto> SaveAnnouncementAsync(ClaimsPrincipal user, AnnouncementInput input, bool isNew, CancellationToken ct)
     {
@@ -119,7 +136,8 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
     // ── Events ───────────────────────────────────────────────────────────────
 
     public async Task<EventDetailDto> GetEventAsync(Guid communityId, Guid id, CancellationToken ct) =>
-        Map(await FindAsync(db.CalendarEvents.AsNoTracking().Include(e => e.Rsvps), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct));
+        Map(await FindAsync(db.CalendarEvents.AsNoTracking().Include(e => e.Rsvps), communityId, id, ct), await CommunityTime.ForAsync(db, communityId, ct))
+            with { Emails = await mail.ProgressAsync(id, ct) };
 
     public Task<EventDetailDto> SaveEventAsync(ClaimsPrincipal user, EventInput input, bool isNew, CancellationToken ct)
     {
@@ -180,15 +198,21 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             post ??= new T { Id = newId, CommunityId = p.CommunityId, CreatedByUserId = actor };
             var changed = apply(post, time, now);
             if (!IsPublished(post, now))
+            {
+                Set(changed, "emailResidents", p.EmailResidents ?? false, post.EmailResidents, v => post.EmailResidents = v);
                 Set(changed, "publishedAt", p.Publish switch
                 {
                     PublishChoice.Now => now,
                     PublishChoice.At => time.Parse(p.PublishAt),
                     _ => (DateTimeOffset?)null,
                 }, post.PublishedAt, v => post.PublishedAt = v);
+            }
+            else if (post.EmailedAt is null && (p.EmailResidents == false || p.Publish == PublishChoice.Draft))
+                // It came out while the form was open, and its emails aren't queued yet: they can still be called off.
+                Set(changed, "emailResidents", false, post.EmailResidents, v => post.EmailResidents = v);
             // The same new post sent twice is saved once. Another text under its id is somebody's other copy.
             if (repeated)
-                return changed.Count == 0 ? map(post, time) : throw Changed();
+                return changed.Count == 0 && post.EmailResidents == (p.EmailResidents ?? false) ? map(post, time) : throw Changed();
             if (!created && changed.Count == 0)
                 return map(post, time);
 
@@ -200,6 +224,10 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             else
                 post.Version++;
             (post.UpdatedAt, post.UpdatedByUserId) = (now, actor);
+            await mail.RequireWithinLimitAsync(post, ct);
+            if (post.EmailedAt is not null)
+                await mail.RefreshAsync(post, time, ct);
+            await mail.QueueAsync(post, time, now, ct);
             await db.SaveChangesAsync(ct);
             CompanyLog.PostChange(logger, actor, p.CommunityId, post.Id, typeof(T).Name, created ? "Added" : "Changed",
                 created ? null : string.Join(",", changed), PostStatus.Of(post.PublishedAt, now), now);
@@ -213,6 +241,7 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
             var post = await FindAsync(posts, communityId, id, ct);
             (post.RemovedAt, post.RemovedByUserId) = (now, HomeService.Actor(user));
             post.Version++;
+            await mail.StopAsync(id, ct);
             await db.SaveChangesAsync(ct);
             CompanyLog.PostChange(logger, HomeService.Actor(user), communityId, id, typeof(T).Name, "Removed", null, PostStatus.Of(post.PublishedAt, now), now);
             return true;
@@ -273,9 +302,9 @@ public sealed class PostService(ApplicationDbContext db, ICommunityScopeResolver
     private static DateTimeOffset Microseconds(DateTimeOffset at) => new(at.UtcTicks / 10 * 10, TimeSpan.Zero);
 
     private AnnouncementDetailDto Map(Announcement a, CommunityTime time) => new(a.Id, PostStatus.Of(a.PublishedAt, clock.GetUtcNow()), a.Version,
-        a.Title, a.Body, a.Category.ToString(), a.Pinned, time.ToText(a.PublishedAt), a.PublishedAt, a.AuthorName, time.ZoneId);
+        a.Title, a.Body, a.Category.ToString(), a.Pinned, time.ToText(a.PublishedAt), a.PublishedAt, a.AuthorName, time.ZoneId, a.EmailResidents, a.EmailedCount);
 
     private EventDetailDto Map(CalendarEvent e, CommunityTime time) => new(e.Id, PostStatus.Of(e.PublishedAt, clock.GetUtcNow()), e.Version,
         e.Title, time.ToText(e.EventDate)!, e.Category.ToString(), e.Location ?? string.Empty, e.Description ?? string.Empty, e.RsvpEnabled,
-        e.Rsvps.Count(r => r.Attending), time.ToText(e.PublishedAt), e.PublishedAt, e.AuthorName, time.ZoneId);
+        e.Rsvps.Count(r => r.Attending), time.ToText(e.PublishedAt), e.PublishedAt, e.AuthorName, time.ZoneId, e.EmailResidents, e.EmailedCount);
 }

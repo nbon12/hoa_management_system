@@ -179,13 +179,30 @@ public class SesEmailProviderTests
         Assert.Equal(1, factory.CreateCount);
     }
 
+    // 040 SC-004: only a send without the SDK's own retries can say that nothing was accepted
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_outage_may_be_retried_by_the_outbox_only_after_a_single_attempt(bool single)
+    {
+        var (provider, factory) = Create(Configured(), new FakeSesClient { Throw = new TooManyRequestsException("throttled") });
+
+        var result = await provider.SendAsync(Message() with { SingleAttempt = single });
+
+        Assert.Equal(single, factory.SingleAttempt);
+        Assert.Equal((false, single), (result.Success, result.NotAccepted));
+    }
+
     private sealed class FakeSesClientFactory(FakeSesClient client) : ISesClientFactory
     {
         public int CreateCount { get; private set; }
 
-        public IAmazonSimpleEmailServiceV2 Create(SesOptions options)
+        public bool? SingleAttempt { get; private set; }
+
+        public IAmazonSimpleEmailServiceV2 Create(SesOptions options, bool singleAttempt)
         {
             CreateCount++;
+            SingleAttempt = singleAttempt;
             return client;
         }
     }

@@ -1,5 +1,6 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { PostMailService } from '../../../core/services/post-mail.service';
 import { PostRow, PostsPage, PostsService } from '../../../core/services/posts.service';
 import { formatDateTimeInZone } from '../../../shared/date-format';
 import { ListCellDirective, ListColumn, ListFilter, ListSort, ListTableComponent } from '../../../shared/patterns/list-table.component';
@@ -14,6 +15,20 @@ import { RemovePostDialogComponent } from './remove-post-dialog.component';
   imports: [RouterLink, ListTableComponent, ListCellDirective, RemovePostDialogComponent],
   template: `
     <div><h1 class="page-title">Announcements and events</h1><p class="muted">What residents see under Announcements and Calendar.</p></div>
+    <div role="status">
+      @if (mail.state(); as m) {
+        <div class="alert alert--success"><span>“{{ m.title }}” is published.
+          @switch (m.phase) {
+            @case ('sending') { Emailing residents: {{ m.sent }} of {{ m.total }} sent. You can keep working. }
+            @case ('waiting') { {{ m.sent }} of {{ m.total }} emails were sent. The rest go out within half an hour. }
+            @default {
+              @if (m.failed) { {{ m.sent }} of {{ m.total }} emails were sent, and {{ m.failed }} couldn't be delivered. }
+              @else { {{ m.total === 1 ? '1 resident was' : m.total + ' residents were' }} emailed. }
+            }
+          }
+        </span></div>
+      }
+    </div>
     <app-list-table heading="Posts" noun="posts" [columns]="columns" [rows]="rows()" [rowKey]="rowKey" [state]="state()"
                     [total]="page()?.total ?? 0" [offset]="offset()" [sort]="sort()" [filters]="filters()" [filter]="filter()"
                     [searchPlaceholder]="isEmpty() ? '' : 'Title'" [search]="search()"
@@ -51,6 +66,7 @@ import { RemovePostDialogComponent } from './remove-post-dialog.component';
 })
 export class PostsPageComponent {
   readonly ctx = libraryContext();
+  readonly mail = inject(PostMailService);
   private posts = inject(PostsService);
   private router = inject(Router);
 
@@ -81,6 +97,7 @@ export class PostsPageComponent {
   private seq = 0;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.mail.seen());
     effect(() => {
       const community = this.ctx.communityId();
       untracked(() => {

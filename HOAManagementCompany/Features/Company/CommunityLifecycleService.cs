@@ -2,6 +2,7 @@ using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Board;
+using HOAManagementCompany.Features.Board.Posts;
 using HOAManagementCompany.Features.Board.Settings;
 using HOAManagementCompany.Features.Invitations;
 using HOAManagementCompany.Features.Payments;
@@ -43,6 +44,7 @@ public sealed class CommunityLifecycleService(
     MembershipService memberships,
     CompanyEmailRenderer emails,
     OutboxDispatcher dispatcher,
+    PostMail posts,
     TimeProvider clock,
     ILogger<CommunityLifecycleService> logger)
 {
@@ -92,6 +94,7 @@ public sealed class CommunityLifecycleService(
             community.ArchivedByUserId = actorId;
 
             var revoked = await invitations.RevokeForArchiveAsync(communityId, actorId, ct);
+            await posts.StopAllAsync(communityId, ct);   // 040 US3-AS4
 
             // FR-013: every active schedule in the community stops, with no Stripe call (R9).
             var schedules = await db.RecurringPayments.Include(r => r.Authorizations)
@@ -129,7 +132,7 @@ public sealed class CommunityLifecycleService(
 
         // Dispatched inline, in at most 10 batches of 100; the reconcile sweep is the backstop.
         for (var batch = 0; batch < DispatchBatches
-                            && await db.OutboxMessages.AnyAsync(m => m.Status == OutboxStatus.Pending, ct); batch++)
+                            && await db.OutboxMessages.AnyAsync(m => m.Status == OutboxStatus.Pending && m.PostId == null, ct); batch++)
             await dispatcher.DispatchPendingAsync(ct);
         return result;
     }

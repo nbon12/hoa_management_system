@@ -34,14 +34,14 @@ export const NO_POSTS = postsPage([], { counts: { all: 0, published: 0, schedule
 export function announcementDetail(over: Partial<AnnouncementDetail> = {}): AnnouncementDetail {
   return {
     id: 'p-pool', status: 'published', version: 3, title: 'Pool opens Saturday', body: 'The pool opens at 9:00 AM.\nBring your key card.', category: 'Events',
-    pinned: true, publishAt: '2026-12-28T10:04', publishedAt: '2026-12-28T15:04:00Z', authorName: 'Rosa Valdez', timeZoneId: TZ, ...over,
+    pinned: true, publishAt: '2026-12-28T10:04', publishedAt: '2026-12-28T15:04:00Z', authorName: 'Rosa Valdez', timeZoneId: TZ, emailResidents: false, emailedCount: null, ...over,
   };
 }
 export function eventDetail(over: Partial<EventDetail> = {}): EventDetail {
   return {
     id: 'p-meeting', status: 'published', version: 2, title: 'Annual meeting', startsAt: '2027-01-14T19:00', category: 'Board', location: 'Clubhouse',
     description: 'We vote on the 2027 budget.', rsvpEnabled: true, going: 32, publishAt: '2026-12-20T09:00', publishedAt: '2026-12-20T14:00:00Z',
-    authorName: 'Rosa Valdez', timeZoneId: TZ, ...over,
+    authorName: 'Rosa Valdez', timeZoneId: TZ, emailResidents: false, emailedCount: null, ...over,
   };
 }
 
@@ -50,7 +50,7 @@ export function postsServiceStub(over: Partial<Record<keyof PostsService, unknow
   return {
     provide: PostsService,
     useValue: {
-      list: ok(postsPage()), options: ok({ timeZoneId: TZ }), remove: ok(undefined),
+      list: ok(postsPage()), options: ok({ timeZoneId: TZ, announcementRecipients: 131, eventRecipients: 131 }), sendEmails: ok({ total: 131, sent: 131, failed: 0, remaining: 0 }), remove: ok(undefined),
       get: (_: string, kind: PostKind) => Promise.resolve(kind === 'event' ? eventDetail() : announcementDetail()),
       add: ok(announcementDetail()), save: ok(announcementDetail()), ...over,
     },

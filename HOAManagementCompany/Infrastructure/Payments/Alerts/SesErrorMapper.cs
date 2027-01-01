@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using Amazon.Runtime;
 using Amazon.SimpleEmailV2.Model;
@@ -22,6 +23,24 @@ public static class SesErrorMapper
             ? $"{prefix} {ex.GetType().Name} (HTTP {(int)svc.StatusCode})"
             : $"{prefix} {ex.GetType().Name}";
     }
+
+    /// <summary>
+    /// True when SES certainly didn't accept the message: over a limit, turned away as overloaded (503), or never
+    /// connected. Not after a timeout, a dropped connection, a 500 or a 504, when it may have been accepted and sending
+    /// again could deliver it twice. Only meaningful when the exception is from the one and only attempt.
+    /// </summary>
+    public static bool IsNotAccepted(Exception ex) => ex switch
+    {
+        TooManyRequestsException or LimitExceededException => true,
+        AmazonServiceException svc => svc.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable,
+        HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError } => true,
+        SocketException
+        {
+            SocketErrorCode: SocketError.ConnectionRefused or SocketError.HostNotFound or SocketError.TryAgain
+                or SocketError.HostUnreachable or SocketError.NetworkUnreachable
+        } => true,
+        _ => false,
+    };
 
     private static bool IsTransient(Exception ex) => ex switch
     {

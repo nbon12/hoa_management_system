@@ -5,14 +5,26 @@ namespace HOAManagementCompany.Infrastructure.Payments.Alerts;
 /// process (the phone/email the owner opted in with); <see cref="Body"/> is masked and PII-free
 /// (FR-016, FR-018). <see cref="Subject"/> is email-only.
 /// </summary>
-public sealed record AlertMessage(string Target, string? Subject, string Body);
+public sealed record AlertMessage(string Target, string? Subject, string Body)
+{
+    /// <summary>
+    /// One call makes one attempt, so that <see cref="AlertSendResult.NotAccepted"/> covers everything the provider was sent
+    /// and the outbox can safely try again later (040 SC-004). Otherwise the provider's SDK retries by itself. Not stored.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SingleAttempt { get; init; }
+}
 
 /// <summary>Outcome of a single delivery attempt. A rejection is terminal — never retried (FR-019).</summary>
 public sealed record AlertSendResult(
-    bool Success, string? ProviderMessageId = null, string? Error = null, bool RecipientOptedOut = false)
+    bool Success, string? ProviderMessageId = null, string? Error = null, bool RecipientOptedOut = false,
+    bool NotAccepted = false)
 {
     public static AlertSendResult Ok(string? providerMessageId = null) => new(true, providerMessageId);
     public static AlertSendResult Fail(string error) => new(false, null, error);
+
+    /// <summary>The provider was unreachable, overloaded or out of quota, and certainly didn't take the message, so sending it later is safe.</summary>
+    public static AlertSendResult Unavailable(string error) => new(false, null, error, NotAccepted: true);
 
     /// <summary>The recipient told the carrier or provider to stop, so the channel must be turned off (FR-031).</summary>
     public static AlertSendResult OptedOut(string error) => new(false, null, error, RecipientOptedOut: true);

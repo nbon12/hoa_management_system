@@ -18,7 +18,8 @@ public sealed class SesEmailProvider(
     private const string DefaultSubject = "NekoHOA payment alert";
 
     private readonly SesOptions _options = options.Value;
-    private readonly Lazy<IAmazonSimpleEmailServiceV2> _client = new(() => clientFactory.Create(options.Value));
+    private readonly Lazy<IAmazonSimpleEmailServiceV2> _client = new(() => clientFactory.Create(options.Value, singleAttempt: false));
+    private readonly Lazy<IAmazonSimpleEmailServiceV2> _once = new(() => clientFactory.Create(options.Value, singleAttempt: true));
 
     public string Channel => "email";
     public bool IsConfigured => _options.IsConfigured;
@@ -50,7 +51,7 @@ public sealed class SesEmailProvider(
                     },
                 },
             };
-            var response = await _client.Value.SendEmailAsync(request, ct);
+            var response = await (message.SingleAttempt ? _once : _client).Value.SendEmailAsync(request, ct);
             var code = (int)response.HttpStatusCode;
             return code is >= 200 and < 300
                 ? AlertSendResult.Ok(response.MessageId)
@@ -62,7 +63,8 @@ public sealed class SesEmailProvider(
             // recipient address or access key ID (026 FR-009).
             var reason = SesErrorMapper.Map(ex);
             logger.LogWarning("SES email send failed: {Reason}", reason);
-            return AlertSendResult.Fail(reason);
+            // After the SDK's own retries, the last failure says nothing about the earlier attempts.
+            return message.SingleAttempt && SesErrorMapper.IsNotAccepted(ex) ? AlertSendResult.Unavailable(reason) : AlertSendResult.Fail(reason);
         }
     }
 }

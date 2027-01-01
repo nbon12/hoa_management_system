@@ -30,6 +30,14 @@ export const SomeoneElseChangedIt: Story = {
   ...page('announcement', 'p-pool', { save: () => Promise.reject(refused(409, 'POST_CHANGED')) }),
   play: async ctx => { await press('Save changes')!(ctx); await expect(await within(ctx.canvasElement).findByText(/Someone else changed/)).toBeVisible(); },
 };
+export const PublishWithEmail: Story = {
+  ...page('announcement', 'p-gate', { get: () => Promise.resolve(announcementDetail({ status: 'draft', publishAt: null, publishedAt: null, emailResidents: true })) }),
+  play: async ctx => { await press('Publish')!(ctx); await expect(await within(ctx.canvasElement).findByRole('dialog')).toBeVisible(); },
+};
+export const TooManyEmails: Story = {
+  ...page('announcement', undefined, { add: () => Promise.reject({ error: { code: 'POST_EMAIL_LIMIT', message: "This wasn't saved. Residents can be emailed about 10 posts a day, and 10 are already planned for that day. Untick “Also email it to residents”, or choose a later day." } }) }),
+  play: async ctx => { await press('Publish')!(ctx); await expect(await within(ctx.canvasElement).findByText(/10 posts a day/)).toBeVisible(); },
+};
 export const Saving: Story = { ...page('announcement', undefined, { add: () => new Promise(() => undefined) }), play: press('Publish') };
 export const Loading: Story = page('announcement', 'p-pool', { get: () => new Promise(() => undefined) });
 export const CouldntLoad: Story = page('event', 'p-meeting', { get: () => Promise.reject(new Error('offline')) });

@@ -24,11 +24,17 @@ public sealed class OutboxDispatcher(
 {
     private const int BatchSize = 100;
 
-    /// <summary>Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered.</summary>
+    /// <summary>How often mail about a post is tried while the provider doesn't take it. It goes to hundreds, so an outage must not lose it.</summary>
+    private const int PostAttempts = 5;
+
+    /// <summary>
+    /// Dispatches up to <see cref="BatchSize"/> pending rows. Returns the count delivered. Leaves out mail about
+    /// announcements and events (040 FR-011): hundreds of them would hold up a receipt, and the request that waits for this.
+    /// </summary>
     public async Task<int> DispatchPendingAsync(CancellationToken ct = default)
     {
         var pending = await db.OutboxMessages
-            .Where(m => m.Status == OutboxStatus.Pending)
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId == null)
             .OrderBy(m => m.CreatedAt)
             .Take(BatchSize)
             .Select(m => m.Id)
@@ -39,7 +45,7 @@ public sealed class OutboxDispatcher(
         {
             // Stop between messages only: once a provider has accepted one, recording that must finish.
             ct.ThrowIfCancellationRequested();
-            if (await DispatchOneAsync(id))
+            if (await DispatchOneAsync(id) is { Success: true })
                 delivered++;
         }
 
@@ -60,11 +66,40 @@ public sealed class OutboxDispatcher(
     }
 
     /// <summary>
+    /// Sends waiting mail about one announcement or event, or about all of them, until the time is up. Each row
+    /// is tried once per call. Returns the count delivered.
+    /// </summary>
+    public async Task<int> DispatchPostsAsync(Guid? postId, TimeSpan budget, CancellationToken ct = default)
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        var pending = await db.OutboxMessages
+            .Where(m => m.Status == OutboxStatus.Pending && m.PostId != null && (postId == null || m.PostId == postId))
+            .OrderBy(m => m.CreatedAt)
+            .Select(m => m.Id)
+            .ToListAsync(ct);
+
+        var delivered = 0;
+        foreach (var id in pending)
+        {
+            if (TimeProvider.System.GetElapsedTime(started) >= budget || ct.IsCancellationRequested) break;
+            var result = await DispatchOneAsync(id);
+            db.ChangeTracker.Clear();   // Hundreds of sent rows would otherwise be looked through at every save.
+            if (result is { NotAccepted: true }) break;   // The rest would fare the same. A later turn or run goes on.
+            if (result is { Success: true }) delivered++;
+        }
+        return delivered;
+    }
+
+    public Task<int> CountPendingPostsAsync(CancellationToken ct = default) =>
+        db.OutboxMessages.CountAsync(m => m.Status == OutboxStatus.Pending && m.PostId != null, ct);
+
+    /// <summary>
     /// Sends one row under its row lock. A row another dispatcher holds, or has already finished, is
     /// skipped. Not cancellable, so a caller that gives up can't undo the record of a sent
     /// message. If this process dies mid-send the lock goes with it, and the row is sent next time.
     /// </summary>
-    private async Task<bool> DispatchOneAsync(Guid id)
+    /// <returns>Null when the row was skipped.</returns>
+    private async Task<AlertSendResult?> DispatchOneAsync(Guid id)
     {
         var ct = CancellationToken.None;
         AlertSendResult? result = null;   // Kept across a database retry, so the retry never resends.
@@ -80,7 +115,7 @@ public sealed class OutboxDispatcher(
             result = await SendAsync(msg, result, ct);
             await tx.CommitAsync(ct);
         });
-        return result?.Success ?? false;
+        return result;
     }
 
     private async Task<AlertSendResult> SendAsync(OutboxMessage msg, AlertSendResult? earlier, CancellationToken ct)
@@ -95,6 +130,10 @@ public sealed class OutboxDispatcher(
             msg.Status = OutboxStatus.Sent;
             msg.SentAt = DateTimeOffset.UtcNow;
             msg.LastError = null;
+        }
+        else if (result.NotAccepted && msg.PostId is not null && msg.Attempts < PostAttempts)
+        {
+            msg.LastError = Truncate(result.Error ?? "not accepted");   // Stays Pending.
         }
         else
         {
@@ -136,7 +175,7 @@ public sealed class OutboxDispatcher(
 
         try
         {
-            return await provider.SendAsync(payload, ct);
+            return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null }, ct);
         }
         catch (Exception ex)
         {
