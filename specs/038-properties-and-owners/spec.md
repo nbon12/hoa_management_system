@@ -127,7 +127,7 @@ As a manager, when two lots are merged or a home was added by mistake, I retire 
 - **FR-008**: Inviting owners MUST use spec 030's resident invitations, with all their rules: the 72-hour single-use link, waiting until the community is Active, the daily limit per recipient, and no self-invitation.
 - **FR-009**: Inviting all owners MUST include each current home that has an owner email, no resident and no open invitation, exactly once; MUST go on when one can't be invited; and MUST report each one left out with the reason.
 - **FR-009a**: Changing the owner's email MUST revoke an open invitation to the home that was sent to the old owner email. It MUST NOT change invitations to other people or anyone's access.
-- **FR-010**: Retiring MUST, in one step, mark the home retired, cancel its autopay and revoke its open invitations. It MUST NOT change or delete its ledger, payments, owner or resident links. Its residents MUST NOT be shown a due date or dues to come.
+- **FR-010**: Retiring MUST, in one step, mark the home retired, cancel its autopay and revoke its open invitations. It MUST NOT change or delete its ledger, payments, owner or resident links. Its residents MUST NOT be shown a due date or dues to come. A person who also has a current home MUST be signed in to that one.
 - **FR-011**: The production way to join a home MUST be the resident invitation. Claim codes (spec 017) MUST be issued only by seed and development code, and spec 017 MUST say so.
 
 ### Key Entities

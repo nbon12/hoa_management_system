@@ -238,6 +238,7 @@ public class AuthService(
         var links = await db.UserProperties
             .Where(up => up.UserId == user.Id)
             .OrderBy(up => up.Property.Community.Status == CommunityStatus.Active ? 0 : 1)
+            .ThenBy(up => up.Property.Status == PropertyStatuses.Retired ? 1 : 0)
             .ThenBy(up => up.LinkedAt)
             .Select(up => new
             {
@@ -290,12 +291,14 @@ public class AuthService(
             landing.ToString());
     }
 
-    // 030 R11: the home a sign-in selects — Active first, then Archived, oldest link first so the
+    // 030 R11: the home a sign-in selects — Active first, then Archived, a current home before a
+    // retired one (038 FR-010, so nobody pays the wrong one by default), oldest link first so the
     // choice is stable, never Onboarding. Null when the user has no usable home; they still sign in.
     private Task<Domain.Entities.Property?> FindUsablePropertyAsync(string userId, CancellationToken ct) =>
         db.UserProperties
             .Where(up => up.UserId == userId && up.Property.Community.Status != CommunityStatus.Onboarding)
             .OrderBy(up => up.Property.Community.Status == CommunityStatus.Active ? 0 : 1)
+            .ThenBy(up => up.Property.Status == PropertyStatuses.Retired ? 1 : 0)
             .ThenBy(up => up.LinkedAt)
             .Select(up => up.Property)
             .FirstOrDefaultAsync(ct);

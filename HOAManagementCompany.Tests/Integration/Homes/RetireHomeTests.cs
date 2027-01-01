@@ -134,6 +134,33 @@ public class RetireHomeTests(TestDatabaseFixture fixture) : HomesTestBase(fixtur
         Assert.Equal((20m, JsonValueKind.Null), (dashboard.GetProperty("currentBalance").GetDecimal(), dashboard.GetProperty("balanceDueDate").ValueKind));
     }
 
+    // FR-010, after two lots are merged: the retired one was linked first, and must not be the one they land on and pay.
+    [Fact]
+    public async Task SomeoneWithACurrentHomeToo_IsSignedInToThatOne()
+    {
+        var s = await SetupAsync();
+        var retired = await CreatePropertyAsync(s.CommunityId, "16 Lantern Way");
+        var current = await CreatePropertyAsync(s.CommunityId, "18 Lantern Way");
+        var (janeId, janeEmail) = await CreateResidentAsync(retired);
+        await LinkResidentAsync(janeId, current);
+        await WithDbAsync(db => db.UserProperties.Where(up => up.PropertyId == retired)
+            .ExecuteUpdateAsync(u => u.SetProperty(up => up.LinkedAt, DateTimeOffset.UtcNow.AddYears(-1))));
+        async Task<(string?, string?[])> SignInAsync()
+        {
+            using var jane = await ClientForAsync(janeEmail);
+            var homes = (await JsonAsync(await jane.GetAsync("/api/v1/auth/me"))).GetProperty("properties");
+            return ((await JsonAsync(await jane.GetAsync("/api/v1/property"))).GetProperty("address").GetString(),
+                homes.EnumerateArray().Select(h => h.GetProperty("address").GetString()).ToArray());
+        }
+        Assert.Equal("16 Lantern Way", (await SignInAsync()).Item1);
+
+        (await RetireAsync(s.Manager, s.CommunityId, retired)).EnsureSuccessStatusCode();
+
+        var (landedOn, listed) = await SignInAsync();
+        Assert.Equal("18 Lantern Way", landedOn);
+        Assert.Equal(["18 Lantern Way", "16 Lantern Way"], listed);
+    }
+
     // US4-AS7
     [Fact]
     public async Task AResidentOfARetiredHome_CanStillBeRemoved()
