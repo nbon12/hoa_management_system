@@ -49,6 +49,22 @@ Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://githu
 
 ---
 
+## 2027-01-01 · Dues and charges, part 4: screens for balances and a home's ledger (039) · [#489](https://github.com/nbon12/hoa_management_system/pull/489)
+
+Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Design: [screens.mjs](../specs/039-assessments-and-charges/design/screens.mjs).
+
+**Behavior and contract changes**
+
+- The board workspace has a new page, **Balances** (`/app/board/balances`): what each home owes, with a search and the total. A home opens its ledger (`/app/board/balances/:homeId`).
+- On the ledger, a Community Manager can add a charge, a credit or a check, and undo an entry that wasn't an online payment. Charges, credits and undos ask for a reason. Board Members and Accountants see the same pages without the buttons.
+
+**Shared pieces to reuse**
+
+- `neko-hoa/src/app/shared/money.ts` formats dollars, and a balance below zero.
+- `neko-hoa/e2e/balances.spec.ts` charges a home as a manager and finds the charge on the resident's statement (M13).
+
+---
+
 ## 2027-01-01 · Dues and charges, part 3: API for balances, ledgers and manual entries (039) · [#486](https://github.com/nbon12/hoa_management_system/pull/486)
 
 Spec: [039](../specs/039-assessments-and-charges/spec.md), user stories 3 and 4. Part of [#434](https://github.com/nbon12/hoa_management_system/issues/434). Contract: [dues.md](../specs/039-assessments-and-charges/contracts/dues.md).
