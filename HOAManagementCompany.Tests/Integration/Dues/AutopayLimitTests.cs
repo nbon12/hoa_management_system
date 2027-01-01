@@ -185,13 +185,7 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
     [InlineData(TransactionStatus.Returned, true)]     // The bank sent it back, so the dues were never paid.
     public async Task DuesThatALimitedAutopayDraftLeftUnpaid_GetNoFee_BeforeTheNextDraft(TransactionStatus status, bool fee)
     {
-        var (_, home, autopay) = await AutopayAsync(draftDay: 1);
-        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
-        Assert.Equal(1, await NoticesAsync(autopay, 1, 22));
-        await WithDbAsync(db => db.Properties.Where(p => p.Id == home).ExecuteUpdateAsync(u => u.SetProperty(p => p.MonthlyAssessment, 200m)));
-
-        SetDay(2, 1);
-        await RunAsync();
+        var (home, _) = await DuesRaisedAfterTheNoticeAsync();
         Assert.Equal([185m], await DraftAsync(home, 2, 1));
         Assert.Equal(15m, (await LedgerAsync(home))[^1].RunningBalance);
         if (status == TransactionStatus.Returned)
@@ -208,5 +202,39 @@ public class AutopayLimitTests(TestDatabaseFixture fixture) : DuesTestBase(fixtu
         SetDay(3, 2);
         await RunAsync();
         Assert.Equal(["Late fee for February 2024 dues"], await FeesAsync(home));
+    }
+
+    [Theory]
+    [InlineData("cancelled", 2, 17)]
+    [InlineData("moved", 3, 21)]        // The draft day is the 20th now, and February was drafted: the next one is March 20.
+    [InlineData("nothing charged", 2, 16)]
+    public async Task TheExcuse_LastsUntilTheNextDraft_AndNeedsADraft(string what, int month, int day)
+    {
+        var (home, autopay) = await DuesRaisedAfterTheNoticeAsync();
+        // Without a customer at Stripe nothing can be charged, and no payment is recorded.
+        if (what == "nothing charged") await WithDbAsync(db => db.Owners.Where(o => o.PropertyId == home).ExecuteUpdateAsync(u => u.SetProperty(o => o.StripeCustomerId, (string?)null)));
+        Assert.Equal(what == "nothing charged" ? [] : [185m], await DraftAsync(home, 2, 1));
+        if (what == "moved") await WithDbAsync(db => db.RecurringPayments.Where(r => r.Id == autopay).ExecuteUpdateAsync(u => u.SetProperty(r => r.DraftDay, 20)));
+
+        SetDay(Day(month, day).AddDays(-1).Month, Day(month, day).AddDays(-1).Day);
+        await RunAsync();
+        Assert.DoesNotContain("Late fee for February 2024 dues", await FeesAsync(home));
+
+        if (what == "cancelled") await WithDbAsync(db => db.RecurringPayments.Where(r => r.Id == autopay).ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, "inactive")));
+        SetDay(month, day);
+        await RunAsync();
+        Assert.Contains("Late fee for February 2024 dues", await FeesAsync(home));
+    }
+
+    /// <summary>The notice for February 1 said $185.00, and then the dues went up to $200.00, charged that day.</summary>
+    private async Task<(Guid Home, Guid Autopay)> DuesRaisedAfterTheNoticeAsync()
+    {
+        var (_, home, autopay) = await AutopayAsync(draftDay: 1);
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        Assert.Equal(1, await NoticesAsync(autopay, 1, 22));
+        await WithDbAsync(db => db.Properties.Where(p => p.Id == home).ExecuteUpdateAsync(u => u.SetProperty(p => p.MonthlyAssessment, 200m)));
+        SetDay(2, 1);
+        await RunAsync();
+        return (home, autopay);
     }
 }

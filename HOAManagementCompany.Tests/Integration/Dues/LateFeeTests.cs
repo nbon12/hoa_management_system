@@ -404,6 +404,52 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal(["Late fee for January 2024 dues"], await FeesAsync(home));
     }
 
+    // FR-006: paid on January 28, which is late for January and before February is charged. It covers January.
+    [Fact]
+    public async Task APaymentBeforeTheNextDues_CoversTheMissedMonthFirst()
+    {
+        var (_, home) = await ChargedAsync();
+        SetDay(1, 28);
+        await RunAsync();
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        SetDay(2, 1);
+        await RunAsync();
+        SetDay(2, 16);
+        await RunAsync();
+
+        Assert.Equal(["Late fee for January 2024 dues", "Late fee for February 2024 dues"], await FeesAsync(home));
+    }
+
+    // US2-AS6: the card payment for January was partly refunded, and then disputed in full.
+    [Fact]
+    public async Task ADisputeAfterAPartialRefund_TakesNothingFromOtherPayments()
+    {
+        var (_, home) = await ChargedAsync();
+        var payment = await WithDbAsync(async db =>
+        {
+            var txn = new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = home, OwnerId = await db.Owners.Where(o => o.PropertyId == home).Select(o => o.Id).FirstAsync(),
+                GrossAmount = 185m, Total = 185m, Status = TransactionStatus.Disputed, PaymentMethod = PaymentMethod.Card, CreatedAt = Clock.UtcNow,
+            };
+            db.PaymentTransactions.Add(txn);
+            await db.SaveChangesAsync();
+            return txn.Id;
+        });
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m, transaction: payment);
+        await AddAsync(home, LedgerEntryType.Refund, charge: 50m, transaction: payment);
+        SetDay(2, 1);
+        await RunAsync();
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        SetDay(2, 10);
+        await AddAsync(home, LedgerEntryType.Chargeback, charge: 185m, transaction: payment);
+
+        SetDay(2, 16);
+        await RunAsync();
+
+        Assert.Equal(["Late fee for January 2024 dues"], await FeesAsync(home));
+    }
+
     // FR-006: a bank payment made in time stays in time when it settles after the deadline.
     [Fact]
     public async Task APaymentMadeInTime_ThatSettlesLater_IsntLate()

@@ -166,8 +166,16 @@ public sealed class RecurringDraftService(
 
             var owed = await ResolveGrossAsync(r, ct);
             var gross = AtMostAnnounced(r, owed, period);
-            r.LimitedOn = gross < owed ? asOf : null;
+            r.LimitedOn = null;   // Of the last draft; set again below, once this one went through.
             await db.SaveChangesAsync(ct);
+
+            async Task RememberLimitAsync()
+            {
+                if (gross >= owed) return;
+                r.LimitedOn = asOf;
+                await db.SaveChangesAsync(ct);
+            }
+
             // No new charge when nothing is owed, or when the schedule was saved after this day's last run:
             // that resident was told their first draft is next month, so a retry must not charge them today.
             var noNewCharge = gross <= 0m || FirstDraftDate(r.UpdatedAt) > asOf;
@@ -200,6 +208,7 @@ public sealed class RecurringDraftService(
                 var earlier = await FindEarlierAsync();
                 if (earlier is null && noNewCharge)
                 {
+                    await RememberLimitAsync();
                     skipped++;
                     continue;
                 }
@@ -251,6 +260,8 @@ public sealed class RecurringDraftService(
                 continue;
             }
 
+            if (txnStatus is TransactionStatus.Succeeded or TransactionStatus.Pending)
+                await RememberLimitAsync();
             switch (txnStatus)
             {
                 case TransactionStatus.Succeeded: charged++; break;
