@@ -9,7 +9,7 @@ Routes under `/api/v1/communities/{communityId}` need a signed-in user with the 
 | Charging a retired home: `HOME_RETIRED` | 409 |
 | The same check number and amount is on the home's ledger: `CHECK_RECORDED` | 409 |
 | An online payment, an undo, or an entry already undone: `CANT_UNDO` | 409 |
-| The `id` was already used for something else: `ENTRY_ID_USED` | 409 |
+| The `id` was already used for a different entry, so an earlier try was added: `ENTRY_ID_USED` | 409 |
 | A field is wrong: `VALIDATION_ERROR` with `errors[].field` and `.message` | 422 |
 | Too many writes: `RATE_LIMITED` | 429 |
 

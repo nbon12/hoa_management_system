@@ -31,7 +31,8 @@ public sealed class EntryService(
     {
         var e = EntryRules.Clean(input);
         Refuse(EntryRules.Check(e));
-        return WriteAsync(user, communityId, homeId, e.Id, "Charge", w =>
+        return WriteAsync(user, communityId, homeId, e.Id, "Charge",
+            was => was.EntryType == LedgerEntryType.Adjustment && was.ChargeAmount == e.Amount && was.Description == e.Description && was.Reason == e.Reason, w =>
         {
             if (w.Home.Status == PropertyStatuses.Retired)
                 throw CompanyErrors.HomeRetired("This home was retired, so it can't be charged.");
@@ -43,7 +44,8 @@ public sealed class EntryService(
     {
         var e = EntryRules.Clean(input);
         Refuse(EntryRules.Check(e));
-        return WriteAsync(user, communityId, homeId, e.Id, "Credit", _ => Task.FromResult(
+        return WriteAsync(user, communityId, homeId, e.Id, "Credit",
+            was => was.EntryType == LedgerEntryType.Credit && was.PaymentAmount == e.Amount && was.Description == e.Description && was.Reason == e.Reason, _ => Task.FromResult(
             new LedgerEntry { EntryType = LedgerEntryType.Credit, Description = e.Description!, Reason = e.Reason, PaymentAmount = e.Amount!.Value }), ct);
     }
 
@@ -51,7 +53,8 @@ public sealed class EntryService(
     {
         var e = EntryRules.Clean(input);
         Refuse(EntryRules.Check(e, (await db.CommunityZoneAsync(communityId, ct)).DateAt(clock.GetUtcNow())));
-        return await WriteAsync(user, communityId, homeId, e.Id, "Check", async w =>
+        return await WriteAsync(user, communityId, homeId, e.Id, "Check",
+            was => was.PaymentAmount == e.Amount && was.Description == CheckDescription(e), async w =>
         {
             if (await db.LedgerEntries.AnyAsync(x => x.PropertyId == w.Home.Id && x.EntryType == LedgerEntryType.Payment && x.TransactionId == null
                     && x.DocumentNumber == e.CheckNumber && x.PaymentAmount == e.Amount && !db.LedgerEntries.Any(u => u.UndoesEntryId == x.Id), ct))
@@ -61,17 +64,20 @@ public sealed class EntryService(
             return new LedgerEntry
             {
                 EntryType = LedgerEntryType.Payment, DocumentNumber = e.CheckNumber, PaymentAmount = e.Amount!.Value, Reason = CheckReason,
-                Description = $"Check {e.CheckNumber}, received {EntryRules.ReceivedOn(e)!.Value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}",
+                Description = CheckDescription(e),
             };
         }, ct);
     }
+
+    private static string CheckDescription(CheckEntry e) =>
+        $"Check {e.CheckNumber}, received {EntryRules.ReceivedOn(e)!.Value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}";
 
     /// <summary>Adds the same amount in the other direction, linked to the entry it undoes (FR-011).</summary>
     public Task<EntryResult> UndoAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, Guid entryId, UndoEntry input, CancellationToken ct)
     {
         var e = EntryRules.Clean(input);
         Refuse(EntryRules.Check(e));
-        return WriteAsync(user, communityId, homeId, e.Id, "Undo", async w =>
+        return WriteAsync(user, communityId, homeId, e.Id, "Undo", was => was.UndoesEntryId == entryId, async w =>
         {
             var wrong = await db.LedgerEntries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == entryId && x.PropertyId == w.Home.Id, ct)
                         ?? throw CompanyErrors.Forbidden();
@@ -90,7 +96,8 @@ public sealed class EntryService(
         }, ct);
     }
 
-    private Task<EntryResult> WriteAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, Guid id, string kind, Func<Write, Task<LedgerEntry>> make, CancellationToken ct) =>
+    private Task<EntryResult> WriteAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, Guid id, string kind,
+        Func<LedgerEntry, bool> isSame, Func<Write, Task<LedgerEntry>> make, CancellationToken ct) =>
         CommunityLocks.RunAsync(db, communityId, async () =>
         {
             // A revoke or an archive that committed while this request waited for the lock wins.
@@ -101,12 +108,13 @@ public sealed class EntryService(
             await ledger.LockAsync(homeId, ct);
 
             var actor = HomeService.Actor(user);
-            // Sent again: because the button was pressed twice, or the answer was lost. The id is the app's own, so
-            // one that belongs to another home or person is a mistake, and says nothing about that entry.
+            // Sent again: because the button was pressed twice, or the answer was lost. If the person changed it in
+            // between, the first one stands, and they must look before they add another.
             if (await db.LedgerEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct) is { } recorded)
-                return recorded.PropertyId == homeId && recorded.EnteredByUserId == actor
+                return recorded.PropertyId == homeId && recorded.EnteredByUserId == actor && isSame(recorded)
                     ? new EntryResult(id, await ledger.GetCurrentBalanceAsync(homeId, ct))
-                    : throw new DomainException("ENTRY_ID_USED", "This couldn't be added. Reload the page and try again.", StatusCodes.Status409Conflict);
+                    : throw new DomainException("ENTRY_ID_USED", "An earlier try was already added. Close this, and check the ledger before you add another.",
+                        StatusCodes.Status409Conflict);
 
             var now = clock.GetUtcNow();
             var today = (await db.CommunityZoneAsync(communityId, ct)).DateAt(now);

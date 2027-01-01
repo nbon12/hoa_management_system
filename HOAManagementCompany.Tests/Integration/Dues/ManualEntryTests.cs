@@ -188,6 +188,19 @@ public class ManualEntryTests(TestDatabaseFixture fixture) : DuesTestBase(fixtur
         Assert.Single(await LedgerAsync(home));
     }
 
+    // The answer was lost, and the person corrected the amount before trying again.
+    [Fact]
+    public async Task AChangedEntryWithTheSameId_IsRefused_SoNobodyThinksItWasChanged()
+    {
+        var (s, home) = await HomeAsync();
+        var id = Guid.NewGuid();
+        await AddedAsync(await PostAsync(s.Manager, s.CommunityId, home, "charges", Amount(75m, id: id)));
+
+        foreach (var (path, body) in new[] { ("charges", Amount(57m, id: id)), ("charges", Amount(75m, "Another key", id: id)), ("credits", Amount(75m, id: id)), ("checks", Check(75m, id: id)) })
+            await RefusedAsync(await PostAsync(s.Manager, s.CommunityId, home, path, body), HttpStatusCode.Conflict, "ENTRY_ID_USED");
+        Assert.Equal(75m, Assert.Single(await LedgerAsync(home)).ChargeAmount);
+    }
+
     [Fact]
     public async Task AnIdFromAnotherHome_IsRefused_AndSaysNothingAboutIt()
     {
