@@ -132,6 +132,25 @@ public class PasswordChangeTests(TestDatabaseFixture fixture) : AccountRecoveryT
         await AssertSignedInAsync(somebodyElse);
     }
 
+    // A tab whose access token has ended can still sign out for good.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SigningOut_WithoutAWorkingAccessToken_EndsTheSessionOfItsCookie(bool withCookie)
+    {
+        var user = await NewAccountAsync();
+        var browser = await SignInAsync(user);
+        var other = await SignInAsync(user);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout");
+        request.Headers.Add("Authorization", "Bearer ended");
+        if (withCookie) request.Headers.Add("Cookie", browser.Cookie);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.SendAsync(request)).StatusCode);
+
+        Assert.Equal(withCookie ? HttpStatusCode.Unauthorized : HttpStatusCode.OK, (await RenewAsync(browser)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await RenewAsync(other)).StatusCode);
+    }
+
     // US3-AS3, and the US3 Independent Test
     [Theory]
     [InlineData("change")]

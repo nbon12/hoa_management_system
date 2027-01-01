@@ -124,6 +124,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
             e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.Property(x => x.EmailHash).HasMaxLength(64);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

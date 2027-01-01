@@ -15,7 +15,7 @@ namespace HOAManagementCompany.Features.Board;
 //      identical to a nonexistent community.
 //   2. Apply the status: Onboarding and Active are Allowed; Archived is Archived, except that a
 //      Company Administrator still reads the settings sections and may restore and end memberships.
-// The Company Administrator grant never confers ViewAssociationData or the 027 architectural
+// The Company Administrator grant never confers ViewAssociationData, ManageCharges or the 027 architectural
 // application capabilities (030 FR-003). Company-level capabilities (FR-004 b and c) come from the
 // grant or, for adding a community and reading the defaults, an effective manager membership.
 // 95%-coverage-critical.
@@ -149,6 +149,7 @@ public class CommunityScopeResolver(ApplicationDbContext db) : ICommunityScopeRe
             or CommunityCapability.ManageHomes
             or CommunityCapability.ManageViolations
             or CommunityCapability.ManageDues
+            or CommunityCapability.ManageCharges
             or CommunityCapability.ManageArcSettings
             or CommunityCapability.ViewCommunitySettings =>
             role is CommunityRole.CommunityManager,

@@ -133,6 +133,15 @@ public class AuthService(
         logger.LogInformation("User logged out: {UserId}", userId);
     }
 
+    /// <summary>042: ends the one session a refresh token belongs to.</summary>
+    public async Task EndSessionAsync(string rawToken, CancellationToken ct = default)
+    {
+        var hash = HashToken(rawToken);
+        await db.RefreshTokens
+            .Where(t => t.TokenHash == hash && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow), ct);
+    }
+
     public async Task<AuthResult> RefreshAsync(string rawToken, CancellationToken ct = default)
     {
         var hash = HashToken(rawToken);

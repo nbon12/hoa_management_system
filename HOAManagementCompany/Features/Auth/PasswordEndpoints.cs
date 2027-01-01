@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using FastEndpoints;
 using FluentValidation;
 using HOAManagementCompany.Features.Auth.Models;
@@ -25,10 +24,8 @@ public sealed record PasswordResetRequest(string Token, string NewPassword);
 public sealed record PasswordChangeRequest(string CurrentPassword, string NewPassword);
 
 /// <summary>POST /account/password-reset/request — the same answer, after the same time, for every address.</summary>
-public class PasswordLinkRequestEndpoint(PasswordService passwords) : Endpoint<PasswordLinkRequest, PasswordLinkResponse>
+public class PasswordLinkRequestEndpoint(PasswordService passwords, PasswordTiming timing) : Endpoint<PasswordLinkRequest, PasswordLinkResponse>
 {
-    private static readonly TimeSpan AnswerAfter = TimeSpan.FromSeconds(1);
-
     public override void Configure()
     {
         Post("/account/password-reset/request");
@@ -39,25 +36,10 @@ public class PasswordLinkRequestEndpoint(PasswordService passwords) : Endpoint<P
     public override async Task HandleAsync(PasswordLinkRequest req, CancellationToken ct)
     {
         BoardHttp.NoStore(HttpContext);
-        // FR-002: the person is answered at a fixed time, even while the email is still being sent, so
-        // the time says nothing about the account. The request itself ends when the work is done.
-        var work = passwords.RequestLinkAsync(req.Email);
-        try
-        {
-            await Task.Delay(AnswerAfter, ct);
-            // With its length declared, the answer is whole as soon as it is written.
-            var answer = JsonSerializer.SerializeToUtf8Bytes(new PasswordLinkResponse("if_eligible_a_link_was_sent"), JsonSerializerOptions.Web);
-            HttpContext.MarkResponseStart();
-            HttpContext.Response.StatusCode = StatusCodes.Status202Accepted;
-            HttpContext.Response.ContentType = "application/json";
-            HttpContext.Response.ContentLength = answer.Length;
-            await HttpContext.Response.Body.WriteAsync(answer, ct);
-            await HttpContext.Response.CompleteAsync();
-        }
-        finally
-        {
-            await work;
-        }
+        // FR-002: always answered at the same time, which is later than the work can last. Nothing is left
+        // for after the answer, when Cloud Run takes the processor away.
+        await Task.WhenAll(passwords.RequestLinkAsync(req.Email), Task.Delay(timing.AnswerAfter, CancellationToken.None));
+        await SendAsync(new PasswordLinkResponse("if_eligible_a_link_was_sent"), StatusCodes.Status202Accepted, ct);
     }
 }
 

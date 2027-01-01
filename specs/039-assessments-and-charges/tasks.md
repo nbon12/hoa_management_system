@@ -27,9 +27,9 @@
 
 ## Slice 4: balances API (US3, US4)
 
-- [ ] T015 Balances list and a home's ledger (FR-008)
-- [ ] T016 `ManageCharges`; charge, credit, check and undo (FR-009 to FR-014)
-- [ ] T017 Integration tests for US3 and US4
+- [x] T015 Balances list and a home's ledger (FR-008)
+- [x] T016 `ManageCharges`; charge, credit, check and undo (FR-009 to FR-014)
+- [x] T017 Integration tests for US3 and US4
 
 ## Slice 5: balances screens (US3, US4)
 
@@ -40,7 +40,7 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration/Dues/PostDuesTests.cs`, and `Schedule` is `HOAManagementCompany.Tests/Unit/Payments/DuesScheduleTests.cs`. `Fees` is `HOAManagementCompany.Tests/Integration/Dues/LateFeeTests.cs`, and `Rule` is `neko-hoa/src/app/features/community-settings/dues/dues-section.component.spec.ts`.
+Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration/Dues/PostDuesTests.cs`, and `Schedule` is `HOAManagementCompany.Tests/Unit/Payments/DuesScheduleTests.cs`. `Fees` is `HOAManagementCompany.Tests/Integration/Dues/LateFeeTests.cs`, `Balances` is `HOAManagementCompany.Tests/Integration/Dues/BalancesTests.cs`, `Entries` is `HOAManagementCompany.Tests/Integration/Dues/ManualEntryTests.cs`, and `Rule` is `neko-hoa/src/app/features/community-settings/dues/dues-section.component.spec.ts`.
 
 | Scenario | Test |
 |---|---|
@@ -67,6 +67,24 @@ Filled in as each slice lands. `Dues` is `HOAManagementCompany.Tests/Integration
 | US2-AS9 | `Fees.OnlyManagersAndTheCompanysAdministrators_MayReadOrChangeTheRule`; `Rule` |
 | US2-AS10 | `Fees.ARetiredHome_GetsNoFee` |
 | FR-015, late fee | `Fees.AnAutopayNotice_IncludesTheLateFeeChargedBeforeTheDraft` |
+| US3-AS1 | `Balances.Balances_ShowsWhoOwes_HighestFirst_WithSinceWhen` and `Balances.AnUndonePayment_DoesntCount` |
+| US3-AS2 | `Balances.Balances_FiltersSearchesSortsAndPages` and `Balances.TwoThousandHomes_OpenInUnderTwoSeconds_25AtATime` |
+| US3-AS3 | `Balances.Balances_ShowsWhoOwes_HighestFirst_WithSinceWhen` |
+| US3-AS4, SC-005 | `Balances.ALedger_ShowsEveryEntry_NewestFirst_AndWhoMadeIt` |
+| US3-AS5 | `Balances.OthersAreRefused_AndSoIsAnotherCommunitysHome` and `Balances.TheBoardAndAccountants_CanLook_ButNotChange` |
+| US4-AS1, US4-AS2 | `Entries.ACharge_RecordsWhoAndWhy_AndTheResidentSeesAndPaysIt` |
+| US4-AS3 | `Entries.ACredit_LowersTheBalance_AndMayPutTheHomeInCredit` |
+| US4-AS4, US4-AS7 | `Entries.ACheck_IsRecordedOnce_UnlessTheFirstWasUndone` |
+| US4-AS5 | `Entries.AWrongEntry_IsRefusedAtItsField_AndNothingIsAdded` |
+| US4-AS6 | `Entries.TheSameEntrySentTwice_IsAddedOnce` |
+| US4-AS8 | `Entries.UndoingAnEntry_AddsItsOpposite_AndLeavesItAsItWas` |
+| US4-AS9 | `Entries.OnlinePayments_Undos_AndUndoneEntries_CantBeUndone` and `Entries.TwoPeopleUndoingTheSameEntry_UndoItOnce` |
+| US4-AS10 | `Entries.ARetiredHome_CantBeCharged_ButTakesCreditsChecksAndUndos` |
+| US4-AS11 | `Entries.OnlyTheCommunitysManagers_MayAddOrUndo` and `Balances.TheBoardAndAccountants_CanLook_ButNotChange` |
+| US4-AS12 | `ArchivedCommunityWritesTheoryTests`, the "ledger" rows |
+| FR-010 | `Entries.WhoMadeAnEntry_IsKept_WhenTheAccountIsDeleted` |
+| SC-001 | `Entries.AHomeAddedInTheApp_IsCharged_IsInBalances_AndIsPaidToZero` |
+| SC-004 | `Balances.TwoThousandHomes_OpenInUnderTwoSeconds_25AtATime` |
 | Edge cases, late fee | `Fees.UndoneDues_GetNoFee_AndAnUndoneFee_IsntChargedAgain` |
 | FR-004 | `SchedulerJobsTests`, "payments_post_dues" and `Dues_ArePostedBeforeTheDaysFirstDraftRun` |
 | FR-012, edge cases | `Schedule` |

@@ -63,6 +63,12 @@ internal static class CompanyLog
         PendingEvents.Write(() => logger.LogInformation(
             "LateFeeRuleChange: Actor={ActorId} Community={CommunityId} Change={Change} At={UtcNow:o}", actorId, communityId, change, at));
 
+    // 039: never the amount, description or reason.
+    public static void LedgerEntryAdded(ILogger logger, string actorId, Guid communityId, Guid homeId, Guid entryId, string kind, DateTimeOffset at) =>
+        PendingEvents.Write(() => logger.LogInformation(
+            "LedgerEntryAdded: Actor={ActorId} Community={CommunityId} Property={PropertyId} Entry={EntryId} Kind={Kind} At={UtcNow:o}",
+            actorId, communityId, homeId, entryId, kind, at));
+
     public static void HomesImported(ILogger logger, string actorId, Guid communityId, int count, DateTimeOffset at) =>
         PendingEvents.Write(() => logger.LogInformation(
             "HomesImported: Actor={ActorId} Community={CommunityId} Count={Count} At={UtcNow:o}", actorId, communityId, count, at));

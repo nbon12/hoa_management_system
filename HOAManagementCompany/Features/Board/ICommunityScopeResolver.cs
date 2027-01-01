@@ -76,7 +76,11 @@ public enum CommunityCapability
 
     // 039: the Dues and late fees section — the community's late fee rule (community managers and
     // Company Administrators).
-    ManageDues
+    ManageDues,
+
+    // 039: add a charge, credit or check to a home's ledger, and undo an entry (community managers only).
+    // Reading balances and ledgers needs ViewAssociationData.
+    ManageCharges
 }
 
 // 030 R2: company-level capabilities, decided from the Company Administrator grant and, for the

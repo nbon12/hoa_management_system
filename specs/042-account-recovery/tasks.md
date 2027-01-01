@@ -37,7 +37,7 @@ Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integratio
 | Scenario | Test |
 |---|---|
 | US1-AS2 | `Reset.ALink_IsEmailedOnce_InAnyLetterCase_AndWorksForOneHour` |
-| US1-AS3 | `Reset.AKnownAndAnUnknownEmail_GetTheSameAnswer_AfterTheSameTime`, also with a slow and a failing mail service |
+| US1-AS3 | `PasswordLinkAnswerTests.AKnownAndAnUnknownEmail_GetTheSameAnswer_AfterTheSameTime` in the file of `Reset`, also with a slow and a failing mail service |
 | US1-AS4 | `Reset.SomethingThatIsntAnEmail_IsNamedAtTheField_AndNothingIsSent` |
 | US1-AS5 | `Reset.AWorkingLink_NamesTheAccount_ReplacesThePassword_AndTellsTheAccount` |
 | US1-AS6 | `Reset.AUsedLink_IsRefused_AndChangesNothing` |

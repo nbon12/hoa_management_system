@@ -9,6 +9,8 @@ using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Tests.Fixtures;
 using HOAManagementCompany.Tests.Integration.AiConnections;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Auth;
@@ -21,6 +23,16 @@ public abstract class AccountRecoveryTestBase(TestDatabaseFixture fixture) : AiC
     protected const string Checks = "/api/v1/account/password-reset/check";
     protected const string Resets = "/api/v1/account/password-reset";
     protected const string Changes = "/api/v1/account/password";
+
+    /// <summary>Answers a request for a link as soon as the work is done, so that tests don't wait.</summary>
+    protected virtual PasswordTiming Timing => PasswordTiming.Default with { AnswerAfter = TimeSpan.Zero };
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
+        base.ConfigureTestServices(services);
+        services.RemoveAll<PasswordTiming>();
+        services.AddSingleton(Timing);
+    }
 
     /// <summary>One signed-in browser: its access token and its refresh cookie.</summary>
     protected sealed record Browser(HttpClient Http, string Cookie);
@@ -72,13 +84,12 @@ public abstract class AccountRecoveryTestBase(TestDatabaseFixture fixture) : AiC
 
     protected static string TokenIn(AlertMessage mail) => Regex.Match(mail.Body, @"/reset-password#t=(\S+)").Groups[1].Value;
 
-    /// <summary>Asks for a link, and waits for the email: the answer comes at a fixed time, not when it was sent.</summary>
+    /// <summary>Asks for a link and takes it from the one email that brings.</summary>
     protected async Task<string> NewLinkAsync(string userId, string? typed = null)
     {
         var before = MailTo(EmailOf(userId)).Count;
         var res = await Client.PostAsJsonAsync(Requests, new { email = typed ?? EmailOf(userId) });
         Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
-        for (var i = 0; i < 100 && MailTo(EmailOf(userId)).Count == before; i++) await Task.Delay(100);
         return TokenIn(Assert.Single(MailTo(EmailOf(userId)).Skip(before)));
     }
 
