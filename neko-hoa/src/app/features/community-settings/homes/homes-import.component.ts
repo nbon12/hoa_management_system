@@ -93,7 +93,7 @@ export class HomesImportComponent {
     this.step.set('saving');
     try {
       const { added } = await this.homes.importFile(communityId, this.file);
-      this.toasts.show(added === 1 ? '1 home was added.' : `${added} homes were added.`);
+      this.toasts.show(`${added === 1 ? '1 home was' : `${added} homes were`} added. Next, invite the owners.`);
       if (!this.gone) void this.router.navigate(this.list());
     } catch (err) {
       const found = (err as { error?: { check?: ImportCheck } | null } | null)?.error?.check;

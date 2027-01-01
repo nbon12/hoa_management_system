@@ -29,12 +29,13 @@ export function homesPage(items: Home[] = HOMES, over: Partial<HomesPage> = {}):
 export const NO_HOMES = homesPage([], { total: 0, counts: { current: 0, noResident: 0, invited: 0, retired: 0 } });
 
 export function homeDetail(of: Home = HOMES[2], over: Partial<HomeDetail> = {}): HomeDetail {
-  return { home: of, canWrite: true, balance: 20, autopay: false, openInvitations: 0, ...over };
+  return { home: of, canWrite: true, balance: 20, autopay: false, openInvitations: 0, sendsNow: true, ...over };
 }
 
 export function homesServiceStub(over: Partial<Record<keyof HomesService, unknown>> = {}): Provider {
   const ok = <T>(value: T) => () => Promise.resolve(value);
-  return { provide: HomesService, useValue: { list: ok(homesPage()), get: ok(homeDetail()), add: ok(HOMES[3]), edit: ok(HOMES[2]), checkFile: ok(CHECKED), importFile: ok({ added: 142 }), ...over } };
+  return { provide: HomesService, useValue: { list: ok(homesPage()), get: ok(homeDetail()), add: ok(HOMES[3]), edit: ok(HOMES[2]), checkFile: ok(CHECKED), importFile: ok({ added: 142 }),
+    ownerInvitations: ok({ ready: 7, noEmail: 2, sendsNow: true }), inviteOwners: ok({ invited: 7, leftOut: [], next: null }), ...over } };
 }
 
 export const CHECKED: ImportCheck = {

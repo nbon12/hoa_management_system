@@ -1,5 +1,8 @@
+import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
+import { CommunitySettingsService } from '../../../core/services/community-settings.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { HomesPage, HomesService } from '../../../core/services/homes.service';
 import { SEARCH_PAUSE_MS } from '../../../shared/patterns/list-table.component';
 import { SAKURA, contextFor, refused } from '../../../../storybook/company-fixtures';
@@ -9,13 +12,16 @@ import { HomesSectionComponent } from './homes-section.component';
 
 describe('HomesSectionComponent (038 US1)', () => {
   let svc: jasmine.SpyObj<HomesService>;
+  let settings: jasmine.SpyObj<CommunitySettingsService>;
+  afterEach(() => TestBed.inject(ToastService).clear());
 
   async function open(result: HomesPage | Error | object, mode: SettingsMode = 'company') {
-    svc = jasmine.createSpyObj<HomesService>('HomesService', ['list']);
+    svc = jasmine.createSpyObj<HomesService>('HomesService', ['list', 'ownerInvitations']);
+    settings = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['inviteResident']);
     if ('items' in result) svc.list.and.resolveTo(result as HomesPage);
     else svc.list.and.rejectWith(result);
     const r = await render(HomesSectionComponent, {
-      providers: [provideRouter([]), { provide: HomesService, useValue: svc }, { provide: CommunitySettingsContext, useValue: contextFor(SAKURA, mode) }],
+      providers: [provideRouter([]), { provide: HomesService, useValue: svc }, { provide: CommunitySettingsService, useValue: settings }, { provide: CommunitySettingsContext, useValue: contextFor(SAKURA, mode) }],
     });
     await settle(r);
     return r;
@@ -88,6 +94,40 @@ describe('HomesSectionComponent (038 US1)', () => {
     expect(screen.getByRole('link', { name: '12 Lantern Way' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Add a home' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Import homes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Invite (owner|again)/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
+  });
+
+  it('US3-AS5, US3-AS6: offers each home its next step, and refreshes once its owner is invited', async () => {
+    const r = await open(homesPage());
+    const step = (address: string) => within(rowOf(address)).getAllByRole('cell').at(-1)!.textContent!.replace('Actions', '').trim();
+    expect(['12 Lantern Way', '14 Lantern Way', '16 Lantern Way', '18 Lantern Way', '22 Lantern Way'].map(step)).toEqual(['', '', 'Invite owner', 'Add email', 'Invite again']);
+    expect(screen.getByRole('link', { name: 'Add email, 18 Lantern Way' }).getAttribute('href')).toBe('/app/company/communities/c-sh/settings/homes/h18?field=ownerEmail');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite again, 22 Lantern Way' }));
+    r.fixture.detectChanges();
+    settings.inviteResident.and.resolveTo({ invitationId: 'i', state: 'Pending', expiresAt: null });
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Invite the owner of 22 Lantern Way?' })).getByRole('button', { name: 'Invite owner' }));
+    await settle(r);
+
+    expect(settings.inviteResident).toHaveBeenCalledOnceWith('c-sh', 'h22', 'grace@example.com');
+    expect(TestBed.inject(ToastService).toasts().map(t => t.message)).toEqual(['Grace Adeyemi was invited.']);
+    expect(svc.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('US3-AS2: "Invite owners" asks who would be invited', async () => {
+    const r = await open(homesPage());
+    svc.ownerInvitations.and.resolveTo({ ready: 7, noEmail: 2, sendsNow: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Invite owners' }));
+    await settle(r);
+    expect(svc.ownerInvitations).toHaveBeenCalledOnceWith('c-sh');
+    expect(screen.getByRole('dialog', { name: 'Invite 7 owners?' })).toBeTruthy();
+  });
+
+  it('offers no invitations when every home has a resident', async () => {
+    await open(homesPage(HOMES.slice(0, 1), { counts: { current: 1, noResident: 0, invited: 0, retired: 0 } }));
+    expect(screen.queryByRole('button', { name: 'Invite owners' })).toBeNull();
   });
 
   it('marks a retired home, whatever its access', async () => {

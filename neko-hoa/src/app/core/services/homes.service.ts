@@ -47,6 +47,28 @@ export interface HomeDetail {
   balance: number | null;
   autopay: boolean;
   openInvitations: number;
+  /** False until the community is Active: an invitation then waits. */
+  sendsNow: boolean;
+}
+
+/** Who "Invite owners" would reach. */
+export interface OwnerInvitationsPreview {
+  ready: number;
+  noEmail: number;
+  sendsNow: boolean;
+}
+
+export interface OwnerLeftOut {
+  homeId: string;
+  address: string;
+  reason: string;
+}
+
+export interface OwnerInvitationsResult {
+  invited: number;
+  leftOut: OwnerLeftOut[];
+  /** Send it as `after` for the next homes. Null at the end. */
+  next: string | null;
 }
 
 /** In an edit, a field left out isn't changed, and "" clears an optional one. */
@@ -86,6 +108,15 @@ export class HomesService {
 
   edit(communityId: string, homeId: string, fields: HomeFields): Promise<Home> {
     return firstValueFrom(this.http.patch<Home>(this.url(communityId, `/${encodeURIComponent(homeId)}`), fields));
+  }
+
+  ownerInvitations(communityId: string): Promise<OwnerInvitationsPreview> {
+    return firstValueFrom(this.http.get<OwnerInvitationsPreview>(this.url(communityId, '/owner-invitations')));
+  }
+
+  /** Invites the owners of up to 50 homes. */
+  inviteOwners(communityId: string, after: string | null): Promise<OwnerInvitationsResult> {
+    return firstValueFrom(this.http.post<OwnerInvitationsResult>(this.url(communityId, '/owner-invitations'), { after }));
   }
 
   /** What the file would add, or what is wrong with it. Saves nothing. */

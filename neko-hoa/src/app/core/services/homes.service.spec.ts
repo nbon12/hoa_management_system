@@ -45,6 +45,17 @@ describe('HomesService (038)', () => {
     await edited;
   });
 
+  it('asks who would be invited, and invites the next batch', async () => {
+    const preview = svc.ownerInvitations('c/1');
+    http.expectOne({ method: 'GET', url: `${url}/owner-invitations` }).flush({ ready: 1, noEmail: 0, sendsNow: true });
+    expect((await preview).ready).toBe(1);
+    const batch = svc.inviteOwners('c/1', 'h50');
+    const req = http.expectOne({ method: 'POST', url: `${url}/owner-invitations` });
+    expect(req.request.body).toEqual({ after: 'h50' });
+    req.flush({ invited: 1, leftOut: [], next: null });
+    expect((await batch).invited).toBe(1);
+  });
+
   it('sends a file to be checked, and to be saved', async () => {
     const file = new File(['Address'], 'homes.csv');
     for (const [send, path, answer] of [[() => svc.checkFile('c/1', file), '/import/check', {}], [() => svc.importFile('c/1', file), '/import', { added: 2 }]] as const) {

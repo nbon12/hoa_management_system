@@ -195,7 +195,7 @@ export interface CompanyAdministrator {
 
 export type InvitationState = 'Scheduled' | 'Pending' | 'Accepted' | 'Revoked';
 export type InvitationEffectiveState = InvitationState | 'Expired';
-export type InvitationRevokeReason = 'Manual' | 'CommunityArchived' | 'SenderLostAuthority' | 'Superseded';
+export type InvitationRevokeReason = 'Manual' | 'CommunityArchived' | 'SenderLostAuthority' | 'Superseded' | 'OwnerEmailChanged';
 
 export interface CompanyInvitation {
   id: string;

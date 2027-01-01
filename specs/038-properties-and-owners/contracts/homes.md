@@ -18,7 +18,7 @@ All routes start with `/api/v1/communities/{communityId}`. They need a signed-in
 | Route | Body and query | Answer |
 |---|---|---|
 | `GET /homes` | `search` (100 characters), `filter` = `current` (default), `noResident`, `invited`, `retired`; `sort` = `address` (default) or `owner`; `dir` = `asc` or `desc`; `limit` (default 25, at most 100), `offset` | `{ items: Home[], total, limit, offset, counts: { current, noResident, invited, retired }, canWrite }` |
-| `GET /homes/{homeId}` | | `{ home: Home, canWrite, balance, autopay, openInvitations }`. `balance` is null unless the caller may see association financial data |
+| `GET /homes/{homeId}` | | `{ home: Home, canWrite, balance, autopay, openInvitations, sendsNow }`. `sendsNow` is false until the community is Active. `balance` is null unless the caller may see association financial data |
 | `POST /homes` | `address`, `city`, `state`, `zip`, `ownerName`, `secondOwner?`, `ownerEmail?`, `monthlyDues`, `dueDay` | 201 `Home`. 409 `HOME_EXISTS` |
 | `PATCH /homes/{homeId}` | any of the same fields; a field left out or null is unchanged, and `""` clears an optional one | 200 `Home`. 409 `HOME_EXISTS` |
 | `POST /homes/{homeId}/retire` | | 200 `Home`. Repeating it changes nothing |

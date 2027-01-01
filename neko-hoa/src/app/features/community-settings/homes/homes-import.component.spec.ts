@@ -53,7 +53,7 @@ describe('HomesImportComponent (038 US2)', () => {
     await press(r, 'Add 142 homes');
 
     expect(svc.importFile).toHaveBeenCalledOnceWith('c-sh', FILE);
-    expect(TestBed.inject(ToastService).toasts().map(t => t.message)).toEqual(['142 homes were added.']);
+    expect(TestBed.inject(ToastService).toasts().map(t => t.message)).toEqual(['142 homes were added. Next, invite the owners.']);
     expect(navigate).toHaveBeenCalledWith(['/app/company/communities', 'c-sh', 'settings', 'homes']);
   });
 
@@ -74,7 +74,7 @@ describe('HomesImportComponent (038 US2)', () => {
     svc.importFile.and.resolveTo({ added: 1 });
     await choose(r);
     await press(r, 'Add 142 homes');
-    expect(TestBed.inject(ToastService).toasts()[0].message).toBe('1 home was added.');
+    expect(TestBed.inject(ToastService).toasts()[0].message).toBe('1 home was added. Next, invite the owners.');
   });
 
   it('US2-AS3: lists the rows to fix, with no way to save', async () => {

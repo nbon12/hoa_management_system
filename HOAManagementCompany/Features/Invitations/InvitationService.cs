@@ -94,9 +94,11 @@ public sealed class InvitationService(
     /// FR-024b), emails it. The caller has already authorized <paramref name="senderUserId"/>; a
     /// null sender is the setup step. An open invitation for the same target refuses with
     /// <c>INVITATION_PENDING</c>, unless it has expired, in which case it is revoked as
-    /// <c>Superseded</c> first.
+    /// <c>Superseded</c> first. <paramref name="confirm"/> runs under the lock and throws to stop an
+    /// invitation whose reason went away while the request waited.
     /// </summary>
-    public async Task<Invitation> CreateAsync(NewInvitation request, string? senderUserId, CancellationToken ct)
+    public async Task<Invitation> CreateAsync(NewInvitation request, string? senderUserId, CancellationToken ct,
+        Func<Task>? confirm = null)
     {
         var handler = HandlerFor(request.Kind);
         var sends = new List<PendingSend>();
@@ -121,6 +123,8 @@ public sealed class InvitationService(
                 CreatedAt = now,
             };
             await EnsureActorMayAsync(senderUserId, invitation, ct);
+            if (confirm is not null)
+                await confirm();
             await handler.ValidateCreateAsync(invitation, ct);
 
             if (await OpenForTargetAsync(invitation, ct) is { } open)
@@ -263,6 +267,29 @@ public sealed class InvitationService(
         foreach (var invitation in open)
             await MarkRevokedAsync(invitation, now, revokedBy: null, InvitationRevokeReason.CommunityArchived, actorUserId, cause: "CommunityArchived", ct);
         return open;
+    }
+
+    /// <summary>
+    /// Inside the caller's community lock and transaction: revokes a home's open residency
+    /// invitations, all of them or only those sent to <paramref name="email"/> (038 FR-009a, FR-010).
+    /// The caller saves.
+    /// </summary>
+    public async Task<int> RevokeForHomeAsync(Guid propertyId, string? email, InvitationRevokeReason reason, string actorUserId,
+        CancellationToken ct)
+    {
+        var open = await db.Invitations
+            .FromSqlInterpolated($"""
+                SELECT * FROM "Invitations"
+                WHERE "PropertyId" = {propertyId} AND "Kind" = 'Residency' AND "State" IN ('Scheduled', 'Pending')
+                FOR UPDATE
+                """)
+            .ToListAsync(ct);
+        if (email is not null)
+            open.RemoveAll(i => i.NormalizedEmail != Invitation.Normalize(email));
+        var now = clock.GetUtcNow();
+        foreach (var invitation in open)
+            await MarkRevokedAsync(invitation, now, actorUserId, reason, actorUserId, cause: reason.ToString(), ct);
+        return open.Count;
     }
 
     /// <summary>

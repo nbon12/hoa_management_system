@@ -7,5 +7,7 @@ public enum InvitationRevokeReason
     CommunityArchived,
     SenderLostAuthority,
     // A new invitation for the same target replaced this expired one (research R6).
-    Superseded
+    Superseded,
+    // 038 FR-009a: a manager changed the owner email it was sent to.
+    OwnerEmailChanged
 }
