@@ -50,6 +50,7 @@ Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration
 | US2-AS10 | `Home.AnAccountant_GetsNothingAboutViolationsOrApplications`; `Page` |
 | US3-AS1 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
 | US3-AS2 | `Home.TheOverview_IsTheCommunitysOwnRecord`, its empty fields; `Page` |
-| US3-AS3, US3-AS4 | `Page` |
+| US3-AS3 | `Page` |
+| US3-AS4 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
 
 Edge cases: shares in `HOAManagementCompany.Tests/Unit/CommunityFiguresTests.cs`, the community's clock in `Home.TodayAndThisMonth_FollowTheCommunitysClock`, and an archived community in US1-AS4's test.
