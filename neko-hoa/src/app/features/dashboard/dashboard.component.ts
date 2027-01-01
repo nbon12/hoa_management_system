@@ -57,8 +57,10 @@ import { DashboardSummary } from '../../core/models';
       </div>
       <div class="card">
         <div class="field-label">Next event</div>
-        <div style="font-weight:600;font-size:13px;">{{ summary()?.nextEvent?.title }}</div>
-        <div class="muted">{{ summary()?.nextEvent?.date | date:'MMM d · EEE' }}</div>
+        @if (summary()?.nextEvent; as next) {
+          <div style="font-weight:600;font-size:13px;">{{ next.title }}</div>
+          <div class="muted">{{ next.date | date:'MMM d · EEE' }}</div>
+        } @else { <div class="muted">Nothing after this week</div> }
       </div>
       <div class="card">
         <div class="field-label">Documents</div>
@@ -103,7 +105,7 @@ import { DashboardSummary } from '../../core/models';
               <span class="pill" style="margin-left:auto;">NEW</span>
             </div>
             <div style="font-weight:600;margin-top:6px;">{{ summary()?.pinnedAnnouncement?.title }}</div>
-            <p class="muted" style="margin:4px 0 0;font-size:12px;">{{ summary()?.pinnedAnnouncement?.body }}</p>
+            <p class="muted" style="margin:4px 0 0;font-size:12px;white-space:pre-line;">{{ summary()?.pinnedAnnouncement?.body }}</p>
           </div>
         }
 
@@ -119,7 +121,7 @@ import { DashboardSummary } from '../../core/models';
                 </span>
                 {{ ev.title }} <span class="muted">· {{ ev.location }}</span>
               </li>
-            }
+            } @empty { <li class="muted">No events this week.</li> }
           </ul>
         </div>
       </div>

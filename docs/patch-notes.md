@@ -25,6 +25,24 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [
 
 ---
 
+## 2027-01-01 · Announcements and events, part 2: the screens, and a resident calendar that works (040) · [#467](https://github.com/nbon12/hoa_management_system/pull/467)
+
+Spec: [040](../specs/040-community-publishing/spec.md), user stories 1 and 2. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436).
+
+**Behavior and contract changes**
+
+- Board menu: **Announcements and events** (`/app/board/posts`) replaces the "Announcements" placeholder.
+- The resident calendar, feed and dashboard show times in the community's time zone. Before, an evening event showed on the next day. The timeline lists every coming month; it was fixed to May to September 2026.
+- The feed and calendar lost controls that did nothing: subscribe, read more, likes and comments. A community with no poll shows no poll card.
+- `CalendarEvent` has `startsAt`, `timeZoneId` and `description`, and `Announcement` has `publishedAt` and `timeZoneId` in place of `date`. `date` on an event is now its day in the community.
+
+**Shared pieces to reuse**
+
+- `dayInZone`, `formatDayAndTimeInZone` and `zoneLabel` in `date-format.ts`.
+- Projecting into `app-list-table`: give each `@if` **one** root element. Angular drops a block with two from its slot without a warning.
+
+---
+
 ## 2027-01-01 · Announcements and events, part 1: API to write, schedule, publish and remove (040) · [#465](https://github.com/nbon12/hoa_management_system/pull/465)
 
 Spec: [040](../specs/040-community-publishing/spec.md), user stories 1 and 2. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436). Contract: [posts.md](../specs/040-community-publishing/contracts/posts.md).

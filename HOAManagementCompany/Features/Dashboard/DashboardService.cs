@@ -41,7 +41,7 @@ public class DashboardService(ApplicationDbContext db, TimeProvider clock)
         var pinnedAnnouncement = await db.Announcements.VisibleToResidents(now)
             .Where(a => a.CommunityId == communityId && a.Pinned)
             .OrderByDescending(a => a.PublishedAt)
-            .Select(a => new AnnouncementSummary(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.AuthorName))
+            .Select(a => new AnnouncementSummary(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.AuthorName, time.ZoneId))
             .FirstOrDefaultAsync(ct);
 
         // Days start at midnight in the community, so tonight's event isn't tomorrow's.

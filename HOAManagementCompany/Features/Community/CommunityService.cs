@@ -25,6 +25,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
         if (req.Pinned.HasValue)
             query = query.Where(a => a.Pinned == req.Pinned.Value);
 
+        var zoneId = (await CommunityTime.ForAsync(db, communityId, ct)).ZoneId;
         var window = PageWindow.Resolve(req.Limit, req.Offset, req.Page, req.PageSize);
         var total = await query.CountAsync(ct);
         var items = await query
@@ -33,7 +34,7 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
             .ThenBy(a => a.Id) // unique tie-breaker: stable windows under limit/offset
             .Skip(window.Offset)
             .Take(window.Limit)
-            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl))
+            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl, zoneId))
             .ToListAsync(ct);
 
         return new AnnouncementListResponse(items, total, window.Page, window.Limit, window.Limit, window.Offset);
@@ -43,7 +44,8 @@ public class CommunityService(ApplicationDbContext db, IDocumentStorage storage,
     {
         var a = await db.Announcements.VisibleToResidents(clock.GetUtcNow()).FirstOrDefaultAsync(a => a.CommunityId == communityId && a.Id == id, ct)
             ?? throw new DomainException("NOT_FOUND", "Announcement not found.", 404);
-        return new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl);
+        var zoneId = (await CommunityTime.ForAsync(db, communityId, ct)).ZoneId;
+        return new AnnouncementDto(a.Id, a.Title, a.Body, a.Category.ToString(), a.PublishedAt!.Value, a.Pinned, a.LikeCount, a.CommentCount, a.AuthorName, a.AuthorRole, a.ImageUrl, zoneId);
     }
 
     public async Task<ViolationListResponse> GetViolationsAsync(Guid propertyId, ViolationListRequest req, CancellationToken ct = default)

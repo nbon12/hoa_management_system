@@ -43,7 +43,7 @@ describe('CommunityService', () => {
       const promise = svc.getAnnouncements('Board' as any);
       const req = http.expectOne(r => r.url.includes('/community/announcements'));
       expect(req.request.params.get('category')).toBe('Board');
-      req.flush({ ...ANNOUNCEMENTS_RESPONSE, items: [ANNOUNCEMENTS_RESPONSE.items[0]] });
+      req.flush({ ...ANNOUNCEMENTS_RESPONSE, items: [ANNOUNCEMENTS_RESPONSE.items[0]], totalCount: 1 });
       await promise;
     });
   });
@@ -135,7 +135,7 @@ describe('CommunityService', () => {
   // 019-C FR-C2: lists ask with the limit/offset contract, never above the 100 maximum.
   describe('list paging', () => {
     const lists: [string, (s: CommunityService) => Promise<unknown>, string][] = [
-      ['/community/announcements', s => s.getAnnouncements(), '50'],
+      ['/community/announcements', s => s.getAnnouncements(), '100'],
       ['/community/violations',    s => s.getViolations(),    '100'],
       ['/community/events',        s => s.getCalendarEvents(), '100'],
       ['/community/documents',     s => s.getDocuments(),     '100'],
@@ -150,6 +150,16 @@ describe('CommunityService', () => {
         await promise;
       });
     }
+  });
+
+  it('040 US2-AS4: puts an event on its community day, and announcements in community time', async () => {
+    const events = svc.getCalendarEvents();
+    http.expectOne(r => r.url.endsWith('/community/events')).flush({ totalCount: 1, items: [{
+      id: 'e1', title: 'Night owls', description: null, eventDate: '2027-02-01T04:30:00Z', location: null, category: 'Social', rsvpEnabled: true, rsvpCount: 0, timeZoneId: 'America/New_York',
+    }] });
+    expect(await events).toEqual([{
+      id: 'e1', title: 'Night owls', description: '', startsAt: '2027-02-01T04:30:00Z', date: '2027-01-31', location: '', category: 'Social', rsvpEnabled: true, timeZoneId: 'America/New_York',
+    }]);
   });
 
   // Review on #102: documents are capped at 100 per call, so the service follows offset to the end.

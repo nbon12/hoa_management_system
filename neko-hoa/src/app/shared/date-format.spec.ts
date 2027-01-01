@@ -1,4 +1,4 @@
-import { formatDateTimeInZone, formatPlainDate, formatTodayUtc, ordinal } from './date-format';
+import { dayInZone, formatDateTimeInZone, formatDayAndTimeInZone, formatPlainDate, formatTodayUtc, ordinal, zoneLabel } from './date-format';
 
 // 030 conventions §7.9: "Oct 14, 2026, 9:15 AM EDT" in the community's time zone; plain dates "Oct 14, 2026".
 describe('date-format (030 conventions §7.9)', () => {
@@ -26,6 +26,18 @@ describe('date-format (030 conventions §7.9)', () => {
 
   it("shows today's UTC date", () => {
     expect(formatTodayUtc(new Date('2026-10-12T14:00:00Z'))).toBe('Oct 12, 2026');
+  });
+
+  it('040: puts an instant on its day in the given zone', () => {
+    expect(dayInZone('2027-02-01T04:30:00Z', 'America/New_York')).toBe('2027-01-31');
+    expect(dayInZone('2027-02-01T04:30:00Z', 'Asia/Tokyo')).toBe('2027-02-01');
+    expect(formatDayAndTimeInZone('2027-02-01T04:30:00Z', 'America/New_York')).toBe('Sun, Jan 31, 11:30 PM EST');
+  });
+
+  it('040: names a zone the way people do', () => {
+    expect(zoneLabel('America/New_York')).toBe('Eastern Time (New York)');
+    expect(zoneLabel('America/Phoenix')).toBe('Mountain Standard Time (Phoenix)');
+    expect(zoneLabel('UTC')).not.toContain('(');
   });
 });
 

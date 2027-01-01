@@ -1,7 +1,10 @@
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { CommunityService } from '../../../core/services/community.service';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CalendarEvent, EventCategory } from '../../../core/models';
+import { CommunityService } from '../../../core/services/community.service';
+import { dayInZone, zoneLabel } from '../../../shared/date-format';
+import { refusalCodeOf } from '../../../shared/refusal-messages';
+import { StatePanelComponent } from '../../../shared/patterns/state-panel.component';
+import { EventItemComponent } from './event-item.component';
 
 const EVENT_COLORS: Record<EventCategory, string> = {
   Board:       'var(--lav-2)',
@@ -10,248 +13,185 @@ const EVENT_COLORS: Record<EventCategory, string> = {
   Maintenance: 'var(--maintenance)',
 };
 
+interface Day { key: string; date: number; isToday: boolean; otherMonth: boolean; events: CalendarEvent[] }
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * The resident's calendar. Every day and hour is the community's (040 FR-008), so an evening event is on the same
+ * day for a resident who is travelling. The timeline lists everything that is still to come (040 US2-AS5).
+ */
 @Component({
   selector: 'app-calendar',
   standalone: true,
-  imports: [DatePipe],
+  imports: [EventItemComponent, StatePanelComponent],
   template: `
     <div class="page-header">
-      <h1 class="page-title">Community <span class="hand">calendar</span></h1>
-      <div class="page-header__actions">
-        <button class="btn btn--ghost" (click)="prevMonth()">‹</button>
-        <b style="min-width:100px;text-align:center;">{{ monthLabel() }}</b>
-        <button class="btn btn--ghost" (click)="nextMonth()">›</button>
-        <span style="border-left:1.5px dashed var(--line);padding-left:8px;margin-left:8px;display:flex;gap:6px;">
-          <button class="tab" [class.tab--active]="view() === 'month'" (click)="view.set('month')">Month</button>
-          <button class="tab" [class.tab--active]="view() === 'timeline'" (click)="view.set('timeline')">Timeline</button>
-        </span>
-        <button class="btn btn--primary">+ Subscribe</button>
-      </div>
-    </div>
-
-    <!-- Category filter pills -->
-    <div class="card card--lav" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <span class="muted">Filter:</span>
-      @for (cat of categories; track cat) {
-        <span class="pill" style="cursor:pointer;"
-              [style.background]="activeCategories().has(cat) ? EVENT_COLORS[cat] : 'var(--paper)'"
-              [style.color]="activeCategories().has(cat) ? 'var(--ink)' : 'var(--ink-mute)'"
-              (click)="toggleCategory(cat)">
-          {{ activeCategories().has(cat) ? '✓' : '○' }} {{ cat }}
-        </span>
-      }
-      <button class="btn btn--ghost" style="margin-left:auto;font-size:11px;">📅 Subscribe (.ics)</button>
-    </div>
-
-    @if (view() === 'month') {
-      <!-- Month grid -->
-      <div class="grid-2" style="grid-template-columns:2fr 1fr;align-items:start;">
-        <div class="card" style="padding:14px;">
-          <!-- Day headers -->
-          <div style="display:grid;grid-template-columns:repeat(7,1fr);font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.08em;border-bottom:1.5px dashed var(--line);padding-bottom:8px;">
-            @for (d of dayHeaders; track d) {
-              <div style="text-align:center;">{{ d }}</div>
-            }
-          </div>
-
-          <!-- Calendar days -->
-          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px;">
-            @for (day of calendarDays(); track day.key) {
-              <div style="aspect-ratio:1.1;padding:6px;border-radius:8px;border:1.5px solid;font-size:11px;display:flex;flex-direction:column;gap:4px;min-height:52px;"
-                   [style.border-color]="day.isToday ? 'var(--ink)' : 'var(--line-soft)'"
-                   [style.background]="day.isToday ? 'var(--pink)' : 'var(--paper)'"
-                   [style.opacity]="day.otherMonth ? 0.4 : 1">
-                <div [style.font-weight]="day.isToday ? 700 : 500">{{ day.date }}</div>
-                @for (ev of day.events; track ev.id) {
-                  <div class="pill" style="font-size:10px;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-                       [style.background]="EVENT_COLORS[ev.category]">
-                    {{ ev.title }}
-                  </div>
-                }
-              </div>
-            }
-          </div>
-
-          <!-- Legend -->
-          <div style="display:flex;gap:14px;margin-top:14px;font-size:11px;color:var(--ink-soft);flex-wrap:wrap;">
-            @for (cat of categories; track cat) {
-              <span>
-                <span style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;"
-                      [style.background]="EVENT_COLORS[cat]"></span>
-                {{ cat }}
-              </span>
-            }
-          </div>
-        </div>
-
-        <!-- Upcoming list -->
-        <div class="card card--lav">
-          <div class="section-title">Upcoming · next 60 days</div>
-          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
-            @for (ev of upcomingEvents(); track ev.id) {
-              <div style="display:flex;gap:10px;padding:8px 10px;border:1.5px dashed var(--line);background:var(--paper);border-radius:10px;">
-                <div style="width:48px;text-align:center;flex-shrink:0;">
-                  <div style="font-size:10px;color:var(--ink-soft);text-transform:uppercase;">{{ ev.date | date:'MMM' }}</div>
-                  <div class="mono" style="font-size:18px;font-weight:600;">{{ ev.date | date:'d' }}</div>
-                </div>
-                <div style="flex:1;">
-                  <div style="font-size:12px;font-weight:500;">{{ ev.title }}</div>
-                  <div class="muted" style="font-size:11px;">{{ ev.location }}</div>
-                </div>
-                <span class="pill" style="align-self:flex-start;font-size:10px;"
-                      [style.background]="EVENT_COLORS[ev.category]">
-                  {{ ev.category }}
-                </span>
-              </div>
-            }
-          </div>
-        </div>
-      </div>
-    }
-
-    @if (view() === 'timeline') {
-      <!-- Timeline view -->
-      <div class="card" style="padding:0;overflow:hidden;">
-        @for (month of timelineMonths(); track month) {
-          <div style="display:grid;grid-template-columns:80px 1fr;border-bottom:1.5px dashed var(--line);">
-            <div style="padding:18px 14px;border-right:1.5px dashed var(--line);background:var(--lav);">
-              <div class="hand" style="font-size:24px;">{{ month }}</div>
-              <div class="muted" style="font-size:11px;">2026</div>
-            </div>
-            <div style="padding:10px 14px;display:flex;flex-direction:column;gap:6px;">
-              @for (ev of eventsForMonth(month); track ev.id) {
-                <div style="display:flex;gap:14px;padding:8px 10px;border-radius:8px;align-items:center;background:var(--paper);border:1.5px solid var(--line-soft);">
-                  <div class="mono" style="font-size:18px;font-weight:600;width:40px;text-align:center;flex-shrink:0;">
-                    {{ ev.date | date:'d' }}
-                  </div>
-                  <div style="width:6px;height:32px;border-radius:3px;flex-shrink:0;"
-                       [style.background]="EVENT_COLORS[ev.category]"></div>
-                  <div style="flex:1;">
-                    <div style="font-size:13px;font-weight:500;">{{ ev.title }}</div>
-                    <div class="muted" style="font-size:11px;">{{ ev.location }}</div>
-                  </div>
-                  <span class="pill" style="font-size:10px;"
-                        [style.background]="EVENT_COLORS[ev.category]">{{ ev.category }}</span>
-                  @if (ev.rsvpEnabled) {
-                    <span class="link" style="font-size:11px;">RSVP</span>
-                  }
-                </div>
-              }
-              @if (eventsForMonth(month).length === 0) {
-                <div class="muted" style="padding:8px 10px;font-size:11px;">nothing scheduled</div>
-              }
-            </div>
-          </div>
+      <h1 class="page-title">Community calendar</h1>
+      <div class="page-header__actions" role="group" aria-label="View">
+        @for (v of views; track v.key) {
+          <button type="button" class="btn" [class.btn--violet]="view() === v.key" [attr.aria-pressed]="view() === v.key" (click)="view.set(v.key)">
+            @if (view() === v.key) { <span aria-hidden="true">✓ </span> }{{ v.label }}
+          </button>
         }
       </div>
-    }
-
-    <!-- Subscribe card -->
-    <div class="card card--dashed" style="max-width:400px;">
-      <div class="section-title">📅 Subscribe</div>
-      <p class="muted" style="font-size:11px;">Add Sakura Heights events to Google / Apple calendar.</p>
-      <div class="field field--dashed mono" style="font-size:10px;margin-top:6px;color:var(--ink-mute);">
-        https://nekohoa.com/cal/sakura.ics
-      </div>
-      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
-        <button class="btn btn--ghost" style="font-size:11px;">Copy link</button>
-        <button class="btn btn--ghost" style="font-size:11px;">+ Google</button>
-        <button class="btn btn--ghost" style="font-size:11px;">+ Apple</button>
-      </div>
     </div>
-  `
+
+    @if (state() !== 'ready') {
+      <div class="card"><app-state-panel [kind]="state() === 'denied' ? 'denied' : state() === 'error' ? 'error' : 'loading'" noun="the calendar" (retry)="load()" /></div>
+    } @else {
+      @if (zone()) { <p class="muted">Times are {{ zone() }}.</p> }
+      <div class="cal__filters" role="group" aria-label="Show these categories">
+        @for (cat of categories; track cat) {
+          <button type="button" class="btn" [attr.aria-pressed]="activeCategories().has(cat)" [style.background]="activeCategories().has(cat) ? EVENT_COLORS[cat] : null"
+                  (click)="toggleCategory(cat)"><span aria-hidden="true">{{ activeCategories().has(cat) ? '✓' : '○' }}</span> {{ cat }}</button>
+        }
+      </div>
+
+      @if (view() === 'month') {
+        <section class="card cal__month" aria-labelledby="cal-month">
+          <div class="cal__head">
+            <button type="button" class="btn" aria-label="Previous month" (click)="prevMonth()">‹</button>
+            <h2 class="section-title" id="cal-month" aria-live="polite">{{ monthLabel() }}</h2>
+            <button type="button" class="btn" aria-label="Next month" (click)="nextMonth()">›</button>
+          </div>
+          <!-- The same events are listed below in full, so the grid is a picture of the month. -->
+          <div aria-hidden="true">
+            <div class="cal__grid cal__grid--names">@for (d of dayHeaders; track d) { <div>{{ d }}</div> }</div>
+            <div class="cal__grid">
+              @for (day of calendarDays(); track day.key) {
+                <div class="cal__day" [class.cal__day--today]="day.isToday" [class.cal__day--other]="day.otherMonth">
+                  <div>{{ day.date }}</div>
+                  @for (ev of day.events; track ev.id) { <div class="cal__event" [style.background]="EVENT_COLORS[ev.category]">{{ ev.title }}</div> }
+                </div>
+              }
+            </div>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="cal-list">
+          <h2 class="section-title" id="cal-list">In {{ monthLabel() }}</h2>
+          @if (monthEvents().length) {
+            <ul class="cal__list">@for (ev of monthEvents(); track ev.id) { <li><app-event-item [event]="ev" /></li> }</ul>
+          } @else { <p class="muted">No events this month.</p> }
+        </section>
+      } @else {
+        @for (month of timeline(); track month.key) {
+          <section class="card" [attr.aria-labelledby]="'cal-' + month.key">
+            <h2 class="section-title" [id]="'cal-' + month.key">{{ month.label }}</h2>
+            <ul class="cal__list">@for (ev of month.events; track ev.id) { <li><app-event-item [event]="ev" /></li> }</ul>
+          </section>
+        } @empty {
+          <div class="card"><app-state-panel kind="empty" noun="events" heading="No events are coming up." detail="Events your community adds show here." /></div>
+        }
+      }
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; gap: 14px; }
+    .cal__filters { display: flex; flex-wrap: wrap; gap: 8px; }
+    .cal__head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .cal__head .section-title { margin: 0; min-width: 130px; text-align: center; }
+    .cal__month { container-type: inline-size; }
+    .cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .cal__grid--names { font-size: 11px; color: var(--ink-soft); text-align: center; padding-bottom: 6px; }
+    .cal__day { min-height: 58px; padding: 5px; border: 1.5px solid var(--line-soft); border-radius: 8px; font-size: 11px; display: flex; flex-direction: column; gap: 3px; }
+    .cal__day--today { border-color: var(--ink); background: var(--pink); font-weight: 700; }
+    .cal__day--other { color: var(--ink-soft); background: var(--line-soft); }
+    .cal__event { border-radius: 6px; padding: 2px 5px; font-size: 10px; font-weight: 400; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal__list { list-style: none; padding: 0; }
+    .cal__list li + li { border-top: 1.5px dashed var(--line); }
+    /* Too narrow for titles: a coloured bar says that something is on. */
+    @container (max-width: 560px) { .cal__day { min-height: 44px; } .cal__event { height: 7px; padding: 0; font-size: 0; } }
+  `],
 })
 export class CalendarComponent implements OnInit {
   private svc = inject(CommunityService);
 
-  EVENT_COLORS = EVENT_COLORS;
-  categories: EventCategory[] = ['Board', 'Amenity', 'Social', 'Maintenance'];
-  dayHeaders = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  readonly EVENT_COLORS = EVENT_COLORS;
+  readonly categories: EventCategory[] = ['Board', 'Amenity', 'Social', 'Maintenance'];
+  readonly dayHeaders = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  readonly views = [{ key: 'month', label: 'Month' }, { key: 'timeline', label: 'Timeline' }] as const;
 
-  view       = signal<'month' | 'timeline'>('month');
-  currentYear  = signal(new Date().getFullYear());
-  currentMonth = signal(new Date().getMonth());
-  activeCategories = signal<Set<EventCategory>>(new Set(this.categories));
-  private _allEvents = signal<CalendarEvent[]>([]);
+  readonly state = signal<'loading' | 'ready' | 'error' | 'denied'>('loading');
+  readonly view = signal<'month' | 'timeline'>('month');
+  readonly currentYear = signal(new Date().getFullYear());
+  readonly currentMonth = signal(new Date().getMonth());
+  readonly activeCategories = signal<ReadonlySet<EventCategory>>(new Set(this.categories));
+  private readonly events = signal<CalendarEvent[]>([]);
 
-  async ngOnInit() {
-    this._allEvents.set(await this.svc.getCalendarEvents());
+  private readonly visible = computed(() => this.events().filter(e => this.activeCategories().has(e.category)));
+  private readonly timeZoneId = computed(() => this.events()[0]?.timeZoneId ?? null);
+  readonly zone = computed(() => { const id = this.timeZoneId(); return id ? zoneLabel(id) : ''; });
+
+  ngOnInit(): void {
+    void this.load();
   }
 
-  // Timeline months
-  timelineMonths = computed(() => {
-    const months = ['May', 'Jun', 'Jul', 'Aug', 'Sep'];
+  async load(): Promise<void> {
+    this.state.set('loading');
+    try {
+      this.events.set(await this.svc.getCalendarEvents());
+      const today = this.today();
+      this.currentYear.set(Number(today.slice(0, 4)));
+      this.currentMonth.set(Number(today.slice(5, 7)) - 1);
+      this.state.set('ready');
+    } catch (err) {
+      this.state.set(refusalCodeOf(err) === 'FORBIDDEN' ? 'denied' : 'error');
+    }
+  }
+
+  /** Today in the community. Without events there is no zone to know, and nothing that depends on it. */
+  private today(): string {
+    return dayInZone(new Date().toISOString(), this.timeZoneId() ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+  }
+
+  private label(year: number, month: number): string {
+    return new Date(Date.UTC(year, month, 1)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  readonly monthLabel = computed(() => this.label(this.currentYear(), this.currentMonth()));
+
+  prevMonth(): void { this.move(-1); }
+  nextMonth(): void { this.move(1); }
+  private move(by: number): void {
+    const to = new Date(Date.UTC(this.currentYear(), this.currentMonth() + by, 1));
+    this.currentYear.set(to.getUTCFullYear());
+    this.currentMonth.set(to.getUTCMonth());
+  }
+
+  toggleCategory(cat: EventCategory): void {
+    const next = new Set(this.activeCategories());
+    if (!next.delete(cat)) next.add(cat);
+    this.activeCategories.set(next);
+  }
+
+  readonly monthEvents = computed(() => {
+    const month = `${this.currentYear()}-${pad(this.currentMonth() + 1)}`;
+    return this.visible().filter(e => e.date.startsWith(month));
+  });
+
+  /** Six weeks, from the Sunday on or before the 1st. */
+  readonly calendarDays = computed<Day[]>(() => {
+    const [year, month] = [this.currentYear(), this.currentMonth()];
+    const today = this.today();
+    const before = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    return Array.from({ length: 42 }, (_, i) => {
+      const day = new Date(Date.UTC(year, month, 1 - before + i));
+      const key = day.toISOString().slice(0, 10);
+      const otherMonth = day.getUTCMonth() !== month;
+      return { key, date: day.getUTCDate(), isToday: key === today, otherMonth, events: otherMonth ? [] : this.visible().filter(e => e.date === key) };
+    });
+  });
+
+  /** Everything from today on, by the month it is in. The server sends events in order of time. */
+  readonly timeline = computed(() => {
+    const today = this.today();
+    const months: { key: string; label: string; events: CalendarEvent[] }[] = [];
+    for (const event of this.visible().filter(e => e.date >= today)) {
+      const key = event.date.slice(0, 7);
+      if (months.at(-1)?.key !== key) months.push({ key, label: this.label(Number(key.slice(0, 4)), Number(key.slice(5)) - 1), events: [] });
+      months.at(-1)!.events.push(event);
+    }
     return months;
   });
-
-  monthLabel = computed(() => {
-    const d = new Date(this.currentYear(), this.currentMonth(), 1);
-    return d.toLocaleString('default', { month: 'long', year: 'numeric' });
-  });
-
-  prevMonth() {
-    if (this.currentMonth() === 0) { this.currentYear.set(this.currentYear() - 1); this.currentMonth.set(11); }
-    else this.currentMonth.set(this.currentMonth() - 1);
-  }
-  nextMonth() {
-    if (this.currentMonth() === 11) { this.currentYear.set(this.currentYear() + 1); this.currentMonth.set(0); }
-    else this.currentMonth.set(this.currentMonth() + 1);
-  }
-
-  toggleCategory(cat: EventCategory) {
-    const s = new Set(this.activeCategories());
-    s.has(cat) ? s.delete(cat) : s.add(cat);
-    this.activeCategories.set(s);
-  }
-
-  private get visibleEvents(): CalendarEvent[] {
-    return this._allEvents().filter(e => this.activeCategories().has(e.category));
-  }
-
-  calendarDays = computed(() => {
-    const y = this.currentYear(), m = this.currentMonth();
-    const firstDay = new Date(y, m, 1).getDay();
-    const daysInMonth = new Date(y, m + 1, 0).getDate();
-    const daysInPrev  = new Date(y, m, 0).getDate();
-    const today = new Date();
-
-    const days: { key: string; date: number; isToday: boolean; otherMonth: boolean; events: CalendarEvent[] }[] = [];
-
-    for (let i = firstDay - 1; i >= 0; i--) {
-      const d = daysInPrev - i;
-      days.push({ key: `prev-${d}`, date: d, isToday: false, otherMonth: true, events: [] });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const isToday = today.getFullYear() === y && today.getMonth() === m && today.getDate() === d;
-      const events = this.visibleEvents.filter(e => e.date === dateStr);
-      days.push({ key: dateStr, date: d, isToday, otherMonth: false, events });
-    }
-    const remaining = 42 - days.length;
-    for (let d = 1; d <= remaining; d++) {
-      days.push({ key: `next-${d}`, date: d, isToday: false, otherMonth: true, events: [] });
-    }
-    return days;
-  });
-
-  upcomingEvents = computed(() => {
-    const now = new Date().toISOString().split('T')[0];
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() + 60);
-    const cutoffStr = cutoff.toISOString().split('T')[0];
-    return this.visibleEvents
-      .filter(e => e.date >= now && e.date <= cutoffStr)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, 6);
-  });
-
-  eventsForMonth(monthName: string): CalendarEvent[] {
-    const idx = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(monthName);
-    return this.visibleEvents
-      .filter(e => {
-        const d = new Date(e.date);
-        return d.getMonth() === idx;
-      })
-      .sort((a, b) => a.date.localeCompare(b.date));
-  }
 }

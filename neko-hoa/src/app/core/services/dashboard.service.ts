@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { dayInZone } from '../../shared/date-format';
 import { DashboardSummary, Announcement, CalendarEvent, LedgerEntry } from '../models';
 
 // Shapes returned by the API (camelCase from .NET System.Text.Json)
@@ -21,12 +22,12 @@ interface ApiDashboard {
 
 interface ApiAnnouncement {
   id: string; title: string; body: string; category: string;
-  publishedAt: string; authorName: string;
+  publishedAt: string; authorName: string; timeZoneId: string;
 }
 
 interface ApiEvent {
   id: string; title: string; eventDate: string;
-  location: string | null; category: string; rsvpEnabled: boolean;
+  location: string | null; category: string; rsvpEnabled: boolean; timeZoneId: string;
 }
 
 interface ApiLedger {
@@ -55,12 +56,10 @@ export class DashboardService {
       id:            pinned.id,
       title:         pinned.title,
       body:          pinned.body,
-      date:          pinned.publishedAt.split('T')[0],
+      publishedAt:   pinned.publishedAt,
+      timeZoneId:    pinned.timeZoneId,
       category:      pinned.category as any,
       pinned:        true,
-      commentCount:  0,
-      likeCount:     0,
-      imageUrl:      null,
       authorInitials: pinned.authorName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
       authorLabel:   pinned.authorName,
     } : null;
@@ -68,8 +67,11 @@ export class DashboardService {
     const thisWeekEvents: CalendarEvent[] = api.thisWeekEvents.map(e => ({
       id:          e.id,
       title:       e.title,
-      date:        e.eventDate.split('T')[0],
+      startsAt:    e.eventDate,
+      timeZoneId:  e.timeZoneId,
+      date:        dayInZone(e.eventDate, e.timeZoneId),
       location:    e.location ?? '',
+      description: '',
       category:    e.category as any,
       rsvpEnabled: e.rsvpEnabled,
     }));
@@ -95,7 +97,7 @@ export class DashboardService {
       thisWeekEvents,
       nextEvent: api.nextEvent ? {
         title: api.nextEvent.title,
-        date:  api.nextEvent.eventDate.split('T')[0],
+        date:  dayInZone(api.nextEvent.eventDate, api.nextEvent.timeZoneId),
       } : null,
       recentActivity,
       communityExpenses: api.communityExpenses.map(e => ({

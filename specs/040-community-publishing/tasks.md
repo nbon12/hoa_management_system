@@ -19,9 +19,9 @@
 
 ## Slice 3: screens (US1, US2)
 
-- [ ] T010 Posts service, list page and menu entry, with tests and stories (FR-001)
-- [ ] T011 Announcement and event forms, with tests and stories
-- [ ] T012 Resident announcements, calendar and dashboard: community time, every month, no dead controls (FR-008, FR-015)
+- [x] T010 Posts service, list page and menu entry, with tests and stories (FR-001)
+- [x] T011 Announcement and event forms, with tests and stories
+- [x] T012 Resident announcements, calendar and dashboard: community time, every month, no dead controls (FR-008, FR-015)
 
 ## Slice 4: email (US3)
 
@@ -40,22 +40,23 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`.
+Filled in as each slice lands. `Announcements` is `HOAManagementCompany.Tests/Integration/Posts/AnnouncementPostsTests.cs`, and `Events` is `HOAManagementCompany.Tests/Integration/Posts/EventPostsTests.cs`. On the screens, `List` is `neko-hoa/src/app/features/board/posts/posts-page.component.spec.ts`, `Form` is `neko-hoa/src/app/features/board/posts/post-page.component.spec.ts`, and `Calendar` is `neko-hoa/src/app/features/community/calendar/calendar.component.spec.ts`; their tests name the scenario.
 
 | Scenario | Test |
 |---|---|
-| US1-AS1 | `Announcements.APublishedAnnouncement_IsSeenByThatCommunitysResidents_AndNobodyElses` |
-| US1-AS2 | `Announcements.AScheduledAnnouncement_AppearsAtItsTime_AndNotBefore` |
-| US1-AS3 | `Announcements.ADraft_IsNeverSeen_UntilItIsPublished` |
+| US1-AS1 | `Announcements.APublishedAnnouncement_IsSeenByThatCommunitysResidents_AndNobodyElses`; `Form` |
+| US1-AS2 | `Announcements.AScheduledAnnouncement_AppearsAtItsTime_AndNotBefore`; `Form` |
+| US1-AS3 | `Announcements.ADraft_IsNeverSeen_UntilItIsPublished`; `Form` |
 | US1-AS4 | `Announcements.OnlyEditorsOfTheCommunity_MayListReadWriteOrRemove` and `Announcements.AnotherCommunitysPost_UnderMyOwnAddress_IsRefusedTheSameWay` |
-| US1-AS5 | `Announcements.ChangingAPublishedAnnouncement_ShowsAtOnce_AndKeepsItsTimeAndAuthor` |
-| US1-AS6 | `Announcements.PinnedAnnouncementsComeFirst_ThenTheNewest` |
-| US1-AS7 | `Announcements.SavingAnOlderCopy_IsRefused_AndKeepsTheOtherChange` and `Announcements.TwoSavesAtOnce_KeepExactlyOne`; the screen in slice 3 |
-| US1-AS8 | `Announcements.ARemovedPost_IsGoneForEveryone_AndKeptForTheRecord`; the confirmation in slice 3 |
-| US1-AS9 | `Announcements.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `PostRulesTests` |
-| US1-AS10 | `Announcements.TheList_ShowsBothKinds_WithStatusDatesAndCounts`, `Announcements.TheList_FiltersSearchesSortsAndPages` and `Announcements.TheList_Shows25AtATime` |
+| US1-AS5 | `Announcements.ChangingAPublishedAnnouncement_ShowsAtOnce_AndKeepsItsTimeAndAuthor`; `Form` |
+| US1-AS6 | `Announcements.PinnedAnnouncementsComeFirst_ThenTheNewest`; `neko-hoa/src/app/features/community/announcements/announcements.component.spec.ts` |
+| US1-AS7 | `Announcements.SavingAnOlderCopy_IsRefused_AndKeepsTheOtherChange` and `Announcements.TwoSavesAtOnce_KeepExactlyOne`; `Form`, which keeps what was typed |
+| US1-AS8 | `Announcements.ARemovedPost_IsGoneForEveryone_AndKeptForTheRecord`; `List` and `Form`, which ask first |
+| US1-AS9 | `Announcements.EachProblemIsNamedAtItsField_AndNothingIsSaved`; every rule in `PostRulesTests`; `Form` |
+| US1-AS10 | `Announcements.TheList_ShowsBothKinds_WithStatusDatesAndCounts`, `Announcements.TheList_FiltersSearchesSortsAndPages` and `Announcements.TheList_Shows25AtATime`; `List` |
 | US1-AS11 | `ArchivedCommunityWritesTheoryTests`, the "announcement" and "event" rows |
-| US2-AS1 | `Events.APublishedEvent_IsOnItsCommunitysCalendar_AtTheTimeTyped_InThatCommunitysZone` |
+| US2-AS1 | `Events.APublishedEvent_IsOnItsCommunitysCalendar_AtTheTimeTyped_InThatCommunitysZone`; `Form` |
 | US2-AS2 | `Events.ADraftOrScheduledEvent_IsNotThere_AndCantBeAnswered_UntilItsTime` |
 | US2-AS3 | `Events.AnEventThatIsOver_OrPublishedTooLate_IsRefusedAtThatField` and `Events.AnEventThatIsOver_CanStillBeCorrected_ButNotMovedWithinThePast` |
-| US2-AS4, US2-AS5 | Slice 3 |
+| US2-AS4 | `Calendar`, "shows an event on its community day, at its community time"; `Events.TonightsEvent_StaysOnTheDashboard_AfterMidnightUtc` |
+| US2-AS5 | `Calendar`, "the timeline lists every coming event under its own month and year" |

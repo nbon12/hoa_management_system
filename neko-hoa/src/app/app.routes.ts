@@ -70,6 +70,12 @@ export const routes: Routes = [
       { path: 'board/metrics',     canActivate: [boardGuard], loadComponent: () => import('./features/board/metrics/metrics-page.component').then(m => m.BoardMetricsPageComponent) },
       { path: 'board/architectural', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/architectural/applications-page.component').then(m => m.ApplicationsPageComponent) },
       { path: 'board/ask', canActivate: [boardGuard], loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
+      // 040: announcements and events.
+      { path: 'board/posts', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/posts/posts-page.component').then(m => m.PostsPageComponent) },
+      { path: 'board/posts/announcements/new', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'announcement' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
+      { path: 'board/posts/announcements/:postId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'announcement' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
+      { path: 'board/posts/events/new', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'event' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
+      { path: 'board/posts/events/:postId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'event' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
       // 033: the community's document library and the review screen.
       { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
       // 036: before the document address, which would take the word for an id.
