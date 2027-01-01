@@ -80,6 +80,7 @@
 .form-field__label { display: block; font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .form-field__optional { font-weight: 400; color: var(--ink-soft); }
 .form-field .field { min-height: 38px; }
+.edit-form .cbp .field-label { display: block; font-size: 12px; letter-spacing: normal; text-transform: none; color: var(--ink); }
 
 /* ── file import ── */
 .file-import { display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }

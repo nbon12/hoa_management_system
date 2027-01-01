@@ -76,6 +76,10 @@ export const routes: Routes = [
       { path: 'board/posts/announcements/:postId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'announcement' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
       { path: 'board/posts/events/new', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'event' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
       { path: 'board/posts/events/:postId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'], kind: 'event' }, loadComponent: () => import('./features/board/posts/post-page.component').then(m => m.PostPageComponent) },
+      // 041: violations. Board members look; only a manager records one.
+      { path: 'board/violations', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/violations/violations-page.component').then(m => m.ViolationsPageComponent) },
+      { path: 'board/violations/new', canActivate: [boardGuard], data: { requiredRoles: ['CommunityManager'] }, loadComponent: () => import('./features/board/violations/record-violation.component').then(m => m.RecordViolationComponent) },
+      { path: 'board/violations/:violationId', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/violations/violation-page.component').then(m => m.ViolationPageComponent) },
       // 033: the community's document library and the review screen.
       { path: 'board/documents', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/library/library-page.component').then(m => m.LibraryPageComponent) },
       // 036: before the document address, which would take the word for an id.
