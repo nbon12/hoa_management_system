@@ -18,7 +18,7 @@ const meta: Meta = {
     props: {
       ...args,
       columns: [{ key: 'address', label: 'Address', sortable: true }, { key: 'owner', label: 'Owner', sortable: true }, { key: 'dues', label: 'Monthly dues', numeric: true }, { key: 'access', label: 'Resident access' }],
-      filters: [{ key: 'all', label: 'All', count: 142 }, { key: 'none', label: 'No resident', count: 9 }, { key: 'invited', label: 'Invited', count: 21 }],
+      filters: [{ key: 'all', label: 'All', count: args['none'] ? 0 : 142 }, { key: 'none', label: 'No resident', count: args['none'] ? 0 : 9 }, { key: 'invited', label: 'Invited', count: args['none'] ? 0 : 21 }],
       sort: { key: 'address', dir: 'asc' },
       rowKey: (r: { address: string }) => r.address,
     },
@@ -42,6 +42,6 @@ export const Rows: Story = {};
 export const LoadingFirst: Story = { args: { state: 'loading', rows: [] } };
 export const LoadingAgain: Story = { args: { state: 'loading' } };
 export const LoadError: Story = { args: { state: 'error', rows: [] } };
-export const Empty: Story = { args: { rows: [], total: 0 } };
+export const Empty: Story = { args: { rows: [], total: 0, none: true } };
 export const NoMatch: Story = { args: { rows: [], total: 0, search: 'Lantren' } };
 export const Denied: Story = { args: { state: 'denied', rows: [] } };

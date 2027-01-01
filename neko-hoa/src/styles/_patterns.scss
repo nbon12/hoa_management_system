@@ -58,6 +58,7 @@
 
 /* ── state panel: loading, error, empty, no match, no permission ── */
 .state-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; }
+.state-panel__area:focus { outline: none; }
 .state-panel__title { font-size: 13.5px; font-weight: 600; }
 .state-panel__detail { color: var(--ink-soft); max-width: 60ch; }
 .state-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }

@@ -18,6 +18,8 @@ describe('StatePanelComponent (037 US2-AS5)', () => {
     expect(screen.getByRole('alert').textContent).toContain("Couldn't load homes.");
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledTimes(1);
+    // The button goes away once the page is loading, so the focus has moved off it.
+    expect((document.activeElement as HTMLElement).classList).toContain('state-panel__area');
   });
 
   it('says nothing matches, and clears', async () => {

@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 export type StateKind = 'loading' | 'error' | 'empty' | 'no-match' | 'denied';
@@ -13,6 +13,8 @@ export type StateKind = 'loading' | 'error' | 'empty' | 'no-match' | 'denied';
   standalone: true,
   imports: [RouterLink],
   template: `
+    <!-- Stays while the kind changes, so the focus has somewhere to be when "Try again" goes away. -->
+    <div tabindex="-1" class="state-panel__area" #area>
     @switch (kind) {
       @case ('loading') {
         <div class="state-panel" role="status">
@@ -26,7 +28,7 @@ export type StateKind = 'loading' | 'error' | 'empty' | 'no-match' | 'denied';
         <div class="state-panel state-panel--error" role="alert">
           <p class="state-panel__title">{{ heading || "Couldn't load " + noun + '.' }}</p>
           <p class="state-panel__detail">{{ detail || 'Check your connection and try again.' }}</p>
-          <div class="state-panel__actions"><button type="button" class="btn" (click)="retry.emit()">Try again</button></div>
+          <div class="state-panel__actions"><button type="button" class="btn" (click)="tryAgain()">Try again</button></div>
         </div>
       }
       @case ('no-match') {
@@ -51,6 +53,7 @@ export type StateKind = 'loading' | 'error' | 'empty' | 'no-match' | 'denied';
         </div>
       }
     }
+    </div>
   `,
 })
 export class StatePanelComponent {
@@ -63,4 +66,11 @@ export class StatePanelComponent {
   @Output() readonly retry = new EventEmitter<void>();
   /** "Clear search and filters". */
   @Output() readonly clear = new EventEmitter<void>();
+
+  @ViewChild('area', { static: true }) private area!: ElementRef<HTMLElement>;
+
+  tryAgain(): void {
+    this.area.nativeElement.focus();
+    this.retry.emit();
+  }
 }

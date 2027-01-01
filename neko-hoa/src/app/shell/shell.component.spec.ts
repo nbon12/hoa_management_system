@@ -195,17 +195,37 @@ describe('ShellComponent — company area (030 T069)', () => {
     expect(portfolio.getAttribute('aria-current')).toBe('page');
   });
 
-  it('037: scrolls the menu strip to the current page when the strip is narrower than the menu', async () => {
-    signIn(ROBIN);
-    fixture.detectChanges();
-    const strip = el.querySelector<HTMLElement>('.shell__side')!;
-    strip.style.cssText = 'width: 200px; overflow-x: auto; position: relative;';
-    strip.querySelector<HTMLElement>('.shell__nav')!.style.cssText = 'display: flex; flex-direction: row; white-space: nowrap; width: max-content;';
-    await at('/app/company/administrators');
+  /** Makes the strip as narrow as on a phone, whatever the test window's width. */
+  const phone = document.createElement('style');
+  phone.textContent = '.shell__side { width: 200px !important; overflow-x: auto !important; position: relative; } .shell__nav { flex-direction: row !important; white-space: nowrap; width: max-content; }';
+  afterEach(() => phone.remove());
+
+  async function expectCurrentEntryInView(strip: HTMLElement) {
+    await new Promise(resolve => setTimeout(resolve, 20));
     const [box, entry] = [strip, strip.querySelector('.shell__side-item--active')!].map(n => n.getBoundingClientRect());
     expect(strip.scrollLeft).toBeGreaterThan(0);
     expect(entry.left).toBeGreaterThanOrEqual(box.left);
     expect(entry.right).toBeLessThanOrEqual(box.right);
+  }
+
+  it('037: on a phone, scrolls the menu strip to the page the person goes to', async () => {
+    signIn(ROBIN);
+    await at('/app/company/portfolio');
+    document.head.appendChild(phone);
+    await at('/app/company/administrators');
+    await expectCurrentEntryInView(el.querySelector<HTMLElement>('.shell__side')!);
+  });
+
+  it('037: on a phone, scrolls the menu strip on the first load of a resident page', async () => {
+    await TestBed.inject(NgZone).run(() => TestBed.inject(Router).navigateByUrl('/app/connect-ai'));
+    fixture.destroy();
+    fixture = TestBed.createComponent(ShellComponent);
+    el = fixture.nativeElement;
+    document.body.appendChild(el);
+    signIn({});
+    document.head.appendChild(phone);
+    fixture.detectChanges();
+    await expectCurrentEntryInView(el.querySelector<HTMLElement>('.shell__side')!);
   });
 
   it('keeps Portfolio current while a community settings page is open; Add community on its own page (D6)', async () => {

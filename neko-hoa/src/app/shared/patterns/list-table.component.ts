@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  Component, ContentChildren, Directive, ElementRef, EventEmitter, Input, OnDestroy, Output, QueryList, TemplateRef, ViewChild, inject,
+  Component, ContentChildren, Directive, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, QueryList, SimpleChanges, TemplateRef, ViewChild, inject,
 } from '@angular/core';
 import { PaginationComponent } from '../pagination.component';
 import { StateKind, StatePanelComponent } from './state-panel.component';
@@ -53,7 +53,7 @@ export class ListCellDirective {
     <section class="card list" [attr.aria-labelledby]="id">
       <div class="list__head">
         <h2 class="section-title" #title [id]="id" tabindex="-1">{{ heading }}</h2>
-        <div class="list__actions"><ng-content select="[list-actions]" /></div>
+        @if (state !== 'denied') { <div class="list__actions"><ng-content select="[list-actions]" /></div> }
       </div>
       @if (state !== 'denied' && (filters.length || searchPlaceholder || sortOptions.length)) {
         <div class="list__tools">
@@ -67,7 +67,7 @@ export class ListCellDirective {
           @if (searchPlaceholder) {
             <div class="list__search">
               <label class="form-field__label" [attr.for]="id + '-search'">Search {{ noun }}</label>
-              <input class="field" type="search" maxlength="100" #box [id]="id + '-search'" [placeholder]="searchPlaceholder" [value]="search" (input)="typed(box.value)" />
+              <input class="field" type="search" maxlength="100" #box [id]="id + '-search'" [placeholder]="searchPlaceholder" [value]="text" (input)="typed(box.value)" />
             </div>
           }
           @if (showsRows && sortOptions.length) {
@@ -115,15 +115,15 @@ export class ListCellDirective {
             </tbody>
           </table>
         </div>
-        <app-pagination [totalItems]="total ?? rows.length" [limit]="limit" [offset]="offset" [noun]="noun" (pageChange)="goTo($event)" />
+        <app-pagination [totalItems]="total ?? rows.length" [limit]="total === null ? rows.length : limit" [offset]="total === null ? 0 : offset" [noun]="noun" (pageChange)="goTo($event)" />
       } @else {
         <app-state-panel [kind]="panel" [noun]="noun" [heading]="panel === 'empty' ? emptyHeading : ''" [detail]="panel === 'empty' ? emptyDetail : ''"
-                         (retry)="retry.emit()" (clear)="clearAll()"><ng-content select="[list-empty]" /></app-state-panel>
+                         (retry)="tryAgain()" (clear)="clearAll()"><ng-content select="[list-empty]" /></app-state-panel>
       }
     </section>
   `,
 })
-export class ListTableComponent<T> implements OnDestroy {
+export class ListTableComponent<T> implements OnChanges, OnDestroy {
   @Input({ required: true }) heading = '';
   /** What is listed, in the plural: "homes". */
   @Input({ required: true }) noun = '';
@@ -139,8 +139,11 @@ export class ListTableComponent<T> implements OnDestroy {
   @Input() sort: ListSort | null = null;
   @Input() filters: ListFilter[] = [];
   @Input() filter = '';
-  /** The filter that hides nothing. "Clear" goes back to it. */
-  @Input() defaultFilter = 'all';
+  /**
+   * The key of the filter that hides nothing, which may not be the one the page opens on. Its count
+   * tells "there is nothing yet" from "nothing matches".
+   */
+  @Input() allFilter = 'all';
   /** What search looks at: "Address, owner or email". No text, no search box. */
   @Input() searchPlaceholder = '';
   @Input() search = '';
@@ -150,7 +153,7 @@ export class ListTableComponent<T> implements OnDestroy {
   @Output() readonly sortChange = new EventEmitter<ListSort>();
   @Output() readonly filterChange = new EventEmitter<string>();
   @Output() readonly searchChange = new EventEmitter<string>();
-  /** The new offset. */
+  /** The new offset. Also sent when the page shown turns out to be past the end, after a removal. */
   @Output() readonly pageChange = new EventEmitter<number>();
   @Output() readonly retry = new EventEmitter<void>();
   /** "Clear search and filters": the page resets both and loads once. */
@@ -161,7 +164,11 @@ export class ListTableComponent<T> implements OnDestroy {
   @ViewChild('box') private box?: ElementRef<HTMLInputElement>;
 
   readonly id = `list-${nextId++}`;
+  /** What is in the search box. While the person types, it isn't overwritten by what the page sends back. */
+  text = '';
+  private asked = '';
   private pause: ReturnType<typeof setTimeout> | null = null;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** A reload keeps the rows on the page, so that it doesn't jump. */
   get showsRows(): boolean {
@@ -170,7 +177,29 @@ export class ListTableComponent<T> implements OnDestroy {
 
   get panel(): StateKind {
     if (this.state !== 'ready') return this.state;
-    return this.search.trim() || (this.filter && this.filter !== this.defaultFilter) ? 'no-match' : 'empty';
+    if ((this.total ?? 0) > 0) return this.lastOffset === this.offset ? 'error' : 'loading'; // past the end: see ngOnChanges
+    if (this.asked.trim()) return 'no-match';
+    const all = this.filters.find(f => f.key === this.allFilter);
+    if (all) return all.count > 0 ? 'no-match' : 'empty';
+    return this.filter && this.filter !== this.allFilter ? 'no-match' : 'empty';
+  }
+
+  private get lastOffset(): number {
+    return Math.max(0, Math.ceil((this.total ?? 0) / this.limit) - 1) * this.limit;
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['search']) {
+      this.asked = this.search;
+      if (!this.box || document.activeElement !== this.box.nativeElement) this.text = this.search;
+    }
+    // Removing the last row of the last page leaves the person past the end: go to the page that is now last.
+    if (this.state === 'ready' && !this.rows.length && (this.total ?? 0) > 0 && this.offset !== this.lastOffset) {
+      const offset = this.lastOffset;
+      queueMicrotask(() => this.pageChange.emit(offset));
+    }
+    // The rows are about to go, and a focused header button or link with them.
+    if (!this.showsRows && this.host.nativeElement.querySelector('.list__rows')?.contains(document.activeElement)) this.title.nativeElement.focus();
   }
 
   /** For the "Sort by" menu, which stands in for the header buttons when the rows are blocks. */
@@ -213,14 +242,17 @@ export class ListTableComponent<T> implements OnDestroy {
 
   typed(value: string): void {
     this.stopWaiting();
+    this.text = value;
     this.pause = setTimeout(() => {
       this.pause = null;
+      this.asked = value;
       this.searchChange.emit(value);
     }, SEARCH_PAUSE_MS);
   }
 
   clearAll(): void {
     this.stopWaiting();
+    this.text = this.asked = '';
     if (this.box) {
       this.box.nativeElement.value = '';
       this.box.nativeElement.focus();
@@ -228,6 +260,11 @@ export class ListTableComponent<T> implements OnDestroy {
       this.title.nativeElement.focus();
     }
     this.cleared.emit();
+  }
+
+  tryAgain(): void {
+    this.title.nativeElement.focus();
+    this.retry.emit();
   }
 
   goTo(offset: number): void {

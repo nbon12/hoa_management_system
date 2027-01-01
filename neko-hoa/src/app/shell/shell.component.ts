@@ -163,14 +163,17 @@ export class ShellComponent implements OnInit {
 
   /** 037: on a phone the menu is a strip that scrolls sideways, so bring the current page's entry into view. */
   private readonly showCurrentEntry = effect(() => {
-    this.path();
-    afterNextRender(() => {
+    this.currentPath();
+    this.boardNav();
+    this.boardMode();
+    // After the render, routerLinkActive still needs a turn to mark the entry.
+    afterNextRender(() => setTimeout(() => {
       const strip = this.host.nativeElement.querySelector<HTMLElement>('.shell__side');
       const entry = strip?.querySelector<HTMLElement>('.shell__side-item--active');
       if (strip && entry && strip.scrollWidth > strip.clientWidth) {
         strip.scrollLeft = entry.offsetLeft - (strip.clientWidth - entry.offsetWidth) / 2;
       }
-    }, { injector: this.injector });
+    }), { injector: this.injector });
   });
 
   readonly navLabel = computed(() =>
