@@ -116,7 +116,7 @@ run `dotnet run --project HOAManagementCompany -- --grant-company-admin owner@ex
 | `modules/environment/` | The single reusable environment definition (Neon + Cloud Run + Artifact Registry + IAM/WIF + Secrets + Cloudflare + the Cloud Scheduler jobs). |
 | `environments/dev/` | Dev instantiation: backend prefix `state/dev`, tfvars, module block, and the account-level PR-environment billing budget (`budget.tf`, 013 SC-008). |
 | `environments/staging/` | Reuse skeleton (not applied) proving Staging/Prod need no module edits. |
-| `modules/pr-environment/` | One PR's environment (013): Neon branch `pr-<n>` forked from `pr-base`, R2 bucket `nekohoa-pr-<n>-documents`, Cloud Run `nekohoa-api-pr-<n>`, and the `pr-<n>-db-connection` / `pr-<n>-stripe-webhook` secrets. Reuses Dev's GCP project, Neon project, runtime service account and operator secrets. |
+| `modules/pr-environment/` | One PR's environment (013): Neon branch `pr-<n>` forked from `pr-base`, R2 bucket `nekohoa-pr-<n>-documents`, Cloud Run `nekohoa-api-pr-<n>`, and the `pr-<n>-db-connection` / `pr-<n>-stripe-webhook` / `pr-<n>-scheduler-secret` secrets. Reuses Dev's GCP project, Neon project, runtime service account and the other six operator secrets. |
 | `environments/pr/` | Per-PR root (013): one root serves every PR, with state prefix `state/pr/<n>` supplied at `tofu init -backend-config`. |
 
 > Never commit `*.tfvars` (except `*.example`), `*.tfstate*`, or `*.tfplan` — see `.gitignore`.

@@ -67,7 +67,7 @@ Absence MUST NOT block startup. A **partially-configured** provider MUST be reje
 | Condition | Rule |
 |-----------|------|
 | All Twilio fields empty | Valid (alerts disabled). |
-| Any Twilio field set | `AccountSid` and `FromNumber` MUST be present, **and** a usable auth pair MUST exist: (`ApiKeySid` + `ApiKeySecret`) OR `AuthToken` — mirrors `TwilioOptions.IsConfigured`. |
+| Any Twilio field set | `AccountSid` and `FromNumber` MUST be present, **and** a usable auth pair MUST exist: `ApiKeySid` + `ApiKeySecret`, or `AuthToken` with no `ApiKeySid` — mirrors `TwilioOptions.IsConfigured`. *(Amended 2027-01-01 by PR #461: `AuthToken` used to count even with `ApiKeySid` set. It can now also be there only to verify inbound replies, so it doesn't make up for a missing `ApiKeySecret`. `InboundSmsUrl` is optional and isn't checked.)* |
 
 ## SesOptions  (section `Ses`) — optional integration (FR-012)
 

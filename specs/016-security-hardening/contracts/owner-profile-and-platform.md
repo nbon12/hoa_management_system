@@ -20,7 +20,7 @@
 
 ## Rate limiting (C FR-C3/FR-C4)
 - Telemetry proxy limiter partitions by trusted-edge client identity (not the edge address). A request that isn't edge-verified is counted by its connection address. Behind the edge that is the proxy's address, so callers who aren't signed in can still share buckets until the edge secret is set (issue #269).
-- A global default limiter (`RateLimiting:GlobalPermitsPerMinute`, default 600) applies to every endpoint without a named policy. It is keyed by signed-in user, else as the telemetry limiter is. Registration has the named `auth` policy (Sub-spec A). `/health`, unmatched routes, and the system paths that opt out (scheduler jobs, the Stripe webhook, OAuth discovery and tokens) aren't counted.
+- A global default limiter (`RateLimiting:GlobalPermitsPerMinute`, default 600) applies to every endpoint without a named policy. It is keyed by signed-in user, else as the telemetry limiter is. Registration has the named `auth` policy (Sub-spec A). `/health`, unmatched routes, and the system paths that opt out (scheduler jobs, the Stripe and Twilio webhooks, OAuth discovery and tokens) aren't counted.
 
 ## Observability (C FR-C1)
 - All log sinks pass through the registered `TelemetryScrubbingEnricher`; configured sensitive fields (email, name, token, card/account numbers) are redacted in every emitted event. Asserted by an integration test that fails if the enricher is unregistered.
