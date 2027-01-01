@@ -41,9 +41,7 @@ public class EventPostsTests(TestDatabaseFixture fixture) : PostsTestBase(fixtur
 
         Clock.UtcNow = at.AddSeconds(-1);
         Assert.Empty(await CalendarAsync(s.Resident));
-        var dashboard = await GetJsonAsync(s.Resident, "/api/v1/dashboard");
-        Assert.Equal(0, dashboard.GetProperty("thisWeekEvents").GetArrayLength());
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, dashboard.GetProperty("nextEvent").ValueKind);
+        Assert.Equal(0, (await GetJsonAsync(s.Resident, "/api/v1/dashboard")).GetProperty("thisWeekEvents").GetArrayLength());
         foreach (var id in new[] { draft, scheduled })
             await RefusedAsync(await s.Resident.PostAsJsonAsync($"/api/v1/community/events/{id}/rsvp", new { attending = true }), HttpStatusCode.NotFound, "NOT_FOUND");
 
@@ -51,6 +49,22 @@ public class EventPostsTests(TestDatabaseFixture fixture) : PostsTestBase(fixtur
         Assert.Equal(["Scheduled"], await CalendarAsync(s.Resident));
         Assert.Equal("Scheduled", Text(Assert.Single((await GetJsonAsync(s.Resident, "/api/v1/dashboard")).GetProperty("thisWeekEvents").EnumerateArray()), "title"));
         Assert.Equal(HttpStatusCode.NoContent, (await s.Resident.PostAsJsonAsync($"/api/v1/community/events/{scheduled}/rsvp", new { attending = true })).StatusCode);
+    }
+
+    // US2-AS2: the dashboard names an event as "next" only when it starts after this week.
+    [Fact]
+    public async Task ADraftOrScheduledEvent_IsNotTheDashboardsNextEvent_UntilItsTime()
+    {
+        var s = await SetupAsync();
+        var at = In(TimeSpan.FromDays(1));
+        await AddAsync(s.Manager, s.CommunityId, "events", Event("Draft", Local(In(TimeSpan.FromDays(14))), "draft"));
+        await AddAsync(s.Manager, s.CommunityId, "events", Event("Scheduled", Local(In(TimeSpan.FromDays(15))), "at", Local(at)));
+
+        Clock.UtcNow = at.AddSeconds(-1);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await GetJsonAsync(s.Resident, "/api/v1/dashboard")).GetProperty("nextEvent").ValueKind);
+
+        Clock.UtcNow = at;
+        Assert.Equal("Scheduled", Text((await GetJsonAsync(s.Resident, "/api/v1/dashboard")).GetProperty("nextEvent"), "title"));
     }
 
     // US2-AS3
