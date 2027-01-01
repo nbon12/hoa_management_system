@@ -27,6 +27,10 @@ Spec: [038](../specs/038-properties-and-owners/spec.md), user story 3. Part of [
 
 ## 2027-01-01 · Announcements and events, part 2: the screens, and a resident calendar that works (040) · [#NNN](https://github.com/nbon12/hoa_management_system/pull/NNN)
 
+---
+
+## 2027-01-01 · Announcements and events, part 2: the screens, and a resident calendar that works (040) · [#467](https://github.com/nbon12/hoa_management_system/pull/467)
+
 Spec: [040](../specs/040-community-publishing/spec.md), user stories 1 and 2. Part of [#436](https://github.com/nbon12/hoa_management_system/issues/436).
 
 **Behavior and contract changes**
