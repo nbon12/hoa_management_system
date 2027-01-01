@@ -36,10 +36,15 @@ public class CompanyAdminConcurrencyTests(TestDatabaseFixture fixture) : Company
             using var a = ClientWithToken(MintToken(aId));
             using var b = ClientWithToken(MintToken(bId));
 
-            using var barrier = new Barrier(2);
-            var aRevokesB = Task.Run(async () => { barrier.SignalAndWait(); return await a.PostAsync($"/api/v1/company/administrators/{bId}/revoke", null); });
-            var bRevokesA = Task.Run(async () => { barrier.SignalAndWait(); return await b.PostAsync($"/api/v1/company/administrators/{aId}/revoke", null); });
-            var results = await Task.WhenAll(aRevokesB, bRevokesA);
+            // "At the same moment" means both callers were still administrators when they were let in, so
+            // hold each request at the lock until the other gets there. Lining up only the sends isn't
+            // enough: on a busy machine one can finish before the other is authorized, which is a plain
+            // 403 (#386).
+            _beforeLock.WaitForBoth();
+            var results = await Task.WhenAll(
+                a.PostAsync($"/api/v1/company/administrators/{bId}/revoke", null),
+                b.PostAsync($"/api/v1/company/administrators/{aId}/revoke", null));
+            Assert.True(_beforeLock.BothArrived, $"round {round}: the two requests didn't meet at the lock");
 
             var statuses = results.Select(r => r.StatusCode).OrderBy(s => (int)s).ToList();
             Assert.True(statuses.SequenceEqual([HttpStatusCode.OK, (HttpStatusCode)422]), $"round {round}: {string.Join(", ", statuses)}");
@@ -72,18 +77,38 @@ public class CompanyAdminConcurrencyTests(TestDatabaseFixture fixture) : Company
         Assert.DoesNotContain(LogSink.Events, e => e.MessageTemplate.Text.StartsWith("CompanyAdminChange"));
     }
 
-    /// <summary>Runs <see cref="Once"/> just before the next advisory lock is taken, once armed.</summary>
+    /// <summary>
+    /// Just before an advisory lock is taken: runs <see cref="Once"/> if armed, and after
+    /// <see cref="WaitForBoth"/> holds the first request until a second one arrives.
+    /// </summary>
     private sealed class BeforeTakingTheLock : DbCommandInterceptor
     {
         private Func<Task>? _once;
+        private int _arrivals;
+        private volatile TaskCompletionSource? _both;
 
         public Func<Task>? Once { get => Volatile.Read(ref _once); set => Volatile.Write(ref _once, value); }
+
+        public bool BothArrived => _both is { Task.IsCompletedSuccessfully: true };
+
+        public void WaitForBoth()
+        {
+            _arrivals = 0;
+            _both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
 
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("pg_advisory_xact_lock") && Interlocked.Exchange(ref _once, null) is { } run)
-                await run();
+            if (command.CommandText.Contains("pg_advisory_xact_lock"))
+            {
+                if (Interlocked.Exchange(ref _once, null) is { } run) await run();
+                if (_both is { } both)
+                {
+                    if (Interlocked.Increment(ref _arrivals) >= 2) both.TrySetResult();
+                    await both.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                }
+            }
             return await base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
         }
     }

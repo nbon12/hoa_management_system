@@ -107,6 +107,13 @@ and simulate a scheduled draft producing a recurring transaction record.
 4. **Given** a resident saves auto-pay, **When** the record is persisted, **Then** the
    system stores only references (vaulted customer/method ids) and never raw card/bank
    numbers or self-masked PANs.
+5. **Given** auto-pay by bank account, **When** the scheduled draft runs and the processor
+   reports the debit as processing, **Then** the transaction is recorded "Pending" and the draft
+   "Scheduled", with no ledger entry; **When** the success webhook then arrives, **Then** the
+   transaction becomes "Succeeded", the draft "Paid", and exactly one ledger payment is written.
+6. **Given** a bank draft recorded as Pending, **When** the processor reports that it failed, by
+   webhook or in the reconciliation sweep, **Then** the transaction and the draft become "Failed",
+   no ledger payment is written, and an opted-in resident is alerted once.
 
 ---
 
@@ -140,6 +147,9 @@ masked content; confirm no alert is sent when the resident has not opted in.
    **Then** no auto-pay failure alert is triggered.
 5. **Given** the alert toggles default to OFF, **When** a resident first views the page,
    **Then** both SMS and email alerts are shown as off until explicitly enabled.
+6. **Given** an opted-in resident, **When** the scheduled draft itself is declined, **Then** the
+   draft job sends the alert on each opted-in channel, and the processor's later failure webhook
+   for the same payment sends nothing more.
 
 ---
 
@@ -272,7 +282,8 @@ masked content; confirm no alert is sent when the resident has not opted in.
   card/bank numbers or related cardholder details.
 - **FR-010**: The system MUST retain the existing draft-day scheduling behavior and, on
   the scheduled draft day, charge the vaulted method automatically, writing a recurring
-  transaction record for the attempt.
+  transaction record for the attempt. A draft the processor is still processing (ACH) is recorded
+  as Pending, never as Failed, and follows FR-005 and FR-014 from there. *(Clarified 2026-12-31, #276.)*
 - **FR-010a**: At setup the resident MUST choose what gets paid from three options — "Just
   the assessment" (the standard assessment charge), "Whatever I owe" (the current open
   balance, variable), or "A fixed amount I pick". On each draft day the system resolves the

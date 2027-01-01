@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Domain.Enums;
 
 namespace HOAManagementCompany.Features.Payments.Services;
 
@@ -16,12 +17,15 @@ public static class ReceiptFactory
             ? $"{Capitalize(cardBrand) ?? "Card"} •• {last4}"
             : "ACH";
 
+    private static string LabelFor(PaymentTransaction txn, string? cardBrand, string? last4) =>
+        last4 is null && txn.PaymentMethod == PaymentMethod.Card ? "Card" : MaskMethod(cardBrand, last4);
+
     public static Receipt Create(PaymentTransaction txn, string? cardBrand = null, string? last4 = null) => new()
     {
         TransactionId = txn.Id,
         OwnerId = txn.OwnerId,
         ConfirmationNumber = NewConfirmationNumber(),
-        MaskedMethod = MaskMethod(cardBrand, last4),
+        MaskedMethod = LabelFor(txn, cardBrand, last4),
         GrossAmount = txn.GrossAmount,
         FeeAmount = txn.FeeAmount,
         Total = txn.Total,
@@ -30,7 +34,7 @@ public static class ReceiptFactory
             txn.GrossAmount,
             txn.FeeAmount,
             txn.Total,
-            method = MaskMethod(cardBrand, last4),
+            method = LabelFor(txn, cardBrand, last4),
         }),
     };
 

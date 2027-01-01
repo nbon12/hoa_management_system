@@ -430,7 +430,12 @@ enqueues outbox messages.
 restricted via Cloudflare. **Idempotency**: per draft `draft:{recurringId}:{period}` (FR-011d)
 — safe to re-run.
 
-**Response 200**: `{ "dueCount": 12, "charged": 11, "failed": 1, "skipped": 0, "noticesSent": 2 }`
+**Response 200**: `{ "dueCount": 12, "charged": 8, "pending": 3, "failed": 1, "skipped": 0, "noticesSent": 2 }`
+
+`pending` counts ACH drafts that Stripe is still processing: the transaction is `Pending`, the draft
+`Scheduled`, and the ledger entry waits for settlement. A declined draft enqueues its failure alert in
+the same database transaction (FR-015). The job sends the queued notices and alerts before it responds;
+`reconcile` sends whatever is left.
 
 ---
 
