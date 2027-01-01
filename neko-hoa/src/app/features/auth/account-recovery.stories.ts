@@ -12,7 +12,7 @@ type Story = StoryObj;
 
 const never = () => new Promise<never>(() => undefined);
 const offline = () => Promise.reject(new Error('offline'));
-const story = (page: 'forgot' | 'reset', service: Partial<AccountRecoveryService>, press = '', values: Record<string, string> = {}): Story => ({
+const story = (page: 'forgot' | 'reset', service: Partial<AccountRecoveryService>, press = false, values: Record<string, string> = {}): Story => ({
   decorators: [
     withServices({ user: null, extra: [{ provide: AccountRecoveryService, useValue: service }] }),
     moduleMetadata({ imports: [FillComponent, ForgotPasswordComponent, ResetPasswordComponent] }),
@@ -22,10 +22,10 @@ const story = (page: 'forgot' | 'reset', service: Partial<AccountRecoveryService
     return { props: { values, press }, template: `<story-fill [values]="values" [press]="press"><app-${page}-password /></story-fill>` };
   },
 });
-const forgot = (requestLink: () => Promise<void>, email = 'maya@example.com') => story('forgot', { requestLink }, 'Send the link', { email });
+const forgot = (requestLink: () => Promise<void>, email = 'maya@example.com') => story('forgot', { requestLink }, true, { email });
 const works = () => Promise.resolve('maya@example.com');
 const PASSWORD = { newPassword: 'An0ther!Password', again: 'An0ther!Password' };
-const reset = (save: () => Promise<void>, values = PASSWORD) => story('reset', { checkLink: works, reset: save }, 'Save new password', values);
+const reset = (save: () => Promise<void>, values = PASSWORD) => story('reset', { checkLink: works, reset: save }, true, values);
 const link = (status: number, code: string) => story('reset', { checkLink: () => Promise.reject(refused(status, code)) });
 
 export const Forgot: Story = story('forgot', {});

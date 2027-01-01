@@ -82,6 +82,6 @@ export async function loginAs(
 
 /** Signs out through the menu under the person's initials (042). */
 export async function signOut(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^Your account/ }).click();
+  await page.getByRole('button', { name: /your account$/ }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
 }

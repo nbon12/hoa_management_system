@@ -40,9 +40,9 @@ test('a forgotten password is reset by email, and a changed one signs out the ot
   const other = await (await browser.newContext()).newPage();
   await establishSession(other, email, 'An0ther!Password');
   await other.goto('/app/dashboard');
-  await expect(other.getByRole('button', { name: /^Your account/ })).toBeVisible();
+  await expect(other.getByRole('button', { name: /your account$/ })).toBeVisible();
 
-  await page.getByRole('button', { name: /^Your account/ }).click();
+  await page.getByRole('button', { name: /your account$/ }).click();
   await page.getByRole('menuitem', { name: 'Password' }).click();
   await page.getByLabel('Current password').fill('An0ther!Password');
   await page.getByLabel('New password', { exact: true }).fill('Th1rd!Password');
@@ -53,5 +53,5 @@ test('a forgotten password is reset by email, and a changed one signs out the ot
   await other.goto('/app/dashboard');
   await expect(other).toHaveURL(/\/login/);
   await page.goto('/app/dashboard');
-  await expect(page.getByRole('button', { name: /^Your account/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /your account$/ })).toBeVisible();
 });

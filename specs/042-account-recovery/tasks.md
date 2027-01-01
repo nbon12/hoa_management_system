@@ -25,14 +25,14 @@
 
 ## Slice 4: changing it (US2, US3)
 
-- [ ] T013 The account menu (FR-013)
-- [ ] T014 "Password", in the resident, board and company areas (FR-007, FR-010)
-- [ ] T015 End-to-end test from "Forgot password" to being signed in (SC-001)
+- [x] T013 The account menu (FR-013)
+- [x] T014 "Password", in the resident, board and company areas (FR-007, FR-010)
+- [x] T015 End-to-end test from "Forgot password" to being signed in (SC-001)
 - [ ] T016 Note on the MVP board for M09, M11 and M13
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integration/Auth/PasswordResetTests.cs`. `Change` is `HOAManagementCompany.Tests/Integration/Auth/PasswordChangeTests.cs`, which also holds the tests of the sign-in limit (`Limit`) and the end-to-end helper. `Forgot` and `Choose` are `neko-hoa/src/app/features/auth/forgot-password.component.spec.ts` and `reset-password.component.spec.ts` next to it. Their tests name the scenario.
+Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integration/Auth/PasswordResetTests.cs`. `Change` is `HOAManagementCompany.Tests/Integration/Auth/PasswordChangeTests.cs`, which also holds the tests of the sign-in limit (`Limit`) and the end-to-end helper. `Forgot` and `Choose` are `neko-hoa/src/app/features/auth/forgot-password.component.spec.ts` and `reset-password.component.spec.ts` next to it. `Page` is `neko-hoa/src/app/features/account/password-page.component.spec.ts`, and `Menu` is `neko-hoa/src/app/shell/account-menu.component.spec.ts`. Their tests name the scenario. SC-001 is `neko-hoa/e2e/account-recovery.spec.ts`, which also changes the password and sees the other browser signed out.
 
 | Scenario | Test |
 |---|---|
@@ -49,10 +49,11 @@ Filled in as each slice lands. `Reset` is `HOAManagementCompany.Tests/Integratio
 | US1-AS11 and the Independent Test | `Reset.ALockedOutPerson_GetsBackIn_AtOnce` |
 | US1-AS12 | `Reset.AWorkingLink_NamesTheAccount_ReplacesThePassword_AndTellsTheAccount`; `Choose` |
 | US1-AS13 | `Reset.TheSameLinkTwiceAtOnce_ChangesThePasswordOnce` |
-| US2-AS2 | `Change.Changing_KeepsThisBrowserSignedIn_AndReplacesThePassword` and `Change.Changing_KeepsTheSelectedHome` |
-| US2-AS3 | `Change.AWrongCurrentPassword_IsNamed_AndChangesNothing` |
-| US2-AS4 | `Change.APasswordThatBreaksARule_IsNamed_AndChangesNothing` |
-| US2-AS5 | `Change.AfterTooManyWrongPasswords_EvenTheRightOneIsRefused` |
+| US2-AS1 | `Menu`; `Page` |
+| US2-AS2 | `Change.Changing_KeepsThisBrowserSignedIn_AndReplacesThePassword` and `Change.Changing_KeepsTheSelectedHome`; `Page` |
+| US2-AS3 | `Change.AWrongCurrentPassword_IsNamed_AndChangesNothing`; `Page` |
+| US2-AS4 | `Change.APasswordThatBreaksARule_IsNamed_AndChangesNothing`; `Page` |
+| US2-AS5 | `Change.AfterTooManyWrongPasswords_EvenTheRightOneIsRefused`; `Page` |
 | US2-AS6 | `Change.WithoutASession_ItIsRefused` |
 | US3-AS1 | `Change.AChange_EndsTheOtherBrowser_AtItsNextRequest_AndNobodyElses` |
 | US3-AS2 | `Change.AReset_EndsEveryBrowser_AndNobodyElses` |

@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-01 · Account recovery, part 3: the account menu and the Password page (042) · [#PR3NUM](https://github.com/nbon12/hoa_management_system/pull/PR3NUM)
+
+Spec: [042](../specs/042-account-recovery/spec.md), user stories 2 and 3. Finishes [#438](https://github.com/nbon12/hoa_management_system/issues/438).
+
+**Behavior and contract changes**
+
+- The initials in the top bar open a menu with **Password** and **Sign out**. It replaces the "🔔 3" button, which signed people out, and the separate "Sign out".
+- New page to change the password, at `/app/account/password` and, for the company area, `/app/company/account/password`.
+
+**Shared pieces to reuse**
+
+- **M09:** add "Notification settings" to `pages` in `neko-hoa/src/app/shell/account-menu.component.ts`, with a route under both `account/` and `company/account/`.
+- End-to-end tests: `signOut(page)` in `neko-hoa/e2e/helpers/auth.ts`, and `provisionResident` and `emailedToken` in `neko-hoa/e2e/helpers/accounts.ts`, for a test that needs an account of its own.
+
+---
+
 ## 2027-01-01 · Account recovery, part 2: the pages to get back in (042) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
 
 Spec: [042](../specs/042-account-recovery/spec.md), user story 1. Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438).

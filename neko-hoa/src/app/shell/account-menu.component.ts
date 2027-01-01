@@ -13,9 +13,9 @@ import { CurrentUser } from '../core/models';
   imports: [RouterLink],
   template: `
     <button type="button" #button class="amenu__btn" aria-haspopup="menu" aria-controls="account-menu"
-            [attr.aria-label]="'Your account, ' + user.firstName + ' ' + user.lastName" [attr.aria-expanded]="open()"
+            [attr.aria-expanded]="open()"
             (click)="toggle()" (keydown.arrowdown)="openMenu($event)">
-      <span class="avatar" aria-hidden="true">{{ user.initials }}</span><span class="amenu__arrow" aria-hidden="true">▾</span>
+      <span class="avatar">{{ user.initials }}</span><span class="sr-only">, {{ user.firstName }} {{ user.lastName }}, your account</span><span class="amenu__arrow" aria-hidden="true">▾</span>
     </button>
     @if (open()) {
       <div class="amenu__panel" id="account-menu" (keydown)="onMenuKey($event)">

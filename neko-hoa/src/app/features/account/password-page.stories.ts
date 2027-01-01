@@ -10,7 +10,7 @@ const meta: Meta = { title: 'Screens/Password' };
 export default meta;
 type Story = StoryObj;
 
-const page = (changePassword: () => Promise<void>, press = 'Change password', values: Record<string, string> = {}): Story => ({
+const page = (changePassword: () => Promise<void>, press = true, values: Record<string, string> = {}): Story => ({
   decorators: [
     withServices({ extra: [{ provide: AuthService, useValue: { ...authServiceStub(ROBIN), changePassword } }] }),
     moduleMetadata({ imports: [FillComponent, PasswordPageComponent] }),
@@ -22,7 +22,7 @@ const page = (changePassword: () => Promise<void>, press = 'Change password', va
 });
 const wrong = () => Promise.reject({ status: 422, error: { code: 'VALIDATION_ERROR', errors: [{ field: 'currentPassword', message: "That isn't your current password." }] } });
 
-export const Default: Story = page(() => Promise.resolve(), '', { currentPassword: '', newPassword: '', again: '' });
+export const Default: Story = page(() => Promise.resolve(), false, { currentPassword: '', newPassword: '', again: '' });
 export const Saved: Story = page(() => Promise.resolve());
 export const Saving: Story = page(() => new Promise(() => undefined));
 export const SomethingToFix: Story = page(wrong);
@@ -31,7 +31,7 @@ export const NoConnection: Story = page(() => Promise.reject(new Error('offline'
 export const Menu: Story = {
   decorators: [withServices(), moduleMetadata({ imports: [FillComponent, AccountMenuComponent] })],
   render: () => ({
-    props: { user: ROBIN, initials: `${ROBIN.initials}▾` },
-    template: '<story-fill [press]="initials"><div style="display:flex;justify-content:flex-end;min-height:220px;align-items:flex-start"><app-account-menu [user]="user" /></div></story-fill>',
+    props: { user: ROBIN },
+    template: '<story-fill [press]="true" button="button"><div style="display:flex;justify-content:flex-end;min-height:220px;align-items:flex-start"><app-account-menu [user]="user" /></div></story-fill>',
   }),
 };
