@@ -110,6 +110,8 @@ export class DuesSectionComponent {
     const seq = ++this.seq;
     this.dues.set(null);
     this.saved.set('');
+    this.errors.set([]);
+    this.refusal.set('');
     this.state.set('loading');
     try {
       const dues = await this.svc.get(id);

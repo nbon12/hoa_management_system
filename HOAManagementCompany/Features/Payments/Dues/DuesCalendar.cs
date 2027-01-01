@@ -31,7 +31,7 @@ public sealed class DuesCalendar(ApplicationDbContext db, PaymentConfigService c
         var total = h.Dues * months.Count;
         if (await db.LateFeeRuleAsync(h.CommunityId, h.Zone, ct) is not { } rule) return total;
 
-        var ledger = await db.LedgerWithClearingAsync(homeId, h.Today, ct);
+        var ledger = await db.LedgerWithClearingAsync(homeId, h.Zone, ct);
         ledger.AddRange(months.Select(month =>
         {
             var due = DuesSchedule.DueDate(month, h.DueDay);
