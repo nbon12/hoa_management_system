@@ -112,7 +112,7 @@ public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, T
     /// </summary>
     private async Task<List<Guid>> HomesLateAsync(Guid communityId, CancellationToken ct)
     {
-        var (rule, today) = await RuleAsync(communityId, ct);
+        var (rule, today, _) = await RuleAsync(communityId, ct);
         if (rule is null) return [];
         var latest = today.AddDays(-rule.Days);
         return await db.LedgerEntries.Where(e => e.Property.CommunityId == communityId && e.Property.Status != PropertyStatuses.Retired
@@ -122,10 +122,10 @@ public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, T
             .Select(e => e.PropertyId).Distinct().OrderBy(id => id).ToListAsync(ct);
     }
 
-    private async Task<(LateFeeRule? Rule, DateOnly Today)> RuleAsync(Guid communityId, CancellationToken ct)
+    private async Task<(LateFeeRule? Rule, DateOnly Today, TimeZoneInfo Zone)> RuleAsync(Guid communityId, CancellationToken ct)
     {
         var zone = await db.CommunityZoneAsync(communityId, ct);
-        return (await db.LateFeeRuleAsync(communityId, zone, ct), zone.DateAt(clock.GetUtcNow()));
+        return (await db.LateFeeRuleAsync(communityId, zone, ct), zone.DateAt(clock.GetUtcNow()), zone);
     }
 
     /// <summary>Adds the late fee for each month that is late and still unpaid, in whole or in part (FR-006).</summary>
@@ -133,11 +133,11 @@ public sealed class DuesService(ApplicationDbContext db, LedgerService ledger, T
         CommunityLocks.RunAsync(db, communityId, async () =>
         {
             db.ChangeTracker.Clear();
-            var (rule, today) = await RuleAsync(communityId, ct);
+            var (rule, today, zone) = await RuleAsync(communityId, ct);
             if (rule is null || await db.Properties.AnyAsync(p => p.Id == homeId && p.Status == PropertyStatuses.Retired, ct)) return 0;
             // A payment that settles now is either counted below, or waits until the fee is decided.
             await ledger.LockAsync(homeId, ct);
-            var late = LateFees.MonthsLate(rule, await db.LedgerWithClearingAsync(homeId, today, ct), today);
+            var late = LateFees.MonthsLate(rule, await db.LedgerWithClearingAsync(homeId, zone, ct), today);
             foreach (var month in late)
                 await ledger.AppendAsync(new LedgerEntry
                 {

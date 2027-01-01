@@ -37,6 +37,9 @@ public sealed record HomeLedgerResponse(
 public sealed class BalancesService(
     ApplicationDbContext db, ICommunityScopeResolver scope, LedgerService ledger, PaymentConfigService configs, DuesCalendar dues)
 {
+    private static readonly TransactionStatus[] MoneyGone =
+        [TransactionStatus.Returned, TransactionStatus.Refunded, TransactionStatus.Disputed, TransactionStatus.DisputeLost];
+
     private sealed class Row
     {
         public required Domain.Entities.Property Home { get; init; }
@@ -90,8 +93,10 @@ public sealed class BalancesService(
         var page = await ordered.ThenBy(r => r.Home.Id).Skip(offset).Take(limit).ToListAsync(ct);
 
         var ids = page.Select(r => r.Home.Id).ToList();
+        // Without the ones that were undone, refunded in full or taken back by the bank.
         var lastPayments = await db.LedgerEntries
-            .Where(e => ids.Contains(e.PropertyId) && e.EntryType == LedgerEntryType.Payment && !db.LedgerEntries.Any(u => u.UndoesEntryId == e.Id))
+            .Where(e => ids.Contains(e.PropertyId) && e.EntryType == LedgerEntryType.Payment
+                && (e.Transaction == null || !MoneyGone.Contains(e.Transaction.Status)) && !db.LedgerEntries.Any(u => u.UndoesEntryId == e.Id))
             .GroupBy(e => e.PropertyId).Select(g => new { g.Key, Date = g.Max(e => e.EntryDate) }).ToDictionaryAsync(x => x.Key, x => x.Date, ct);
         var oldest = await OldestUnpaidAsync(q.CommunityId, page.Where(r => r.Balance > 0m).Select(r => r.Home.Id).ToList(), ct);
 

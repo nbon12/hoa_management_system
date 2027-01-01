@@ -39,6 +39,10 @@ public class RecurringPayment
     /// <summary>Why the schedule became inactive: one of <see cref="RecurringCancellationReasons"/>.</summary>
     public string? CancellationReason { get; set; }
 
+    /// <summary>The month ("yyyy-MM") whose draft was last announced, and the amount before fees in that notice. The draft never takes more (039 FR-015a).</summary>
+    public string? NoticePeriod { get; set; }
+    public decimal? NoticeGross { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public Property Property { get; set; } = null!;

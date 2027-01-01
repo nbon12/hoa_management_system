@@ -1,17 +1,18 @@
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Payments.Ledger;
+using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace HOAManagementCompany.Features.Payments.Dues;
 
 /// <param name="From">The first charge date the rule covers.</param>
-/// <param name="Restored">When the community was last restored. Residents couldn't pay before that day, so it doesn't count.</param>
-public sealed record LateFeeRule(decimal Amount, int Days, DateOnly From, DateOnly? Restored)
+/// <param name="Open">Since when the community is open: last marked Active or restored. Residents couldn't pay before, so those days don't count.</param>
+public sealed record LateFeeRule(decimal Amount, int Days, DateOnly From, DateOnly Open)
 {
     /// <summary>The day dues charged on that date become late.</summary>
-    public DateOnly LateOn(DateOnly charged) => (Restored > charged ? Restored.Value : charged).AddDays(Days);
+    public DateOnly LateOn(DateOnly charged) => (Open > charged ? Open : charged).AddDays(Days);
 }
 
 /// <summary>
@@ -20,18 +21,60 @@ public sealed record LateFeeRule(decimal Amount, int Days, DateOnly From, DateOn
 /// </summary>
 public static class LateFees
 {
-    /// <summary>
-    /// The months whose dues are late by <paramref name="through"/>, are unpaid in whole or in part, and have no fee
-    /// yet. Payments go to dues first here, whatever order the community applies them in: otherwise one month's
-    /// fee could take the money that paid another month in time, and make that one late too.
-    /// </summary>
+    /// <summary>The months whose dues are late by <paramref name="through"/>, are unpaid in whole or in part, and have no fee yet.</summary>
     public static IReadOnlyList<DateOnly> MonthsLate(LateFeeRule rule, IReadOnlyCollection<LedgerLine> ledger, DateOnly through)
     {
-        var unpaid = OpenCharges.Of(ledger, AllocationService.DefaultOrder).Unpaid.Select(c => c.Id).ToHashSet();
+        var unpaid = UnpaidDues(rule, ledger);
         var charged = ledger.Where(e => e.Type == LedgerEntryType.LateFee).Select(e => e.DuesMonth).ToHashSet();
         return ledger.Where(e => e.Type == LedgerEntryType.RegularAssessment && e.DuesMonth is not null && !charged.Contains(e.DuesMonth)
                 && e.Date >= rule.From && rule.LateOn(e.Date) <= through && unpaid.Contains(e.Id))
             .Select(e => e.DuesMonth!.Value).Order().ToList();
+    }
+
+    /// <summary>
+    /// The dues that aren't paid in full, when each payment goes first to dues it is in time for, and then to older
+    /// ones. Statements apply payments to the oldest charge first instead. With that, a home that missed one month would
+    /// be late in every month after it, although it pays each of them in time. Other charges, late fees included, take
+    /// nothing here, whatever order the community applies payments in.
+    /// </summary>
+    private static HashSet<Guid> UnpaidDues(LateFeeRule rule, IReadOnlyCollection<LedgerLine> ledger)
+    {
+        var lines = OpenCharges.Standing(ledger);
+        var dues = lines.Where(e => e.Type == LedgerEntryType.RegularAssessment && e.Charge > 0m).OrderBy(e => e.Date).ToList();
+        var owed = dues.ToDictionary(e => e.Id, e => e.Charge);
+        var payments = PaymentsKept(lines);
+
+        foreach (var (paidOn, money) in payments.Select(p => (p.Date, p.Payment)))
+        {
+            var left = money;
+            // Dues charged later come last: that is what was paid ahead.
+            foreach (var due in dues.OrderBy(d => d.Date > paidOn ? 2 : d.Date >= rule.From && rule.LateOn(d.Date) >= paidOn ? 0 : 1))
+            {
+                var part = Math.Min(left, owed[due.Id]);
+                owed[due.Id] -= part;
+                left -= part;
+            }
+        }
+        return owed.Where(o => o.Value > 0m).Select(o => o.Key).ToHashSet();
+    }
+
+    /// <summary>The payments, oldest first, without the money that was refunded or that the bank took back.</summary>
+    private static List<LedgerLine> PaymentsKept(List<LedgerLine> lines)
+    {
+        var payments = lines.Where(e => e.Payment > 0m).OrderBy(e => e.Date).ToList();
+        foreach (var returned in lines.Where(e => e.Charge > 0m && OpenCharges.MoneyReturned.Contains(e.Type)))
+        {
+            var left = returned.Charge;
+            // The payment it belongs to, and the latest ones when that isn't known.
+            foreach (var i in Enumerable.Range(0, payments.Count).Reverse()
+                         .OrderBy(i => returned.Transaction is not null && payments[i].Transaction == returned.Transaction ? 0 : 1).ToList())
+            {
+                var part = Math.Min(left, payments[i].Payment);
+                payments[i] = payments[i] with { Payment = payments[i].Payment - part };
+                left -= part;
+            }
+        }
+        return payments;
     }
 
     /// <summary>The community's rule, or null when it has none or isn't Active.</summary>
@@ -39,20 +82,27 @@ public static class LateFees
     {
         var rule = await db.CommunityDuesSettings
             .Where(s => s.CommunityId == communityId && s.LateFeeEnabled && s.Community.Status == CommunityStatus.Active)
-            .Select(s => new { s.LateFeeAmount, s.LateFeeDays, s.LateFeeFrom, s.Community.RestoredAt }).FirstOrDefaultAsync(ct);
+            .Select(s => new { s.LateFeeAmount, s.LateFeeDays, s.LateFeeFrom, s.Community.ActivatedAt, s.Community.RestoredAt }).FirstOrDefaultAsync(ct);
         return rule is null ? null
-            : new LateFeeRule(rule.LateFeeAmount, rule.LateFeeDays, rule.LateFeeFrom, rule.RestoredAt is { } at ? Services.CommunityDates.DateAt(zone, at) : null);
+            : new LateFeeRule(rule.LateFeeAmount, rule.LateFeeDays, rule.LateFeeFrom, DuesSchedule.Start(DateOnly.MinValue, zone.DateAt(rule.ActivatedAt), zone.DateAt(rule.RestoredAt)));
     }
 
     /// <summary>
-    /// A home's ledger with its payments that are still clearing. A bank payment reaches the ledger days later,
-    /// when it settles; until then it counts as paid.
+    /// A home's ledger with its online payments on the day they were made, those still clearing included. A bank
+    /// payment reaches the ledger days later, when it settles, and must not become a late one by that.
     /// </summary>
-    public static async Task<List<LedgerLine>> LedgerWithClearingAsync(this ApplicationDbContext db, Guid homeId, DateOnly today, CancellationToken ct)
+    public static async Task<List<LedgerLine>> LedgerWithClearingAsync(this ApplicationDbContext db, Guid homeId, TimeZoneInfo zone, CancellationToken ct)
     {
-        var lines = await db.LedgerEntries.Where(e => e.PropertyId == homeId).OrderBy(e => e.Sequence).Lines().ToListAsync(ct);
-        var clearing = await db.PaymentTransactions.Where(t => t.PropertyId == homeId && t.Status == TransactionStatus.Pending).SumAsync(t => t.GrossAmount, ct);
-        lines.Add(new LedgerLine(Guid.Empty, LedgerEntryType.Payment, today, 0m, clearing, null, null));
-        return lines;
+        var entries = await db.LedgerEntries.Where(e => e.PropertyId == homeId).OrderBy(e => e.Sequence)
+            .Select(e => new { e.Id, e.EntryType, e.EntryDate, e.ChargeAmount, e.PaymentAmount, e.DuesMonth, e.UndoesEntryId, e.TransactionId, MadeAt = (DateTimeOffset?)e.Transaction!.CreatedAt })
+            .ToListAsync(ct);
+        var clearing = await db.PaymentTransactions.Where(t => t.PropertyId == homeId && t.Status == TransactionStatus.Pending)
+            .Select(t => new { t.Id, t.GrossAmount, t.CreatedAt }).ToListAsync(ct);
+        return
+        [
+            .. entries.Select(e => new LedgerLine(e.Id, e.EntryType, e.PaymentAmount > 0m && zone.DateAt(e.MadeAt) is { } made ? made : e.EntryDate,
+                e.ChargeAmount, e.PaymentAmount, e.DuesMonth, e.UndoesEntryId) { Transaction = e.TransactionId }),
+            .. clearing.Select(t => new LedgerLine(Guid.NewGuid(), LedgerEntryType.Payment, zone.DateAt(t.CreatedAt), 0m, t.GrossAmount, null, null) { Transaction = t.Id }),
+        ];
     }
 }

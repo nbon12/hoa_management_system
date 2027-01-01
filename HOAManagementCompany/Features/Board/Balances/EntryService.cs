@@ -77,7 +77,7 @@ public sealed class EntryService(
     {
         var e = EntryRules.Clean(input);
         Refuse(EntryRules.Check(e));
-        return WriteAsync(user, communityId, homeId, e.Id, "Undo", was => was.UndoesEntryId == entryId, async w =>
+        return WriteAsync(user, communityId, homeId, e.Id, "Undo", was => was.UndoesEntryId == entryId && was.Reason == e.Reason, async w =>
         {
             var wrong = await db.LedgerEntries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == entryId && x.PropertyId == w.Home.Id, ct)
                         ?? throw CompanyErrors.Forbidden();

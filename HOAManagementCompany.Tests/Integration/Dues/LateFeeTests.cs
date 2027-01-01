@@ -46,12 +46,15 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         return (s, home);
     }
 
-    private Task AddAsync(Guid home, LedgerEntryType type, decimal charge = 0m, decimal payment = 0m, Guid? undoes = null) =>
+    private Task AddAsync(Guid home, LedgerEntryType type, decimal charge = 0m, decimal payment = 0m, Guid? undoes = null, Guid? transaction = null) =>
         WithServiceAsync<LedgerService, LedgerEntry>(ledger => ledger.AppendAsync(new LedgerEntry
         {
             PropertyId = home, EntryDate = DateOnly.FromDateTime(Clock.UtcNow.UtcDateTime), Description = type.ToString(), EntryType = type,
-            ChargeAmount = charge, PaymentAmount = payment, UndoesEntryId = undoes,
+            ChargeAmount = charge, PaymentAmount = payment, UndoesEntryId = undoes, TransactionId = transaction,
         }));
+
+    private async Task<string[]> FeesAsync(Guid home) =>
+        (await LedgerAsync(home)).Where(e => e.EntryType == LedgerEntryType.LateFee).Select(e => e.Description).ToArray();
 
     // US2-AS1
     [Fact]
@@ -357,12 +360,108 @@ public class LateFeeTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
         Assert.Equal(["Late fee for February 2024 dues"], (await LedgerAsync(home)).Where(e => e.EntryType == LedgerEntryType.LateFee).Select(e => e.Description));
     }
 
-    // FR-006: while the community was archived nobody could pay.
+    // FR-006, US2-AS4: a home that is behind pays each later month in time, so it gets one fee, for the month it missed.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]    // January was charged before the community had a late fee, so it gets none.
+    public async Task AMissedMonth_NeverMakesLaterMonthsLate_WhenTheyArePaidInTime(bool ruleInJanuary)
+    {
+        var s = await DuesSetupAsync();
+        var home = await DuesHomeAsync(s.CommunityId);
+        if (ruleInJanuary) await SaveAsync(s.Manager, s.CommunityId);
+        await RunAsync();
+        SetDay(1, 20);
+        await RunAsync();
+        if (!ruleInJanuary) await SaveAsync(s.Manager, s.CommunityId);
+
+        foreach (var month in new[] { 2, 3 })
+        {
+            SetDay(month, 1);
+            await RunAsync();
+            await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+            SetDay(month, 16);
+            await RunAsync();
+        }
+        Assert.Equal(ruleInJanuary ? ["Late fee for January 2024 dues"] : [], await FeesAsync(home));
+
+        // What it paid for February and March doesn't count twice: April is missed.
+        SetDay(4, 1);
+        await RunAsync();
+        SetDay(4, 16);
+        await RunAsync();
+        Assert.Equal("Late fee for April 2024 dues", (await FeesAsync(home))[^1]);
+    }
+
+    // FR-006: a bank payment made in time stays in time when it settles after the deadline.
     [Fact]
-    public async Task DaysBeforeARestore_DontCount()
+    public async Task APaymentMadeInTime_ThatSettlesLater_IsntLate()
+    {
+        var (_, home) = await ChargedAsync();
+        SetDay(1, 16);
+        await RunAsync();
+        SetDay(2, 1);
+        await RunAsync();
+        SetDay(2, 14);
+        var payment = await WithDbAsync(async db =>
+        {
+            var txn = new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = home, OwnerId = await db.Owners.Where(o => o.PropertyId == home).Select(o => o.Id).FirstAsync(),
+                GrossAmount = 185m, Total = 185m, Status = TransactionStatus.Pending, PaymentMethod = PaymentMethod.Ach, CreatedAt = Clock.UtcNow,
+            };
+            db.PaymentTransactions.Add(txn);
+            await db.SaveChangesAsync();
+            return txn.Id;
+        });
+        SetDay(2, 17);
+        await RunAsync();
+        SetDay(2, 18);
+        await WithDbAsync(db => db.PaymentTransactions.Where(t => t.Id == payment).ExecuteUpdateAsync(u => u.SetProperty(t => t.Status, TransactionStatus.Succeeded)));
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m, transaction: payment);
+        await RunAsync();
+
+        Assert.Equal(["Late fee for January 2024 dues"], await FeesAsync(home));
+    }
+
+    // US2-AS6: what the bank takes back is the payment it belongs to, not the latest one.
+    [Fact]
+    public async Task AReturnedPayment_LeavesItsOwnMonthUnpaid()
+    {
+        var (_, home) = await ChargedAsync();
+        var payment = await WithDbAsync(async db =>
+        {
+            var txn = new PaymentTransaction
+            {
+                Id = Guid.NewGuid(), PropertyId = home, OwnerId = await db.Owners.Where(o => o.PropertyId == home).Select(o => o.Id).FirstAsync(),
+                GrossAmount = 185m, Total = 185m, Status = TransactionStatus.Succeeded, PaymentMethod = PaymentMethod.Ach, CreatedAt = Clock.UtcNow,
+            };
+            db.PaymentTransactions.Add(txn);
+            await db.SaveChangesAsync();
+            return txn.Id;
+        });
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m, transaction: payment);
+        SetDay(2, 1);
+        await RunAsync();
+        await AddAsync(home, LedgerEntryType.Payment, payment: 185m);
+        SetDay(2, 3);
+        await AddAsync(home, LedgerEntryType.Reversal, charge: 185m, transaction: payment);
+
+        SetDay(2, 16);
+        await RunAsync();
+
+        Assert.Equal(["Late fee for January 2024 dues"], await FeesAsync(home));
+    }
+
+    // FR-006: while the community was archived nobody could pay.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]     // It came back to Onboarding, and was marked Active on February 20.
+    public async Task DaysBeforeARestore_DontCount(bool toOnboarding)
     {
         var (s, home) = await ChargedAsync();
-        await WithDbAsync(db => db.Communities.Where(c => c.Id == s.CommunityId).ExecuteUpdateAsync(u => u.SetProperty(c => c.RestoredAt, new DateTimeOffset(2024, 2, 20, 15, 0, 0, TimeSpan.Zero))));
+        await WithDbAsync(db => db.Communities.Where(c => c.Id == s.CommunityId).ExecuteUpdateAsync(u => u
+            .SetProperty(c => c.RestoredAt, new DateTimeOffset(2024, 2, toOnboarding ? 3 : 20, 15, 0, 0, TimeSpan.Zero))
+            .SetProperty(c => c.ActivatedAt, c => toOnboarding ? new DateTimeOffset(2024, 2, 20, 15, 0, 0, TimeSpan.Zero) : c.ActivatedAt)));
 
         SetDay(2, 20);
         await RunAsync();
