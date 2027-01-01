@@ -207,6 +207,12 @@ public class BalancesTests(TestDatabaseFixture fixture) : DuesTestBase(fixture)
             page.GetProperty("items").EnumerateArray().Select(e => (e.GetProperty("source").GetString()!, e.GetProperty("enteredBy").GetString(), e.GetProperty("reason").GetString(),
                 e.GetProperty("charge").GetDecimal(), e.GetProperty("payment").GetDecimal(), e.GetProperty("balance").GetDecimal(), e.GetProperty("canUndo").GetBoolean())));
 
+        var paid = (await LedgerAsync(home))[1];   // The online payment is dated by the server and named for its charge.
+        Assert.StartsWith("Online Payment – Card – ", paid.Description);
+        Assert.Equal(
+            [("2024-01-02", "Gate key"), (paid.EntryDate.ToString("yyyy-MM-dd"), paid.Description), ("2024-01-01", "January 2024 dues")],
+            page.GetProperty("items").EnumerateArray().Select(e => (e.GetProperty("date").GetString()!, e.GetProperty("description").GetString()!)));
+
         var second = await GetAsync(s.Manager, $"communities/{s.CommunityId}/balances/{home}?limit=1&offset=2");
         Assert.Equal((3, "January 2024 dues"), (second.GetProperty("total").GetInt32(), second.GetProperty("items")[0].GetProperty("description").GetString()));
     }
