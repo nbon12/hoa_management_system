@@ -174,6 +174,7 @@ public sealed class RecurringDraftService(
                     Id = Guid.NewGuid(),
                     PropertyId = r.PropertyId,
                     OwnerId = owner.Id,
+                    PaidByUserId = r.EnrolledByUserId,
                     StripePaymentIntentId = result.Id,
                     StripeChargeId = result.LatestChargeId,
                     GrossAmount = fee.Gross,

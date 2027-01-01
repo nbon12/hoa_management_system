@@ -72,7 +72,8 @@ review screen never displays or transmits raw card/bank numbers.
 4. **Given** any point in the flow, **When** the request reaches the backend, **Then** the
    payload contains a tokenized payment-method reference — never a raw card or bank number.
 5. **Given** a card payment that succeeds, **When** the resident confirms it, repeats the confirm,
-   and the success webhook also arrives, **Then** exactly one receipt email is queued, showing the
+   and the success webhook also arrives, **Then** exactly one receipt email is queued, to the resident
+   who paid, showing the
    masked method, amount, fee, total, date and confirmation number, whatever the alert opt-in.
 6. **Given** an ACH payment, **When** it is submitted, **Then** no receipt is queued; **When** its
    success webhook arrives, even twice, **Then** exactly one receipt email is queued. A declined

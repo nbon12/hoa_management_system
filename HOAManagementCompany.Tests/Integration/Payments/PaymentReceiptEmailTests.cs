@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,8 @@ namespace HOAManagementCompany.Tests.Integration.Payments;
 /// </summary>
 public class PaymentReceiptEmailTests(TestDatabaseFixture fixture) : AlertTestBase(fixture)
 {
+    private static readonly Guid PropertyId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
+
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage res) =>
         JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
 
@@ -85,6 +88,7 @@ public class PaymentReceiptEmailTests(TestDatabaseFixture fixture) : AlertTestBa
         Assert.Equal(OutboxStatus.Sent, row.Status);
         var email = Assert.Single(Email.Sent);
         Assert.Equal("NekoHOA: receipt for your $257.50 payment", email.Subject);
+        Assert.Equal("resident@nekohoa.dev", email.Target);
         Assert.Contains(confirmed.GetProperty("confirmationNumber").GetString()!, email.Body);
         Assert.Contains("Payment method: Visa •• 4242", email.Body);
         Assert.Contains("Amount: $250.00", email.Body);
@@ -122,6 +126,61 @@ public class PaymentReceiptEmailTests(TestDatabaseFixture fixture) : AlertTestBa
         Assert.Equal(JsonValueKind.Null, confirmed.GetProperty("receiptId").ValueKind);
         Assert.Empty(await ReceiptRowsAsync(confirmed.GetProperty("transactionId").GetString()!));
         Assert.Empty(Email.Sent);
+    }
+
+    // A co-resident pays: the receipt is theirs, not the owner's on file. At settlement too, days later.
+    [Theory]
+    [InlineData("card")]
+    [InlineData("ach")]
+    public async Task Receipt_GoesToTheResidentWhoPaid_NotTheOwnerOnFile(string method)
+    {
+        var intentId = await CreateIntentAsync(method);
+        if (method == "ach") await SetStatusAsync(intentId, "processing");
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Owners.Where(o => o.PropertyId == PropertyId)
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.Email, "owner-on-file@nekohoa.dev"));
+        }
+        try
+        {
+            await ConfirmAsync(intentId);
+            if (method == "ach") await PostSucceededAsync(intentId);
+        }
+        finally
+        {
+            using var scope = Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Owners.Where(o => o.PropertyId == PropertyId)
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.Email, "resident@nekohoa.dev"));
+        }
+
+        Assert.Equal("resident@nekohoa.dev", Assert.Single(Email.Sent).Target);
+    }
+
+    // 11:30 pm on July 15 in Charlotte is already July 16 in UTC; the receipt says July 15.
+    [Fact]
+    public async Task Receipt_IsDatedInTheCommunitysTimeZone()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var alerts = scope.ServiceProvider.GetRequiredService<AlertService>();
+        var txn = new PaymentTransaction
+        {
+            Id = Guid.NewGuid(), PropertyId = PropertyId, GrossAmount = 5m, Total = 5m, IsRecurring = true,
+            OwnerId = await db.Owners.Where(o => o.PropertyId == PropertyId).Select(o => o.Id).FirstAsync(),
+            CreatedAt = new DateTimeOffset(2026, 7, 16, 3, 30, 0, TimeSpan.Zero),
+        };
+        var owner = await db.Owners.FirstAsync(o => o.Id == txn.OwnerId);
+        owner.AlertEmailOptIn = true;   // never saved
+
+        await alerts.EnqueueFailureAlertAsync(txn, "card_declined");
+        var receipt = await alerts.IssueReceiptAsync(txn);
+
+        var local = TimeZoneInfo.ConvertTime(receipt.IssuedAt, TimeZoneInfo.FindSystemTimeZoneById("America/New_York"));
+        var bodies = db.ChangeTracker.Entries<OutboxMessage>()
+            .ToDictionary(e => e.Entity.Kind, e => e.Entity.PayloadJson);
+        Assert.Contains("on Jul 15, 2026", bodies["email_alert"]);
+        Assert.Contains($"Date: {local.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))}", bodies["receipt_email"]);
     }
 
     // The resident is waiting for this answer, so a backlog of other people's mail stays for the jobs.

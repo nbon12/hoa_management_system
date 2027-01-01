@@ -454,6 +454,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Owner).WithMany(o => o.PaymentTransactions).HasForeignKey(x => x.OwnerId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.PaidByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
             e.ToTable("PaymentTransactions");
         });
 

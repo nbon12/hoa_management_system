@@ -13,6 +13,12 @@ public class PaymentTransaction
     public Guid PropertyId { get; set; }
     public Guid OwnerId { get; set; }
 
+    /// <summary>
+    /// The resident who paid, or who enrolled the auto-pay schedule; they get the receipt. Null when
+    /// unknown (rows from before 2027-01-01) or when that account was deleted.
+    /// </summary>
+    public string? PaidByUserId { get; set; }
+
     public string? StripePaymentIntentId { get; set; }
     public string? StripeChargeId { get; set; }
 

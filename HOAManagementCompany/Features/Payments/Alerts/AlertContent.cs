@@ -15,10 +15,10 @@ public static class AlertContent
     private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
 
     /// <summary>Copy for a failed or returned payment; <paramref name="autoPayUrl"/> opens the auto-pay page.</summary>
-    public static FailureCopy PaymentFailed(PaymentTransaction txn, string reason, string autoPayUrl)
+    public static FailureCopy PaymentFailed(PaymentTransaction txn, DateOnly paidOn, string reason, string autoPayUrl)
     {
         var amount = txn.Total.ToString("C", Us);
-        var date = txn.CreatedAt.ToString("MMM d, yyyy", Us);
+        var date = paidOn.ToString("MMM d, yyyy", Us);
         var kind = txn.IsRecurring ? "automatic payment" : "payment";
 
         var sms = $"NekoHOA: your {kind} of {amount} on {date} could not be completed ({reason}). "
@@ -37,14 +37,15 @@ public static class AlertContent
     /// <summary>
     /// The emailed receipt (FR-007f): masked method, amount, fee, total, date and confirmation number.
     /// </summary>
-    public static (string Subject, string Body) PaymentReceipt(Receipt receipt, bool isRecurring, string statementUrl)
+    public static (string Subject, string Body) PaymentReceipt(
+        Receipt receipt, DateOnly issuedOn, bool isRecurring, string statementUrl)
     {
         string Money(decimal amount) => amount.ToString("C", Us);
         return (
             $"NekoHOA: receipt for your {Money(receipt.Total)} payment",
             $"We received your {(isRecurring ? "automatic payment" : "payment")}. Thank you.\n\n"
             + $"Confirmation number: {receipt.ConfirmationNumber}\n"
-            + $"Date: {receipt.IssuedAt.ToString("MMMM d, yyyy", Us)}\n"
+            + $"Date: {issuedOn.ToString("MMMM d, yyyy", Us)}\n"
             + $"Payment method: {receipt.MaskedMethod}\n"
             + $"Amount: {Money(receipt.GrossAmount)}\n"
             + $"Processing fee: {Money(receipt.FeeAmount)}\n"

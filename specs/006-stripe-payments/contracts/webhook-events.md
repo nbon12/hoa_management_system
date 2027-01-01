@@ -145,7 +145,7 @@ NekoHOA: your automatic payment of $[total] on [date] could not be completed ([r
 ```
 
 - `[total]` — `PaymentTransaction.Total` formatted as currency
-- `[date]` — `PaymentTransaction.CreatedAt` formatted as `MMM d, yyyy`
+- `[date]` — `PaymentTransaction.CreatedAt` in the community's time zone, formatted as `MMM d, yyyy`
 - `[link]` — deep link to auto-pay page (`App:BaseUrl` + `/app/payments/recurring`)
 - No PII (no card details, no names, no email)
 
@@ -166,7 +166,9 @@ NekoHOA: your automatic payment of $[total] on [date] could not be completed ([r
 One `receipt_email` outbox row per successful payment, written in the same transaction as the
 `Receipt`: at confirm for a one-time card payment, in the draft job for a paid draft, and at
 settlement for ACH. `DedupKey` is `receipt:{transactionId}`. It is transactional mail, so it ignores
-the alert opt-in; an owner with no email address gets the portal receipt only.
+the alert opt-in. It goes to the resident who paid (`PaymentTransaction.PaidByUserId`; for auto-pay,
+whoever enrolled the schedule), or to the owner on file when that isn't known. With no address at all,
+only the portal receipt exists. Dates are in the community's time zone, here and in failure alerts.
 
 **Subject**: `NekoHOA: receipt for your $[total] payment`
 

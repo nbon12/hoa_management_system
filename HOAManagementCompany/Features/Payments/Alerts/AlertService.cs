@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Board.Architectural;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Configuration;
 using HOAManagementCompany.Infrastructure.Payments.Alerts;
@@ -28,7 +29,8 @@ public sealed class AlertService(ApplicationDbContext db, AppLinks links)
         if (owner is null) return 0;
 
         var reason = AlertContent.FriendlyReason(code);
-        var copy = AlertContent.PaymentFailed(txn, reason, links.Link("/app/payments/recurring"));
+        var copy = AlertContent.PaymentFailed(
+            txn, await LocalDateAsync(txn.PropertyId, txn.CreatedAt, ct), reason, links.Link("/app/payments/recurring"));
         var enqueued = 0;
 
         if (owner.AlertSmsOptIn && !string.IsNullOrWhiteSpace(owner.AlertPhone))
@@ -49,7 +51,8 @@ public sealed class AlertService(ApplicationDbContext db, AppLinks links)
     }
 
     /// <summary>
-    /// Issues the one receipt for a settled payment and queues its email (FR-007f). A receipt is
+    /// Issues the one receipt for a settled payment and queues its email (FR-007f) to the resident who
+    /// paid, or to the owner on file when that isn't known. A receipt is
     /// transactional mail, so it ignores the alert opt-in. A payment that already has a receipt gets
     /// neither again, and the unique receipt index and dedup key hold that under concurrency.
     /// </summary>
@@ -62,15 +65,36 @@ public sealed class AlertService(ApplicationDbContext db, AppLinks links)
         var receipt = ReceiptFactory.Create(txn, cardBrand, last4);
         db.Receipts.Add(receipt);
 
-        var owner = await db.Owners.FirstOrDefaultAsync(o => o.Id == txn.OwnerId, ct);
-        if (owner is not null && !string.IsNullOrWhiteSpace(owner.Email))
+        var payerEmail = txn.PaidByUserId is null ? null
+            : await db.Users.Where(u => u.Id == txn.PaidByUserId).Select(u => u.Email).FirstOrDefaultAsync(ct);
+        var byUser = !string.IsNullOrWhiteSpace(payerEmail);
+        var email = byUser ? payerEmail
+            : await db.Owners.Where(o => o.Id == txn.OwnerId).Select(o => o.Email).FirstOrDefaultAsync(ct);
+        if (!string.IsNullOrWhiteSpace(email))
         {
-            var (subject, body) = AlertContent.PaymentReceipt(receipt, txn.IsRecurring, links.Link("/app/payments/statement"));
-            var message = Build(owner, txn, ReceiptEmailKind, new AlertMessage(owner.Email, subject, body));
-            message.DedupKey = $"receipt:{txn.Id:N}";
-            db.OutboxMessages.Add(message);
+            var (subject, body) = AlertContent.PaymentReceipt(receipt,
+                await LocalDateAsync(txn.PropertyId, receipt.IssuedAt, ct), txn.IsRecurring, links.Link("/app/payments/statement"));
+            db.OutboxMessages.Add(new OutboxMessage
+            {
+                Kind = ReceiptEmailKind,
+                OwnerId = byUser ? null : txn.OwnerId,
+                RecipientUserId = byUser ? txn.PaidByUserId : null,
+                TransactionId = txn.Id,
+                DedupKey = $"receipt:{txn.Id:N}",
+                PayloadJson = JsonSerializer.Serialize(new AlertMessage(email, subject, body)),
+            });
         }
         return receipt;
+    }
+
+    /// <summary>The date at the home's community, which is the date the resident expects to read.</summary>
+    private async Task<DateOnly> LocalDateAsync(Guid propertyId, DateTimeOffset when, CancellationToken ct)
+    {
+        var zone = await db.Properties.Where(p => p.Id == propertyId)
+            .SelectMany(p => db.CommunityArcSettings.Where(s => s.CommunityId == p.CommunityId))
+            .Select(s => s.TimeZoneId).FirstOrDefaultAsync(ct);
+        var local = TimeZoneInfo.ConvertTime(when, ArcQueries.ResolveTimeZone(zone ?? CommunityArcSettings.DefaultTimeZoneId));
+        return DateOnly.FromDateTime(local.DateTime);
     }
 
     public const string ReceiptEmailKind = "receipt_email";
