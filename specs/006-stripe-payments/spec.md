@@ -71,6 +71,13 @@ review screen never displays or transmits raw card/bank numbers.
    resident sees a clear error without losing their place in the wizard.
 4. **Given** any point in the flow, **When** the request reaches the backend, **Then** the
    payload contains a tokenized payment-method reference — never a raw card or bank number.
+5. **Given** a card payment that succeeds, **When** the resident confirms it, repeats the confirm,
+   and the success webhook also arrives, **Then** exactly one receipt email is queued, to the resident
+   who paid, showing the
+   masked method, amount, fee, total, date and confirmation number, whatever the alert opt-in.
+6. **Given** an ACH payment, **When** it is submitted, **Then** no receipt is queued; **When** its
+   success webhook arrives, even twice, **Then** exactly one receipt email is queued. A declined
+   payment queues none.
 
 ---
 
@@ -100,8 +107,8 @@ and simulate a scheduled draft producing a recurring transaction record.
    save, **Then** a vaulted customer is created (or reused), the payment method is
    attached, and the page shows the masked saved method.
 2. **Given** auto-pay is enabled with a draft day, **When** the scheduled draft runs on
-   that day, **Then** the vaulted method is charged and a recurring transaction record is
-   written.
+   that day, **Then** the vaulted method is charged, a recurring transaction record is
+   written, and a paid draft gets one receipt, emailed to the resident.
 3. **Given** auto-pay is enabled, **When** the resident toggles it off, **Then** no
    further scheduled drafts occur and the stored schedule reflects the disabled state.
 4. **Given** a resident saves auto-pay, **When** the record is persisted, **Then** the
