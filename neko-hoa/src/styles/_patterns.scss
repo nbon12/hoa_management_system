@@ -91,3 +91,48 @@
 .file-import__pick--over { border-color: var(--violet); background: var(--lav); }
 .file-import__file { overflow-wrap: anywhere; }
 .file-import__scroll { overflow: auto; max-height: 320px; border: 1px solid var(--line-soft); border-radius: 10px; }
+
+/* ── numbers: tiles, tables and their definitions (044) ── */
+.metric-section { container-type: inline-size; }
+.metric-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px; align-items: start; }
+.metric-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
+.metric-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px;
+}
+.metric-tile > b { font-size: 24px; }
+.metric-tile > b.metric-none { font-size: 14px; }
+.metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.metric-help {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--ink-mute);
+  background: var(--paper); color: var(--ink-soft); font: inherit; font-weight: 600; cursor: pointer;
+}
+.metric-help:hover { border-color: var(--violet); color: var(--ink); }
+.metric-help:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.metric-none { color: var(--ink-soft); font-weight: 500; }
+.metric-table { width: 100%; border-collapse: collapse; }
+.metric-table tbody th, .metric-table td { padding: 9px 0; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.metric-table tbody tr:last-child > * { border-bottom: 0; }
+.metric-table tbody th { text-align: left; font-weight: 500; }
+.metric-table td.metric-table__value { text-align: right; font-weight: 600; font-size: 15px; padding-left: 12px; white-space: nowrap; }
+.metric-table td.metric-table__value.metric-none { font-size: 12.5px; font-weight: 500; }
+.metric-table__help { width: 40px; text-align: right; }
+/* Narrow: the number moves beside its label, so that all tiles fit on a phone's first screen. */
+@container (max-width: 480px) {
+  .metric-tiles { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .metric-tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 12px; }
+  .metric-head { grid-column: 1 / -1; }
+  .metric-tile > b { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
+  .metric-tile > p, .metric-tile > a { grid-column: 1; justify-self: start; }
+}
+.metric-glossary { background: var(--lav); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.metric-glossary dl { margin: 0; display: grid; gap: 8px; }
+.metric-glossary dt { font-weight: 600; }
+.metric-glossary dd { margin: 0; line-height: 1.5; }
+.metric-glossary__item { padding: 10px; border: 1.5px solid transparent; border-radius: 10px; }
+.metric-glossary__item--target { background: var(--paper); border-color: var(--violet); }
+.metric-glossary__item:focus { outline: none; }
+.metric-glossary__item:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.metric-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin: 0; }
+.metric-facts dt { font-size: 12px; color: var(--ink-soft); }
+.metric-facts dd { margin: 0; overflow-wrap: anywhere; }

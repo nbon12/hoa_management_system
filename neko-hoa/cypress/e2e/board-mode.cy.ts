@@ -33,7 +33,10 @@ describe('Board mode E2E (025 US3)', () => {
     cy.intercept('POST', '**/auth/board-mode', { statusCode: 200, body: session('Board') }).as('boardMode');
     // Quiet scaffolding for the pages that render after navigation.
     cy.intercept('GET', '**/api/**', { statusCode: 200, body: {} });
-    // Registry-driven metric surfaces are empty until spec 2 registers descriptors.
+    // 044: what Community Home shows.
+    cy.intercept('GET', '**/communities/*/overview', { statusCode: 200, body: {
+      id: COMMUNITY_ID, communityName: 'Sakura Heights HOA', legalName: null, county: 'Wake', formationDate: null, managementStartDate: null,
+      description: null, status: 'Active', homes: 141, retiredHomes: 0 } });
     cy.intercept('GET', '**/board/metrics**',
       { statusCode: 200, body: { items: [], total: 0, limit: 25, offset: 0 } }).as('metrics');
     cy.intercept('POST', '**/telemetry', { statusCode: 200, body: {} });
@@ -55,7 +58,8 @@ describe('Board mode E2E (025 US3)', () => {
     cy.url({ timeout: 15000 }).should('include', '/app/board/home');
     cy.get('.board-banner').should('be.visible').and('contain.text', 'Board mode');
     cy.get('.mode-seg').should('be.visible');
-    // Community Home content rendered (its "at a glance" header), not a blank screen.
-    cy.contains('at a glance').should('be.visible');
+    // Community Home content rendered, not a blank screen.
+    cy.contains('h1', 'Sakura Heights HOA').should('be.visible');
+    cy.contains('141 homes').should('be.visible');
   });
 });

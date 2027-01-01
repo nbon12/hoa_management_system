@@ -36,6 +36,11 @@ describe('app routes (030)', () => {
     return router.url;
   }
 
+  it('044 FR-010: leads the old address of the numbers to Community Home', async () => {
+    user.set(JORDAN);
+    expect(await go('/app/board/metrics')).toBe('/app/board/home');
+  });
+
   it('redirects the old ARC settings address to the Architectural review section (US5-S6, FR-030)', async () => {
     user.set(JORDAN);
     expect(await go('/app/board/arc-settings')).toBe('/app/board/settings/architectural-review');

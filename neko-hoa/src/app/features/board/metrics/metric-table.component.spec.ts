@@ -1,87 +1,63 @@
-import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { MetricTableComponent } from './metric-table.component';
+import { provideRouter } from '@angular/router';
+import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { MetricDescriptor } from '../../../core/services/board.service';
+import { metric } from '../../../../storybook/board-home-fixtures';
+import { MetricTableComponent } from './metric-table.component';
+import { MetricTilesComponent } from './metric-tiles.component';
 
 const ROWS: MetricDescriptor[] = [
-  { id: 'over30', label: 'Over 30-Days Delinquent', definitionText: 'def a', value: '10%', detail: '37 homeowners', status: 'warn', emphasis: 'warn' },
-  { id: 'ach',    label: 'Registered ACH Owners',   definitionText: 'def b', value: '60%', detail: null, status: 'ok', emphasis: 'ok' },
+  metric('late-30', 'Homes more than 30 days late', '1%', '2 of 141 homes', { link: { label: 'See balances', path: '/app/board/balances' } }),
+  metric('autopay', 'Homes on autopay', '61%'),
 ];
+const BROKEN = metric('autopay', 'Homes on autopay', 'Not available', 'Something went wrong. Try again later.', { status: 'Unavailable' });
 
-describe('MetricTableComponent', () => {
-  let fixture: ComponentFixture<MetricTableComponent>;
-  let comp: MetricTableComponent;
-  let el: HTMLElement;
+describe('MetricTableComponent (025 US4)', () => {
+  const open = (rows: MetricDescriptor[], help = jasmine.createSpy('help')) =>
+    render(MetricTableComponent, { inputs: { rows }, on: { help }, providers: [provideRouter([])] });
+  const labels = () => screen.getAllByRole('rowheader').map(h => h.textContent!.replace(h.querySelector('p')?.textContent ?? '', '').trim());
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [MetricTableComponent] }).compileComponents();
-    fixture = TestBed.createComponent(MetricTableComponent);
-    comp = fixture.componentInstance;
-    el = fixture.nativeElement;
+  it('US4-S1, FR-032: the help button is in the right-most column of every row', async () => {
+    await open(ROWS);
+    for (const row of screen.getAllByRole('row').slice(1)) {
+      const cells = within(row).getAllByRole('cell');
+      expect(within(cells[cells.length - 1]).getByRole('button', { name: /^What does .* mean\?$/ })).toBeTruthy();
+    }
   });
 
-  it('renders one row per descriptor', () => {
-    comp.rows = ROWS;
-    fixture.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+  it('FR-033: says which number was asked about', async () => {
+    const help = jasmine.createSpy('help');
+    await open(ROWS, help);
+    fireEvent.click(screen.getByRole('button', { name: 'What does Homes on autopay mean?' }));
+    expect(help).toHaveBeenCalledOnceWith('autopay');
   });
 
-  it('makes the help affordance the right-most column of every row (FR-032)', () => {
-    comp.rows = ROWS;
-    fixture.detectChanges();
-    // Header: last column is "Help".
-    const headers = Array.from(el.querySelectorAll('thead th'));
-    expect(headers[headers.length - 1].textContent?.trim()).toBe('Help');
-    // Each row: the last cell holds the help button.
-    el.querySelectorAll('tbody tr').forEach(tr => {
-      const cells = tr.querySelectorAll('td');
-      const last = cells[cells.length - 1];
-      expect(last.querySelector('button.metric-help')).toBeTruthy();
-    });
+  it('US4-S3, US4-S4, FR-031: a number that is added or removed only changes the data', async () => {
+    const r = await open(ROWS);
+    expect(labels()).toEqual(['Homes more than 30 days late', 'Homes on autopay']);
+    await r.rerender({ inputs: { rows: [...ROWS, metric('new', 'New number', '7')] } });
+    expect(labels()).toEqual(['Homes more than 30 days late', 'Homes on autopay', 'New number']);
+    await r.rerender({ inputs: { rows: [ROWS[1]] } });
+    expect(labels()).toEqual(['Homes on autopay']);
   });
 
-  it('emits the descriptor id when a help affordance is activated', () => {
-    comp.rows = ROWS;
-    fixture.detectChanges();
-    const emitted: string[] = [];
-    comp.help.subscribe(id => emitted.push(id));
-    const firstHelp = el.querySelector('tbody tr .metric-help') as HTMLButtonElement;
-    firstHelp.click();
-    expect(emitted).toEqual(['over30']);
+  it("FR-036: a number that isn't available says why, next to one that is", async () => {
+    await open([ROWS[0], BROKEN]);
+    expect(screen.getByRole('row', { name: /Homes on autopay/ }).textContent).toContain('Something went wrong. Try again later.');
+    expect(within(screen.getByRole('row', { name: /Homes on autopay/ })).getByRole('cell', { name: 'Not available' })).toBeTruthy();
+    expect(within(screen.getByRole('row', { name: /30 days late/ })).getByRole('cell', { name: '1%' })).toBeTruthy();
   });
+});
 
-  it('renders an explicit empty state when there are no descriptors (Edge case)', () => {
-    comp.rows = [];
-    fixture.detectChanges();
-    expect(el.querySelector('[data-testid="metric-empty"]')).toBeTruthy();
-    expect(el.querySelector('table')).toBeNull();
-  });
-
-  it('adding/removing a descriptor changes only the data (no template edit)', () => {
-    comp.rows = ROWS;
-    fixture.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(2);
-    // Remove one — same component, only the input changed.
-    comp.rows = [ROWS[0]];
-    fixture.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(1);
-    // Add a new one — again only data.
-    comp.rows = [...ROWS, { id: 'x', label: 'New Metric', definitionText: 'd', value: 1, status: 'ok', emphasis: 'none' }];
-    fixture.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(3);
-    expect(el.textContent).toContain('New Metric');
-  });
-
-  it('renders an explicit per-row unavailable state without blanking siblings (FR-036)', () => {
-    comp.rows = [
-      { id: 'broken', label: 'Broken Metric', definitionText: 'd', value: null, status: 'Unavailable', emphasis: 'none' },
-      ROWS[1],
-    ];
-    fixture.detectChanges();
-    const rows = el.querySelectorAll('tbody tr');
-    expect(rows.length).toBe(2);
-    expect(rows[0].classList).toContain('metric-row--unavailable');
-    expect(rows[0].textContent).toContain('unavailable');
-    // The sibling still renders its real value.
-    expect(rows[1].textContent).toContain('60%');
+describe('MetricTilesComponent (044 US1)', () => {
+  it('draws one tile per number, from the same data, with its help and its link', async () => {
+    const help = jasmine.createSpy('help');
+    const r = await render(MetricTilesComponent, { inputs: { rows: ROWS }, on: { help }, providers: [provideRouter([])] });
+    expect(within(r.fixture.nativeElement).getAllByRole('listitem').length).toBe(2);
+    expect(screen.getByRole('link', { name: 'See balances' }).getAttribute('href')).toBe('/app/board/balances');
+    fireEvent.click(screen.getByRole('button', { name: 'What does Homes more than 30 days late mean?' }));
+    expect(help).toHaveBeenCalledOnceWith('late-30');
+    await r.rerender({ inputs: { rows: [BROKEN] } });
+    expect(within(r.fixture.nativeElement).getAllByRole('listitem').length).toBe(1);
+    expect(screen.getByText('Not available')).toBeTruthy();
   });
 });
