@@ -143,9 +143,10 @@ export class HomeLedgerPageComponent {
   /** The button that opened the dialog can be gone now. Then the heading takes the focus, so that nobody starts again at the top of the page. */
   private async reload(): Promise<void> {
     await this.load();
-    // After the new rows are shown, and after the closing dialog has given the focus back.
+    // After the new rows are shown, and after the closing dialog has given the focus back. Without scrolling: Safari
+    // gives a clicked button no focus, so the page would jump there although the button is still in place.
     afterNextRender(() => setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body) this.heading().nativeElement.focus();
+      if (!document.activeElement || document.activeElement === document.body) this.heading().nativeElement.focus({ preventScroll: true });
     }), { injector: this.injector });
   }
 

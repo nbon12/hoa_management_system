@@ -193,12 +193,14 @@ describe('HomeLedgerPageComponent (039 US3, US4)', () => {
     await settle(r);
     svc.undo.and.resolveTo({ entryId: 'e9', balance: 210 });
     svc.ledger.and.resolveTo(homeLedger({ items: homeLedger().items.map(e => ({ ...e, canUndo: false })) }));
+    const focus = spyOn(screen.getByRole('heading', { level: 1, hidden: true }), 'focus').and.callThrough();
     type(/^Reason/, 'Wrong home');
     press('Undo entry');
     await settle(r);
     await settle(r);
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
   });
 
   it('US4-AS8: says that undoing a credit can make dues late', async () => {
