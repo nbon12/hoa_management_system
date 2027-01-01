@@ -72,9 +72,7 @@ public sealed class BalancesService(
         var (limit, offset) = Paging.Normalize(q.Limit, q.Offset);
 
         var rows = Rows(q.CommunityId);
-        // The counts and the total ignore the search and the filter, so they always describe the whole community.
-        var balances = await rows.Select(r => r.Balance).ToListAsync(ct);
-        var counts = new BalanceCounts(balances.Count(b => b > 0m), balances.Count(b => b == 0m), balances.Count(b => b < 0m), balances.Count);
+        var (counts, totalOwed) = await SummaryAsync(q.CommunityId, ct);
 
         var matches = rows.Where(filter);
         if (search is not null)
@@ -94,16 +92,33 @@ public sealed class BalancesService(
 
         var ids = page.Select(r => r.Home.Id).ToList();
         // Without the ones that were undone, refunded in full or taken back by the bank.
-        var lastPayments = await db.LedgerEntries
-            .Where(e => ids.Contains(e.PropertyId) && e.EntryType == LedgerEntryType.Payment
-                && (e.Transaction == null || !MoneyGone.Contains(e.Transaction.Status)) && !db.LedgerEntries.Any(u => u.UndoesEntryId == e.Id))
+        var lastPayments = await KeptPayments().Where(e => ids.Contains(e.PropertyId))
             .GroupBy(e => e.PropertyId).Select(g => new { g.Key, Date = g.Max(e => e.EntryDate) }).ToDictionaryAsync(x => x.Key, x => x.Date, ct);
-        var oldest = await OldestUnpaidAsync(q.CommunityId, page.Where(r => r.Balance > 0m).Select(r => r.Home.Id).ToList(), ct);
+        var unpaid = await UnpaidAsync(q.CommunityId, page.Where(r => r.Balance > 0m).Select(r => r.Home.Id).ToList(), ct);
 
         return new BalancesResponse(page.Select(r => new BalanceRow(r.Home.Id, r.Home.Address, OwnerName(r.Owner), IsRetired(r.Home), r.Balance,
-                lastPayments.TryGetValue(r.Home.Id, out var paid) ? paid : null, oldest.GetValueOrDefault(r.Home.Id))).ToList(),
-            total, limit, offset, counts, balances.Where(b => b > 0m).Sum());
+                lastPayments.TryGetValue(r.Home.Id, out var paid) ? paid : null, unpaid.GetValueOrDefault(r.Home.Id) is [var oldest, ..] ? oldest.Date : null)).ToList(),
+            total, limit, offset, counts, totalOwed);
     }
+
+    /// <summary>How many homes owe, are paid up and are in credit, and what is owed in total. Always the whole community.</summary>
+    public async Task<(BalanceCounts Counts, decimal TotalOwed)> SummaryAsync(Guid communityId, CancellationToken ct)
+    {
+        var balances = await Rows(communityId).Select(r => r.Balance).ToListAsync(ct);
+        return (new BalanceCounts(balances.Count(b => b > 0m), balances.Count(b => b == 0m), balances.Count(b => b < 0m), balances.Count),
+            balances.Where(b => b > 0m).Sum());
+    }
+
+    /// <summary>Payments that weren't undone, refunded in full, disputed or taken back by the bank.</summary>
+    public IQueryable<LedgerEntry> KeptPayments() => db.LedgerEntries.Where(e => e.EntryType == LedgerEntryType.Payment
+        && (e.Transaction == null || !MoneyGone.Contains(e.Transaction.Status)) && !db.LedgerEntries.Any(u => u.UndoesEntryId == e.Id));
+
+    /// <summary>
+    /// The charges of every home that owes money that aren't paid in full, oldest first. A home that isn't in the answer
+    /// has none: its balance is zero or less, so its payments cover every charge.
+    /// </summary>
+    public async Task<Dictionary<Guid, IReadOnlyList<OpenCharge>>> UnpaidAsync(Guid communityId, CancellationToken ct) =>
+        await UnpaidAsync(communityId, await Rows(communityId).Where(Owes).Select(r => r.Home.Id).ToListAsync(ct), ct);
 
     /// <summary>Null when it isn't a home of this community.</summary>
     public async Task<HomeLedgerResponse?> LedgerAsync(ClaimsPrincipal user, Guid communityId, Guid homeId, int? askedLimit, int? askedOffset, CancellationToken ct)
@@ -132,7 +147,7 @@ public sealed class BalancesService(
             e.EnteredByName, e.Reason, e.UndoesEntryId, undoneBy, canWrite && MayUndo(e, undoneBy));
     }
 
-    private async Task<Dictionary<Guid, DateOnly?>> OldestUnpaidAsync(Guid communityId, List<Guid> homes, CancellationToken ct)
+    private async Task<Dictionary<Guid, IReadOnlyList<OpenCharge>>> UnpaidAsync(Guid communityId, List<Guid> homes, CancellationToken ct)
     {
         if (homes.Count == 0) return [];
         var order = AllocationService.ParseOrder(await configs.GetForCommunityAsync(communityId, ct));
@@ -140,7 +155,7 @@ public sealed class BalancesService(
             .Select(e => new { e.PropertyId, Line = new LedgerLine(e.Id, e.EntryType, e.EntryDate, e.ChargeAmount, e.PaymentAmount, e.DuesMonth, e.UndoesEntryId) })
             .ToListAsync(ct);
         return entries.GroupBy(e => e.PropertyId, e => e.Line)
-            .ToDictionary(g => g.Key, g => OpenCharges.Of(g.ToList(), order).Unpaid is [var first, ..] ? first.Date : (DateOnly?)null);
+            .ToDictionary(g => g.Key, g => OpenCharges.Of(g.ToList(), order).Unpaid);
     }
 
     /// <summary>Current homes, and retired ones that still have a balance.</summary>

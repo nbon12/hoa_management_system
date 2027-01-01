@@ -21,6 +21,22 @@ Spec: [042](../specs/042-account-recovery/spec.md), user story 1. Part of [#438]
 
 ---
 
+## 2027-01-01 · Board home, part 1: API for the community's numbers and overview (044) · [#495](https://github.com/nbon12/hoa_management_system/pull/495)
+
+Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Contract: [board-home.md](../specs/044-board-overview/contracts/board-home.md).
+
+**Behavior and contract changes**
+
+- `GET /board/metrics` now answers with 17 real numbers over its three surfaces. It was always empty. Each item gained `link` (`{ label, path }` or null). A number that can't be worked out has the value "Not available" (it was "—") and always a reason in `detail`.
+- `GET /communities/{id}/overview` is new: the community's name, profile, status and number of homes. Community Managers, Board Members and Accountants may read it, unlike `…/profile`.
+
+**Shared pieces to reuse**
+
+- Add a number to `HomeMetrics.All` in `HOAManagementCompany/Features/Board/Home/HomeMetrics.cs`, and its query to `CommunityFigures`. Nothing else has to change.
+- `BalancesService`: `SummaryAsync` (who owes, and the total), `UnpaidAsync` (the unpaid charges of each home that owes) and `KeptPayments` (payments that weren't taken back).
+
+---
+
 ## 2027-01-01 · Account recovery, part 1: API to reset and change a password (042) · [#492](https://github.com/nbon12/hoa_management_system/pull/492)
 
 Spec: [042](../specs/042-account-recovery/spec.md). Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438). Contract: [account-recovery.md](../specs/042-account-recovery/contracts/account-recovery.md).
