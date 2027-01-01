@@ -70,16 +70,15 @@ Edits or ends a membership (User Story 5, Acceptance Scenarios 3 & 4).
 
 ## GET /api/v1/board/metrics?communityId={communityId}&surface={surface}
 
-Serves the `MetricDescriptor` registry (data-model.md) for a given `MetricSurface`. Ships in this
-spec as the generic, registry-driven endpoint; returns an empty `items` array until spec 2
-(Community Overview & Metrics) registers concrete descriptors — an empty response renders the
-explicit empty state required by the spec's Edge Cases, not an error.
+Serves the `MetricDescriptor` registry (data-model.md) for a given `MetricSurface`. Spec 044 fills
+the registry: its numbers, and the `link` it added to each item, are in
+[its contract](../../044-board-overview/contracts/board-home.md).
 
 - **Auth**: authenticated; `ICommunityScopeResolver.CanAccessAsync(user, communityId, capability)`
   evaluated **per descriptor** against `MetricDescriptor.RequiredCapability` (a `CommunityCapability`; FR-035) — the
   endpoint itself requires `ViewAssociationData`: an active Board Member, Community Manager or Accountant membership in `communityId` (a Resident-role membership is refused, US2-S4).
 - **Request query**: `communityId` (required), `surface` (required — enum name), `limit` (default 25, max 100), `offset` (default 0).
-- **Response 200**: `{ items: [{ id, label, definitionText, value, detail?, status, emphasis }], total, limit, offset }`
+- **Response 200**: `{ items: [{ id, label, definitionText, value, detail?, status, emphasis, link? }], total, limit, offset }`
   — descriptors the caller lacks the capability for are silently omitted (FR-035), not returned
   with a locked flag.
 - **Errors**: `403 FORBIDDEN` (no active non-resident membership in `communityId`).

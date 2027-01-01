@@ -1,16 +1,18 @@
 using System.Security.Claims;
 using FastEndpoints;
+using HOAManagementCompany.Features.Board.Home;
 
 namespace HOAManagementCompany.Features.Board;
 
 // GET /api/v1/board/metrics — serves the MetricDescriptor registry for a surface
 // (User Story 4). Requires an active board-side membership in the community; each
 // descriptor is additionally filtered per its RequiredCapability (FR-035). A single
-// failing descriptor renders unavailable without blanking its siblings (FR-036). The
-// registry ships empty — an empty response is the valid empty state, not an error.
+// failing descriptor renders unavailable without blanking its siblings (FR-036). 044 fills
+// the registry (HomeMetrics).
 public class BoardMetricsEndpoint(
     ICommunityScopeResolver scope,
     IEnumerable<MetricDescriptor> registry,
+    CommunityFigures figures,
     ILogger<BoardMetricsEndpoint> logger)
     : Endpoint<BoardMetricsQuery, PagedResponse<MetricRowDto>>
 {
@@ -35,27 +37,30 @@ public class BoardMetricsEndpoint(
             ActorId(), req.CommunityId, $"board/metrics/{req.Surface}", DateTimeOffset.UtcNow);
 
         var rows = new List<MetricRowDto>();
+        var allowed = new Dictionary<CommunityCapability, bool>();
         foreach (var d in registry.Where(d => d.Surface == req.Surface))
         {
             // FR-035: silently omit descriptors the caller lacks the capability for.
-            if (!await scope.CanAccessAsync(User, req.CommunityId, d.RequiredCapability, ct))
+            if (!allowed.TryGetValue(d.RequiredCapability, out var may))
+                allowed[d.RequiredCapability] = may = await scope.CanAccessAsync(User, req.CommunityId, d.RequiredCapability, ct);
+            if (!may)
                 continue;
 
             MetricValue value;
             try
             {
-                value = await d.Resolve(new MetricContext(req.CommunityId));
+                value = await d.Resolve(new MetricContext(req.CommunityId, figures, ct));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // FR-036: one failing metric must not blank the page.
-                logger.LogWarning(ex, "Metric {MetricId} failed to resolve for community {CommunityId}", d.Id, req.CommunityId);
-                value = MetricValue.Unavailable();
+                logger.LogError(ex, "Metric {MetricId} failed to resolve for community {CommunityId}", d.Id, req.CommunityId);
+                value = MetricValue.Unavailable("Something went wrong. Try again later.");
             }
 
             rows.Add(new MetricRowDto(
                 d.Id, d.Label, d.DefinitionText, value.Value, value.Detail,
-                value.Status.ToString(), d.Emphasis.ToString()));
+                value.Status.ToString(), d.Emphasis.ToString(), d.Link));
         }
 
         var (limit, offset) = Paging.Normalize(req.Limit, req.Offset);

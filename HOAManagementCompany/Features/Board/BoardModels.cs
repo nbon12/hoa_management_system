@@ -84,4 +84,4 @@ public sealed record BoardMetricsQuery
 
 public sealed record MetricRowDto(
     string Id, string Label, string DefinitionText, string Value, string? Detail,
-    string Status, string Emphasis);
+    string Status, string Emphasis, MetricLink? Link);
