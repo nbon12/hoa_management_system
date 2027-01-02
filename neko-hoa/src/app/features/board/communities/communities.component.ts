@@ -1,72 +1,59 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { BoardService, MyCommunity } from '../../../core/services/board.service';
-import { BoardNavigationService } from '../../../core/services/board-navigation.service';
+import { ListCellDirective, ListColumn, ListTableComponent } from '../../../shared/patterns/list-table.component';
+import { refusalCodeOf, roleLabel } from '../../../shared/refusal-messages';
 
-// 025 FR-025: the "My Communities" list. Rendered/reached only when the user holds more
-// than one active community membership. Selecting a row sets the active community and
-// lands the user on that community's home.
+/** 025 FR-025, 044 US4: the communities a person serves in. Choosing one opens its Community Home. */
 @Component({
   selector: 'app-board-communities',
   standalone: true,
+  imports: [RouterLink, ListTableComponent, ListCellDirective],
   template: `
-    <div class="page-header">
-      <h1 class="page-title">My communities</h1>
-    </div>
-    <p class="muted" style="margin-top:-8px;">
-      Shown only when you hold more than one — board member or manager alike.
-    </p>
-
-    @if (loading()) {
-      <div class="card"><p class="muted">Loading…</p></div>
-    } @else if (communities().length === 0) {
-      <div class="card"><p class="muted">You don't hold an active membership in any community.</p></div>
-    } @else {
-      <div class="card" style="padding:0;overflow:hidden;">
-        <table class="data-table">
-          <thead><tr><th>Community</th><th style="width:150px;">Role</th><th style="width:96px;">Status</th></tr></thead>
-          <tbody>
-            @for (c of communities(); track c.id) {
-              <tr>
-                <td><button type="button" class="link" style="background:none;border:none;padding:0;font:inherit;cursor:pointer;"
-                            (click)="open(c)">{{ c.communityName }}</button></td>
-                <td class="muted">{{ c.role }}</td>
-                <td>
-                  @if (c.status === 'Active') {
-                    <span style="color:var(--ok);font-weight:600;">✓</span>
-                  } @else {
-                    <span class="muted">{{ c.status }}</span>
-                  }
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    }
-  `
+    <div><h1 class="page-title">My communities</h1><p class="muted">Choose the one you want to work in.</p></div>
+    <app-list-table heading="Communities" noun="communities" [columns]="columns" [rows]="rows()" [rowKey]="rowKey" [state]="state()" [total]="total()" [offset]="offset()"
+                    emptyHeading="You don't serve in any community." emptyDetail="If you think you should, ask the person who manages your community."
+                    (pageChange)="load($event)" (retry)="load(offset())">
+      <!-- Community Home makes the community in the address the active one. -->
+      <ng-template appListCell="community" let-row><a class="link" routerLink="/app/board/home" [queryParams]="{ community: row.id }">{{ row.communityName }}</a></ng-template>
+      <ng-template appListCell="role" let-row>{{ roles(row) }}</ng-template>
+      <ng-template appListCell="status" let-row><span class="pill" [class.pill--ok]="row.status === 'Active'">{{ row.status }}</span></ng-template>
+    </app-list-table>
+  `,
+  styles: [':host { display: flex; flex-direction: column; gap: 14px; }'],
 })
 export class CommunitiesComponent implements OnInit {
   private board = inject(BoardService);
-  private nav = inject(BoardNavigationService);
-  private router = inject(Router);
 
-  readonly communities = signal<MyCommunity[]>([]);
-  readonly loading = signal(true);
+  readonly columns: ListColumn[] = [{ key: 'community', label: 'Community' }, { key: 'role', label: 'Your role' }, { key: 'status', label: 'Status' }];
+  readonly rowKey = (row: MyCommunity) => row.id;
+  readonly rows = signal<MyCommunity[]>([]);
+  readonly total = signal(0);
+  readonly offset = signal(0);
+  readonly state = signal<'loading' | 'ready' | 'error' | 'denied'>('loading');
+  private seq = 0;
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.load(0);
+  }
+
+  async load(offset: number): Promise<void> {
+    const seq = ++this.seq;
+    this.offset.set(offset);
+    this.state.set('loading');
     try {
-      const page = await this.board.getMyCommunities();
-      this.communities.set(page.items);
-    } catch {
-      this.communities.set([]);
-    } finally {
-      this.loading.set(false);
+      const page = await this.board.getMyCommunities(25, offset);
+      if (seq !== this.seq) return;
+      this.rows.set(page.items);
+      this.total.set(page.total);
+      this.state.set('ready');
+    } catch (err) {
+      if (seq === this.seq) this.state.set(refusalCodeOf(err) === 'FORBIDDEN' ? 'denied' : 'error');
     }
   }
 
-  async open(c: MyCommunity): Promise<void> {
-    this.nav.setActiveCommunity(c.id);
-    await this.router.navigate(['/app/board/home']);
+  /** The API joins the roles of one community with a slash. */
+  roles(row: MyCommunity): string {
+    return row.role.split('/').map(roleLabel).join(', ');
   }
 }

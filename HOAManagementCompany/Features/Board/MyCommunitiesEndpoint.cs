@@ -30,6 +30,7 @@ public class MyCommunitiesEndpoint(ApplicationDbContext db)
 
         var rows = await db.CommunityMemberships
             .Where(m => m.UserId == userId
+                     && m.Role != CommunityRole.Resident // 044 US4: the communities someone serves in
                      && m.Status == MembershipStatus.Active
                      && (m.EndDate == null || m.EndDate >= today)
                      && m.Community.Status != CommunityStatus.Archived)
