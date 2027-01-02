@@ -112,6 +112,15 @@ describe('error reporting', () => {
     expect(sent).toEqual([]);
   });
 
+  it('does not watch clicks: that would keep Angular busy for a second after each one', async () => {
+    startErrorReporting(config, load);
+    await reportError(null);
+    const timer = spyOn(window, 'setTimeout').and.callThrough();
+    document.body.click();
+
+    expect(timer).not.toHaveBeenCalled();
+  });
+
   it('makes no spans and sends no trace headers of its own: OpenTelemetry does', () => {
     const options = sentryOptions(config);
     expect(options.tracesSampleRate).toBeUndefined();
