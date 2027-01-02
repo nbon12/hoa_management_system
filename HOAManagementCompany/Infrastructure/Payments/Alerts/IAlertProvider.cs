@@ -13,6 +13,10 @@ public sealed record AlertMessage(string Target, string? Subject, string Body)
     /// <summary>Set when it can be turned off. The outbox then asks again before it sends it.</summary>
     public OptionalEmail? Optional { get; init; }
 
+    /// <summary>Where a mail app's own "Unsubscribe" button posts to (RFC 8058). Set when it is sent. Not stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? UnsubscribeUrl { get; init; }
+
     /// <summary>
     /// One call makes one attempt, so that <see cref="AlertSendResult.NotAccepted"/> covers everything the provider was sent
     /// and the outbox can safely try again later (040 SC-004). Otherwise the provider's SDK retries by itself. Not stored.

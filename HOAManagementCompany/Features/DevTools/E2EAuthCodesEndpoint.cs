@@ -1,5 +1,8 @@
 using FastEndpoints;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Payments;
+using HOAManagementCompany.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace HOAManagementCompany.Features.DevTools;
@@ -12,7 +15,7 @@ namespace HOAManagementCompany.Features.DevTools;
 /// shared secret.
 /// </summary>
 public class E2EAuthCodesEndpoint(
-    AuthCodeVault vault, IConfiguration config, IOptions<JobsOptions> jobs, IHostEnvironment env)
+    AuthCodeVault vault, ApplicationDbContext db, NotificationLinks links, IConfiguration config, IOptions<JobsOptions> jobs, IHostEnvironment env)
     : EndpointWithoutRequest
 {
     public override void Configure()
@@ -31,12 +34,16 @@ public class E2EAuthCodesEndpoint(
         var claim = vault.GetClaim(contact);
         var invitationLink = vault.GetInvitationLink(contact);
         var resetLink = vault.GetResetLink(contact);
-        if (verification is null && claim is null && invitationLink is null && resetLink is null)
+        // 043: as the announcement emails of their community have it, without emailing everybody there.
+        var home = await db.UserProperties.Where(up => up.User.Email == contact).Select(up => new { up.UserId, up.Property.CommunityId }).FirstOrDefaultAsync(ct);
+        var unsubscribeLink = home is null ? null
+            : links.PageLink(links.Create(new UnsubscribeTarget(home.UserId, NotificationCatalogue.Announcements, home.CommunityId)));
+        if (verification is null && claim is null && invitationLink is null && resetLink is null && unsubscribeLink is null)
         {
             await SendNotFoundAsync(ct);
             return;
         }
 
-        await SendAsync(new { contact, verificationCode = verification, claimCode = claim, invitationLink, resetLink }, 200, ct);
+        await SendAsync(new { contact, verificationCode = verification, claimCode = claim, invitationLink, resetLink, unsubscribeLink }, 200, ct);
     }
 }

@@ -10,7 +10,7 @@ const COMMUNITY = process.env.PLAYWRIGHT_RESIDENT_COMMUNITY || 'Sakura Heights H
 const REGISTRATION_HOME = '3 Sakura Drive';
 
 /** The newest link the API emailed to `email`, from the gated dev vault, as the token behind its `#t=`. */
-export async function emailedToken(request: APIRequestContext, email: string, kind: 'invitationLink' | 'resetLink'): Promise<string> {
+export async function emailedToken(request: APIRequestContext, email: string, kind: 'invitationLink' | 'resetLink' | 'unsubscribeLink'): Promise<string> {
   for (let attempt = 0; attempt < 20; attempt++) {
     const res = await request.get(`${API}/api/v1/e2e/auth-codes?contact=${encodeURIComponent(email)}`,
       { headers: { 'X-Scheduler-Secret': SECRET } });

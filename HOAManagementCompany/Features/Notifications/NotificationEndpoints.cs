@@ -9,6 +9,8 @@ namespace HOAManagementCompany.Features.Notifications;
 
 public sealed record SetNotificationRequest(string Type, Guid? PlaceId, bool? On);
 
+public sealed record UnsubscribeRequest(string Token);
+
 /// <summary>GET /account/notifications — what the caller can turn on and off, and what is always on.</summary>
 public class GetNotificationSettingsEndpoint(NotificationSettingsService settings) : EndpointWithoutRequest<NotificationSettingsDto>
 {
@@ -51,4 +53,76 @@ public class SetNotificationValidator : Validator<SetNotificationRequest>
         RuleFor(x => x.PlaceId).NotNull().OverridePropertyName("placeId");
         RuleFor(x => x.On).NotNull().OverridePropertyName("on");
     }
+}
+
+// The link in an email. Its signature can't be guessed, so these have no limit of their own, only the one that covers
+// every route: mail apps send many people's requests from few addresses.
+
+/// <summary>POST /notifications/unsubscribe/check — what the link in an email turns off.</summary>
+public class CheckUnsubscribeEndpoint(NotificationSettingsService settings) : Endpoint<UnsubscribeRequest, UnsubscribeDto>
+{
+    public override void Configure()
+    {
+        Post("/notifications/unsubscribe/check");
+        AllowAnonymous();
+        Description(x => x.WithName("CheckUnsubscribe").WithTags("Notifications"));
+    }
+
+    public override async Task HandleAsync(UnsubscribeRequest req, CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        await SendOkAsync(await settings.CheckLinkAsync(req.Token, ct), ct);
+    }
+}
+
+/// <summary>POST /notifications/unsubscribe — turns it off.</summary>
+public class UnsubscribeEndpoint(NotificationSettingsService settings) : Endpoint<UnsubscribeRequest, UnsubscribeDto>
+{
+    public override void Configure()
+    {
+        Post("/notifications/unsubscribe");
+        AllowAnonymous();
+        Description(x => x.WithName("Unsubscribe").WithTags("Notifications"));
+    }
+
+    public override async Task HandleAsync(UnsubscribeRequest req, CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        await SendOkAsync(await settings.TurnOffAsync(req.Token, HttpContext.Connection.RemoteIpAddress?.ToString(), ct), ct);
+    }
+}
+
+/// <summary>
+/// The address in the List-Unsubscribe header. Mail apps post to it when a person presses their own "Unsubscribe"
+/// (RFC 8058). Older ones open it, which leads to the page and changes nothing.
+/// </summary>
+public class OneClickUnsubscribeEndpoint(NotificationSettingsService settings, NotificationLinks links) : EndpointWithoutRequest
+{
+    public override void Configure()
+    {
+        Verbs(Http.GET, Http.POST);
+        Routes("/notifications/unsubscribe/one-click");
+        AllowAnonymous();
+        Description(x => x.WithName("OneClickUnsubscribe").WithTags("Notifications"));
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        var token = Query<string>("t", isRequired: false) ?? string.Empty;
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            // Only a link we signed is passed on.
+            await settings.CheckLinkAsync(token, ct);
+            await SendRedirectAsync(links.PageLink(token), allowRemoteRedirects: true);
+            return;
+        }
+        await settings.TurnOffAsync(token, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        await SendOkAsync(ct);
+    }
+}
+
+public class UnsubscribeValidator : Validator<UnsubscribeRequest>
+{
+    public UnsubscribeValidator() => RuleFor(x => x.Token).NotEmpty().MaximumLength(500).OverridePropertyName("token");
 }

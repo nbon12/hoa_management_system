@@ -25,13 +25,13 @@
 
 ## Slice 4: from the email (US4)
 
-- [ ] T013 Signed links, added to emails when they are sent, and the mail apps' headers (FR-010 to FR-012)
-- [ ] T014 The page behind the link (FR-011)
-- [ ] T015 End-to-end test from an email to "off" (SC-003)
+- [x] T013 Signed links, added to emails when they are sent, and the mail apps' headers (FR-010 to FR-012)
+- [x] T014 The page behind the link (FR-011)
+- [x] T015 End-to-end test from an email to "off" (SC-003)
 
 ## Tests per scenario
 
-`Settings` is `HOAManagementCompany.Tests/Integration/Notifications/NotificationSettingsTests.cs`. `Sweep` is `ArcSweepPreferencesTests.OptedOutBoardMember_GetsNoBoardEmail_OthersDo` in `HOAManagementCompany.Tests/Integration/Board/Architectural/ArcSweepTests.cs`. `Page` is `neko-hoa/src/app/features/account/notifications-page.component.spec.ts` and `Menu` is `neko-hoa/src/app/shell/account-menu.component.spec.ts`, whose tests name the scenario.
+`Settings` is `HOAManagementCompany.Tests/Integration/Notifications/NotificationSettingsTests.cs`. `Sweep` is `ArcSweepPreferencesTests.OptedOutBoardMember_GetsNoBoardEmail_OthersDo` in `HOAManagementCompany.Tests/Integration/Board/Architectural/ArcSweepTests.cs`. `Link` is `HOAManagementCompany.Tests/Integration/Notifications/UnsubscribeTests.cs`. `Page` is `neko-hoa/src/app/features/account/notifications-page.component.spec.ts`, `Menu` is `neko-hoa/src/app/shell/account-menu.component.spec.ts` and `Off` is `neko-hoa/src/app/features/auth/unsubscribe.component.spec.ts`, whose tests name the scenario.
 
 | Scenario | Test |
 |---|---|
@@ -55,5 +55,9 @@
 | US3-AS4 | `Settings.Texts_AreTurnedOnPerHome_WithANumberAndConsent`; `Page` |
 | A STOP reply while the page is open (edge case, 006 US3-AS9) | `006 US3-AS9` in `Page`; `SmsStopTests.PageLoadedBeforeTheStop_SavingEmail_LeavesSmsOff` |
 | US3-AS5 | `043 US3-AS5` in `neko-hoa/src/app/features/payments/recurring/recurring.component.spec.ts` |
-| US4-AS1 to US4-AS6 | Slice 4 |
+| US4-AS1, US4-AS3, US4-AS4, and the Independent Test | `Link.TheLinkInAnEmail_NamesTheType_AndTurnsItOff_ForThatPlaceOnly`, `Link.LinksForAHomeAndACompany_NameThem_AndTurnThemOff`; `Off` |
+| US4-AS2 | `Link.AnAlwaysOnEmail_LinksToTheSettings_AndHasNoLinkToTurnItOff` |
+| US4-AS5 | `Link.ALinkThatWeDidntSign_IsRefused_AndChangesNothing`; `Off` |
+| US4-AS6 | `Link.AMailAppsOwnButton_TurnsItOff_WithOneRequest`; `SesEmailProviderTests.An_optional_email_carries_the_unsubscribe_headers` |
+| SC-003 | `neko-hoa/e2e/notification-settings.spec.ts` |
 | FR-001 | `Settings.EveryKindOfOutboxEmail_IsInTheCatalogueOnce` |

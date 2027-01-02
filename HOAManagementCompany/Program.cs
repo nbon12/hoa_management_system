@@ -603,6 +603,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostService
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMail>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMailJob>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Notifications.NotificationPreferences>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Notifications.NotificationLinks>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Notifications.NotificationSettingsService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.PaymentAlertSettings>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationPhotoStore>();
