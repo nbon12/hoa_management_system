@@ -10,7 +10,7 @@
 // attribute has its fragment stripped before export, so the token never reaches telemetry.
 // <!-- REPOWISE:END -->
 
-import type { Attributes, AttributeValue, Context } from '@opentelemetry/api';
+import type { Attributes, AttributeValue, Context, SpanContext } from '@opentelemetry/api';
 import {
   BatchSpanProcessor,
   WebTracerProvider,
@@ -34,6 +34,7 @@ export interface ObservabilityConfig {
 }
 
 let provider: WebTracerProvider | undefined;
+let stopInstrumenting: (() => void) | undefined;
 
 /** Attribute keys that hold a URL or part of one (`http.url`, `url.full`, `http.target`, `url.path`, …). */
 const URL_ATTRIBUTE_KEY = /url|uri|href|target|path|referr?er|location/i;
@@ -84,9 +85,40 @@ export class FragmentStrippingSpanProcessor implements SpanProcessor {
   shutdown(): Promise<void> { return Promise.resolve(); }
 }
 
-/** The processors every provider uses: fragment stripping first, then batched export. */
+/** How many requests are remembered: enough for the errors of one page, which come right after their request. */
+const REMEMBERED_REQUESTS = 50;
+const requestTraces = new Map<string, SpanContext>();
+
+/** The trace of the newest request to this address, which the API continued. */
+export function traceOfRequest(url: string): SpanContext | undefined {
+  return requestTraces.get(url);
+}
+
+/** Remembers the trace of each request, so an error report can name it (FR-032). */
+export class RequestTraceProcessor implements SpanProcessor {
+  onStart(span: Span, _parentContext: Context): void {
+    const url = span.attributes['url.full'] ?? span.attributes['http.url'];
+    if (typeof url !== 'string') return;
+    requestTraces.delete(url);   // So that it goes to the end, as the newest.
+    requestTraces.set(url, span.spanContext());
+    if (requestTraces.size > REMEMBERED_REQUESTS) requestTraces.delete(requestTraces.keys().next().value!);
+  }
+
+  onEnd(_span: ReadableSpan): void { /* only the start matters */ }
+
+  forceFlush(): Promise<void> { return Promise.resolve(); }
+
+  shutdown(): Promise<void> { return Promise.resolve(); }
+}
+
+/** The processors every provider uses: fragment stripping first, batched export last. */
 export function buildSpanProcessors(exporter: SpanExporter): SpanProcessor[] {
-  return [new FragmentStrippingSpanProcessor(), new BatchSpanProcessor(exporter)];
+  return [new FragmentStrippingSpanProcessor(), new RequestTraceProcessor(), new BatchSpanProcessor(exporter)];
+}
+
+/** OpenTelemetry compares a text with the whole address of a request, so an origin has to become a pattern. */
+function everythingAt(origin: string): RegExp {
+  return new RegExp(`^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/|$)`);
 }
 
 /**
@@ -112,12 +144,13 @@ export function initObservability(config: ObservabilityConfig): WebTracerProvide
     // register() also installs the default W3C trace-context propagator.
     provider.register({ contextManager: new ZoneContextManager() });
 
-    registerInstrumentations({
+    stopInstrumenting = registerInstrumentations({
       tracerProvider: provider,
       instrumentations: [
         new DocumentLoadInstrumentation(),
         new XMLHttpRequestInstrumentation({
-          propagateTraceHeaderCorsUrls: config.propagateTraceHeaderCorsUrls ?? [],
+          propagateTraceHeaderCorsUrls: (config.propagateTraceHeaderCorsUrls ?? [])
+            .map(origin => (typeof origin === 'string' ? everythingAt(origin) : origin)),
         }),
       ],
     });
@@ -132,5 +165,8 @@ export function initObservability(config: ObservabilityConfig): WebTracerProvide
 
 /** Test hook: clears the singleton so initialization can be exercised repeatedly. */
 export function resetObservabilityForTesting(): void {
+  stopInstrumenting?.();
+  stopInstrumenting = undefined;
   provider = undefined;
+  requestTraces.clear();
 }

@@ -15,5 +15,13 @@ const pick = (items) => items[Math.floor(Math.random() * items.length)];
 const buildId = `${pick(adjectives)}-${pick(nouns)}`;
 
 const outPath = join(dirname(fileURLToPath(import.meta.url)), '../src/environments/build-id.ts');
-writeFileSync(outPath, `export const BUILD_ID = '${buildId}';\n`);
+// 005 FR-032: the commit that an error report names, and where reports go. Without SENTRY_WEB_DSN none are sent.
+const release = process.env.GITHUB_SHA ?? buildId;
+const dsn = process.env.SENTRY_WEB_DSN ?? '';
+writeFileSync(outPath, [
+  `export const BUILD_ID = '${buildId}';`,
+  `export const RELEASE = ${JSON.stringify(release)};`,
+  `export const SENTRY_DSN = ${JSON.stringify(dsn)};`,
+  '',
+].join('\n'));
 console.log(`build-id: ${buildId}`);

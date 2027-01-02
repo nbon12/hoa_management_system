@@ -158,6 +158,12 @@ When preparing a production deployment, an operator updates a small set of envir
   - **Response & failure semantics**: the endpoint MUST acknowledge quickly (HTTP 202 or 204) and forward asynchronously (fire-and-forget); forwarding failures MUST be swallowed per FR-008 and MUST NOT surface an error to the browser or affect the page.
   - **CORS**: the endpoint is served by the application's own API. It is same-origin in the nginx-served Docker stack; when the SPA is served from a different origin (`ng serve`, or the production `api.` subdomain) the request is cross-origin and MUST be permitted by the API's existing CORS policy, including the OTLP content type and the `traceparent` header (per FR-028).
 
+- **FR-032** *(added 2027-01-02, issue #226)*: The Angular frontend MUST report unexpected errors to Sentry: errors that reach Angular's `ErrorHandler`, unhandled ones, and a failed start. It MUST satisfy:
+  - **Configuration**: a DSN, an environment and a release (the commit) from `environment.*.ts`, checked when the app starts like the other runtime configuration. Without a DSN nothing is loaded or sent, and the app works the same. The DSN is the repository variable `SENTRY_WEB_DSN`, and the content security policy allows its host only in a build that has it.
+  - **Privacy**: a report MUST hold only named parts: the error with its stack, the page's address, the pages and requests before it, and the kind of browser. Addresses MUST lose their query and fragment. Messages MUST lose email addresses, phone numbers and tokens. Request and response bodies, cookies, headers other than `User-Agent` (which gives the kind of browser), clicks, console output and the person's IP address MUST NOT be sent.
+  - **Trace**: OpenTelemetry stays the only source of traces (FR-023). The report of a failed request MUST name the trace that the API continued, so both sides of it can be found together.
+  - **Cost**: the SDK MUST load after the app starts, and a failure to load or send MUST NOT affect the page.
+
 ### Key Entities
 
 - **Trace**: A complete record of a single user-initiated operation spanning from browser action to database response, composed of one or more ordered spans linked by a shared trace identifier.
