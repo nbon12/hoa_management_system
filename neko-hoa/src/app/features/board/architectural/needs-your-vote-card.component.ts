@@ -46,8 +46,8 @@ import { VoteChoiceComponent } from './vote-choice.component';
   `,
   styles: [`
     .nyv { border-color: var(--violet); background: var(--lav); }
-    .nyv__head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .nyv__count { font-size: 10px; }
+    .nyv__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 10px; }
+    .nyv__count { font-size: 10px; white-space: nowrap; }
     .nyv__all { margin-left: auto; font-size: 11.5px; }
     .nyv__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
     .nyv__row { display: flex; align-items: center; gap: 12px; padding: 11px 13px; background: var(--paper);

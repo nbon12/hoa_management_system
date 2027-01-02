@@ -23,7 +23,7 @@ Where each MVP screen lives and who sees it. The machine-readable version, with 
 |---|---|---|---|---|
 | – | Add community | yes | locked | locked |
 | – | My Communities, for people who serve in two or more | yes | yes | yes |
-| – | Community Home (M10 fills it) | yes | yes | yes |
+| – | **Community Home** (M10) | yes | yes | yes |
 | Community management | Architectural Applications | yes | yes | locked |
 | Community management | **Announcements and events** (M06, replaces the "Announcements" placeholder) | yes | yes | locked |
 | Community management | **Violations** (M07) | yes | looks only | locked |

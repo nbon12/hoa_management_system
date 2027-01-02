@@ -22,6 +22,23 @@ Spec: [042](../specs/042-account-recovery/spec.md), user stories 2 and 3. Finish
 
 ---
 
+## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#497](https://github.com/nbon12/hoa_management_system/pull/497)
+
+Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Design: [screens.mjs](../specs/044-board-overview/design/screens.mjs).
+
+**Behavior and contract changes**
+
+- Community Home (`/app/board/home`) shows real numbers: what needs attention, how the community is doing, what was done in the last 30 days, and what the community is. Its title is the community's name, without "at a glance".
+- It keeps the community in the address (`?community=`), so a reload opens the same one. A test that waits for the address must allow for that.
+- A section that can't be loaded says so and has "Try again". It used to say "No metrics yet".
+- `/app/board/metrics` leads to Community Home.
+
+**Shared pieces to reuse**
+
+- `app-metrics-section` shows one surface of numbers with its states, `app-glossary-panel` what they mean. The `metric-*` styles are in `neko-hoa/src/styles/_patterns.scss`.
+
+---
+
 ## 2027-01-01 · Account recovery, part 2: the pages to get back in (042) · [#496](https://github.com/nbon12/hoa_management_system/pull/496)
 
 Spec: [042](../specs/042-account-recovery/spec.md), user story 1. Part of [#438](https://github.com/nbon12/hoa_management_system/issues/438).

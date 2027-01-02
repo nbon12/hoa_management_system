@@ -118,7 +118,7 @@ As a board member with one community, I land directly on that community's home p
 
 As a board member looking at a table of community metrics, I can click a help link on any row to open a glossary panel scrolled to that term's definition, so I know what "over 60 days delinquent" actually counts before I act on it.
 
-**Why this priority**: Board members are volunteers, not operators. An undefined metric is a metric that gets misread in a meeting. It is P2 because the metrics themselves ship in spec 2.
+**Why this priority**: Board members are volunteers, not operators. An undefined metric is a metric that gets misread in a meeting. It is P2 because the metrics themselves came later, with spec 044.
 
 **Independent Test**: Render any metric surface from a seeded registry, click a row's help link, confirm the panel opens with the matching definition targeted.
 
