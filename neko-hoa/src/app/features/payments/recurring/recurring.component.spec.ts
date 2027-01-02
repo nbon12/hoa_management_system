@@ -264,38 +264,29 @@ describe('RecurringComponent', () => {
     expect(comp.error()).toBe('');
   });
 
-  it('a card that Stripe stored counts, also when its answer was lost', async () => {
-    const { fixture, svc } = await renderComponent(null);
-    const comp = fixture.componentInstance;
-    await comp.beginSetup();
-    comp.mandateAccepted = true;
-    stripeForm(comp, 'confirmSetup', { error: { type: 'api_connection_error', message: 'Network error' } });
-    const ask = spyOn(comp.stripe, 'retrieveSetupIntent').and.returnValue(of({ setupIntent: { status: 'succeeded' } }) as any);
+  for (const [how, error] of [
+    ['in its error', { message: 'Already confirmed', setup_intent: { status: 'succeeded' } }],
+    ['when asked after a lost answer', { type: 'api_connection_error', message: 'Network error' }],
+  ] as const) {
+    it(`a card that Stripe reports ${how} is never saved without asking`, async () => {
+      const { fixture, svc } = await renderComponent(null);
+      const comp = fixture.componentInstance;
+      await comp.beginSetup();
+      comp.mandateAccepted = true;
+      stripeForm(comp, 'confirmSetup', { error });
+      spyOn(comp.stripe, 'retrieveSetupIntent').and.returnValue(of({ setupIntent: { status: 'succeeded' } }) as any);
 
-    await comp.save();
+      await comp.save();
 
-    expect(ask).toHaveBeenCalledOnceWith(SETUP.clientSecret);
-    expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
-    expect(comp.saved()).toBeTrue();
-  });
+      expect(svc.saveRecurring).not.toHaveBeenCalled();
+      expect(comp.saved()).toBeFalse();
+      expect(comp.vaulted()).toBeTrue();
+      expect(comp.error()).toContain('Stripe already has a card or bank account from you.');
 
-  it('a card from an earlier try is never saved without asking', async () => {
-    const { fixture, svc } = await renderComponent(null);
-    const comp = fixture.componentInstance;
-    await comp.beginSetup();
-    comp.mandateAccepted = true;
-    stripeForm(comp, 'confirmSetup', { error: { message: 'Already confirmed', setup_intent: { status: 'succeeded' } } });
-
-    await comp.save();
-
-    expect(svc.saveRecurring).not.toHaveBeenCalled();
-    expect(comp.saved()).toBeFalse();
-    expect(comp.vaulted()).toBeTrue();
-    expect(comp.error()).toContain('Stripe already has the card or bank account from your earlier try.');
-
-    await comp.save();
-    expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
-  });
+      await comp.save();
+      expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
+    });
+  }
 
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {
     const { fixture, svc } = await renderComponent(ENROLLED);

@@ -308,15 +308,16 @@ export class RecurringComponent implements OnInit {
           console.error('Stripe could not confirm the setup:', thrown?.name, thrown?.message);
           return { error: {} as Partial<StripeError>, setupIntent: undefined };
         });
-        if (error?.setup_intent?.status === 'succeeded') {
-          // From an earlier try whose answer was lost. The form may hold another card by now, so the owner decides.
-          this.vaulted.set(true);
-          this.error.set('Stripe already has the card or bank account from your earlier try. Save again to use it, or choose a different one.');
+        if (setupIntent?.status !== 'succeeded') {
+          const status = setupIntent?.status ?? error?.setup_intent?.status ?? await this.statusAtStripe(secret!);
+          if (status === 'succeeded') {
+            // Stripe's answer to this try or an earlier one was lost. The form may have held another card then, so the owner decides.
+            this.vaulted.set(true);
+            this.error.set('Stripe already has a card or bank account from you. Save again to use it, or choose a different one.');
+          } else {
+            this.error.set(error?.message ?? 'Your method could not be saved. Please try again.');
+          }
           return;
-        }
-        const status = setupIntent?.status ?? error?.setup_intent?.status ?? await this.statusAtStripe(secret!);
-        if (status !== 'succeeded') {
-          this.error.set(error?.message ?? 'Your method could not be saved. Please try again.'); return;
         }
         this.vaulted.set(true);
       }
