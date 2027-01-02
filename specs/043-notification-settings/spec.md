@@ -180,7 +180,7 @@ As a person who got an email, I turn that kind off without signing in.
 
 - **No clarifying questions were asked** (constitution §14). These are the defaults chosen.
 - **Payment alerts aren't migrated** into the new table. They have consent records, a phone number and the STOP reply tied to the owner record, and they go to the owner's address, which needn't belong to an account.
-- **#211 also lists emails that nobody sends yet**: a new architectural application, an answer to a board's question, a question to the owner, and a decision that waits for its outcome. A switch for an email that never comes would mislead, so they aren't in the catalogue until something sends them. A follow-up issue covers sending them.
+- **#211 also lists emails that nobody sends yet**: a new architectural application, an answer to a board's question, a question to the owner, and a decision that waits for its outcome. A switch for an email that never comes would mislead, so they aren't in the catalogue until something sends them. [#502](https://github.com/nbon12/hoa_management_system/issues/502) covers sending them.
 - **"We received your request" can be turned off**, because the request is also in the app. The board's decision can't.
 - **Replies about violations can be turned off** by each manager. The reply is still in the app, and "Owner says fixed" is counted there.
 - **The link opens a page with a button** instead of turning the type off at once, because mail scanners open links. The mail app's own button does it in one step.
