@@ -635,8 +635,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - if the property's active autopay was enrolled by the removed resident, or has no recorded enroller (enrolled before this spec), it is cancelled in the same action with the reason "resident removed", and logged. Autopay enrolled by another resident is unchanged. A charge already submitted settles normally;
   - the removed resident is emailed that they were removed from the property, and, where autopay was cancelled, that it ended. Every other resident of the property is emailed that its autopay ended;
   - the property's owner of record and balance are unchanged.
-- **FR-024d**: The **Residents** area MUST list every property in the community, except homes retired by spec 038, with these details:
-  - its address;
+- **FR-024d**: The **Residents** area MUST list every property in the community, except homes retired by spec 038, with its address, its residents' names and how many scheduled, pending and expired invitations it has. The property's drawer MUST show:
   - its residents (name, email, resident since);
   - its scheduled, pending, expired and revoked invitations, with who sent them.
 
