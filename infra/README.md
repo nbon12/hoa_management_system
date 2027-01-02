@@ -40,9 +40,8 @@ Per environment the module provisions:
 
 The one-time **state bucket** is created by [`bootstrap/state-bucket`](./bootstrap/state-bucket)
 (local state) to resolve the backend chicken-and-egg. Two workflows wrap the lifecycle:
-`infra-plan.yml` (plan-only on PRs touching `infra/`) and `infra-apply.yml` (apply on merge). Prod,
-when added, is promoted by a scheduled workflow behind automated gates, with no reviewer (FR-026,
-amended 2026-11-02).
+`infra-plan.yml` (plan-only on PRs touching `infra/`) and `infra-apply.yml` (apply on merge). Prod is
+promoted by `prod-promote.yml` behind automated gates, with no reviewer, and is off until it is switched on.
 
 **Every resource name/value is pinned to the
 [009 environment matrix](../specs/009-dev-auto-deploy/contracts/environment-matrix.md);** a mismatch
@@ -92,6 +91,9 @@ dotnet HOAManagementCompany.dll --grant-company-admin <email> --recover
 | `0` | Done, including "nothing changed". |
 | `1` | Failure, e.g. a database error or the invitation email couldn't be sent. Fix the cause and run it again; a re-run resends the same invitation with a new link. |
 | `2` | Bad arguments, e.g. a missing or invalid email or an empty `--company-name`. The reason is printed. |
+
+`--keep-invitation` leaves an invitation alone that was sent and hasn't expired. Production's promotion uses it, so
+there the step needs nobody: see [Production](#production-spec-046).
 
 **Deployed environments.** Run the step as a **Cloud Run job execution of the service image** with
 these arguments. The image's entrypoint is `dotnet HOAManagementCompany.dll`, so the arguments pass
@@ -153,7 +155,8 @@ docker run --rm -e DATABASE -v "$backup:/work:ro" -v "$PWD/scripts:/scripts:ro" 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | `infra-plan.yml` | PR touching `infra/**` | WIF auth → `fmt -check` / `init` / `validate` / `plan` for `environments/dev`, posts the plan to the PR. **No live changes** (SC-007). Validates and tests `environments/prod` without credentials. |
-| `infra-apply.yml` | push to `main` touching `infra/**` | WIF auth → `apply` for `environments/dev` **automatically**. A comment at the bottom sketches the scheduled Prod promotion workflow to build when `environments/prod` exists (FR-026, amended 2026-11-02). |
+| `infra-apply.yml` | push to `main` touching `infra/**` | WIF auth → `apply` for `environments/dev` **automatically**. |
+| `prod-promote.yml` | daily, or by hand | While `PROD_OPS_AUTOMATED` is `on`: promotes the newest proven commit to Production, infrastructure included. See [Production](#production-spec-046). |
 
 Neither workflow plans or applies the per-PR root. `pr-env.yml` provisions it, `pr-env-teardown.yml`
 destroys it when the PR closes, `pr-env-sweep.yml` reclaims orphaned or inactive ones daily (see
@@ -193,15 +196,106 @@ share one limit.
 > secrets/variables an operator sets from `tofu output` (see
 > [`contracts/github-actions-wiring.md`](../specs/010-dev-env-iac-opentofu/contracts/github-actions-wiring.md)).
 
-### `prod` Environment (T030, amended 2026-11-02)
+## Production (spec 046)
 
-Prod has **no required reviewer**: FR-026 was amended by decision D2, and constitution §14 forbids
-approval gates. Prod is promoted automatically by a scheduled workflow, whose shape is sketched at the
-bottom of `infra-apply.yml`. It runs only while repo variable `PROD_OPS_AUTOMATED` is exactly `on`,
-and only if the gates in `scripts/prod-promotion-gate.sh` pass. When Prod is added:
+`prod-promote.yml` runs each day and stops at once unless the repository variable `PROD_OPS_AUTOMATED` is exactly
+`on`. Then it takes the newest commit that ran for 24 hours in the proving environment without a failure after it,
+plans Production, refuses a plan that would delete data, applies it, backs up the database, starts the new version
+without traffic, checks it, gives it the traffic, watches it for 15 minutes, deploys the web app and reports on the
+ops log. If the watch goes wrong, the traffic goes back and that commit isn't tried again. A newer one is.
 
-1. Create the `prod` Environment with **Deployment branches: `main` only**, and **no** required
-   reviewers. It exists to scope the `PROD_*` secrets to `main`, not to wait for approval.
-2. Add the `PROD_*` secrets listed in the sketch to that Environment, not to the repo.
-3. Build the promotion workflow from the sketch, and point it at `infra/environments/prod`.
-4. Set `PROD_OPS_AUTOMATED` = `on`. Any other value, or none, refuses promotion.
+- **Stop it:** set `PROD_OPS_AUTOMATED` to anything else. Production stays as it is, and the daily backups go on.
+  A promotion that is running stops at its next job; cancel the run to stop it at once. Traffic then goes back.
+- **Try a commit again** that was rolled back: remove the tag `rejected` from the service `nekohoa-api-prod`.
+- **Nobody approves anything.** `.github/scripts/assert-prod-guarded.py` checks on each pull request that these
+  workflows stay the only ways into Production, and its cloud account accepts nothing but a job on `main` in the
+  GitHub Environment `prod`.
+
+### What the workflows read
+
+The GitHub Environment `prod` has **Deployment branches: `main` only** and no reviewers. Its **secrets**:
+
+| Secret | Value |
+|---|---|
+| `PROD_GCP_PROJECT_ID` | Production's own Google Cloud project |
+| `PROD_GCP_WIF_PROVIDER`, `PROD_GCP_DEPLOY_SERVICE_ACCOUNT` | the outputs `wif_provider` and `deployer_service_account` of the first apply |
+| `PROD_NEON_API_KEY` | a Neon API key |
+| `PROD_CLOUDFLARE_API_TOKEN`, `PROD_CLOUDFLARE_ACCOUNT_ID`, `PROD_CLOUDFLARE_ZONE_ID` | as for Dev, with a token of its own |
+| `PROD_TF_VAR_OPERATOR_SECRETS` | read only when a secret is created (see [below](#changing-a-secret-later)). A JSON object with the keys of `operator_secrets` in [`terraform.tfvars.example`](./environments/prod/terraform.tfvars.example) |
+| `PROD_FIRST_ADMIN_EMAIL` | who is invited as the first Company Administrator. Optional |
+
+**Repository variables**, which aren't secret:
+
+| Variable | Value |
+|---|---|
+| `PROD_STRIPE_PUBLISHABLE_KEY` | `pk_live_…`, or `pk_test_…` to try Production without real money. It has to match the secret key |
+| `PROD_SES_FROM_EMAIL` | the sender of Production's email. Optional; without it there is no email and no first administrator |
+| `PROD_SOAK_ENVIRONMENT` | `dev` while there is no Staging. Without it, only commits that reached Staging count, and there are none |
+| `PROD_BACKUPS` | `on` from the first promotion |
+| `PROD_OPS_AUTOMATED` | `on`, last |
+| `PROD_SES_REGION`, `PROD_NEON_HISTORY_SECONDS`, `PROD_SENTRY_WEB_DSN` | optional: another SES region than `us-east-1`, a longer database history than 6 hours, and a Sentry project of its own for the web app |
+
+### Changing a secret later
+
+`PROD_TF_VAR_OPERATOR_SECRETS` is only read when a secret is created, and a change of it has no effect afterwards.
+Add a version instead. The next version of the API that starts reads it:
+
+```bash
+printf '%s' "$NEW_VALUE" | gcloud secrets versions add prod-<name> --data-file=- --project <project>
+```
+
+**Not `scheduler-secret`:** the scheduled jobs send the value that OpenTofu knows, so a version added by hand would
+stop all of them, dues and automatic payments included. Change it in `terraform.tfvars` and in
+`PROD_TF_VAR_OPERATOR_SECRETS`, and then run this in `infra/environments/prod`, as for the first apply. Afterwards
+start the running version again as in step 3 below, without the line for the Stripe key, and give it the traffic.
+
+```bash
+tofu apply -replace='module.environment.google_secret_manager_secret_version.operator["scheduler-secret"]'
+```
+
+**From Stripe's test keys to the live ones.** Do this before anyone has paid, because test customers don't exist in
+live mode, and only while the newest comment on the ops log says that Production is on a commit. The API refuses to
+start with a live and a test key together, so until step 3 has finished, new instances of the running version can't
+start. Do steps 2 to 4 in one go:
+
+1. Change the variable `PROD_STRIPE_PUBLISHABLE_KEY` to the live key.
+2. Add versions of `prod-stripe-secret-key` and `prod-stripe-webhook-secret` with the live values, as above.
+3. Start the running version again with the matching key. `<commit>` is the full commit from that comment. Leave the
+   image in: without it, `gcloud` records the image without its commit, and promotions stop.
+
+   ```bash
+   gcloud run services update nekohoa-api-prod --no-traffic --region <region> --project <project> \
+     --image "<region>-docker.pkg.dev/<project>/images-prod/nekohoa-api:<commit>" \
+     --update-env-vars "Stripe__PublishableKey=<key>"
+   ```
+4. Give it the traffic, by its name from the output of step 3:
+   `gcloud run services update-traffic nekohoa-api-prod --to-revisions <name>=100 --region <region> --project <project>`
+5. The web app still has the test key, so nobody can pay by card until it is built again:
+   `gcloud run services update-traffic nekohoa-api-prod --remove-tags live --region <region> --project <project>`,
+   and then start `prod-promote.yml` by hand. If its gate refuses, the next promotion that goes through does it.
+
+If step 3 fails, go back: add the test values as new versions of the two secrets, change the variable back, and do
+step 3 again with the test key. Without that, the service keeps the live key in its settings, and no promotion can
+start a version.
+
+### The first apply
+
+The workflows sign in with an identity that the first apply creates, so that one runs on a person's computer, with
+their Google sign-in. The state bucket's name has to be `<project>-tfstate`.
+
+```bash
+gcloud auth application-default login
+cd infra/bootstrap/state-bucket
+tofu init && tofu workspace new prod   # its own local state, next to Dev's
+tofu apply -var gcp_project_id="<project>" -var bucket_name="<project>-tfstate"
+
+cd ../../environments/prod
+cp terraform.tfvars.example terraform.tfvars   # gitignored; fill it in
+tofu init -backend-config="bucket=<project>-tfstate"
+tofu apply
+tofu output
+```
+
+`nekohoa.com` must not have another DNS record for `nekohoa.com` or `api.nekohoa.com`, and Google must know that the
+same Google account owns the domain, as for Dev. Until the first promotion has finished, the addresses show a
+placeholder.

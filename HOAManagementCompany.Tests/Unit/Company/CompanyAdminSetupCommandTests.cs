@@ -22,6 +22,8 @@ public class CompanyAdminSetupCommandTests
         Assert.Null(error);
         Assert.Equal(new CompanyAdminSetupCommand("owner@example.com", false, "Juniper Row Community Management"), command);
         Assert.True(CompanyAdminSetupCommand.TryParse(["--grant-company-admin", "owner@example.com", "--recover"], out _)!.Recover);
+        Assert.False(command!.KeepInvitation);
+        Assert.True(CompanyAdminSetupCommand.TryParse(["--grant-company-admin", "owner@example.com", "--keep-invitation"], out _)!.KeepInvitation);
     }
 
     [Theory]

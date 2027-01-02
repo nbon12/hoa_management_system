@@ -67,11 +67,6 @@ variable "operator_secrets" {
   sensitive   = true
 }
 
-variable "deploy_alert_webhook_url" {
-  type      = string
-  sensitive = true
-}
-
 variable "ses_region" {
   type    = string
   default = "us-east-1"

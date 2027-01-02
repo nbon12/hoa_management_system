@@ -43,7 +43,7 @@ public static class StartupTasks
 
     /// <summary>
     /// Handles the 030 setup step, <c>--grant-company-admin &lt;email&gt; [--recover]
-    /// [--company-name "&lt;name&gt;"]</c> (FR-038). Allowed in every environment, because it is
+    /// [--company-name "&lt;name&gt;"] [--keep-invitation]</c> (FR-038). Allowed in every environment, because it is
     /// the operator path; it applies migrations first. Returns the exit code when the verb was
     /// present, or <c>null</c> to continue normal startup.
     /// </summary>
@@ -68,7 +68,7 @@ public static class StartupTasks
             await using var scope = services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
             var result = await scope.ServiceProvider.GetRequiredService<Features.Company.CompanyAdministratorService>()
-                .SetupAsync(command.Email, command.Recover, command.CompanyName, CancellationToken.None);
+                .SetupAsync(command.Email, command.Recover, command.CompanyName, command.KeepInvitation, CancellationToken.None);
             await (result.ExitCode == 0 ? stdout : stderr).WriteLineAsync(result.Output);
             return result.ExitCode;
         }

@@ -14,14 +14,13 @@ mock_provider "cloudflare" {}
 mock_provider "neon" {}
 
 variables {
-  gcp_project_id           = "test-project"
-  stripe_publishable_key   = "pk_test_placeholder"
-  neon_api_key             = "placeholder"
-  cloudflare_api_token     = "placeholder"
-  cloudflare_account_id    = "0123456789abcdef0123456789abcdef"
-  cloudflare_zone_id       = "0123456789abcdef0123456789abcdef"
-  deploy_alert_webhook_url = "https://placeholder.invalid"
-  ses_from_email           = "no-reply@example.com"
+  gcp_project_id         = "test-project"
+  stripe_publishable_key = "pk_test_placeholder"
+  neon_api_key           = "placeholder"
+  cloudflare_api_token   = "placeholder"
+  cloudflare_account_id  = "0123456789abcdef0123456789abcdef"
+  cloudflare_zone_id     = "0123456789abcdef0123456789abcdef"
+  ses_from_email         = "no-reply@example.com"
   operator_secrets = {
     "jwt-secret"            = "placeholder"
     "sentry-dsn"            = "placeholder"

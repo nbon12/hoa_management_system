@@ -32,7 +32,7 @@ public class CompanySeeder(ApplicationDbContext db, IServiceProvider services, I
         var admin = await EnsureUserAsync(AdminEmail, "Casey", "Company", ct);
         if (!await db.CompanyAdministratorGrants.AnyAsync(g => g.UserId == admin.Id && g.RevokedAt == null, ct))
         {
-            var result = await services.GetRequiredService<CompanyAdministratorService>().SetupAsync(AdminEmail, false, null, ct);
+            var result = await services.GetRequiredService<CompanyAdministratorService>().SetupAsync(AdminEmail, false, null, false, ct);
             logger.LogInformation("CompanySeeder setup step: {Output}", result.Output);
         }
 

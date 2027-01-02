@@ -11,6 +11,7 @@ on:
       - "HOAManagementCompany/Seed/**"
       - "HOAManagementCompany/appsettings.Production.json"
       - "scripts/db-*.sh"
+      - "scripts/prod-smoke.sh"
       - "scripts/tests/db-rehearsal.test.sh"
       - "docker-compose.yaml"
       - ".github/workflows/db-restore-rehearsal.yml"

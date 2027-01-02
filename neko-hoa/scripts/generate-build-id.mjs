@@ -25,7 +25,8 @@ if (process.argv.includes('--production') && !/^pk_(live|test)_\w+$/.test(stripe
 
 const outPath = process.env.BUILD_ID_FILE ?? join(dirname(fileURLToPath(import.meta.url)), '../src/environments/build-id.ts');
 // 005 FR-032: the commit that an error report names, and where reports go. Without SENTRY_WEB_DSN none are sent.
-const release = process.env.GITHUB_SHA ?? buildId;
+// A promotion builds an older commit than the one its workflow runs on, so it says which (046).
+const release = process.env.RELEASE_SHA || process.env.GITHUB_SHA || buildId;
 const dsn = process.env.SENTRY_WEB_DSN ?? '';
 writeFileSync(outPath, [
   `export const BUILD_ID = '${buildId}';`,

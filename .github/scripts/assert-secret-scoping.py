@@ -28,6 +28,8 @@ GUARDED = [
     ".github/workflows/pr-env.yml",
     ".github/workflows/pr-env-teardown.yml",
     ".github/workflows/pr-env-sweep.yml",
+    ".github/workflows/prod-promote.yml",
+    ".github/workflows/prod-backup.yml",
 ]
 # Any use of the secrets context: secrets.NAME, secrets['NAME'], toJSON(secrets), ...
 SECRET_ANY = re.compile(r"\bsecrets\b(?:\s*\.\s*([A-Za-z0-9_]+)|\s*\[\s*['\"]([A-Za-z0-9_]+)['\"]\s*\])?")
@@ -38,6 +40,23 @@ PR_CODE = re.compile(r"\bnpm\s+(ci|i|install|run|exec|test)\b|\bnpx\b|\byarn\b|\
 CLOUD_AUTH_USES = ("google-github-actions/auth@", "./.github/actions/pr-env-tofu-init")
 CLOUD_SECRET_READ = re.compile(r"\bgcloud\s+(secrets|auth)\b")
 PLAN_FORBIDDEN = ("secrets.TF_VAR_OPERATOR_SECRETS", "secrets.DEPLOY_ALERT_WEBHOOK_URL")
+
+
+# Actions that install npm packages when they run. They need their own token, but never a cloud identity.
+PACKAGE_ACTIONS = ("cloudflare/wrangler-action@",)
+
+
+def check_package_action_job(job_id, job, workflow_perms):
+    """046: a job that lets an action install packages can't sign in to the cloud account."""
+    steps = job.get("steps") or []
+    if not any((st.get("uses") or "").startswith(PACKAGE_ACTIONS) for st in steps):
+        return []
+    errs = []
+    if grants_id_token(job["permissions"] if "permissions" in job else workflow_perms):
+        errs.append(f"job '{job_id}' installs an action's packages but can mint an OIDC token (id-token: write)")
+    if any((st.get("uses") or "").startswith(CLOUD_AUTH_USES) for st in steps):
+        errs.append(f"job '{job_id}' installs an action's packages but signs in to the cloud")
+    return errs
 
 
 def has_credential(value):
@@ -150,6 +169,7 @@ def check(path: pathlib.Path):
         errs.append(f"workflow-level env {k} references a secret")
     for job_id, job in (doc.get("jobs") or {}).items():
         errs += check_package_code_job(job_id, job, doc.get("permissions"))
+        errs += check_package_action_job(job_id, job, doc.get("permissions"))
         for k in secret_keys(job.get("env")):
             errs.append(f"job '{job_id}' job-level env {k} references a secret; move it to the step that needs it")
         for i, step in enumerate(job.get("steps") or []):

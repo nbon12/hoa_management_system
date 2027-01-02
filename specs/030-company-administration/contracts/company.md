@@ -286,6 +286,8 @@ dotnet HOAManagementCompany.dll --grant-company-admin <email> --recover
 
 A run that has to invite while an invitation for that email is still pending resends it with a new link rather than creating another, and doesn't email the current administrators a second time. A resend refused by the invitation rate limit logs `Change=RateLimited`, prints the wait message and exits 1. An invitation created but whose email couldn't be sent prints that and exits 1, so the operator runs the step again.
 
+With `--keep-invitation`, a run that finds an invitation for that email that was sent and hasn't expired prints `An invitation was sent before; it expires <time UTC>. Nothing changed.`, logs `Change=NoChange` and exits 0. Production's promotion runs the step this way each time (046 FR-013).
+
 Every run is logged, so the trail shows each use of the operator path: `Granted`, `Invited`, `Recovery`, `NoChange` or `RateLimited`. A company rename by `--company-name` is logged as `CompanyRenamed`.
 
 An invalid email argument prints the reason and exits 2. A database failure exits 1.

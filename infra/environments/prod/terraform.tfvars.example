@@ -30,5 +30,3 @@ operator_secrets = {
   "ses-access-key-id"     = "REPLACE_WITH_SES_ACCESS_KEY_ID"
   "ses-secret-access-key" = "REPLACE_WITH_SES_SECRET_ACCESS_KEY"
 }
-
-deploy_alert_webhook_url = "REPLACE_WITH_DEPLOY_ALERT_WEBHOOK_URL"
