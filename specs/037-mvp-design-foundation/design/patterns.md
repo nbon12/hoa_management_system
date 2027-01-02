@@ -60,11 +60,11 @@ In `neko-hoa/src/app/shared/patterns/`, with a Storybook story per state under "
 
 ## Making artboards for your chunk
 
-1. Write `design/screens.mjs` in your spec's folder. Copy the shape of [this spec's](./screens.mjs). The helpers it receives are in `neko-hoa/scripts/artboards/kit.mjs`.
+1. Write `design/screens.mjs` in your spec's folder. Copy the shape of [spec 044's](../../044-board-overview/design/screens.mjs). The helpers it receives are in `neko-hoa/scripts/artboards/kit.mjs`.
 2. From `neko-hoa/`, build them and run the checks. The checks find your `design/artboards/` folder on their own.
 
 ```bash
-npm run artboards -- ../specs/037-mvp-design-foundation/design
+npm run artboards -- ../specs/044-board-overview/design
 npm run build-storybook
 npm run test:design
 ```
