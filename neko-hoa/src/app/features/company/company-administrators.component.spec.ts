@@ -85,11 +85,11 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
   }
 
   function adminsTable(): HTMLElement {
-    return screen.getByRole('table', { name: 'Current Company Administrators' });
+    return screen.getByRole('table', { name: 'Administrators' });
   }
 
   function invitationsTable(): HTMLElement {
-    return screen.getByRole('table', { name: 'Company Administrator invitations' });
+    return screen.getByRole('table', { name: 'Invitations' });
   }
 
   function rows(table: HTMLElement): HTMLElement[] {
@@ -103,30 +103,30 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
   afterEach(() => TestBed.inject(ToastService).clear());
 
   describe('the lists', () => {
-    it('lists the administrators, with "(you)" and "Setup step", and what this role is (8.09.a)', async () => {
+    it('lists the administrators, with "(you)", who gave them the role, and what this role is (8.09.a)', async () => {
       await setup();
       expect(screen.getByRole('heading', { level: 1, name: 'Company administrators' })).toBeTruthy();
-      expect(screen.getByRole('region', { name: 'What this role is' }).textContent).toContain('It gives no board powers in any community');
-      expect(within(adminsTable()).getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['Name', 'Email', 'Granted by', 'Granted', 'Actions']);
+      expect(screen.getByText(/The role gives no vote in any community, and doesn't show applications or what a home owes\./)).toBeTruthy();
+      expect(within(adminsTable()).getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['Name', 'Email', 'Since', 'Actions']);
       const [robin, casey] = rows(adminsTable());
       expect(within(robin).getByRole('rowheader').textContent!.trim()).toBe('Robin Hale (you)');
       expect(robin.textContent).toContain('owner@example.com');
-      expect(robin.textContent).toContain('Setup step');
+      expect(robin.textContent).toContain('when the company was set up');
       expect(robin.textContent).toContain('Oct 1, 2026');
-      expect(casey.textContent).toContain('Robin Hale');
-      expect(screen.getByText('The company always needs at least one Company Administrator. The last one can\'t be revoked.')).toBeTruthy();
-      expect(within(robin).getByRole('button', { name: 'Revoke your own Company Administrator role' })).toBeTruthy();
-      expect(within(casey).getByRole('button', { name: "Revoke Casey Novak's Company Administrator role" })).toBeTruthy();
+      expect(casey.textContent).toContain('by Robin Hale');
+      expect(screen.getByText(/Your company always needs at least one\./)).toBeTruthy();
+      expect(within(robin).getByRole('button', { name: 'Revoke role, you' })).toBeTruthy();
+      expect(within(casey).getByRole('button', { name: 'Revoke role, Casey Novak' })).toBeTruthy();
       expect(company.getAdministrators).toHaveBeenCalledOnceWith(25, 0);
     });
 
     it('lists the invitations with sender, times in the company zone, status, Resend and Revoke', async () => {
       await setup();
-      expect(within(invitationsTable()).getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['Email', 'Sent by', 'Sent', 'Expires', 'Status', 'Actions']);
+      expect(within(invitationsTable()).getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['Email', 'Sent', 'Status', 'Actions']);
       const [ops] = rows(invitationsTable());
       expect(ops.textContent).toContain('ops@example.com');
-      expect(ops.textContent).toContain(formatDateTimeInZone('2026-10-12T12:30:00Z', TZ));
-      expect(ops.textContent).toContain(formatDateTimeInZone('2099-10-15T12:30:00Z', TZ));
+      expect(ops.textContent).toContain(`${formatDateTimeInZone('2026-10-12T12:30:00Z', TZ)}by Robin Hale`);
+      expect(ops.textContent).toContain(`until ${formatDateTimeInZone('2099-10-15T12:30:00Z', TZ)}`);
       expect(within(ops).getByText('Pending')).toBeTruthy();
       expect(within(ops).getByRole('button', { name: 'Resend invitation to ops@example.com' })).toBeTruthy();
       expect(within(ops).getByRole('button', { name: 'Revoke invitation to ops@example.com' })).toBeTruthy();
@@ -154,7 +154,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
 
     it('says when a list could not load, in that card, and tries again', async () => {
       const r = await setup({ admins: httpError(0), invitations: httpError(0) });
-      expect(screen.getByText("Couldn't load Company Administrators.")).toBeTruthy();
+      expect(screen.getByText("Couldn't load administrators.")).toBeTruthy();
       expect(screen.getByText("Couldn't load invitations.")).toBeTruthy();
       company.getAdministrators.and.resolveTo(paged([ROBIN, CASEY]));
       fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
@@ -248,13 +248,13 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
 
   describe('the invite form', () => {
     async function openInvite(r: Awaited<ReturnType<typeof setup>>) {
-      fireEvent.click(screen.getByRole('button', { name: 'Invite a Company Administrator' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Invite an administrator' }));
       await settle(r);
       return screen.getByRole('dialog', { name: 'Invite a Company Administrator' });
     }
 
     async function send(r: Awaited<ReturnType<typeof setup>>, dlg: HTMLElement, email: string) {
-      const field = within(dlg).getByLabelText('Email address (required)') as HTMLInputElement;
+      const field = within(dlg).getByLabelText('Email address') as HTMLInputElement;
       fireEvent.input(field, { target: { value: email } });
       r.fixture.detectChanges();
       fireEvent.click(within(dlg).getByRole('button', { name: 'Send invitation' }));
@@ -275,7 +275,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
       expect(text()).toContain('We always send an invitation, even if this email already has an account. They become a Company Administrator only if they accept.');
       expect(within(dlg).getByText('Until they accept, the invitation shows only this email address.')).toBeTruthy();
       expect(within(dlg).queryByRole('combobox')).toBeNull();
-      const field = within(dlg).getByLabelText('Email address (required)') as HTMLInputElement;
+      const field = within(dlg).getByLabelText('Email address') as HTMLInputElement;
       fireEvent.input(field, { target: { value: 'ops@example.com' } });
       r.fixture.detectChanges();
       expect(text()).toContain("We'll email ops@example.com an invitation to be a Company Administrator of the management company. The link works once, for 72 hours, and only for that email address.");
@@ -365,7 +365,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
   describe('revoking the role', () => {
     it("asks for confirmation before revoking another person's role (US7-S2, 8.09.g, 8.09.h)", async () => {
       const r = await setup();
-      fireEvent.click(screen.getByRole('button', { name: "Revoke Casey Novak's Company Administrator role" }));
+      fireEvent.click(screen.getByRole('button', { name: 'Revoke role, Casey Novak' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: "Revoke Casey Novak's Company Administrator role?" });
       const text = dlg.textContent!.replace(/\s+/g, ' ');
@@ -381,12 +381,12 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
       expect(company.revokeAdministrator).toHaveBeenCalledOnceWith('u-casey');
       expect(toasts()).toEqual(['Casey Novak is no longer a Company Administrator.']);
       expect(rows(adminsTable()).length).toBe(1);
-      await until(() => document.activeElement === screen.getByRole('heading', { name: 'Current Company Administrators' }));
+      await until(() => document.activeElement === screen.getByRole('heading', { name: 'Administrators' }));
     });
 
     it("revoking yourself warns that you'll lose access, then takes you to your landing (8.09 'Revoke your own role')", async () => {
       const r = await setup();
-      fireEvent.click(screen.getByRole('button', { name: 'Revoke your own Company Administrator role' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Revoke role, you' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: 'Revoke your own Company Administrator role?' });
       const text = dlg.textContent!.replace(/\s+/g, ' ');
@@ -406,7 +406,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
 
     it("the last administrator's Revoke is disabled, with the LAST_COMPANY_ADMIN reason (US7-S3, D1)", async () => {
       await setup({ admins: paged([ROBIN]) });
-      const revoke = screen.getByRole('button', { name: 'Revoke your own Company Administrator role' });
+      const revoke = screen.getByRole('button', { name: 'Revoke role, you' });
       expect(revoke.getAttribute('aria-disabled')).toBe('true');
       const tip = document.getElementById(revoke.getAttribute('aria-describedby')!.split(' ').pop()!)!;
       expect(tip.textContent!.trim()).toBe("You're the only Company Administrator, so your role can't be revoked. Invite another Company Administrator first. Once they accept, your role can be revoked.");
@@ -416,7 +416,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
 
     it('a race refused with LAST_COMPANY_ADMIN shows at the top with "Close", which reloads the page (US7-S4, 8.09.j)', async () => {
       const r = await setup({ user: me('u-casey') });
-      fireEvent.click(screen.getByRole('button', { name: "Revoke Robin Hale's Company Administrator role" }));
+      fireEvent.click(screen.getByRole('button', { name: 'Revoke role, Robin Hale' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: "Revoke Robin Hale's Company Administrator role?" });
       company.revokeAdministrator.and.rejectWith(httpError(422, { code: 'LAST_COMPANY_ADMIN', message: 'Last.' }));
@@ -432,7 +432,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
 
     it('your own revoke refused as the last one says so (US7-S3, 8.09.i)', async () => {
       const r = await setup();
-      fireEvent.click(screen.getByRole('button', { name: 'Revoke your own Company Administrator role' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Revoke role, you' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: 'Revoke your own Company Administrator role?' });
       company.revokeAdministrator.and.rejectWith(httpError(422, { code: 'LAST_COMPANY_ADMIN', message: 'Last.' }));
@@ -444,7 +444,7 @@ describe('CompanyAdministratorsComponent (030 T137)', () => {
 
     it('says when revoking failed for a network reason; FORBIDDEN shows at the top', async () => {
       const r = await setup();
-      fireEvent.click(screen.getByRole('button', { name: "Revoke Casey Novak's Company Administrator role" }));
+      fireEvent.click(screen.getByRole('button', { name: 'Revoke role, Casey Novak' }));
       await settle(r);
       const dlg = screen.getByRole('dialog');
       company.revokeAdministrator.and.rejectWith(httpError(0));

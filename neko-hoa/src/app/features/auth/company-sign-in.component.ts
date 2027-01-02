@@ -5,6 +5,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { BoardNavigationService } from '../../core/services/board-navigation.service';
 import { landingTargetFor } from '../../core/services/landing';
 import { RATE_LIMITED_MESSAGE, refusalCodeOf } from '../../shared/refusal-messages';
+import { AuthCardComponent } from './auth-card.component';
 
 /**
  * 030 FR-036c / brief 01 8.01.a–c: the company sign-in page, at a stable address Company
@@ -18,13 +19,10 @@ import { RATE_LIMITED_MESSAGE, refusalCodeOf } from '../../shared/refusal-messag
 @Component({
   selector: 'app-company-sign-in',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, AuthCardComponent],
   template: `
-    <div class="auth-page csi">
-      <main class="card csi__card">
-        <div class="csi__brand"><span class="logo-mark"></span><span class="hand csi__logo">NekoHOA</span></div>
-        <h1 class="page-title">Company sign-in</h1>
-        <p class="muted">For company staff. Bookmark this page.</p>
+    <app-auth-card heading="Company sign-in">
+        <p class="muted">For Company Administrators. You can bookmark this page.</p>
 
         @if (error()) {
           <div class="alert alert--error" role="alert">{{ error() }}</div>
@@ -32,11 +30,11 @@ import { RATE_LIMITED_MESSAGE, refusalCodeOf } from '../../shared/refusal-messag
 
         <form class="csi__form" (ngSubmit)="submit()" novalidate>
           <div>
-            <label class="field-label" for="csi-email">Email</label>
+            <label class="form-field__label" for="csi-email">Email</label>
             <input class="field" id="csi-email" name="email" type="email" inputmode="email" autocomplete="email" [(ngModel)]="email" />
           </div>
           <div>
-            <label class="field-label" for="csi-password">Password</label>
+            <label class="form-field__label" for="csi-password">Password</label>
             <input class="field" id="csi-password" name="password" type="password" autocomplete="current-password" [(ngModel)]="password" />
           </div>
           <button type="submit" class="btn btn--primary btn--block csi__submit" [disabled]="busy()">
@@ -44,15 +42,10 @@ import { RATE_LIMITED_MESSAGE, refusalCodeOf } from '../../shared/refusal-messag
           </button>
           <a class="link" routerLink="/forgot-password" [queryParams]="{ from: 'company' }">Forgot password</a>
         </form>
-      </main>
-      <p class="csi__usual">Not company staff? <a class="link" routerLink="/login">Use the usual sign-in page.</a></p>
-    </div>
+        <p class="csi__usual">Community Manager, board member or resident? <a class="link" routerLink="/login">Use the usual sign-in</a></p>
+    </app-auth-card>
   `,
   styles: [`
-    .csi { align-items: center; justify-content: center; padding: 24px 16px; gap: 14px; }
-    .csi__card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; padding: 28px 24px; }
-    .csi__brand { display: flex; align-items: center; gap: 8px; }
-    .csi__logo { font-size: 22px; font-weight: 700; }
     .csi__form { display: flex; flex-direction: column; gap: 12px; }
     .csi__submit { min-height: 44px; }
     .csi__usual { font-size: 12px; }

@@ -21,7 +21,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       <p>A Company Administrator sets up the company's business in this app. The role gives no board powers in any community.</p>
       <div class="dlg-form">
         <div class="ica__field">
-          <label class="field-label" for="ica-email">Email address (required)</label>
+          <label class="form-field__label" for="ica-email">Email address</label>
           <p class="field-help" id="ica-email-help">Until they accept, the invitation shows only this email address.</p>
           <input class="field" id="ica-email" type="email" autocomplete="off" [value]="email()" [disabled]="busy()"
                  [attr.aria-invalid]="emailError() ? 'true' : null"

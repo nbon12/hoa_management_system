@@ -43,7 +43,7 @@ export interface ChangeDone {
         <form class="dlg-form" (ngSubmit)="confirm()" novalidate>
           <p>{{ currentEndLine() }}</p>
           <div>
-            <label class="field-label" for="mc-end">End date (optional)</label>
+            <label class="form-field__label" for="mc-end">End date&ngsp;<span class="form-field__optional">(optional)</span></label>
             <input class="field" id="mc-end" name="endDate" type="date" [(ngModel)]="endDate"
                    [attr.aria-invalid]="fieldError() ? 'true' : null"
                    [attr.aria-describedby]="fieldError() ? 'mc-end-help mc-end-error' : 'mc-end-help'" />
@@ -55,7 +55,7 @@ export interface ChangeDone {
       } @else {
         @if (request.kind === 'replace') {
           <div class="dlg-form">
-            <app-combo-picker label="Replacement (required)" placeholder="Search by name" [noun]="['person', 'people']"
+            <app-combo-picker label="Replacement" placeholder="Search by name" [noun]="['person', 'people']"
                               [options]="replacementOptions()" [value]="replacementId()" (valueChange)="chooseReplacement($event)"
                               (queryChange)="loadPeople($event)" [error]="fieldError()"
                               [helper]="replaceHelp()"
@@ -75,7 +75,7 @@ export interface ChangeDone {
           @if (closed()) {
             <button type="button" class="btn btn--primary" (click)="closeAfterRefusal.emit()">Close</button>
           } @else {
-            <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="confirm()">{{ busy() ? 'Saving…' : primaryLabel() }}</button>
+            <button type="button" class="btn" [class.btn--danger]="ends" [class.btn--primary]="!ends" [disabled]="busy()" (click)="confirm()">{{ busy() ? 'Saving…' : primaryLabel() }}</button>
             <button type="button" class="btn btn--ghost" (click)="cancelled.emit()">Cancel</button>
           }
           @if (rateLimited()) { <p class="field-error" role="alert">{{ rateLimitedMessage }}</p> }
@@ -121,6 +121,11 @@ export class MembershipChangeDialogComponent implements OnInit {
 
   private get member(): SettingsMembership | null {
     return this.request.kind === 'revoke' ? null : this.request.membership;
+  }
+
+  /** It takes something away from someone, so the button is the red one. */
+  get ends(): boolean {
+    return this.request.kind === 'end' || this.request.kind === 'revoke';
   }
 
   isManager(): boolean {

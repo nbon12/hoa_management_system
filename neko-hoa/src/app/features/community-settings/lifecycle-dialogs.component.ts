@@ -72,7 +72,7 @@ function isOpenEndedManager(m: MembershipKeptPreview): boolean {
           </ul>
           <p class="dlg-section">{{ m.name }}'s account and other memberships don't change.</p>
           <div class="dlg-actions">
-            <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="endMembership(m)">{{ busy() ? 'Ending…' : 'End membership' }}</button>
+            <button type="button" class="btn btn--danger" [disabled]="busy()" (click)="endMembership(m)">{{ busy() ? 'Ending…' : 'End membership' }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="back()">Back</button>
           </div>
         } @else {
@@ -188,7 +188,7 @@ function isOpenEndedManager(m: MembershipKeptPreview): boolean {
             @if (view() === 'refused') {
               <button type="button" class="btn btn--primary" (click)="closeAfterRefusal()">Close</button>
             } @else {
-              <button type="button" class="btn btn--primary" [disabled]="view() !== 'ready' || busy()" (click)="confirm()">{{ primaryLabel() }}</button>
+              <button type="button" class="btn" [class.btn--danger]="action() === 'archive'" [class.btn--primary]="action() !== 'archive'" [disabled]="view() !== 'ready' || busy()" (click)="confirm()">{{ primaryLabel() }}</button>
               <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Cancel</button>
               @if (rateLimited()) { <span class="field-error" role="alert">{{ rateLimitedMessage }}</span> }
             }

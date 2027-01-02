@@ -48,16 +48,14 @@ const FIELD_IDS: Record<Field, string> = {
       <nav aria-label="Breadcrumb">
         <ol class="ac__crumbs">
           <li><a class="link" routerLink="/app/company/portfolio">Portfolio</a></li>
-          <li><span aria-hidden="true">›</span> <span aria-current="page">Add community</span></li>
+          <li><span aria-hidden="true">›</span>&ngsp;<span aria-current="page">Add community</span></li>
         </ol>
       </nav>
     }
     <h1 class="page-title" tabindex="-1">Add community</h1>
-    @if (variant === 'company') {
-      <p class="muted">Add a community that the company has taken on. It starts as Onboarding: residents can't see it until a Company Administrator marks it Active. It has no Community Manager until one is appointed.</p>
-    } @else {
-      <p class="muted">Add a community that the company has taken on.</p>
-      <div class="card card--lav">You'll be its first Community Manager, with no end date. It starts as Onboarding: residents can't see it until a Company Administrator marks it Active. When you add it, we'll email every Company Administrator that it's waiting.</div>
+    <p class="muted">It starts as Onboarding: residents see nothing until it is marked Active. Next, you {{ variant === 'company' ? 'appoint its manager and add its homes' : 'add its homes' }}.</p>
+    @if (variant === 'board') {
+      <div class="alert alert--info">You'll be its Community Manager, with no end date. We'll email the Company Administrators, because one of them has to mark it Active.</div>
     }
 
     @if (banner()) {
@@ -76,43 +74,39 @@ const FIELD_IDS: Record<Field, string> = {
 
     <form class="card ac__form" (ngSubmit)="save()" novalidate>
       <div>
-        <label class="field-label" for="ac-legal-name">Legal name (required)</label>
+        <label class="form-field__label" for="ac-legal-name">Legal name</label>
         <input class="field" id="ac-legal-name" name="legalName" [(ngModel)]="form.legalName"
-               [attr.aria-invalid]="invalid('legalName')" [attr.aria-describedby]="describedBy('legalName', 'ac-legal-name-help')" />
-        <p class="field-help" id="ac-legal-name-help">Up to 200 characters.</p>
+               [attr.aria-invalid]="invalid('legalName')" [attr.aria-describedby]="describedBy('legalName', null)" />
         @if (errors().legalName; as m) { <p class="field-error" id="ac-legal-name-error">{{ m }}</p> }
       </div>
       <div>
-        <label class="field-label" for="ac-community-name">Community name (required)</label>
+        <label class="form-field__label" for="ac-community-name">Community name</label>
         <input class="field" id="ac-community-name" name="communityName" [(ngModel)]="form.communityName"
                [attr.aria-invalid]="invalid('communityName')" [attr.aria-describedby]="describedBy('communityName', 'ac-community-name-help')" />
-        <p class="field-help" id="ac-community-name-help">The name people see in the app. 2 to 80 characters. No other community can have this name, even with different capital letters.</p>
+        <p class="field-help" id="ac-community-name-help">The name people see in the app. No other community of your company can have it.</p>
         @if (errors().communityName; as m) { <p class="field-error" id="ac-community-name-error">{{ m }}</p> }
       </div>
       <div>
-        <label class="field-label" for="ac-county">County (required)</label>
+        <label class="form-field__label" for="ac-county">County</label>
         <input class="field" id="ac-county" name="county" [(ngModel)]="form.county"
                [attr.aria-invalid]="invalid('county')" [attr.aria-describedby]="describedBy('county', null)" />
         @if (errors().county; as m) { <p class="field-error" id="ac-county-error">{{ m }}</p> }
       </div>
-      <div class="ac__dates">
         <div>
-          <label class="field-label" for="ac-formation-date">Formation date (required)</label>
+          <label class="form-field__label" for="ac-formation-date">Formation date</label>
           <input class="field" id="ac-formation-date" name="formationDate" type="date" [(ngModel)]="form.formationDate"
-                 [attr.aria-invalid]="invalid('formationDate')" [attr.aria-describedby]="describedBy('formationDate', 'ac-formation-date-help')" />
-          <p class="field-help" id="ac-formation-date-help">MM/DD/YYYY. Can't be in the future.</p>
+                 [attr.aria-invalid]="invalid('formationDate')" [attr.aria-describedby]="describedBy('formationDate', null)" />
           @if (errors().formationDate; as m) { <p class="field-error" id="ac-formation-date-error">{{ m }}</p> }
         </div>
         <div>
-          <label class="field-label" for="ac-management-start-date">Management start date (required)</label>
+          <label class="form-field__label" for="ac-management-start-date">Management start date</label>
           <input class="field" id="ac-management-start-date" name="managementStartDate" type="date" [(ngModel)]="form.managementStartDate"
                  [attr.aria-invalid]="invalid('managementStartDate')" [attr.aria-describedby]="describedBy('managementStartDate', 'ac-management-start-date-help')" />
-          <p class="field-help" id="ac-management-start-date-help">MM/DD/YYYY. When the company starts managing it. This can be a future date.</p>
+          <p class="field-help" id="ac-management-start-date-help">The day your company starts managing it.</p>
           @if (errors().managementStartDate; as m) { <p class="field-error" id="ac-management-start-date-error">{{ m }}</p> }
         </div>
-      </div>
-      <div>
-        <label class="field-label" for="ac-description">Description (optional)</label>
+      <div class="ac__wide">
+        <label class="form-field__label" for="ac-description">Description&ngsp;<span class="form-field__optional">(optional)</span></label>
         <textarea class="field" id="ac-description" name="description" rows="4" [(ngModel)]="form.description"
                   [attr.aria-invalid]="invalid('description')" [attr.aria-describedby]="describedBy('description', 'ac-description-help ac-description-count')"></textarea>
         <div class="ac__counted">
@@ -121,13 +115,12 @@ const FIELD_IDS: Record<Field, string> = {
         </div>
         @if (errors().description; as m) { <p class="field-error" id="ac-description-error">{{ m }}</p> }
       </div>
-      <app-combo-picker label="Parent association (optional)" placeholder="None" noneLabel="None — not a sub-association"
+      <app-combo-picker class="ac__wide" label="Parent association (optional)" placeholder="None" noneLabel="None — not a sub-association"
                         [noun]="['community', 'communities']" [helper]="parentHelper()" [options]="parents()"
                         [value]="form.parentCommunityId" (valueChange)="form.parentCommunityId = $event"
                         [error]="errors().parentCommunityId ?? null" [noMatchMessage]="noMatch" />
-      <hr class="divider" />
-      <p class="muted">Architectural review settings are copied from the company defaults when you add the community. Later changes to the company defaults don't change them.</p>
-      <div class="ac__buttons">
+      <p class="muted ac__wide">It starts with the company defaults for architectural review. You can change them later.</p>
+      <div class="ac__buttons ac__wide">
         <button type="submit" class="btn btn--primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Add community' }}</button>
         <button type="button" class="btn btn--ghost" (click)="cancel()">Cancel</button>
         @if (rateLimited()) { <p class="field-error" role="alert">{{ rateLimitedMessage }}</p> }
@@ -137,12 +130,12 @@ const FIELD_IDS: Record<Field, string> = {
   styles: [`
     :host { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
     .ac__crumbs { list-style: none; display: flex; gap: 6px; font-size: 12px; color: var(--ink-soft); }
-    .ac__form { display: flex; flex-direction: column; gap: 14px; }
-    .ac__dates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .ac__form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; align-items: start; }
+    .ac__wide { grid-column: 1 / -1; }
     .ac__counted { display: flex; justify-content: space-between; gap: 8px; }
     .ac__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .ac__buttons .btn { min-height: 40px; }
-    @media (max-width: 599.98px) { .ac__dates { grid-template-columns: 1fr; } }
+    @media (max-width: 599.98px) { .ac__form { grid-template-columns: minmax(0, 1fr); } }
   `],
 })
 export class AddCommunityComponent implements OnInit, AfterViewChecked {
@@ -181,8 +174,8 @@ export class AddCommunityComponent implements OnInit, AfterViewChecked {
     this.variant === 'company' || this.auth.user()?.isCompanyAdministrator === true);
 
   readonly parentHelper = computed(() => this.asCompanyAdministrator()
-    ? "Choose one if this community is a sub-association of a master association. Archived communities aren't listed. A parent doesn't give anyone access to this community."
-    : "Choose one if this community is a sub-association of a master association. Only communities you manage are listed. A parent doesn't give anyone access to this community.");
+    ? "For a community that is part of a larger association. A parent doesn't give anyone access to this community."
+    : "For a community that is part of a larger association. Only communities you manage are listed.");
 
   readonly noMatch = (q: string): string => this.asCompanyAdministrator()
     ? `No community matches “${q}”. Archived communities can't be parents.`

@@ -362,7 +362,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
     }
 
     async function send(r: Awaited<ReturnType<typeof setup>>, dlg: HTMLElement, email: string, button = 'Send invitation') {
-      const field = within(dlg).getByLabelText('Email address (required)') as HTMLInputElement;
+      const field = within(dlg).getByLabelText('Email address') as HTMLInputElement;
       fireEvent.input(field, { target: { value: email } });
       r.fixture.detectChanges();
       fireEvent.click(within(dlg).getByRole('button', { name: button }));
@@ -384,7 +384,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       expect(within(dlg).queryByRole('combobox')).toBeNull();
       expect(within(dlg).getByText('Until they accept, the invitation shows only this email address.')).toBeTruthy();
 
-      const field = within(dlg).getByLabelText('Email address (required)') as HTMLInputElement;
+      const field = within(dlg).getByLabelText('Email address') as HTMLInputElement;
       fireEvent.input(field, { target: { value: 'kim@example.com' } });
       r.fixture.detectChanges();
       expect(dlg.textContent).toContain("We'll email kim@example.com an invitation to be a resident of 711 Keystone Park Dr #29. It's valid for 72 hours. If they already have an account, they sign in to accept. Nothing changes until they accept.");
@@ -497,7 +497,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: 'Invite a resident' });
       expect(dlg.textContent).toContain('Keystone Ridge is Onboarding, so nothing is emailed yet. The invitation is saved as Scheduled and emailed when a Company Administrator marks Keystone Ridge Active. The link then works for 72 hours.');
-      const field = within(dlg).getByLabelText('Email address (required)') as HTMLInputElement;
+      const field = within(dlg).getByLabelText('Email address') as HTMLInputElement;
       fireEvent.input(field, { target: { value: 'omar@example.com' } });
       r.fixture.detectChanges();
       expect(dlg.textContent).toContain("We'll save an invitation for omar@example.com to be a resident of 8 Ridgeview Ct. It's emailed when Keystone Ridge is marked Active.");
@@ -523,7 +523,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       const dlg = screen.getByRole('dialog', { name: 'Invite a resident' });
       const field = await send(r, dlg, 'kim@example.com');
       expect(svc.inviteResident).not.toHaveBeenCalled();
-      const combo = within(dlg).getByRole('combobox', { name: 'Property (required)' });
+      const combo = within(dlg).getByRole('combobox', { name: 'Property' });
       expect(combo.getAttribute('aria-invalid')).toBe('true');
       expect(dlg.textContent).toContain('Choose a property.');
       expect(dlg.textContent).toContain('Only properties in Sakura Heights are listed.');

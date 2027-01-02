@@ -66,9 +66,9 @@ describe('CompanySignInComponent (030 T121)', () => {
   it('is titled "Company sign-in", names no company and links to the usual page (8.01.a)', async () => {
     await setup();
     expect(screen.getByRole('heading', { level: 1 }).textContent!.trim()).toBe('Company sign-in');
-    expect(screen.getByText('For company staff. Bookmark this page.')).toBeTruthy();
+    expect(screen.getByText('For Company Administrators. You can bookmark this page.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('Juniper');
-    expect(screen.getByRole('link', { name: 'Use the usual sign-in page.' }).getAttribute('href')).toBe('/login');
+    expect(screen.getByRole('link', { name: 'Use the usual sign-in' }).getAttribute('href')).toBe('/login');
     expect(screen.getByText(/Not company staff\?/)).toBeTruthy();
   });
 

@@ -271,7 +271,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       fireEvent.click(within(menu).getByRole('menuitem', { name: 'Replace manager' }));
       await settle(r);
       const dialog = screen.getByRole('dialog', { name: 'Replace Jordan Blake as Community Manager of Sakura Heights?' });
-      const picker = within(dialog).getByRole('combobox', { name: 'Replacement (required)' });
+      const picker = within(dialog).getByRole('combobox', { name: 'Replacement' });
       fireEvent.input(picker, { target: { value: 'lee' } });
       await settle(r);
       fireEvent.click(within(dialog).getByRole('option', { name: /Lee Morales/ }));
@@ -453,7 +453,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       const dialog = await openAppoint(r, 'Appoint a manager');
       expect(within(dialog).getByRole('heading', { name: 'Appoint a Community Manager' })).toBeTruthy();
       expect((within(dialog).getByRole('radio', { name: /Choose someone already in Sakura Heights/ }) as HTMLInputElement).checked).toBeTrue();
-      const picker = within(dialog).getByRole('combobox', { name: 'Person (required)' });
+      const picker = within(dialog).getByRole('combobox', { name: 'Person' });
       fireEvent.focus(picker);
       fireEvent.keyDown(picker, { key: 'ArrowDown' });
       await settle(r);
@@ -485,7 +485,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       fireEvent.click(within(dialog).getByRole('radio', { name: 'Accountant' }));
       fireEvent.click(within(dialog).getByRole('radio', { name: /Invite someone by email/ }));
       await settle(r);
-      const email = within(dialog).getByLabelText('Email address (required)');
+      const email = within(dialog).getByLabelText('Email address');
       expect(email.getAttribute('type')).toBe('email');
       fireEvent.input(email, { target: { value: 'not-an-email' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
@@ -516,7 +516,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       const dialog = await openAppoint(r, 'Appoint a board member or accountant');
       fireEvent.click(within(dialog).getByRole('radio', { name: /Invite someone by email/ }));
       await settle(r);
-      fireEvent.input(within(dialog).getByLabelText('Email address (required)'), { target: { value: 'new@example.com' } });
+      fireEvent.input(within(dialog).getByLabelText('Email address'), { target: { value: 'new@example.com' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
       await until(() => !!within(dialog).queryByText(/already has a pending Board Member invitation/));
       await settle(r);
@@ -532,16 +532,16 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       const dialog = await openAppoint(r, 'Appoint a manager');
       fireEvent.click(within(dialog).getByRole('radio', { name: /Invite someone by email/ }));
       await settle(r);
-      fireEvent.input(within(dialog).getByLabelText('Email address (required)'), { target: { value: 'jordan@example.com' } });
+      fireEvent.input(within(dialog).getByLabelText('Email address'), { target: { value: 'jordan@example.com' } });
       svc.appoint.and.rejectWith(new HttpErrorResponse({ status: 422, error: { code: 'SELF_GRANT_NOT_ALLOWED', message: 'x' } }));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
       await until(() => !!within(dialog).queryByText(/You can't give yourself a role or a home/));
-      fireEvent.input(within(dialog).getByLabelText('Email address (required)'), { target: { value: 'taylor@example.com' } });
+      fireEvent.input(within(dialog).getByLabelText('Email address'), { target: { value: 'taylor@example.com' } });
       svc.appoint.and.rejectWith(new HttpErrorResponse({ status: 409, error: { code: 'ALREADY_MEMBER', message: 'x' } }));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
       await until(() => !!within(dialog).queryByText('taylor@example.com is already a Community Manager of Sakura Heights.'));
       await settle(r);
-      const field = within(dialog).getByLabelText('Email address (required)');
+      const field = within(dialog).getByLabelText('Email address');
       expect(field.getAttribute('aria-invalid')).toBe('true');
     });
 

@@ -146,9 +146,8 @@ describe('InvitationPageComponent (030 brief 10)', () => {
     it('shows the community, the offer, the sender, the invited email and the expiry (FR-022a, 8.10.a)', async () => {
       await setup();
       expect(heading()).toBe("You're invited");
-      expect(screen.getByText('Accept to get access. Invitation links work for 72 hours.')).toBeTruthy();
+      expect(screen.getByText('Create an account or sign in to accept.')).toBeTruthy();
       const card = screen.getByRole('region', { name: 'Your invitation' });
-      expect(within(card).getByText('Valid invitation')).toBeTruthy();
       expect(within(card).getByText('Keystone Park')).toBeTruthy();
       expect(within(card).getByText("You're invited as").nextElementSibling!.textContent!.trim()).toBe('Community Manager');
       expect(within(card).getByText('Sent by').nextElementSibling!.textContent!.trim()).toBe('Robin Hale');
