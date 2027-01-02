@@ -6,6 +6,26 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · The MVP's proof: a new HOA from sign-up to its first payment (045) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [045](../specs/045-mvp-acceptance/spec.md). Part of [#443](https://github.com/nbon12/hoa_management_system/issues/443).
+
+**Behavior and contract changes**
+
+- `neko-hoa/e2e/mvp-journey.spec.ts` sets up a new community, charges dues, pays by test card and runs the community, with no seeded community, home or person. It runs in every PR environment, and on Dev as `npm run e2e:mvp` **before a version is promoted**. If you change a label or a step it uses, change the journey in the same PR.
+- `DELETE /e2e/cleanup` leaves test users who wrote in a history that is kept, such as a violation's. It failed on the first one, and then removed nobody.
+
+**Shared pieces to reuse**
+
+- `TEST_CARD`, `paymentElementFrame` and `fillCard` in `neko-hoa/e2e/helpers/stripe.ts` type a card into Stripe's form, and `postDues` in `helpers/accounts.ts` runs the dues job.
+- A new table whose user can't be deleted needs a line in `E2ECleanupEndpoint`, or a test fails.
+
+**Assumptions that no longer hold**
+
+- The Dev deployment doesn't only read: each run leaves one archived "E2E Maple Row …" community.
+
+---
+
 ## 2027-01-02 · Company and community settings, part 3: the remaining company screens (030) · [#511](https://github.com/nbon12/hoa_management_system/pull/511)
 
 Spec: [030](../specs/030-company-administration/spec.md). Finishes [#441](https://github.com/nbon12/hoa_management_system/issues/441) and [#251](https://github.com/nbon12/hoa_management_system/issues/251). Design: [screens.mjs](../specs/030-company-administration/design/screens.mjs).
