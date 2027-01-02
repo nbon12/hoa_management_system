@@ -35,13 +35,14 @@ As a Company Administrator, I add a community, appoint its manager, import its h
 
 As an owner, I sign up from my invitation, see what I owe and pay it by card.
 
-**Independent Test**: from two invitations, end with one home that owes nothing and has a receipt, and one that still owes its dues.
+**Independent Test**: from two invitations, end with one home that owes nothing and has a receipt, and one that still owes its dues and has auto-pay.
 
 **Acceptance Scenarios**:
 
 1. **Given** the community went live, **When** each invited owner signs up from their email, **Then** they land on their own home and owe $0.00.
 2. **Given** both homes' dues are due, **When** the dues job runs, and then runs again, **Then** each statement shows its own home's dues exactly once and that amount as the balance.
 3. **Given** an owner owes $185.00, **When** they pay it with a test card, **Then** they get a receipt with a confirmation number and only the card's last four digits, the payment says "Succeeded", and the balance is $0.00. **Then** the other home still owes $210.50, and the manager's Balances page shows both amounts.
+4. **Given** the other owner has no auto-pay, **When** they set it up with a test card and accept the authorization, **Then** auto-pay is on with that card's last four digits, also after the page is loaded again.
 
 ---
 

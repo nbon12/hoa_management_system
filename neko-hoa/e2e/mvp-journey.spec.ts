@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { API, TEST_PASSWORD, emailedToken, postDues } from './helpers/accounts';
 import { BOARD_HOME_LANDING, RESIDENT_LANDING, loginAs } from './helpers/auth';
-import { TEST_CARD, fillCard, paymentElementFrame } from './helpers/stripe';
+import { TEST_CARD, clickBelowCardForm, fillCard, paymentElementFrame } from './helpers/stripe';
 
 /**
  * 045: the MVP's definition of done. A company administrator adds a community and takes it live, owners
@@ -215,21 +215,13 @@ test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: 
     await payer.locator('[data-preset="current"]').click();
     await payer.getByRole('button', { name: /Continue/ }).click();
     await fillCard(await paymentElementFrame(payer));
-    // DIAGNOSTIC, removed before merge: why does the payment fail?
-    payer.on('console', m => { if (['error', 'warning'].includes(m.type())) console.log('[diag] console', m.text().slice(0, 900)); });
-    payer.on('requestfailed', r => console.log('[diag] request failed', r.method(), r.url().split('?')[0], r.failure()?.errorText));
-    payer.on('response', async r => { if (r.status() >= 400) console.log('[diag] response', r.status(), r.url().split('?')[0], (await r.text().catch(() => '')).slice(0, 600)); });
-    const next = payer.getByRole('button', { name: /Continue/ });
-    // A press right after the page scrolled goes to where Stripe's frame was before.
-    await next.scrollIntoViewIfNeeded();
-    await payer.waitForTimeout(500);
-    await next.click();
+    await clickBelowCardForm(payer.getByRole('button', { name: /Continue/ }));
     await expect(payer.getByTestId('summary-amount')).toHaveText('$185.00');
-    await payer.getByRole('button', { name: /Submit payment/ }).click();
-    await payer.waitForTimeout(8000);
+    await clickBelowCardForm(payer.getByRole('button', { name: /Submit payment/ }));
 
     const receipt = payer.getByTestId('receipt');
-    await expect(receipt).toContainText('Payment submitted!', { timeout: 30_000 });
+    // Or the page's error, so that a failure says why.
+    await expect(receipt.or(payer.getByRole('alert'))).toContainText('Payment submitted!', { timeout: 30_000 });
     await expect(receipt.getByTestId('confirmation-number')).toHaveText(/\S/);
     await expect(receipt).toContainText('4242');
     await expect(receipt).not.toContainText(TEST_CARD);
@@ -246,6 +238,19 @@ test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: 
     await manager.getByRole('button', { name: /^All · / }).click();
     await expect(manager.getByRole('row').filter({ hasText: PAYER.home })).toContainText('$0.00');
     await expect(manager.getByRole('row').filter({ hasText: NEIGHBOR.home })).toContainText('$210.50');
+  });
+
+  test('US2-AS4: the other owner turns on auto-pay with a card', async () => {
+    await neighbor.goto('/app/payments/recurring');
+    await neighbor.getByTestId('setup-toggle').click();
+    await fillCard(await paymentElementFrame(neighbor));
+    await neighbor.getByTestId('mandate-checkbox').check();
+    await clickBelowCardForm(neighbor.getByTestId('save'));
+    await expect(neighbor.getByTestId('masked-method').or(neighbor.getByRole('alert'))).toContainText('4242', { timeout: 30_000 });
+
+    await neighbor.reload();
+    await expect(neighbor.getByTestId('masked-method')).toContainText('4242');
+    await expect(neighbor.getByTestId('turn-off')).toBeVisible();
   });
 
   test('US3-AS1: the manager posts an announcement and an event, and residents read them', async () => {

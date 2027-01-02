@@ -34,6 +34,16 @@ function mockPaymentsService(recurring: RecurringInfo | null = null): Partial<Pa
   };
 }
 
+/** Stripe's form as Stripe.js has it: confirming throws unless the form was submitted first. */
+function stripeForm(comp: any, confirm: 'confirmSetup', answer: unknown, incomplete?: string) {
+  let submitted = false;
+  comp.paymentElement = { elements: { submit: async () => { submitted = true; return incomplete ? { error: { message: incomplete } } : {}; } } };
+  return spyOn(comp.stripe, confirm).and.callFake(() => {
+    if (!submitted) throw new Error('elements.submit() must be called before ' + confirm);
+    return of(answer) as any;
+  });
+}
+
 async function renderComponent(recurring: RecurringInfo | null = null) {
   const svc = mockPaymentsService(recurring);
   const view = await render(RecurringComponent, {
@@ -128,8 +138,7 @@ describe('RecurringComponent', () => {
     comp.fixedAmount = '150';
     comp.draftDay = 5;
     comp.mandateAccepted = true;
-    spyOn(comp.stripe, 'confirmSetup').and.returnValue(
-      of({ setupIntent: { status: 'succeeded' } }) as any);
+    stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
 
     await comp.save();
 
@@ -177,13 +186,26 @@ describe('RecurringComponent', () => {
     await comp.beginSetup();
     (comp as any).paymentElement = { elements: {} };
     comp.mandateAccepted = true;
-    spyOn(comp.stripe, 'confirmSetup').and.returnValue(
-      of({ error: { message: 'Your card was declined.' } }) as any);
+    stripeForm(comp, 'confirmSetup', { error: { message: 'Your card was declined.' } });
 
     await comp.save();
 
     expect(svc.saveRecurring).not.toHaveBeenCalled();
     expect(comp.error()).toContain('declined');
+  });
+
+  it('says what is missing in the card form, and saves nothing', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    const confirm = stripeForm(comp, 'confirmSetup', {}, 'Your card number is incomplete.');
+
+    await comp.save();
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(svc.saveRecurring).not.toHaveBeenCalled();
+    expect(comp.error()).toBe('Your card number is incomplete.');
   });
 
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {

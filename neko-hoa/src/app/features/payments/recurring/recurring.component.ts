@@ -288,6 +288,9 @@ export class RecurringComponent implements OnInit {
 
     this.saving.set(true);
     try {
+      // Stripe refuses to confirm unless its form was submitted first. It also checks the fields.
+      const { error: incomplete } = await element.submit();
+      if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return; }
       const { error, setupIntent } = await firstValueFrom(
         this.stripe.confirmSetup({ elements: element, clientSecret: secret, redirect: 'if_required' })
       );
@@ -312,6 +315,7 @@ export class RecurringComponent implements OnInit {
       this.saved.set(true);
       setTimeout(() => this.saved.set(false), 3000);
     } catch (e: any) {
+      console.error('Auto-pay could not be saved:', e?.name, e?.message);
       this.error.set(e?.error?.message ?? 'Save failed. Please try again.');
     } finally {
       this.saving.set(false);

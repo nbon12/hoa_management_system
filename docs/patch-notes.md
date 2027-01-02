@@ -12,12 +12,13 @@ Spec: [045](../specs/045-mvp-acceptance/spec.md). Part of [#443](https://github.
 
 **Behavior and contract changes**
 
+- **Paying by card and setting up auto-pay work.** Both stopped with "Please try again", because Stripe now refuses to confirm before `elements.submit()` was called. Call it first wherever you confirm with Stripe's form. The unit tests' fake form now refuses too.
 - `neko-hoa/e2e/mvp-journey.spec.ts` sets up a new community, charges dues, pays by test card and runs the community, with no seeded community, home or person. It runs in every PR environment, and on Dev as `npm run e2e:mvp` **before a version is promoted**. If you change a label or a step it uses, change the journey in the same PR.
 - `DELETE /e2e/cleanup` leaves test users who wrote in a history that is kept, such as a violation's. It failed on the first one, and then removed nobody.
 
 **Shared pieces to reuse**
 
-- `TEST_CARD`, `paymentElementFrame` and `fillCard` in `neko-hoa/e2e/helpers/stripe.ts` type a card into Stripe's form, and `postDues` in `helpers/accounts.ts` runs the dues job.
+- `TEST_CARD`, `paymentElementFrame`, `fillCard` and `clickBelowCardForm` in `neko-hoa/e2e/helpers/stripe.ts` type a card into Stripe's form, and `postDues` in `helpers/accounts.ts` runs the dues job.
 - A new table whose user can't be deleted needs a line in `E2ECleanupEndpoint`, or a test fails.
 
 **Assumptions that no longer hold**

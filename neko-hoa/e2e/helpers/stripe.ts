@@ -1,4 +1,4 @@
-import { expect, type FrameLocator, type Page } from '@playwright/test';
+import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
 
 export const TEST_CARD = '4242424242424242';
 const TEST_EXP = '12 / 34';
@@ -27,4 +27,14 @@ export async function fillCard(frame: FrameLocator) {
   // Stripe may offer to save the card for other shops. Checked, it asks for a phone number before it lets anyone pay.
   const save = frame.getByRole('checkbox').first();
   if (await save.isVisible() && await save.isChecked()) await save.uncheck({ force: true });
+}
+
+/**
+ * Clicks a button under the card form. When the page has just scrolled, the browser still sends a press to where
+ * Stripe's frame was, and the click is lost. People aren't that fast.
+ */
+export async function clickBelowCardForm(button: Locator): Promise<void> {
+  await button.scrollIntoViewIfNeeded();
+  await button.page().waitForTimeout(500);
+  await button.click();
 }

@@ -17,7 +17,7 @@ One Playwright suite, a step in the Dev deployment that runs it, and a fix to th
 
 | Decision | Why | Rejected |
 |---|---|---|
-| Eight tests in series, one per scenario | A failure names the scenario, and the report is the evidence | One long test; or independent tests, which would each need the whole set-up again |
+| Nine tests in series, one per scenario | A failure names the scenario, and the report is the evidence | One long test; or independent tests, which would each need the whole set-up again |
 | Runs in `e2e:playwright-dev` on pull requests with no change there | It isn't tagged `@local-only` | A job of its own |
 | A step of its own on Dev, `npm run e2e:mvp` | The smoke subset is read-only by contract (014) | Tagging it `@smoke` |
 | Blocks promotion on Dev | It is the definition of a working version | Running it after promotion and only reporting |
@@ -28,5 +28,5 @@ One Playwright suite, a step in the Dev deployment that runs it, and a fix to th
 
 ## Slices
 
-1. The spec, the journey, the cleanup and the Dev step. It touches `.github/`, so it gets the independent review.
+1. The spec, the journey, the cleanup, the Dev step and the payment fix. It touches `.github/` and Payments, so it gets the independent review.
 2. Whatever the first run on Dev shows.

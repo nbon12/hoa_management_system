@@ -314,6 +314,9 @@ export class OneTimeComponent implements OnInit {
 
     this.loading.set(true);
     try {
+      // Stripe refuses to confirm unless its form was submitted first. It also checks the fields.
+      const { error: incomplete } = await element.submit();
+      if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return; }
       const { error, paymentIntent } = await firstValueFrom(
         this.stripe.confirmPayment({
           elements: element,
@@ -332,12 +335,7 @@ export class OneTimeComponent implements OnInit {
       this.result.set(confirmed);
       this.currentStep.set(4);
     } catch (e: any) {
-      // DIAGNOSTIC, removed before merge.
-      console.error('[diag] submit threw', e?.name, e?.type, e?.status, e?.url, String(e?.message).slice(0, 500), JSON.stringify(e?.error ?? null)?.slice(0, 300));
-      try {
-        const again: any = await firstValueFrom(this.stripe.confirmPayment({ elements: element, clientSecret: secret, redirect: 'if_required', confirmParams: { return_url: location.href } }));
-        console.error('[diag] with return_url', again.error?.type, again.error?.code, again.error?.message, again.paymentIntent?.status);
-      } catch (e2: any) { console.error('[diag] with return_url threw', e2?.name, String(e2?.message).slice(0, 500)); }
+      console.error('The payment could not be confirmed:', e?.name, e?.message);
       this.error.set(e?.error?.message ?? 'Payment failed. Please try again.');
     } finally {
       this.loading.set(false);

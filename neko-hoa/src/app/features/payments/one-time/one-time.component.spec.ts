@@ -30,6 +30,16 @@ function mockPaymentsService(): Partial<PaymentsService> {
   };
 }
 
+/** Stripe's form as Stripe.js has it: confirming throws unless the form was submitted first. */
+function stripeForm(comp: any, confirm: 'confirmPayment', answer: unknown, incomplete?: string) {
+  let submitted = false;
+  comp.paymentElement = { elements: { submit: async () => { submitted = true; return incomplete ? { error: { message: incomplete } } : {}; } } };
+  return spyOn(comp.stripe, confirm).and.callFake(() => {
+    if (!submitted) throw new Error('elements.submit() must be called before ' + confirm);
+    return of(answer) as any;
+  });
+}
+
 async function renderComponent() {
   const view = await render(OneTimeComponent, {
     providers: [
@@ -123,9 +133,7 @@ describe('OneTimeComponent', () => {
     comp.intent.set(INTENT);
     comp.clientSecret.set(INTENT.clientSecret);
     comp.currentStep.set(3);
-    (comp as any).paymentElement = { elements: {} };
-    spyOn(comp.stripe, 'confirmPayment').and.returnValue(
-      of({ paymentIntent: { status: 'succeeded' } }) as any);
+    stripeForm(comp, 'confirmPayment', { paymentIntent: { status: 'succeeded' } });
 
     await comp.next(); // step 3 → submit
 
@@ -145,13 +153,27 @@ describe('OneTimeComponent', () => {
     comp.intent.set(INTENT);
     comp.clientSecret.set(INTENT.clientSecret);
     comp.currentStep.set(3);
-    (comp as any).paymentElement = { elements: {} };
-    spyOn(comp.stripe, 'confirmPayment').and.returnValue(
-      of({ error: { message: 'Your card was declined.' } }) as any);
+    stripeForm(comp, 'confirmPayment', { error: { message: 'Your card was declined.' } });
 
     await comp.next();
 
     expect(comp.currentStep()).toBe(3);
     expect(comp.error()).toContain('declined');
+  });
+
+  it('says what is missing in the card form, and charges nothing', async () => {
+    const { fixture } = await renderComponent();
+    const comp = fixture.componentInstance;
+    comp.intent.set(INTENT);
+    comp.clientSecret.set(INTENT.clientSecret);
+    comp.currentStep.set(3);
+    const confirm = stripeForm(comp, 'confirmPayment', {}, 'Your card number is incomplete.');
+
+    await comp.next();
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(comp.currentStep()).toBe(3);
+    expect(comp.error()).toBe('Your card number is incomplete.');
+    expect(comp.loading()).toBeFalse();
   });
 });
