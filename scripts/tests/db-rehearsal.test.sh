@@ -73,19 +73,30 @@ CASE="FR-020: the logs show no data and no counts"
 grep -qE 'Communities|[0-9]' "$TMP/out" && bad "the output has a table's name or a number" || ok
 
 CASE="US4-AS1: the API starts as Production on the restored copy, and its people can sign in"
-api Production copy >"$TMP/api.log" 2>&1 &
-API_PID=$!
-url=""
-for _ in $(seq 1 60); do
-  url="$(grep -om1 'http://127.0.0.1:[0-9]*' "$TMP/api.log")" && curl -sf -o /dev/null "$url/health" && break
-  kill -0 "$API_PID" 2>/dev/null || break
-  sleep 1
-done
-cp "$TMP/api.log" "$TMP/out"
+# start ENVIRONMENT DATABASE: starts the API in the background and sets $url.
+start() {
+  [ -z "$API_PID" ] || { kill "$API_PID"; wait "$API_PID" 2>/dev/null; }
+  api "$1" "$2" >"$TMP/api.log" 2>&1 &
+  API_PID=$!
+  url=""
+  for _ in $(seq 1 60); do
+    url="$(grep -om1 'http://127.0.0.1:[0-9]*' "$TMP/api.log")" && curl -sf -o /dev/null "$url/health" && break
+    kill -0 "$API_PID" 2>/dev/null || break
+    sleep 1
+  done
+  cp "$TMP/api.log" "$TMP/out"
+}
+start Production copy
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/health")" = 200 ] && ok || bad "the API isn't healthy"
 status="$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
   -d '{"email":"resident@nekohoa.dev","password":"Password1!"}' "$url/api/v1/auth/login")"
 [ "$status" = 200 ] && ok || bad "sign-in answered $status"
+
+CASE="US2-AS7: the promotion's check accepts Production and refuses a development environment"
+bash "$ROOT/scripts/prod-smoke.sh" "$url" >"$TMP/out" 2>&1 && ok || bad "refused Production"
+start Development source
+bash "$ROOT/scripts/prod-smoke.sh" "$url" >"$TMP/out" 2>&1 && bad "accepted Development" || ok
+[ "$(grep -c '^ok: ' "$TMP/out")" = 2 ] && [ "$(grep -c '::error::' "$TMP/out")" = 3 ] && ok || bad "not for the documentation and the two test tools"
 
 CASE="US4-AS2: a write during the backup isn't in it, and doesn't spoil the comparison"
 count="$(sql source 'SELECT count(*) FROM "ManagementCompanies"')"

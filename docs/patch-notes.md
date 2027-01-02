@@ -6,6 +6,24 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production environment, part 4: promotion (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [046](../specs/046-production-environment/spec.md). Finishes [#444](https://github.com/nbon12/hoa_management_system/issues/444). Production is ready to be created, and switched off.
+
+**Behavior and contract changes**
+
+- `prod-promote.yml` runs each day and stops at once, without an error, unless `PROD_OPS_AUTOMATED` is `on`. Then it promotes the newest commit that ran for a day without a failure after it. How it works, and what it reads, is in `infra/README.md`.
+- **Only `prod-promote.yml` and `prod-backup.yml` may reach Production.** `.github/scripts/assert-prod-guarded.py` fails a pull request that adds another way.
+- **A migration must leave the version before it working.** A version that is rolled back runs on the new tables.
+- The promotion takes its 24 hours from Staging, which doesn't exist. nbon12 can name Dev with `PROD_SOAK_ENVIRONMENT`.
+- The names of the jobs "Deploy to Dev" and "Apply (dev)" are now read by the promotion, so rename them there too.
+
+**Open follow-ups**
+
+- A card payment in Production can only be tried once its Stripe keys are there. The end-to-end journey pays by test card on Dev with the same image.
+
+---
+
 ## 2027-01-02 · Production environment, part 3: backup and restore (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
 
 Spec: [046](../specs/046-production-environment/spec.md), US4. Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444).

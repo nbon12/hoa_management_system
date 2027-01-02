@@ -20,7 +20,6 @@ variables {
   cloudflare_api_token     = "placeholder"
   cloudflare_account_id    = "0123456789abcdef0123456789abcdef"
   cloudflare_zone_id       = "0123456789abcdef0123456789abcdef"
-  deploy_alert_webhook_url = "https://placeholder.invalid"
   ses_from_email           = "no-reply@example.com"
   operator_secrets = {
     "jwt-secret"            = "placeholder"

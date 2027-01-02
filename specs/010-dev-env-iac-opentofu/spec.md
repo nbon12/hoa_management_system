@@ -128,10 +128,8 @@ the gated apply runs and converges the environment.
    workflow runs, **Then** it applies the change automatically to that environment; **Given** the
    change targets **Prod**, it is promoted automatically only while repo variable
    `PROD_OPS_AUTOMATED` is exactly `on` and the FR-026 gates pass. Otherwise the promotion is refused,
-   changes nothing, and reports which gate refused. It never waits for a person. (The kill switch,
-   soak and plan gates are tested in `scripts/tests/prod-promotion-gate.test.sh`. The workflow
-   wiring, which covers "changes nothing", the ops-log report, the smoke and E2E check and the
-   rollback, gets its tests when the Prod promotion workflow is built; it is listed as open.)
+   changes nothing, and reports which gate refused. It never waits for a person. (Spec 046 builds
+   this and maps it to tests.)
 3. **Given** either workflow runs, **When** it authenticates to the cloud accounts, **Then** it does
    so without any long-lived static credentials committed to the repo.
 
@@ -310,15 +308,16 @@ new isolated state target — not duplicating or editing the resource definition
   - repo variable `PROD_OPS_AUTOMATED` is exactly `on`. This is the Prod kill switch: unset or any
     other value refuses the promotion and reports why on the ops log;
   - the candidate commit reached Staging at least 24 h ago, and no Staging apply, smoke or E2E run
-    has failed since (Staging may have moved on to newer commits);
+    has failed since (Staging may have moved on to newer commits). While there is no Staging, the
+    maintainer can name Dev instead with the repo variable `PROD_SOAK_ENVIRONMENT` (spec 046);
   - the Staging smoke and E2E gates pass;
   - the Prod plan has no `destroy` or `replace` on a stateful resource (Neon project or branch, R2
     buckets, secrets). Any of those stops the run and reports it.
 
   After a promotion, Cloud Run traffic MUST roll back to the previous revision on its own if the
   health or error-rate gate fails within 15 minutes. Each promotion is reported after the fact. This
-  feature delivers the Dev path. The Prod job is built with these gates when `infra/environments/prod`
-  is added.
+  feature delivers the Dev path. Spec 046 delivers Prod: `.github/workflows/prod-promote.yml` and
+  `infra/environments/prod`. The switch being off is reported once and isn't a failed run.
 - **FR-027**: The automation workflows MUST authenticate to the cloud accounts without committing
   long-lived static credentials to the repo (using the federated identity from FR-011).
 - **FR-028**: The configuration MUST be idempotent: re-running the plan against an unchanged

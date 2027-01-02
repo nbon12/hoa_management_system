@@ -24,21 +24,31 @@
 
 ## Slice 4: promotion (US1, US2)
 
-- [ ] T012 Choose the commit, and report once (FR-003 to FR-005)
-- [ ] T013 Deploy, check, watch and go back (FR-007 to FR-011)
-- [ ] T014 The workflow, and the check that no other way into Production exists (FR-001, FR-006)
-- [ ] T015 Runbook, and spec 010's sketch replaced by what was built
+- [x] T012 Choose the commit, and report once (FR-003 to FR-005)
+- [x] T013 Deploy, check, watch and go back (FR-007 to FR-011)
+- [x] T014 The workflow, and the check that no other way into Production exists (FR-001, FR-006)
+- [x] T015 Runbook, and spec 010's sketch replaced by what was built
 
 ## Tests per scenario
 
-Filled in as each slice lands.
-
 | Scenario | Test |
 |---|---|
+| US1-AS1 | `.github/scripts/assert-prod-guarded.py` on every pull request; `test_the_repository_is_guarded` and `test_each_way_around_the_gate_fails` in `.github/scripts/test_prod_guarded.py` |
+| US1-AS2 | `scripts/tests/prod-promote-decide.test.sh`, the case US1-AS2; `test_each_way_around_the_gate_fails` |
+| US1-AS3 | `scripts/tests/prod-promote-decide.test.sh` and `scripts/tests/ops-log.test.sh`, the cases US1-AS3 |
 | US1-AS4 | `only_main_in_the_prod_environment_can_sign_in` in `infra/environments/prod/tests/production.tftest.hcl` |
+| US2-AS1 to US2-AS3 | `scripts/tests/prod-promote-decide.test.sh`, the cases that name them |
+| US2-AS4 | `test_the_plan_passes_the_gate_before_exactly_that_plan_is_applied` in `.github/scripts/test_prod_guarded.py`; the `plan` cases of `scripts/tests/prod-promotion-gate.test.sh` |
+| US2-AS5 | `scripts/tests/prod-deploy.test.sh`, the case US2-AS5; `test_a_commit_that_is_live_or_was_rejected_changes_nothing` |
+| US2-AS6 | `scripts/tests/prod-deploy.test.sh` and `scripts/tests/prod-promote-decide.test.sh`, the cases US2-AS6; `test_the_steps_are_in_order` |
+| US2-AS7 | `scripts/tests/prod-deploy.test.sh`, the cases US2-AS7; `scripts/tests/db-rehearsal.test.sh`, the same check against the real API |
+| US2-AS8 | `scripts/tests/prod-deploy.test.sh`, the cases US2-AS8; `test_only_a_bad_watch_rejects_a_commit_and_anything_but_a_good_one_goes_back`; `scripts/tests/prod-report.test.sh` |
+| US2-AS9 | `scripts/tests/prod-deploy.test.sh`, the case US2-AS9; `test_the_web_app_is_the_same_commit_and_built_without_credentials`; `scripts/tests/prod-report.test.sh` |
 | US3-AS1 | `ProductionStartTests.AnEmptyDatabase_GetsItsTables_AndNothingElse` |
 | US3-AS2 | `ProductionStartTests.SettingsThatAskForDevelopmentTools_AreIgnored`, `StartupConfigTests.Production_ForcesSeedAndSwaggerOff_EvenIfConfigEnablesThem` |
-| US3-AS5 | `StripeOptionsValidatorTests.ALiveKeyOutsideProduction_Fails_WithoutShowingIt`, `StripeOptionsValidatorTests.KeysOfDifferentModes_Fail`, `StartupValidationTests.ALiveStripeKeyOutsideProduction_AbortsStartup` |
+| US3-AS3 | `scripts/tests/prod-deploy.test.sh`, the case US3-AS3; `the_api_is_production_and_can_send_email` in `infra/environments/prod/tests/production.tftest.hcl`; `SetupStepTests.NoAdministrator_AndNoAccount_SendsAnInvitationFromTheSetupStep` |
+| US3-AS4 | `SetupStepTests.ASecondRun_ChangesNothing` |
+| US3-AS5 | `StripeOptionsValidatorTests.ALiveKeyOutsideProduction_Fails_WithoutShowingIt`, `StripeOptionsValidatorTests.KeysOfDifferentModes_Fail`, `StartupValidationTests.ALiveStripeKeyOutsideProduction_AbortsStartup`, `ProductionStartTests.ABadSetting_StopsTheStart_BeforeTheDatabaseIsTouched` |
 | US3-AS6 | `neko-hoa/scripts/stripe-key.test.mjs` |
 | US4-AS1 to US4-AS4 | `scripts/tests/db-rehearsal.test.sh`, the cases that name them, run by `.github/workflows/db-restore-rehearsal.yml` |
 | US4-AS5 | `scripts/tests/prod-backup.test.sh`; `backups_are_private_and_kept` in `infra/environments/prod/tests/production.tftest.hcl` |

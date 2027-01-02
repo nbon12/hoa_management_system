@@ -40,9 +40,8 @@ Per environment the module provisions:
 
 The one-time **state bucket** is created by [`bootstrap/state-bucket`](./bootstrap/state-bucket)
 (local state) to resolve the backend chicken-and-egg. Two workflows wrap the lifecycle:
-`infra-plan.yml` (plan-only on PRs touching `infra/`) and `infra-apply.yml` (apply on merge). Prod,
-when added, is promoted by a scheduled workflow behind automated gates, with no reviewer (FR-026,
-amended 2026-11-02).
+`infra-plan.yml` (plan-only on PRs touching `infra/`) and `infra-apply.yml` (apply on merge). Prod is
+promoted by `prod-promote.yml` behind automated gates, with no reviewer, and is off until it is switched on.
 
 **Every resource name/value is pinned to the
 [009 environment matrix](../specs/009-dev-auto-deploy/contracts/environment-matrix.md);** a mismatch
@@ -151,7 +150,8 @@ docker run --rm -e DATABASE -v "$PWD:/work" -v "$PWD/scripts:/scripts:ro" postgr
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | `infra-plan.yml` | PR touching `infra/**` | WIF auth → `fmt -check` / `init` / `validate` / `plan` for `environments/dev`, posts the plan to the PR. **No live changes** (SC-007). Validates and tests `environments/prod` without credentials. |
-| `infra-apply.yml` | push to `main` touching `infra/**` | WIF auth → `apply` for `environments/dev` **automatically**. A comment at the bottom sketches the scheduled Prod promotion workflow to build when `environments/prod` exists (FR-026, amended 2026-11-02). |
+| `infra-apply.yml` | push to `main` touching `infra/**` | WIF auth → `apply` for `environments/dev` **automatically**. |
+| `prod-promote.yml` | daily, or by hand | While `PROD_OPS_AUTOMATED` is `on`: promotes the newest proven commit to Production, infrastructure included. See [Production](#production-spec-046). |
 
 Neither workflow plans or applies the per-PR root. `pr-env.yml` provisions it, `pr-env-teardown.yml`
 destroys it when the PR closes, `pr-env-sweep.yml` reclaims orphaned or inactive ones daily (see
@@ -191,15 +191,62 @@ share one limit.
 > secrets/variables an operator sets from `tofu output` (see
 > [`contracts/github-actions-wiring.md`](../specs/010-dev-env-iac-opentofu/contracts/github-actions-wiring.md)).
 
-### `prod` Environment (T030, amended 2026-11-02)
+## Production (spec 046)
 
-Prod has **no required reviewer**: FR-026 was amended by decision D2, and constitution §14 forbids
-approval gates. Prod is promoted automatically by a scheduled workflow, whose shape is sketched at the
-bottom of `infra-apply.yml`. It runs only while repo variable `PROD_OPS_AUTOMATED` is exactly `on`,
-and only if the gates in `scripts/prod-promotion-gate.sh` pass. When Prod is added:
+`prod-promote.yml` runs each day and stops at once unless the repository variable `PROD_OPS_AUTOMATED` is exactly
+`on`. Then it takes the newest commit that ran for 24 hours in the proving environment without a failure after it,
+plans Production, refuses a plan that would delete data, applies it, backs up the database, starts the new version
+without traffic, checks it, gives it the traffic, watches it for 15 minutes, deploys the web app and reports on the
+ops log. If the watch goes wrong, the traffic goes back and that commit isn't tried again. A newer one is.
 
-1. Create the `prod` Environment with **Deployment branches: `main` only**, and **no** required
-   reviewers. It exists to scope the `PROD_*` secrets to `main`, not to wait for approval.
-2. Add the `PROD_*` secrets listed in the sketch to that Environment, not to the repo.
-3. Build the promotion workflow from the sketch, and point it at `infra/environments/prod`.
-4. Set `PROD_OPS_AUTOMATED` = `on`. Any other value, or none, refuses promotion.
+- **Stop it:** set `PROD_OPS_AUTOMATED` to anything else. Production stays as it is, and the daily backups go on.
+- **Try a commit again** that was rolled back: remove the tag `rejected` from the service `nekohoa-api-prod`.
+- **Nobody approves anything.** `.github/scripts/assert-prod-guarded.py` checks on each pull request that these
+  workflows stay the only ways into Production, and its cloud account accepts nothing but a job on `main` in the
+  GitHub Environment `prod`.
+
+### What the workflows read
+
+The GitHub Environment `prod` has **Deployment branches: `main` only** and no reviewers. Its **secrets**:
+
+| Secret | Value |
+|---|---|
+| `PROD_GCP_PROJECT_ID` | Production's own Google Cloud project |
+| `PROD_GCP_WIF_PROVIDER`, `PROD_GCP_DEPLOY_SERVICE_ACCOUNT` | the outputs `wif_provider` and `deployer_service_account` of the first apply |
+| `PROD_NEON_API_KEY` | a Neon API key |
+| `PROD_CLOUDFLARE_API_TOKEN`, `PROD_CLOUDFLARE_ACCOUNT_ID`, `PROD_CLOUDFLARE_ZONE_ID` | as for Dev, with a token of its own |
+| `PROD_TF_VAR_OPERATOR_SECRETS` | a JSON object with the keys of `operator_secrets` in [`terraform.tfvars.example`](./environments/prod/terraform.tfvars.example) |
+| `PROD_FIRST_ADMIN_EMAIL` | who is invited as the first Company Administrator. Optional |
+
+**Repository variables**, which aren't secret:
+
+| Variable | Value |
+|---|---|
+| `PROD_STRIPE_PUBLISHABLE_KEY` | `pk_live_…`, or `pk_test_…` to try Production without real money. It has to match the secret key |
+| `PROD_SES_FROM_EMAIL` | the sender of Production's email. Optional; without it there is no email and no first administrator |
+| `PROD_SOAK_ENVIRONMENT` | `dev` while there is no Staging. Without it, only commits that reached Staging count, and there are none |
+| `PROD_BACKUPS` | `on` from the first promotion |
+| `PROD_OPS_AUTOMATED` | `on`, last |
+| `PROD_SES_REGION`, `PROD_NEON_HISTORY_SECONDS`, `PROD_SENTRY_WEB_DSN` | optional: another SES region than `us-east-1`, a longer database history than 6 hours, and a Sentry project of its own for the web app |
+
+### The first apply
+
+The workflows sign in with an identity that the first apply creates, so that one runs on a person's computer, with
+their Google sign-in. The state bucket's name has to be `<project>-tfstate`.
+
+```bash
+gcloud auth application-default login
+cd infra/bootstrap/state-bucket
+tofu init && tofu workspace new prod   # its own local state, next to Dev's
+tofu apply -var gcp_project_id="<project>" -var bucket_name="<project>-tfstate"
+
+cd ../../environments/prod
+cp terraform.tfvars.example terraform.tfvars   # gitignored; fill it in
+tofu init -backend-config="bucket=<project>-tfstate"
+tofu apply
+tofu output
+```
+
+`nekohoa.com` must not have another DNS record for `nekohoa.com` or `api.nekohoa.com`, and Google must know that the
+same Google account owns the domain, as for Dev. Until the first promotion has finished, the addresses show a
+placeholder.

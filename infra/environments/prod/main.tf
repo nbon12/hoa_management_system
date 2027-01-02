@@ -58,7 +58,7 @@ module "environment" {
   cloudflare_zone_id    = var.cloudflare_zone_id
 
   operator_secrets         = var.operator_secrets
-  deploy_alert_webhook_url = var.deploy_alert_webhook_url
+  deploy_alert_webhook_url = "" # the promotion reports on the ops log
 }
 
 # Daily database backups (FR-017). They are in Google Cloud, so losing the Neon project doesn't lose them.

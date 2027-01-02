@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# The steps of a promotion on Cloud Run (spec 046 FR-007 to FR-010, FR-013). The workflow prod-promote.yml calls
+# them in this order:
+#
+#   config     every setting is there; names the ones that aren't, and never shows a value
+#   status     state=go|live|rejected for SHA, and first=true before the first promotion has finished
+#   image      copies the scanned image to Production's registry, unchanged
+#   candidate  starts the version without traffic, waits for its health, and checks that it is Production
+#   traffic    sends traffic to it; previous=the revision that had it
+#   watch      WATCH_MINUTES (15) of health and server errors; exit 1 if either is bad
+#   rollback   sends traffic back to PREVIOUS. With REJECT=true this commit isn't tried again
+#   admin      spec 030's setup step for ADMIN_EMAIL; nothing if there is an administrator
+#   finish     marks the version as live
+#
+# What is live, and what was rejected, is kept in the service itself, as the traffic tags "live" and "rejected".
+# Env: SHA, GCP_REGION, PROD_GCP_PROJECT_ID, and a signed-in gcloud. Output goes to GITHUB_OUTPUT as well.
+set -euo pipefail
+
+MODE="${1:-}"
+SERVICE=nekohoa-api-prod
+JOB=nekohoa-admin-setup-prod
+here="$(cd "$(dirname "$0")" && pwd)"
+POLL="${POLL_SECONDS:-5}"
+
+output() { echo "$1" | tee -a "${GITHUB_OUTPUT:-/dev/null}"; }
+fail() { echo "::error::$1" >&2; exit 1; }
+need() { local v; for v in "$@"; do [ -n "${!v:-}" ] || fail "${v} is required for '${MODE}'."; done; }
+
+run_gcloud() { gcloud run "$@" --region "$GCP_REGION" --project "$PROD_GCP_PROJECT_ID" --quiet; }
+service() { run_gcloud services describe "$SERVICE" --format=json; }
+# revision_of TAG, and the commit of a revision: its image's tag.
+revision_of() { service | jq -r --arg t "$1" '[.status.traffic[]? | select(.tag == $t) | .revisionName][0] // empty'; }
+commit_of() { run_gcloud revisions describe "$1" --format='value(spec.containers[0].image)' | sed 's/.*://'; }
+image() { echo "${GCP_REGION}-docker.pkg.dev/${PROD_GCP_PROJECT_ID}/images-prod/nekohoa-api:${SHA}"; }
+
+case "$MODE" in
+  config)
+    missing=()
+    for v in PROD_GCP_PROJECT_ID PROD_GCP_WIF_PROVIDER PROD_GCP_DEPLOY_SERVICE_ACCOUNT PROD_NEON_API_KEY \
+      PROD_CLOUDFLARE_API_TOKEN PROD_CLOUDFLARE_ACCOUNT_ID PROD_CLOUDFLARE_ZONE_ID PROD_TF_VAR_OPERATOR_SECRETS \
+      PROD_STRIPE_PUBLISHABLE_KEY GCP_REGION; do
+      [ -n "${!v:-}" ] || missing+=("$v")
+    done
+    [ ${#missing[@]} -eq 0 ] || fail "Production isn't set up: ${missing[*]} $([ ${#missing[@]} -eq 1 ] && echo is || echo are) missing."
+    jq -e 'type == "object"' <<<"$PROD_TF_VAR_OPERATOR_SECRETS" >/dev/null 2>&1 || fail "PROD_TF_VAR_OPERATOR_SECRETS isn't a JSON object."
+    echo "Every setting is there." ;;
+
+  status)
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    live="$(revision_of live)" rejected="$(revision_of rejected)"
+    if [ -z "$live" ]; then output "first=true"; else output "first=false"; fi
+    if [ -n "$live" ] && [ "$(commit_of "$live")" = "$SHA" ]; then output "state=live"
+    elif [ -n "$rejected" ] && [ "$(commit_of "$rejected")" = "$SHA" ]; then
+      echo "::notice::${SHA:0:12} was rolled back before, so it isn't tried again. A newer commit is."
+      output "state=rejected"
+    else output "state=go"; fi ;;
+
+  image)
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    source="docker.io/sakurapatch/nekohoa-api:${SHA}"
+    gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "https://${GCP_REGION}-docker.pkg.dev" >/dev/null 2>&1 \
+      || fail "Couldn't sign in to Production's registry."
+    # A plain copy: by default a single image is wrapped in a new index, which has another digest.
+    docker buildx imagetools create --prefer-index=false --tag "$(image)" "$source" >/dev/null
+    digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -re .digest; }
+    [ "$(digest "$source")" = "$(digest "$(image)")" ] || fail "The copy isn't the image that was scanned."
+    echo "Production has the image of ${SHA:0:12}." ;;
+
+  candidate)
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    run_gcloud deploy "$SERVICE" --image "$(image)" --platform managed --no-traffic --tag candidate
+    url="$(service | jq -r '[.status.traffic[]? | select(.tag == "candidate") | .url][0] // empty')"
+    [ -n "$url" ] || fail "The new version has no address."
+    # Migrations run while it starts, so it gets five minutes.
+    for i in $(seq 1 60); do
+      [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$url/health" || true)" = 200 ] && break
+      [ "$i" -lt 60 ] || fail "The new version didn't become healthy, so it gets no traffic."
+      sleep "$POLL"
+    done
+    "$here/prod-smoke.sh" "$url" || fail "The new version isn't a Production version, so it gets no traffic." ;;
+
+  traffic)
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    previous="$(service | jq -r '[.status.traffic[]? | select((.percent // 0) > 0)] | max_by(.percent) | .revisionName // empty')"
+    [ -n "$previous" ] || fail "No version has traffic now, so there would be no way back."
+    output "previous=$previous" # before the change, so that the way back is known if this stops halfway
+    run_gcloud services update-traffic "$SERVICE" --to-tags candidate=100 >/dev/null
+    echo "${SHA:0:12} has the traffic." ;;
+
+  watch)
+    need GCP_REGION PROD_GCP_PROJECT_ID
+    url="$(service | jq -re .status.url)" revision="$(revision_of candidate)"
+    since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    minutes="${WATCH_MINUTES:-15}" unhealthy=0 blind=0
+    for minute in $(seq 1 "$minutes"); do
+      for _ in 1 2; do
+        sleep "${WATCH_SECONDS:-30}"
+        if [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$url/health" || true)" = 200 ]; then unhealthy=0; else unhealthy=$((unhealthy + 1)); fi
+        [ "$unhealthy" -lt 3 ] || fail "Three health checks in a row failed."
+      done
+      if statuses="$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.revision_name=\"${revision}\" AND httpRequest.status>0 AND timestamp>=\"${since}\"" \
+        --project "$PROD_GCP_PROJECT_ID" --limit 5000 --format='value(httpRequest.status)')"; then
+        blind=0
+        # At least 5 server errors, and at least 5% of the requests.
+        awk '$1 >= 500 { bad++ } $1 > 0 { all++ } END { exit !(bad >= 5 && bad * 20 >= all) }' <<<"$statuses" \
+          && fail "Too many requests ended in a server error."
+      else
+        blind=$((blind + 1))
+        [ "$blind" -lt 3 ] || fail "The share of server errors can't be read."
+      fi
+      echo "Minute ${minute} of ${minutes}: fine."
+    done ;;
+
+  rollback)
+    need GCP_REGION PROD_GCP_PROJECT_ID PREVIOUS
+    rejected="$(revision_of candidate)"
+    # shellcheck disable=SC2153 # from the environment
+    run_gcloud services update-traffic "$SERVICE" --to-revisions "${PREVIOUS}=100" >/dev/null
+    echo "The version before it has the traffic again."
+    if [ "${REJECT:-}" = true ] && [ -n "$rejected" ]; then
+      run_gcloud services update-traffic "$SERVICE" --update-tags "rejected=${rejected}" >/dev/null
+      echo "This commit won't be tried again."
+    fi ;;
+
+  admin)
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    if [ -z "${ADMIN_EMAIL:-}" ] || [ -z "${SES_FROM_EMAIL:-}" ]; then
+      echo "::notice::The first Company Administrator isn't invited: that takes PROD_FIRST_ADMIN_EMAIL and PROD_SES_FROM_EMAIL."
+      output "admin=skipped"
+      exit 0
+    fi
+    [[ "$ADMIN_EMAIL" != *,* ]] || fail "PROD_FIRST_ADMIN_EMAIL must be one address."
+    run_gcloud jobs update "$JOB" --image "$(image)" >/dev/null
+    # What it printed is in the execution's own log, because it can name a person and this log is public.
+    run_gcloud jobs execute "$JOB" --args="--grant-company-admin,${ADMIN_EMAIL}" --wait >/dev/null 2>&1 \
+      || fail "The setup step for the first Company Administrator failed: see the executions of ${JOB} in Cloud Run."
+    output "admin=done" ;;
+
+  finish)
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    revision="$(revision_of candidate)"
+    [ -n "$revision" ] || fail "There is no new version to mark."
+    run_gcloud services update-traffic "$SERVICE" --update-tags "live=${revision}" >/dev/null
+    echo "${SHA:0:12} is live." ;;
+
+  *) echo "::error::usage: $0 config|status|image|candidate|traffic|watch|rollback|admin|finish" >&2; exit 2 ;;
+esac
