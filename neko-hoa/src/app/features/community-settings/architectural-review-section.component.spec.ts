@@ -202,7 +202,7 @@ describe('ArchitecturalReviewSectionComponent (030 T130)', () => {
       expect(screen.getByText("If the board hasn't decided by the due date, Auto approve approves the application, Auto reject denies it, and No "
         + 'automatic action keeps it open and marks it overdue. Under “Majority of votes cast (with a quorum)”, a side that leads with a quorum '
         + 'at the due date decides instead. A Community Manager then records the decision, which emails the owner. Company default: No automatic action.')).toBeTruthy();
-      expect(screen.getByText("Search by city or name, such as Dallas, Eastern or EST. Used for due dates and for the expiry times on this community's invitations. Company default: America/New_York.")).toBeTruthy();
+      expect(screen.getByText("Search by city or name, such as Dallas, Eastern or EST. Used for due dates and for the expiry times on this community's invitations. Company default: Eastern Time (New York).")).toBeTruthy();
       expect(screen.queryByRole('button', { name: /Reset/ })).toBeNull();
       await until(() => document.activeElement === field('Review period (days)'));
     });

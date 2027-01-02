@@ -115,7 +115,7 @@ describe('CompanyDefaultsComponent (030 T125)', () => {
       expect(view.getByText('7')).toBeTruthy();
       expect(view.getByText('No automatic action')).toBeTruthy();
       expect(view.getByText('Majority of board members')).toBeTruthy();
-      expect(view.getByText('America/New_York')).toBeTruthy();
+      expect(view.getByText('Eastern Time (New York)')).toBeTruthy();
       expect(view.getByText(`“${STATEMENT}”`)).toBeTruthy();
       expect(view.getByRole('button', { name: 'Edit company defaults' })).toBeTruthy();
       expect(view.queryByText('Read-only')).toBeNull();
@@ -247,7 +247,7 @@ describe('CompanyDefaultsComponent (030 T125)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save company defaults' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: 'Save the company defaults?' });
-      expect(within(within(dlg).getByRole('list', { name: 'These settings change:' })).getByRole('listitem').textContent).toContain('Time zone: America/New_York → America/Chicago');
+      expect(within(within(dlg).getByRole('list', { name: 'These settings change:' })).getByRole('listitem').textContent).toContain('Time zone: Eastern Time (New York) → Central Time (Chicago)');
       company.putDefaults.and.rejectWith(httpError(422, { code: 'VALIDATION_ERROR', message: 'Invalid.', errors: [{ field: 'timeZoneId', message: "Time zone isn't recognized. Use a name such as America/New_York." }] }));
       fireEvent.click(within(dlg).getByRole('button', { name: 'Save company defaults' }));
       await settle(r);

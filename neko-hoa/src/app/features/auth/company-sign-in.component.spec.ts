@@ -69,7 +69,7 @@ describe('CompanySignInComponent (030 T121)', () => {
     expect(screen.getByText('For Company Administrators. You can bookmark this page.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('Juniper');
     expect(screen.getByRole('link', { name: 'Use the usual sign-in' }).getAttribute('href')).toBe('/login');
-    expect(screen.getByText(/Not company staff\?/)).toBeTruthy();
+    expect(screen.getByText(/Community Manager, board member or resident\?/)).toBeTruthy();
   });
 
   it('calls POST /auth/login, then routes a Company Administrator to the portfolio (US9-S7)', async () => {

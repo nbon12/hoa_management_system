@@ -1,3 +1,4 @@
+import { zoneLabel } from './date-format';
 import { ArcRuleFields } from '../core/services/company.service';
 
 // 030 briefs 07 and 08: the six architectural review rule fields, shared by a community's
@@ -59,6 +60,7 @@ export function arcRuleValueLabel(field: ArcRuleField, value: ArcRuleFields[ArcR
   if (value === null || value === undefined) return '';
   if (field === 'lapseRule') return LAPSE_RULE_OPTIONS.find(o => o.value === value)?.label ?? String(value);
   if (field === 'decisionRule') return DECISION_RULE_OPTIONS.find(o => o.value === value)?.label ?? String(value);
+  if (field === 'timeZoneId') return isKnownTimeZone(String(value)) ? zoneLabel(String(value)) : String(value);
   return String(value);
 }
 
