@@ -5,6 +5,7 @@
 // <!-- REPOWISE:END -->
 import { ErrorHandler, Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { traceOfRequest } from '../observability/otel.bootstrap';
 import { bareAddress } from './scrub-text';
 
 export interface ErrorReportingConfig {
@@ -20,6 +21,8 @@ type Sentry = typeof import('./sentry');
 /** A failed request, without the answer's body that the original error holds. */
 export class RequestFailedError extends Error {
   override readonly name = 'RequestFailedError';
+  /** Looked up at once: by the time the report is sent, a newer request may have gone to the same address. */
+  readonly trace = traceOfRequest(this.response.url ?? '');
 
   constructor(readonly response: HttpErrorResponse) {
     super(`${response.status} from ${bareAddress(response.url ?? '')}`);
@@ -53,10 +56,10 @@ export function startErrorReporting(
 export async function reportError(error: unknown): Promise<void> {
   // A promise's failure arrives wrapped by zone.js.
   const cause = (error as { rejection?: unknown } | null)?.rejection ?? error;
-  const failedRequest = cause instanceof HttpErrorResponse;
-  if (failedRequest && cause.status === 0) return;   // Offline, or the page was left. Nothing of ours failed.
+  if (cause instanceof HttpErrorResponse && cause.status === 0) return;   // Offline, or the page was left. Nothing of ours failed.
+  const report = cause instanceof HttpErrorResponse ? new RequestFailedError(cause) : cause;
   try {
-    (await sentry)?.captureException(failedRequest ? new RequestFailedError(cause) : cause);
+    (await sentry)?.captureException(report);
   } catch { /* A report that fails must not become an error of its own. */ }
 }
 

@@ -28,6 +28,10 @@ describe('error reporting', () => {
     }),
   });
 
+  /** What the browser's tracing does when a request starts. */
+  const requestTo = (url: string) => new BasicTracerProvider({ spanProcessors: [new RequestTraceProcessor()] })
+    .getTracer('test').startSpan('HTTP GET', { attributes: { 'http.url': url } }).spanContext();
+
   /** The one event that was sent. */
   async function report() {
     await Sentry.flush(1000);
@@ -68,7 +72,7 @@ describe('error reporting', () => {
     await reportError(new Error(`Cannot open /invite#t=${TOKEN} for dana@example.com`));
 
     const event = await report();
-    expect(event.request).toEqual({ url: `${location.origin}/invite` });
+    expect(event.request).toEqual({ url: `${location.origin}/invite`, headers: { 'User-Agent': navigator.userAgent } });
     expect(event.breadcrumbs.map((b: Sentry.Breadcrumb) => b.category)).toEqual(['navigation']);
     expect(event.breadcrumbs[0].data.to).toBe('/invite');
     expect(event.exception.values[0].value).toBe('Cannot open /invite for [email]');
@@ -86,8 +90,7 @@ describe('error reporting', () => {
 
   it('reports a failed request by its status, address and trace, without the answer', async () => {
     const url = 'https://api.example.com/homes?search=dana@example.com';
-    const span = new BasicTracerProvider({ spanProcessors: [new RequestTraceProcessor()] })
-      .getTracer('test').startSpan('HTTP GET', { attributes: { 'http.url': url } }).spanContext();
+    const span = requestTo(url);
     startErrorReporting(config, started, load);
     await reportError(new HttpErrorResponse({ status: 500, url, error: { fullName: 'Dana Payer' } }));
 
@@ -96,6 +99,19 @@ describe('error reporting', () => {
     expect(event.contexts.trace).toEqual({ trace_id: span.traceId, span_id: span.spanId });
     expect(sent[0]).not.toContain('Dana Payer');
     expect(sent[0]).not.toContain('dana@example.com');
+  });
+
+  it('names the trace of the request that failed, though a newer one went to the same address before the report', async () => {
+    const url = 'https://api.example.com/homes';
+    let start!: () => void;
+    startErrorReporting(config, new Promise<void>(resolve => start = resolve), load);
+    const failed = requestTo(url);
+    const reported = reportError(new HttpErrorResponse({ status: 500, url }));
+    requestTo(url);
+    start();
+    await reported;
+
+    expect((await report()).contexts.trace.trace_id).toBe(failed.traceId);
   });
 
   it('tells failed requests apart by status and endpoint, not by the record', async () => {

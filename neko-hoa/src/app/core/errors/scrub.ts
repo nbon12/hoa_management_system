@@ -21,7 +21,7 @@ export function scrubBreadcrumb(crumb: Breadcrumb): Breadcrumb | null {
 
 /** The report that is sent: only the parts named here, so a part the SDK adds later stays out. */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
-  const { trace, browser, os, device } = event.contexts ?? {};
+  const trace = event.contexts?.trace;
   return {
     type: event.type,
     event_id: event.event_id,
@@ -32,10 +32,11 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     release: event.release,
     sdk: event.sdk,
     fingerprint: event.fingerprint,
-    contexts: { ...(trace && { trace }), ...(browser && { browser }), ...(os && { os }), ...(device && { device }) },
+    contexts: trace && { trace },
     message: event.message === undefined ? undefined : scrubText(event.message),
     transaction: event.transaction === undefined ? undefined : bareAddress(event.transaction),
-    request: event.request?.url ? { url: bareAddress(event.request.url) } : undefined,
+    // Sentry reads the kind of browser from this one header.
+    request: { url: bareAddress(event.request?.url ?? ''), headers: { 'User-Agent': navigator.userAgent } },
     breadcrumbs: event.breadcrumbs,   // Scrubbed one by one as they were made.
     exception: event.exception && {
       values: event.exception.values?.map(({ type, value, mechanism, stacktrace }) => ({

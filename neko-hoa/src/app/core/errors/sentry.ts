@@ -1,7 +1,6 @@
 // Everything that needs the SDK, in a file of its own that is loaded after the app starts. It names what it
 // uses, so that the rest of the SDK, such as session replay, stays out of the bundle.
 import { breadcrumbsIntegration, type BrowserOptions, type ExhaustiveDataCollection } from '@sentry/angular';
-import { traceOfRequest } from '../observability/otel.bootstrap';
 import { RequestFailedError, type ErrorReportingConfig } from './error-reporting';
 import { scrubBreadcrumb, scrubEvent } from './scrub';
 
@@ -32,10 +31,11 @@ export function sentryOptions(config: ErrorReportingConfig): BrowserOptions {
     beforeBreadcrumb: scrubBreadcrumb,
     beforeSend: (event, hint) => {
       const error = hint.originalException;
-      const trace = error instanceof RequestFailedError ? traceOfRequest(error.response.url ?? '') : undefined;
+      if (!(error instanceof RequestFailedError)) return scrubEvent(event);
+      const { fingerprint, trace } = error;
       return scrubEvent({
         ...event,
-        ...(error instanceof RequestFailedError && { fingerprint: error.fingerprint }),
+        fingerprint,
         ...(trace && { contexts: { ...event.contexts, trace: { trace_id: trace.traceId, span_id: trace.spanId } } }),
       });
     },
