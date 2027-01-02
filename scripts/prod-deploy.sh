@@ -27,7 +27,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 POLL="${POLL_SECONDS:-5}"
 
 output() { echo "$1" | tee -a "${GITHUB_OUTPUT:-/dev/null}"; }
-fail() { echo "::error::$1" >&2; exit 1; }
+# A reason is for the ops log too, so it names no person, no value and no address.
+fail() { echo "::error::$1" >&2; echo "reason=$1" >>"${GITHUB_OUTPUT:-/dev/null}"; exit 1; }
 need() { local v; for v in "$@"; do [ -n "${!v:-}" ] || fail "${v} is required for '${MODE}'."; done; }
 
 run_gcloud() { gcloud run "$@" --region "$GCP_REGION" --project "$PROD_GCP_PROJECT_ID" --quiet; }

@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import os
 import pathlib
+import re
 import subprocess
 
 import pytest
@@ -208,3 +209,15 @@ def test_production_gets_the_digest_that_ci_recorded():
     jobs = promotion()
     copy = jobs["promote"]["steps"][position(jobs["promote"]["steps"], "prod-deploy.sh image")]
     assert copy["env"]["DIGEST"] == "${{ needs.gate.outputs.digest }}"
+
+
+def test_the_report_gets_the_step_that_failed_and_its_reason():
+    job = promotion()["promote"]
+    said = re.findall(r"steps\.(\w+)\.outcome == 'failure' && '(\w+)'", job["outputs"]["failed"])
+    assert all(a == b for a, b in said)
+    ids = [s.get("id") for s in job["steps"] if "run" in s]
+    assert set(ids) - {"rollback"} <= {a for a, _ in said}
+    for s in job["steps"]:  # every script that gives a reason is asked for it
+        if "prod-deploy.sh" in s.get("run", "") and s["id"] not in ("rollback", "reset"):
+            assert f"steps.{s['id']}.outputs.reason" in job["outputs"]["reason"], s["id"]
+    assert "toJSON(steps)" not in str(job)

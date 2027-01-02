@@ -96,6 +96,7 @@ ALL=(PROD_GCP_WIF_PROVIDER=x PROD_GCP_DEPLOY_SERVICE_ACCOUNT=x PROD_NEON_API_KEY
   PROD_CLOUDFLARE_ACCOUNT_ID=x PROD_CLOUDFLARE_ZONE_ID=x PROD_STRIPE_PUBLISHABLE_KEY=pk_live_x)
 deploy config "${ALL[@]}" PROD_TF_VAR_OPERATOR_SECRETS='{"jwt-secret":"s3cret"}'; passes
 deploy config "${ALL[@]}" PROD_TF_VAR_OPERATOR_SECRETS='{}' PROD_NEON_API_KEY= ; fails "PROD_NEON_API_KEY is missing"
+gives "reason=Production isn't set up: PROD_NEON_API_KEY is missing."
 deploy config; fails "PROD_GCP_WIF_PROVIDER .*PROD_STRIPE_PUBLISHABLE_KEY are missing"
 [ -s "$TMP/calls" ] && bad "called something" || ok
 deploy config "${ALL[@]}" PROD_TF_VAR_OPERATOR_SECRETS=s3cret; fails "isn't a JSON object"

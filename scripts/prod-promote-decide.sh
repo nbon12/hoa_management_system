@@ -116,7 +116,7 @@ case "$before" in "" | success) ;; *) failures=$((failures + 1)) ;; esac
 SHA="$sha" STAGING_APPLIED_AT="$applied" STAGING_FAILURES_SINCE="$failures" "$here/prod-promotion-gate.sh" soak || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"
 if [ "$rc" = 1 ]; then
-  refuse "soak-${sha:0:12}" "Gate \`soak\`: a deployment to ${soak^}, or a change of its infrastructure, failed after ${sha:0:12} reached it, or its own change of the infrastructure did."
+  refuse "soak-${soak}" "Gate \`soak\`: a deployment to ${soak^}, or a change of its infrastructure, failed after ${sha:0:12} reached it, or its own change of the infrastructure did."
 fi
 
 # The digest that the run recorded when it pushed the scanned image. A tag on Docker Hub can be overwritten; this can't.
@@ -128,7 +128,7 @@ if [ -n "$artifact" ]; then
   gh api "repos/${REPO}/actions/artifacts/${artifact}/zip" >"$tmp/digest.zip"
   digest="$(unzip -p "$tmp/digest.zip" image-digest)"
 fi
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || refuse "no-digest-${sha:0:12}" "The digest of the scanned image of ${sha:0:12} isn't there, so it can't be told from another one."
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || refuse no-digest "The digest of the scanned image of ${sha:0:12} isn't there, so it can't be told from another one."
 
 output "sha=$sha"
 output "digest=$digest"

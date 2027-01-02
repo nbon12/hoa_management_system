@@ -94,7 +94,30 @@ jobs:
       id-token: write # WIF OIDC
     outputs:
       state: ${{ steps.status.outputs.state }}
-      refusal: ${{ steps.infra.outputs.refusal }}
+      # For the ops log: the step that failed, and why if it said so. Each by name, because printing the whole steps
+      # context would put it in a public log.
+      failed: >-
+        ${{ steps.switch.outcome == 'failure' && 'switch'
+          || steps.config.outcome == 'failure' && 'config'
+          || steps.auth.outcome == 'failure' && 'auth'
+          || steps.status.outcome == 'failure' && 'status'
+          || steps.reset.outcome == 'failure' && 'reset'
+          || steps.infra.outcome == 'failure' && 'infra'
+          || steps.edge.outcome == 'failure' && 'edge'
+          || steps.image.outcome == 'failure' && 'image'
+          || steps.backup.outcome == 'failure' && 'backup'
+          || steps.candidate.outcome == 'failure' && 'candidate'
+          || steps.traffic.outcome == 'failure' && 'traffic'
+          || steps.watch.outcome == 'failure' && 'watch' || '' }}
+      reason: >-
+        ${{ steps.switch.outputs.reason ||
+          steps.config.outputs.reason ||
+          steps.status.outputs.reason ||
+          steps.infra.outputs.reason ||
+          steps.image.outputs.reason ||
+          steps.candidate.outputs.reason ||
+          steps.traffic.outputs.reason ||
+          steps.watch.outputs.reason }}
       rollback: ${{ steps.rollback.outcome }}
       marked: ${{ steps.rollback.outputs.marked }}
     env:
@@ -112,11 +135,13 @@ jobs:
           persist-credentials: false
 
       - name: Is it still switched on?
+        id: switch
         env:
           PROD_OPS_AUTOMATED: ${{ vars.PROD_OPS_AUTOMATED }}
           GATE_ATTEMPT: ${{ needs.gate.outputs.attempt }}
         run: scripts/prod-deploy.sh allowed
       - name: Is Production set up?
+        id: config
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
           PROD_GCP_WIF_PROVIDER: ${{ secrets.PROD_GCP_WIF_PROVIDER }}
@@ -130,6 +155,7 @@ jobs:
         run: scripts/prod-deploy.sh config
 
       - name: Authenticate to Google Cloud
+        id: auth
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ secrets.PROD_GCP_WIF_PROVIDER }}
@@ -152,6 +178,7 @@ jobs:
           tofu_version: "1.8.0"
           tofu_wrapper: false
       - name: Put aside what a failed promotion left
+        id: reset
         if: steps.status.outputs.state == 'go'
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
@@ -181,11 +208,12 @@ jobs:
           tofu plan -input=false -lock-timeout=10m -out="$plan"
           tofu show -json "$plan" >"$plan.json"
           if ! PLAN_JSON="$plan.json" "$GITHUB_WORKSPACE/scripts/prod-promotion-gate.sh" plan; then
-            echo "refusal=Gate \`plan\`: the change of the infrastructure would delete data, or its plan can't be read." >>"$GITHUB_OUTPUT"
+            echo "reason=Gate \`plan\`: the change of the infrastructure would delete data, or its plan can't be read." >>"$GITHUB_OUTPUT"
             exit 1
           fi
           tofu apply -input=false -lock-timeout=10m "$plan"
       - name: Edge rule
+        id: edge
         if: steps.status.outputs.state == 'go'
         working-directory: release/infra/environments/prod
         env:
@@ -197,6 +225,7 @@ jobs:
 
       # ── API ──
       - name: Copy the scanned image
+        id: image
         if: steps.status.outputs.state == 'go'
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
@@ -204,12 +233,14 @@ jobs:
         run: scripts/prod-deploy.sh image
       # While the placeholder has the traffic there is nothing to lose, and maybe no table.
       - name: Back up the database
+        id: backup
         if: steps.status.outputs.state == 'go' && steps.status.outputs.first == 'false'
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
           REASON: before-promotion
         run: scripts/prod-backup.sh
       - name: Start the new version without traffic, and check it
+        id: candidate
         if: steps.status.outputs.state == 'go'
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
@@ -335,9 +366,12 @@ jobs:
           SHA: ${{ needs.gate.outputs.sha }}
           PROMOTE: ${{ needs.promote.result }}
           STATE: ${{ needs.promote.outputs.state }}
-          REFUSAL: ${{ needs.promote.outputs.refusal }}
+          FAILED: ${{ needs.promote.outputs.failed }}
+          REASON: ${{ needs.promote.outputs.reason }}
           ROLLBACK: ${{ needs.promote.outputs.rollback }}
           MARKED: ${{ needs.promote.outputs.marked }}
+          BUILD: ${{ needs.build-web.result }}
+          WEB: ${{ needs.web.result }}
           FINISH: ${{ needs.finish.result }}
           ADMIN: ${{ needs.finish.outputs.admin }}
         run: scripts/prod-report.sh

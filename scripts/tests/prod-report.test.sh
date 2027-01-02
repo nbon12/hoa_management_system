@@ -34,15 +34,17 @@ silent() {
   report "$@"
   if [ "$rc" = 0 ] && [ ! -e "$TMP/comment" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "not ok - $name: $(cat "$TMP/out")"; fi
 }
-says "US2-AS9: success names the commit" "Production is on bbbbbbbbbbbb" PROMOTE=success STATE=go ROLLBACK=skipped FINISH=success ADMIN=done
-says "nobody invited" "Nobody was invited" PROMOTE=success STATE=go FINISH=success ADMIN=skipped
-says "a web app that failed" "isn't finished" PROMOTE=success STATE=go FINISH=skipped
+says "US2-AS9: success names the commit" "Production is on bbbbbbbbbbbb" PROMOTE=success STATE=go ROLLBACK=skipped WEB=success FINISH=success ADMIN=done
+says "nobody invited" "Nobody was invited" PROMOTE=success STATE=go WEB=success FINISH=success ADMIN=skipped
+says "a web app that failed" "web app couldn't be deployed" PROMOTE=success STATE=go WEB=failure FINISH=skipped
+says "an administrator step that failed" "first administrator failed" PROMOTE=success STATE=go WEB=success FINISH=failure
 says "US2-AS8: a rollback" "was rolled back" PROMOTE=failure STATE=go ROLLBACK=success
 says "a rollback that couldn't be marked" "tries it again" PROMOTE=failure STATE=go ROLLBACK=success MARKED=false
 says "a rollback that failed" "needs attention" PROMOTE=failure STATE=go ROLLBACK=failure
 says "a rollback that was cut off" "needs attention" PROMOTE=cancelled STATE=go ROLLBACK=cancelled
-says "US2-AS4: a refused plan, with the gate" 'Gate plan' PROMOTE=failure STATE=go ROLLBACK=skipped REFUSAL="Gate plan: it would delete data"
-says "a build that failed" "isn't live" PROMOTE=skipped
+says "US2-AS4: a refused plan, with the gate" 'Gate plan' PROMOTE=failure STATE=go ROLLBACK=skipped FAILED=infra REASON="Gate plan: it would delete data"
+says "US2-AS6: what is missing" "PROD_X is missing" PROMOTE=failure FAILED=config REASON="Production isn't set up: PROD_X is missing."
+says "a build that failed" "couldn't be built" BUILD=failure PROMOTE=skipped
 says "a cancelled run" "isn't live" PROMOTE=cancelled ROLLBACK=skipped
 SHOWS_COMMIT=no says "a gate that broke" "is broken" GATE=failure SHA= PROMOTE=skipped
 silent "US1-AS3: the gate already said why not" REPORTED=true PROMOTE=skipped
@@ -50,6 +52,14 @@ silent "US1-AS3: also if it refused" GATE=failure REPORTED=true PROMOTE=skipped
 silent "US2-AS5: the commit is already live" PROMOTE=success STATE=live ROLLBACK=skipped
 silent "a commit that is older than what is live" PROMOTE=success STATE=older
 silent "a commit that was rejected before" PROMOTE=success STATE=rejected ROLLBACK=skipped
+
+# key VAR=value ...: the marker that ops-log.sh compares with the last one.
+key() { report "$@"; head -1 "$TMP/comment"; }
+same() { if [ "$2" = "$3" ]; then got=same; else got=other; fi; if [ "$got" = "$1" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "not ok - $4: $2 and $3"; fi; }
+missing="$(key SHA=1111 PROMOTE=failure FAILED=config REASON=x)"
+same same "$missing" "$(key SHA=2222 PROMOTE=failure FAILED=config REASON=x)" "FR-003: one reason is one comment, also for another commit"
+same other "$missing" "$(key SHA=1111 PROMOTE=failure FAILED=infra REASON=x)" "FR-003: another reason is a new comment, also for the same commit"
+same other "$(key SHA=1111 PROMOTE=success STATE=go WEB=success FINISH=success)" "$(key SHA=2222 PROMOTE=success STATE=go WEB=success FINISH=success)" "a commit that is live is news"
 
 echo "promotion report tests: ${pass} passed, ${fail} failed"
 [ "$fail" -eq 0 ]
