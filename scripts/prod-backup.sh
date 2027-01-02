@@ -14,14 +14,15 @@ name="$(date -u +%Y-%m-%dT%H%M%SZ)-${REASON:-daily}.dump"
 bucket="gs://${PROD_GCP_PROJECT_ID}-db-backups"
 box="prod-backup-$$"
 tmp="$(mktemp -d)"
-trap 'docker rm -f "$box" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+trap 'docker rm -fv "$box" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 
 DATABASE="$(gcloud secrets versions access latest --secret=prod-db-connection --project="$PROD_GCP_PROJECT_ID")"
 [ -n "$DATABASE" ] || { echo "::error::Production has no database connection." >&2; exit 1; }
 export DATABASE
 
-# No port is published, so only this container can reach the copy.
-docker run -d --name "$box" -e POSTGRES_HOST_AUTH_METHOD=trust -v "$here:/scripts:ro" "$image" >/dev/null
+# No port is published, so only this container can reach the copy. --init: without it PostgreSQL is process 1, takes
+# over what a failed script leaves behind, and restarts.
+docker run -d --init --name "$box" -e POSTGRES_HOST_AUTH_METHOD=trust -v "$here:/scripts:ro" "$image" >/dev/null
 for i in $(seq 1 60); do
   # Over TCP: while the image prepares the database, it only answers on the socket.
   docker exec "$box" pg_isready -q -h 127.0.0.1 -U postgres && break

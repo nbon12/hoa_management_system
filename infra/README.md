@@ -122,9 +122,11 @@ For a loss within Neon's history (6 hours on the smallest plan), restore in Neon
 restore a backup into a **new, empty** database, because the script refuses any other, and then point the API at it:
 
 ```bash
-gcloud storage cp "gs://<project>-db-backups/<name>.dump*" .
+# A folder outside this repository: the file has every resident's data. Delete it afterwards.
+backup="$(mktemp -d)"
+gcloud storage cp "gs://<project>-db-backups/<name>.dump*" "$backup/"
 # DATABASE is the connection string in the secret prod-db-connection, with the new database's name.
-docker run --rm -e DATABASE -v "$PWD:/work" -v "$PWD/scripts:/scripts:ro" postgres:17 \
+docker run --rm -e DATABASE -v "$backup:/work:ro" -v "$PWD/scripts:/scripts:ro" postgres:17 \
   bash /scripts/db-restore.sh /work/<name>.dump
 # Then add the new connection string as a version of prod-db-connection, and start a new revision of the API.
 ```

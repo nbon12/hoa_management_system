@@ -11,7 +11,7 @@ API_DIR="${API_DIR:-$ROOT/HOAManagementCompany/bin/Release/net9.0}"
 TMP="$(mktemp -d)"
 BOX="rehearsal-$$" FILES="rehearsal-files-$$" API_PID=""
 # shellcheck disable=SC2329 # called by the trap
-cleanup() { [ -z "$API_PID" ] || kill "$API_PID" 2>/dev/null; docker rm -f "$BOX" "$FILES" >/dev/null 2>&1; rm -rf "$TMP"; }
+cleanup() { [ -z "$API_PID" ] || kill "$API_PID" 2>/dev/null; docker rm -fv "$BOX" "$FILES" >/dev/null 2>&1; rm -rf "$TMP"; }
 trap cleanup EXIT
 pass=0 fail=0 CASE=""
 ok() { pass=$((pass + 1)); }
@@ -22,7 +22,8 @@ die() { CASE="set-up"; bad "$*"; exit 1; }
 image="$(grep -o 'postgres:17@sha256:[0-9a-f]*' "$ROOT/docker-compose.yaml")"
 storage="$(grep -o 'pgsty/minio:[^ ]*' "$ROOT/docker-compose.yaml")"
 : >"$TMP/out"
-docker run -d --name "$BOX" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust -v "$ROOT/scripts:/scripts:ro" "$image" >/dev/null || die "no PostgreSQL"
+# --init: without it PostgreSQL is process 1, takes over what a failed script leaves behind, and restarts.
+docker run -d --init --name "$BOX" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust -v "$ROOT/scripts:/scripts:ro" "$image" >/dev/null || die "no PostgreSQL"
 docker run -d --name "$FILES" -p 127.0.0.1::9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin "$storage" server /data >/dev/null || die "no MinIO"
 port="$(docker port "$BOX" 5432 | head -1 | cut -d: -f2)"
 files="$(docker port "$FILES" 9000 | head -1 | cut -d: -f2)"
@@ -59,7 +60,7 @@ CASE="US4-AS1: every table of the restored copy matches the backup"
 tool source db-backup.sh /tmp/one.dump; [ "$rc" = 0 ] && ok || bad "the backup failed"
 new_database copy
 tool copy db-restore.sh /tmp/one.dump; [ "$rc" = 0 ] && ok || bad "the restore failed"
-grep -q "every table and sequence matches" "$TMP/out" && ok || bad "nothing was compared"
+grep -q "every table matches" "$TMP/out" && ok || bad "nothing was compared"
 # A comparison of its own, so that the scripts aren't their own judge.
 dump() { docker exec "$BOX" pg_dump -h 127.0.0.1 -U postgres --no-owner --schema=public --restrict-key=rehearsal "$2" "$1" 2>"$TMP/dump-warnings" | sort; }
 # PostgreSQL prints the same index condition with its casts in other places after a restore.
@@ -108,6 +109,23 @@ new_database during
 tool during db-restore.sh /tmp/two.dump; [ "$rc" = 0 ] && ok || bad "the restore failed"
 [ "$(sql during "SELECT count(*) FROM \"ManagementCompanies\" WHERE \"Name\" = 'Written during the backup'")" = 0 ] && ok || bad "the backup has the later write"
 
+CASE="US4-AS2: a document uploaded between the dump and the record doesn't spoil the backup"
+# The upload takes a number from this sequence, which isn't part of any snapshot.
+sequence="$(sql source "SELECT pg_get_serial_sequence('\"HoaDocuments\"', 'ReferenceNumber')")"
+number="$(sql source "SELECT last_value FROM $sequence")"
+tool source db-backup.sh /tmp/three.dump \
+  DB_BACKUP_AFTER_DUMP="psql -Xq -v ON_ERROR_STOP=1 <<<'SELECT nextval(pg_get_serial_sequence(\$\$\"HoaDocuments\"\$\$, \$\$ReferenceNumber\$\$));' >/dev/null"
+[ "$rc" = 0 ] && ok || bad "the backup failed"
+[ "$(sql source "SELECT last_value FROM $sequence")" -gt "$number" ] && ok || bad "the sequence didn't move"
+new_database uploaded
+tool uploaded db-restore.sh /tmp/three.dump; [ "$rc" = 0 ] && ok || bad "the restore failed"
+
+CASE="US4-AS3: a sequence that would hand out a number twice fails the restore"
+sql uploaded "SELECT setval('$sequence', 1)" >/dev/null
+tool uploaded db-backup.sh /tmp/behind.dump
+new_database behind
+tool behind db-restore.sh /tmp/behind.dump; [ "$rc" = 1 ] && grep -q "is behind its table" "$TMP/out" && ok || bad "exit $rc"
+
 CASE="US4-AS3: a backup that is cut short fails"
 docker exec "$BOX" sh -c 'head -c $(($(wc -c </tmp/one.dump) * 9 / 10)) /tmp/one.dump >/tmp/cut.dump; cp /tmp/one.dump.fingerprint /tmp/cut.dump.fingerprint'
 new_database cut
@@ -127,6 +145,11 @@ CASE="US4-AS4: a database that holds data is refused and stays as it is"
 dump source --data-only >"$TMP/before.sql"
 tool source db-restore.sh /tmp/one.dump; [ "$rc" = 2 ] && grep -q "isn't empty" "$TMP/out" && ok || bad "exit $rc"
 dump source --data-only | cmp -s "$TMP/before.sql" - && ok || bad "the database changed"
+
+CASE="FR-020: a refused connection doesn't put the server's name in the log"
+docker exec -e "DATABASE=Host=127.0.0.1;Database=secretname;Username=secretrole" "$BOX" bash /scripts/db-backup.sh /tmp/none.dump >"$TMP/out" 2>&1
+[ $? = 1 ] && grep -q '::error::' "$TMP/out" && ok || bad "no error"
+grep -qE '127\.0\.0\.1|secretname|secretrole' "$TMP/out" && bad "the log names it" || ok
 
 CASE="a database that isn't the application's isn't accepted as a backup"
 new_database blank

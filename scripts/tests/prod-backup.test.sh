@@ -45,7 +45,7 @@ run REASON=daily
 [ "$(line_of '^backup from Host=db.invalid')" -lt "$(line_of '^restore into Host=127.0.0.1;Database=copy')" ] \
   && [ "$(line_of '^restore into')" -lt "$(line_of 'storage cp')" ] && ok || bad "wrong order"
 grep -qE 'storage cp .*-daily\.dump .*-daily\.dump\.fingerprint gs://p1-db-backups/' "$TMP/calls" && ok || bad "not both files in the bucket"
-grep -q '^docker rm -f' "$TMP/calls" && ok || bad "the throwaway database stays"
+grep -q '^docker rm -fv' "$TMP/calls" && ok || bad "the throwaway database stays"
 
 CASE="Production's database is never the one that is restored into"
 grep -q '^restore into .*db.invalid' "$TMP/calls" && bad "restored into Production" || ok

@@ -23,12 +23,15 @@ session_pid="$SESSION_PID"
 exec 3<&"${SESSION[0]}" 4>&"${SESSION[1]}"
 echo "SET idle_in_transaction_session_timeout = 0; BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot();" >&4
 IFS= read -r -t 120 snapshot <&3 || { echo "::error::The database didn't answer." >&2; exit 1; }
-[[ "$snapshot" =~ ^[0-9A-F-]+$ ]] || { echo "::error::Couldn't start the backup: ${snapshot}" >&2; exit 1; }
+[[ "$snapshot" =~ ^[0-9A-F-]+$ ]] || { echo "::error::The database refused the connection or the snapshot. Its message names the server, so it isn't shown." >&2; exit 1; }
 
-# For the test of a write during a backup.
+# For the tests of a write during a backup, before and after the dump.
 if [ -n "${DB_BACKUP_AFTER_SNAPSHOT:-}" ]; then bash -c "$DB_BACKUP_AFTER_SNAPSHOT"; fi
 
-pg_dump --format=custom --no-owner --no-privileges --schema=public --snapshot="$snapshot" --file="$out"
+pg_dump --format=custom --no-owner --no-privileges --schema=public --snapshot="$snapshot" --file="$out" 2>"$out.errors" \
+  || { echo "::error::The dump failed ($(wc -l <"$out.errors" | tr -d ' ') lines of errors, not shown here)." >&2; exit 1; }
+rm -f "$out.errors"
+if [ -n "${DB_BACKUP_AFTER_DUMP:-}" ]; then bash -c "$DB_BACKUP_AFTER_DUMP"; fi
 
 printf '%s\n\\echo end-of-fingerprint\n' "$FINGERPRINT_SQL" >&4
 : >"$out.fingerprint"
@@ -43,5 +46,5 @@ wait "$session_pid" 2>/dev/null || true
 
 grep -q '^table public\.__EFMigrationsHistory ' "$out.fingerprint" \
   || { echo "::error::This isn't the application's database: it has no migrations." >&2; exit 1; }
-if grep -qv '^\(table\|sequence\) ' "$out.fingerprint"; then echo "::error::The fingerprint has an error in it." >&2; exit 1; fi
+if grep -qv '^table ' "$out.fingerprint"; then echo "::error::The fingerprint has an error in it." >&2; exit 1; fi
 echo "Backup complete."

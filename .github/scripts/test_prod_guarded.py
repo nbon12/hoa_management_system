@@ -1,7 +1,9 @@
 """Self-tests for assert-prod-guarded.py (spec 046 US1-AS1), and the order of a promotion's steps (US2-AS4 to AS9)."""
 import copy
 import importlib.util
+import os
 import pathlib
+import subprocess
 
 import pytest
 import yaml
@@ -115,7 +117,7 @@ def test_the_steps_are_in_order():
         "prod-deploy.sh config", "google-github-actions/auth@", "prod-deploy.sh status", "tofu apply",
         "prod-deploy.sh image", "prod-backup.sh", "prod-deploy.sh candidate", "prod-deploy.sh traffic",
         "prod-deploy.sh watch", "prod-deploy.sh rollback", "cloudflare/wrangler-action@", "prod-deploy.sh admin",
-        "prod-deploy.sh finish", "prod-report.sh")]
+        "prod-deploy.sh finish")]
     assert order == sorted(order)
 
 
@@ -123,7 +125,7 @@ def test_the_plan_passes_the_gate_before_exactly_that_plan_is_applied():
     steps = promotion()["promote"]["steps"]
     run = steps[position(steps, "tofu apply")]["run"]
     assert "set -euo pipefail" in run
-    assert run.index('-out="$plan"') < run.index("prod-promotion-gate.sh\" plan") < run.index("tofu apply")
+    assert run.index('-out="$plan"') < run.index("prod-promotion-gate.sh\" plan") < run.index("exit 1") < run.index("tofu apply")
     assert run.rstrip().endswith('tofu apply -input=false -lock-timeout=10m "$plan"')
 
 
@@ -132,7 +134,6 @@ def test_a_commit_that_is_live_or_was_rejected_changes_nothing():
     for s in steps[position(steps, "prod-deploy.sh status") + 1:]:
         cond = s["if"]
         assert cond.startswith("steps.status.outputs.state == 'go'") or cond.startswith("always() && steps.")
-    assert "state != 'live'" in steps[-1]["if"] and "state != 'rejected'" in steps[-1]["if"]
 
 
 def test_only_a_bad_watch_rejects_a_commit_and_anything_but_a_good_one_goes_back():
@@ -147,3 +148,31 @@ def test_the_web_app_is_the_same_commit_and_built_without_credentials():
     build, sha = jobs["build-web"], "${{ needs.gate.outputs.sha }}"
     assert build["steps"][0]["with"]["ref"] == sha and jobs["promote"]["env"]["SHA"] == sha
     assert "secrets." not in str(build) and "permissions" not in build
+
+
+@pytest.mark.parametrize("workflow, needs", [
+    ("prod-promote.yml", {"gate", "build-web", "promote"}), ("prod-backup.yml", {"gate", "backup"})])
+def test_the_report_runs_however_the_other_jobs_end(workflow, needs):
+    report = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"]["report"]
+    assert set(report["needs"]) == needs and report["if"].startswith("always()")
+
+
+@pytest.mark.parametrize("gate_exit, ref, expected_exit, expected_output", [
+    (0, "refs/heads/main", 0, "go=true\n"),   # US4-AS6: the switch isn't even asked
+    (0, "refs/heads/other", 0, "go=false\n"),
+    (1, "refs/heads/main", 0, "go=false\n"),
+    (2, "refs/heads/main", 2, ""),            # a broken gate isn't "off"
+    (126, "refs/heads/main", 126, ""),
+])
+def test_the_backup_gate(tmp_path, gate_exit, ref, expected_exit, expected_output):
+    step = yaml.safe_load((WORKFLOWS / "prod-backup.yml").read_text())["jobs"]["gate"]["steps"][-1]
+    assert list(step["env"]) == ["PROD_BACKUPS"]
+    (tmp_path / "scripts").mkdir()
+    gate = tmp_path / "scripts" / "prod-promotion-gate.sh"
+    gate.write_text(f'#!/bin/sh\n[ "$1" = backups ] && exit {gate_exit}\nexit 99\n')
+    gate.chmod(0o755)
+    out = tmp_path / "out"
+    out.write_text("")
+    done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path,
+                          env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(out), "GITHUB_REF": ref})
+    assert (done.returncode, out.read_text()) == (expected_exit, expected_output)

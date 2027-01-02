@@ -28,8 +28,9 @@ use_database() {
   export PGOPTIONS='-c timezone=UTC -c datestyle=ISO -c intervalstyle=postgres -c extra_float_digits=1 -c bytea_output=hex'
 }
 
-# SQL that prints one line per table (rows and a checksum of their content) and one per sequence. \gexec runs each
-# statement that the query before it wrote.
+# SQL that prints one line per table: its rows and a checksum of their content. \gexec runs each statement that the
+# query before it wrote. Sequences aren't in it: they aren't part of a snapshot, so one can move on while a backup
+# runs. db-restore.sh checks them in another way.
 # shellcheck disable=SC2034 # used by the scripts that source this
 FINGERPRINT_SQL="$(cat <<'SQL'
 SELECT format(
@@ -37,11 +38,6 @@ SELECT format(
   'table ' || n.nspname || '.' || c.relname || ' ', n.nspname, c.relname)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind = 'r' AND n.nspname = 'public' ORDER BY c.relname COLLATE "C"
-\gexec
-SELECT format('SELECT %L || last_value || '' '' || is_called FROM %I.%I;',
-  'sequence ' || n.nspname || '.' || c.relname || ' ', n.nspname, c.relname)
-FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE c.relkind = 'S' AND n.nspname = 'public' ORDER BY c.relname COLLATE "C"
 \gexec
 SQL
 )"

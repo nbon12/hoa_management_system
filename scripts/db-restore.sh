@@ -36,4 +36,20 @@ if ! cmp -s "$in.fingerprint" "$restored"; then
   echo "::error::The restored database isn't what was backed up: $(diff "$in.fingerprint" "$restored" | grep -c '^[<>]') differences." >&2
   exit 1
 fi
-echo "Restore complete: every table and sequence matches the backup."
+
+# A sequence that is behind its column would hand out a number that is taken. Ahead is normal: the number may belong
+# to a row that was added while the backup ran.
+behind="$(psql -XqAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT format('SELECT 1 FROM %I.%I s WHERE s.last_value < (SELECT max(%I) FROM %I.%I);', sn.nspname, s.relname, a.attname, tn.nspname, t.relname)
+FROM pg_class s
+JOIN pg_namespace sn ON sn.oid = s.relnamespace
+JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = s.oid AND d.deptype IN ('a', 'i') AND d.refobjsubid > 0
+JOIN pg_class t ON t.oid = d.refobjid
+JOIN pg_namespace tn ON tn.oid = t.relnamespace
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
+WHERE s.relkind = 'S' AND sn.nspname = 'public'
+\gexec
+SQL
+)"
+[ -z "$behind" ] || { echo "::error::A sequence in the restored database is behind its table." >&2; exit 1; }
+echo "Restore complete: every table matches the backup."

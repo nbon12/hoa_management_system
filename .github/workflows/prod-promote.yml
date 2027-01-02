@@ -28,6 +28,7 @@ jobs:
     outputs:
       go: ${{ steps.decide.outputs.go }}
       sha: ${{ steps.decide.outputs.sha }}
+      reported: ${{ steps.decide.outputs.reported }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,27 +80,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The build runs packages, so it can't be the one that writes on the ops log.
-  report-build:
-    name: Report a failed build
-    needs: [gate, build-web]
-    if: always() && needs.build-web.result == 'failure'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write # ops log
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - env:
-          SHA: ${{ needs.gate.outputs.sha }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULT: failure
-        run: scripts/prod-report.sh
-
   promote:
     name: Promote
     needs: [gate, build-web]
@@ -110,11 +90,14 @@ jobs:
     permissions:
       contents: read
       id-token: write # WIF OIDC
-      issues: write # ops log
+    outputs:
+      state: ${{ steps.status.outputs.state }}
+      refusal: ${{ steps.infra.outputs.refusal }}
+      rollback: ${{ steps.rollback.outcome }}
+      admin: ${{ steps.admin.outputs.admin }}
     env:
       SHA: ${{ needs.gate.outputs.sha }}
       GCP_REGION: ${{ vars.GCP_REGION }}
-      AUDIT_FILE: ${{ github.workspace }}/../promotion-audit
     steps:
       # The scripts are main's, like this file. What is promoted is in release/.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,6 +143,7 @@ jobs:
           tofu_version: "1.8.0"
           tofu_wrapper: false
       - name: Plan, check the plan, apply it
+        id: infra
         if: steps.status.outputs.state == 'go'
         working-directory: release/infra/environments/prod
         env:
@@ -182,7 +166,10 @@ jobs:
           tofu init -input=false -backend-config="bucket=${TF_VAR_gcp_project_id}-tfstate"
           tofu plan -input=false -lock-timeout=10m -out="$plan"
           tofu show -json "$plan" >"$plan.json"
-          PLAN_JSON="$plan.json" "$GITHUB_WORKSPACE/scripts/prod-promotion-gate.sh" plan
+          if ! PLAN_JSON="$plan.json" "$GITHUB_WORKSPACE/scripts/prod-promotion-gate.sh" plan; then
+            echo "refusal=Gate \`plan\`: the change of the infrastructure would delete data, or its plan can't be read." >>"$GITHUB_OUTPUT"
+            exit 1
+          fi
           tofu apply -input=false -lock-timeout=10m "$plan"
       - name: Edge rule
         if: steps.status.outputs.state == 'go'
@@ -262,13 +249,30 @@ jobs:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
         run: scripts/prod-deploy.sh finish
 
-      - name: Report on the ops log
-        if: always() && steps.status.outputs.state != 'live' && steps.status.outputs.state != 'rejected'
+  # A job of its own, so that a gate, a build or a promotion that breaks, hangs or is cancelled is reported too.
+  report:
+    name: Report
+    needs: [gate, build-web, promote]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # ops log
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Say on the ops log how it ended
         env:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RESULT: ${{ job.status }}
-          ROLLBACK: ${{ steps.rollback.outcome }}
-          ADMIN: ${{ steps.admin.outputs.admin }}
+          GATE: ${{ needs.gate.result }}
+          REPORTED: ${{ needs.gate.outputs.reported }}
+          SHA: ${{ needs.gate.outputs.sha }}
+          PROMOTE: ${{ needs.promote.result }}
+          STATE: ${{ needs.promote.outputs.state }}
+          REFUSAL: ${{ needs.promote.outputs.refusal }}
+          ROLLBACK: ${{ needs.promote.outputs.rollback }}
+          ADMIN: ${{ needs.promote.outputs.admin }}
         run: scripts/prod-report.sh

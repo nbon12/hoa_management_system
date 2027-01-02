@@ -79,3 +79,7 @@ docs/design/
 
 # Local API secrets (see HOAManagementCompany/appsettings.Secrets.json.example)
 HOAManagementCompany/appsettings.Secrets.json
+
+# Database backups (scripts/db-backup.sh) hold personal data
+*.dump
+*.dump.fingerprint

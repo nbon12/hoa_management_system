@@ -102,6 +102,13 @@ decide "${ON[@]}" GITHUB_REF=refs/heads/other; exit_is 1; go_is false
 CASE="US2-AS6: a missing variable is named before anything is built"
 decide "${ON[@]}" PROD_STRIPE_PUBLISHABLE_KEY=; exit_is 1; go_is false; log_says 'PROD_STRIPE_PUBLISHABLE_KEY'
 
+CASE="a broken gate is a failure, and not the same as off"
+mkdir -p "$TMP/broken"; cp "$ROOT"/scripts/{prod-promote-decide,ops-log}.sh "$TMP/broken/"
+printf '#!/bin/sh\nexit 2\n' >"$TMP/broken/prod-promotion-gate.sh"; chmod +x "$TMP/broken/"*.sh
+: >"$TMP/output"
+env -i PATH="$TMP:$PATH" STUB_DIR="$TMP" GITHUB_OUTPUT="$TMP/output" REPO=o/r RUN_URL=x "${ON[@]}" bash "$TMP/broken/prod-promote-decide.sh" >"$TMP/out" 2>&1
+rc=$?; exit_is 2; [ -s "$TMP/output" ] && bad "said something: $(cat "$TMP/output")" || ok
+
 CASE="if GitHub doesn't answer, nothing goes on"
 reset; rm "$TMP/runs"
 decide "${ON[@]}"; [ "$rc" != 0 ] && ok || bad "exit 0"; grep -q 'go=true' "$TMP/output" && bad "went on" || ok

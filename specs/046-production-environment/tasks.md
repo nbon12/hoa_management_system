@@ -39,7 +39,7 @@
 | US1-AS4 | `only_main_in_the_prod_environment_can_sign_in` in `infra/environments/prod/tests/production.tftest.hcl` |
 | US2-AS1 to US2-AS3 | `scripts/tests/prod-promote-decide.test.sh`, the cases that name them |
 | US2-AS4 | `test_the_plan_passes_the_gate_before_exactly_that_plan_is_applied` in `.github/scripts/test_prod_guarded.py`; the `plan` cases of `scripts/tests/prod-promotion-gate.test.sh` |
-| US2-AS5 | `scripts/tests/prod-deploy.test.sh`, the case US2-AS5; `test_a_commit_that_is_live_or_was_rejected_changes_nothing` |
+| US2-AS5 | `scripts/tests/prod-deploy.test.sh`, the case US2-AS5; `test_a_commit_that_is_live_or_was_rejected_changes_nothing`; `scripts/tests/prod-report.test.sh` |
 | US2-AS6 | `scripts/tests/prod-deploy.test.sh` and `scripts/tests/prod-promote-decide.test.sh`, the cases US2-AS6; `test_the_steps_are_in_order` |
 | US2-AS7 | `scripts/tests/prod-deploy.test.sh`, the cases US2-AS7; `scripts/tests/db-rehearsal.test.sh`, the same check against the real API |
 | US2-AS8 | `scripts/tests/prod-deploy.test.sh`, the cases US2-AS8; `test_only_a_bad_watch_rejects_a_commit_and_anything_but_a_good_one_goes_back`; `scripts/tests/prod-report.test.sh` |
@@ -52,7 +52,7 @@
 | US3-AS6 | `neko-hoa/scripts/stripe-key.test.mjs` |
 | US4-AS1 to US4-AS4 | `scripts/tests/db-rehearsal.test.sh`, the cases that name them, run by `.github/workflows/db-restore-rehearsal.yml` |
 | US4-AS5 | `scripts/tests/prod-backup.test.sh`; `backups_are_private_and_kept` in `infra/environments/prod/tests/production.tftest.hcl` |
-| US4-AS6 | `scripts/tests/prod-promotion-gate.test.sh`, the case for `backups` |
+| US4-AS6 | `scripts/tests/prod-promotion-gate.test.sh`, the case for `backups`; `test_the_backup_gate` in `.github/scripts/test_prod_guarded.py` |
 | US5-AS1 | `scripts/tests/edge-rule.test.sh`, the three cases named US5-AS1 |
 | US5-AS2 | `scripts/tests/edge-rule.test.sh`, the case named US5-AS2; `cloudflare_sends_the_secret_the_api_expects` in `infra/modules/environment/tests/trusted_edge.tftest.hcl` |
 | US5-AS3 | `scripts/tests/edge-rule.test.sh`, the case named US5-AS3 |

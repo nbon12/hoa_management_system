@@ -4,7 +4,7 @@
 #
 # Env: REPO, GH_TOKEN, RUN_URL, PROD_OPS_AUTOMATED, PROD_SOAK_ENVIRONMENT (default "staging"),
 # PROD_STRIPE_PUBLISHABLE_KEY, and the optional GITHUB_OUTPUT, GITHUB_REF, GITHUB_STEP_SUMMARY.
-# Output: go=true|false and sha. The switch being off is exit 0 with go=false. A refusal is exit 1. Both are on the
+# Output: go=true|false, sha, and reported=true if it said why not on the ops log. The switch being off is exit 0 with go=false. A refusal is exit 1. Both are on the
 # ops log, once per reason.
 set -euo pipefail
 
@@ -20,6 +20,7 @@ output() { echo "$1" | tee -a "${GITHUB_OUTPUT:-/dev/null}"; }
 # stop EXIT KEY TEXT
 stop() {
   output "go=false"
+  output "reported=true"
   printf '%s\n\n[Run](%s)\n' "$3" "$RUN_URL" | "$here/ops-log.sh" promotion "$2"
   exit "$1"
 }
@@ -29,7 +30,11 @@ refuse() {
   stop 1 "$1" "**Production promotion refused.** $2"
 }
 
-if ! "$here/prod-promotion-gate.sh" switch; then
+# Only exit 1 means "off" or "refused". Anything else is a broken gate, and that fails this script.
+rc=0
+"$here/prod-promotion-gate.sh" switch || rc=$?
+[ "$rc" -le 1 ] || exit "$rc"
+if [ "$rc" = 1 ]; then
   stop 0 switch-off "**Production promotion is off.** The repository variable \`PROD_OPS_AUTOMATED\` isn't \`on\`, so nothing was changed. This is said once, not each day."
 fi
 [ "${GITHUB_REF:-refs/heads/main}" = refs/heads/main ] || refuse not-main "It only runs from \`main\`."
@@ -78,7 +83,9 @@ while read -r id; do
   case "${conclusion:-}" in failure | timed_out) if [[ "$ended" > "$applied" ]]; then failures=$((failures + 1)); fi ;; esac
 done < <(jq -r '.workflow_runs[] | select(.conclusion != "success") | .id' "$tmp/applies")
 
-if ! SHA="$sha" STAGING_APPLIED_AT="$applied" STAGING_FAILURES_SINCE="$failures" "$here/prod-promotion-gate.sh" soak; then
+SHA="$sha" STAGING_APPLIED_AT="$applied" STAGING_FAILURES_SINCE="$failures" "$here/prod-promotion-gate.sh" soak || rc=$?
+[ "$rc" -le 1 ] || exit "$rc"
+if [ "$rc" = 1 ]; then
   refuse "soak-${sha:0:12}" "Gate \`soak\`: a deployment to ${soak^}, or a change of its infrastructure, failed after ${sha:0:12} reached it."
 fi
 output "sha=$sha"
