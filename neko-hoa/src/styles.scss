@@ -312,6 +312,7 @@ a.btn { text-decoration: none; }
   display: flex; align-items: flex-start; gap: 8px;
   &.alert--error { background: var(--warn-bg); border: 1.5px solid var(--danger); }
   &.alert--success { background: var(--ok-bg); border: 1.5px solid var(--ok); }
+  &.alert--info { background: var(--lav); border: 1.5px solid var(--line); }
 }
 
 /* ── loading spinner ── */

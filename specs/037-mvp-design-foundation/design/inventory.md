@@ -37,7 +37,7 @@ Where each MVP screen lives and who sees it. The machine-readable version, with 
 
 ### Community settings (side list, for Community Managers and Company Administrators)
 
-Profile · Managers and memberships · **Homes** (M03) · **Dues and late fees** (M04) · Architectural review. The order is in `neko-hoa/src/app/features/community-settings/settings-registry.ts`.
+Profile · Managers and memberships · **Homes** (M03) · **Residents** (M11, moved out of Managers and memberships) · **Dues and late fees** (M04) · Architectural review. The order is in `neko-hoa/src/app/features/community-settings/settings-registry.ts`.
 
 ### Company area (Company Administrators)
 
@@ -78,8 +78,18 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M09 | Notification settings | `/app/account/notifications`, `/app/company/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
 | M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](../../044-board-overview/design/artboards/board-home.html) |
 | M10 | My communities | `/app/board/communities` | [Set up a community](./flows.md#set-up-a-community) | [my-communities](../../044-board-overview/design/artboards/my-communities.html) |
-| M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](./artboards/portfolio.html) |
-| M11 | A community being set up | `…/settings/profile` | [Set up a community](./flows.md#set-up-a-community) | [community-setup](./artboards/community-setup.html) |
+| M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](../../030-company-administration/design/artboards/portfolio.html) |
+| M11 | Add community | `/app/company/communities/new`, `/app/board/communities/new` | [Set up a community](./flows.md#set-up-a-community) | [add-community](../../030-company-administration/design/artboards/add-community.html) |
+| M11 | A community being set up | `…/settings/profile` | [Set up a community](./flows.md#set-up-a-community) | [community-setup](../../030-company-administration/design/artboards/community-setup.html) |
+| M11 | Community settings: Profile | `…/settings/profile` | [Set up a community](./flows.md#set-up-a-community) | [community-profile](../../030-company-administration/design/artboards/community-profile.html) |
+| M11 | Managers and memberships | `…/settings/managers-and-memberships` | [Set up a community](./flows.md#set-up-a-community) | [managers-and-memberships](../../030-company-administration/design/artboards/managers-and-memberships.html) |
+| M11 | Residents | `…/settings/residents` | [Set up a community](./flows.md#set-up-a-community) | [residents](../../030-company-administration/design/artboards/residents.html) |
+| M11 | Architectural review settings | `…/settings/architectural-review` | [Set up a community](./flows.md#set-up-a-community) | [architectural-review](../../030-company-administration/design/artboards/architectural-review.html) |
+| M11 | Company defaults | `/app/company/defaults`, `/app/board/company-defaults` | [Set up a community](./flows.md#set-up-a-community) | [company-defaults](../../030-company-administration/design/artboards/company-defaults.html) |
+| M11 | Company administrators | `/app/company/administrators` | [Set up a community](./flows.md#set-up-a-community) | [company-administrators](../../030-company-administration/design/artboards/company-administrators.html) |
+| M11 | An invitation | `/invite` | [Set up a community](./flows.md#set-up-a-community) | [invitation](../../030-company-administration/design/artboards/invitation.html) |
+| M11 | Company sign-in | `/company/sign-in` | [Set up a community](./flows.md#set-up-a-community) | [company-sign-in](../../030-company-administration/design/artboards/company-sign-in.html) |
+| M11 | Signed in without a home | `/app/no-home`, `/app/not-live` | [Set up a community](./flows.md#set-up-a-community) | [no-home](../../030-company-administration/design/artboards/no-home.html) |
 
 "…" stands for both `/app/board` (the active community) and `/app/company/communities/:communityId`.
 

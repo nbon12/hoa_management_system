@@ -33,7 +33,8 @@ test('US1-AS2: every screen has an address, a role, a flow that exists and an ar
 
 test('US1-AS4: a screen that loads data shows loading, error and no permission', () => {
   // These save something without loading a record first, so they have nothing to wait for.
-  const nothingToLoad = ['Import homes', 'Record a violation', 'Forgot your password', 'Choose a new password', 'Change your password'];
+  const nothingToLoad = ['Import homes', 'Record a violation', 'Forgot your password', 'Choose a new password', 'Change your password',
+    'Add community', 'An invitation', 'Company sign-in', 'Signed in without a home'];
   for (const s of allScreens.filter(x => !nothingToLoad.includes(x.title))) {
     expect(s.states, s.title).toEqual(expect.arrayContaining(['loading', 'error', 'denied']));
   }
