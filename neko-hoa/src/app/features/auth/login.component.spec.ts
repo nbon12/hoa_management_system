@@ -95,6 +95,13 @@ describe('LoginComponent sign-in landing', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  // 043 FR-010: where the link in every email leads
+  it('returns to the notification settings', async () => {
+    setUp(session('Resident', []), '/app/account/notifications');
+    await component.submit();
+    expect(navigateByUrl).toHaveBeenCalledOnceWith('/app/account/notifications');
+  });
+
   for (const elsewhere of ['https://evil.example/connect?', '//evil.example/connect?', '/connectx', '/app/payments/one-time', 'javascript:alert(1)'])
     it(`ignores a return address that isn't the consent page: ${elsewhere}`, async () => {
       setUp(session('Resident', []), elsewhere);

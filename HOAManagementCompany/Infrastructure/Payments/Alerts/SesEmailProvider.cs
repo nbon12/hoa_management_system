@@ -48,6 +48,11 @@ public sealed class SesEmailProvider(
                         // Plain text only: every body is plain text, and an HTML part would let
                         // interpolated values be read as markup (026 research R2).
                         Body = new Body { Text = new Content { Charset = "UTF-8", Data = message.Body } },
+                        Headers = message.UnsubscribeUrl is null ? [] :
+                        [
+                            new MessageHeader { Name = "List-Unsubscribe", Value = $"<{message.UnsubscribeUrl}>" },
+                            new MessageHeader { Name = "List-Unsubscribe-Post", Value = "List-Unsubscribe=One-Click" },
+                        ],
                     },
                 },
             };

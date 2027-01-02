@@ -21,9 +21,13 @@ public sealed record NotificationSettingsDto(string Email, IReadOnlyList<Notific
 
 public sealed record NotificationChoiceDto(string Type, Guid PlaceId, bool On);
 
+/// <summary>What the link in an email is about, in words.</summary>
+public sealed record UnsubscribeDto(string Type, string Label, string Place, bool On);
+
 /// <summary>043: what one person can turn on and off, which follows from the homes and roles they have now.</summary>
 public sealed class NotificationSettingsService(
-    ApplicationDbContext db, PaymentAlertSettings paymentAlerts, TimeProvider clock, ILogger<NotificationSettingsService> logger)
+    ApplicationDbContext db, PaymentAlertSettings paymentAlerts, NotificationPreferences preferences, NotificationLinks links,
+    TimeProvider clock, ILogger<NotificationSettingsService> logger)
 {
     public async Task<NotificationSettingsDto> GetAsync(string userId, CancellationToken ct)
     {
@@ -89,6 +93,44 @@ public sealed class NotificationSettingsService(
         await StoreAsync(userId, type, placeId, on, ip, ct);
         NotificationLog.Changed(logger, userId, type, placeId, before.Value, on, clock.GetUtcNow());
         return new NotificationChoiceDto(type, placeId, on);
+    }
+
+    /// <summary>Names what a link turns off, and changes nothing (FR-011).</summary>
+    public async Task<UnsubscribeDto> CheckLinkAsync(string token, CancellationToken ct) => (await ReadLinkAsync(token, ct)).Words;
+
+    /// <summary>Turns off what the link names. The signature is the permission: whoever has the email may.</summary>
+    public async Task<UnsubscribeDto> TurnOffAsync(string token, string? ip, CancellationToken ct)
+    {
+        var (target, words) = await ReadLinkAsync(token, ct);
+        if (words.On)
+        {
+            await StoreAsync(target.Recipient, target.Type, target.PlaceId, on: false, ip, ct);
+            NotificationLog.Changed(logger, target.Type == NotificationCatalogue.PaymentFailed ? "link" : target.Recipient, target.Type, target.PlaceId, true, false, clock.GetUtcNow());
+        }
+        return words with { On = false };
+    }
+
+    private async Task<(UnsubscribeTarget Target, UnsubscribeDto Words)> ReadLinkAsync(string token, CancellationToken ct)
+    {
+        if (links.Read(token) is { } target && NotificationCatalogue.Find(target.Type) is { } type)
+        {
+            if (type.Id == NotificationCatalogue.PaymentFailed)
+            {
+                var owner = await db.Owners.Where(o => o.PropertyId == target.PlaceId)
+                    .Select(o => new { o.Email, o.Property.Address, o.AlertEmailOptIn }).FirstOrDefaultAsync(ct);
+                if (owner is not null && UnsubscribeTarget.OwnerOf(owner.Email) == target.Recipient)
+                    return (target, new UnsubscribeDto(type.Id, type.Label, owner.Address, owner.AlertEmailOptIn));
+            }
+            else
+            {
+                var place = type.Audience == NotificationAudience.Company
+                    ? await db.ManagementCompanies.Where(c => c.Id == target.PlaceId).Select(c => c.Name).FirstOrDefaultAsync(ct)
+                    : await db.Communities.Where(c => c.Id == target.PlaceId).Select(c => c.CommunityName == "" ? c.LegalName : c.CommunityName).FirstOrDefaultAsync(ct);
+                if (place is not null && await db.Users.AnyAsync(u => u.Id == target.Recipient, ct))
+                    return (target, new UnsubscribeDto(type.Id, type.Label, place, await preferences.WantsAsync(target.Recipient, type.Id, target.PlaceId, ct)));
+            }
+        }
+        throw new DomainException("UNSUBSCRIBE_LINK_INVALID", "This link doesn't work.", StatusCodes.Status404NotFound);
     }
 
     private async Task StoreAsync(string userId, string type, Guid placeId, bool on, string? ip, CancellationToken ct)

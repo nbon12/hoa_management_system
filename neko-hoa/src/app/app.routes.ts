@@ -12,6 +12,7 @@ export const routes: Routes = [
   { path: 'register', loadComponent: () => import('./features/auth/register.component').then(m => m.RegisterComponent) },
   // 042: getting back in. The link's token is in the URL fragment (`#t=…`).
   { path: 'forgot-password', loadComponent: () => import('./features/auth/forgot-password.component').then(m => m.ForgotPasswordComponent) },
+  { path: 'unsubscribe', loadComponent: () => import('./features/auth/unsubscribe.component').then(m => m.UnsubscribeComponent) },   // 043
   { path: 'reset-password', loadComponent: () => import('./features/auth/reset-password.component').then(m => m.ResetPasswordComponent) },
   // 030 FR-022a / R6: public invitation acceptance. The token is in the URL fragment (`#t=…`).
   { path: 'invite', loadComponent: () => import('./features/invitations/invitation-page.component').then(m => m.InvitationPageComponent) },

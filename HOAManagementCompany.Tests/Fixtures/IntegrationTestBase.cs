@@ -221,6 +221,7 @@ public abstract class IntegrationTestBase : IClassFixture<TestDatabaseFixture>, 
 
     /// <summary>An additional client on the same test server (e.g. concurrent requests as different users).</summary>
     protected HttpClient CreateClient() => _factory.CreateClient();
+    protected HttpClient CreateClientWithoutRedirects() => _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
     protected async Task<IDbContextTransaction> BeginIsolatedAsync()
     {

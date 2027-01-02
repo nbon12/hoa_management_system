@@ -22,6 +22,7 @@ public sealed class OutboxDispatcher(
     PaymentMetrics metrics,
     SmsOptOutService optOuts,
     NotificationPreferences preferences,
+    NotificationLinks links,
     ILogger<OutboxDispatcher> logger)
 {
     private const int BatchSize = 100;
@@ -217,6 +218,8 @@ public sealed class OutboxDispatcher(
 
         try
         {
+            // 043 FR-010: not in a notice of a break-in, which has one thing to say.
+            if (channel == "email" && msg.Kind != AccountNotice) payload = links.Decorate(msg, payload);
             return await provider.SendAsync(payload with { SingleAttempt = msg.PostId is not null || msg.Kind == AccountNotice }, ct);
         }
         catch (Exception ex)

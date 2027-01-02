@@ -41,6 +41,14 @@ export interface NotificationSettings {
   alwaysOn: { label: string; reason: string }[];
 }
 
+/** What the link in an email turns off. */
+export interface Unsubscribe {
+  type: string;
+  label: string;
+  place: string;
+  on: boolean;
+}
+
 /** 043: which emails the signed-in person gets. */
 @Injectable({ providedIn: 'root' })
 export class NotificationSettingsService {
@@ -53,6 +61,15 @@ export class NotificationSettingsService {
 
   set(choice: NotificationChoice): Promise<NotificationChoice> {
     return firstValueFrom(this.http.put<NotificationChoice>(this.url, { type: choice.type, placeId: choice.placeId, on: choice.on }));
+  }
+
+  /** Names what the link in an email turns off. Needs no session. */
+  checkLink(token: string): Promise<Unsubscribe> {
+    return firstValueFrom(this.http.post<Unsubscribe>(`${environment.apiBaseUrl}/notifications/unsubscribe/check`, { token }));
+  }
+
+  turnOff(token: string): Promise<Unsubscribe> {
+    return firstValueFrom(this.http.post<Unsubscribe>(`${environment.apiBaseUrl}/notifications/unsubscribe`, { token }));
   }
 
   /** Only what changes here: a STOP reply may have turned texts off since the page was opened (006 US3-AS9). */

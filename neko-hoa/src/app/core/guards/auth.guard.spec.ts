@@ -32,6 +32,13 @@ describe('authGuard', () => {
     expect(typeof result).not.toBe('boolean');
   });
 
+  // 043 FR-010
+  it('keeps the address of the notification settings, which every email links to', () => {
+    expect(String(runGuard(false, '/app/account/notifications'))).toBe('/login?returnUrl=%2Fapp%2Faccount%2Fnotifications');
+    TestBed.resetTestingModule();
+    expect(String(runGuard(false, '/app/account/notifications/../password'))).toBe('/login');
+  });
+
   // 034 US1-S2
   it('keeps the request of an AI app through sign-in, and nothing else', () => {
     expect(String(runGuard(false, '/connect?client_id=c&state=1'))).toBe('/login?returnUrl=%2Fconnect%3Fclient_id%3Dc%26state%3D1');

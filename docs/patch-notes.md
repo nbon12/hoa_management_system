@@ -24,6 +24,22 @@ Spec: [030](../specs/030-company-administration/spec.md), FR-029 and FR-029a. Pa
 
 ---
 
+## 2027-01-02 · Notification settings, part 3: turn emails off from the email (043) · [#512](https://github.com/nbon12/hoa_management_system/pull/512)
+
+Spec: [043](../specs/043-notification-settings/spec.md), user story 4. Finishes [#439](https://github.com/nbon12/hoa_management_system/issues/439).
+
+**Behavior and contract changes**
+
+- Every email from the outbox, except notices about the account, ends with a link to the notification settings. One that people can turn off also has a link that turns that kind off without signing in, and the headers for the mail app's own "Unsubscribe" button.
+- New public page `/unsubscribe#t=…`, and `POST /notifications/unsubscribe`, `…/check` and `…/one-click`.
+
+**Shared pieces to reuse**
+
+- The outbox adds these links when it sends, in `NotificationLinks`. Don't write them into an email's text.
+- End-to-end tests read a working link as `unsubscribeLink` from `GET /e2e/auth-codes`.
+
+---
+
 ## 2027-01-02 · Notification settings, part 2: the page (043) · [#507](https://github.com/nbon12/hoa_management_system/pull/507)
 
 Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 and 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439).

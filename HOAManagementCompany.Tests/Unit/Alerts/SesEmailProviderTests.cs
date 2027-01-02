@@ -79,6 +79,22 @@ public class SesEmailProviderTests
         Assert.Equal(["resident@nekohoa.dev"], Assert.Single(client.Requests).Destination.ToAddresses);
     }
 
+    // 043 FR-012, US4-AS6
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://api.example.com/api/v1/notifications/unsubscribe/one-click?t=abc")]
+    public async Task An_optional_email_carries_the_unsubscribe_headers(string? url)
+    {
+        var client = new FakeSesClient();
+        var (provider, _) = Create(Configured(), client);
+
+        await provider.SendAsync(Message() with { UnsubscribeUrl = url });
+
+        var headers = Assert.Single(client.Requests).Content.Simple.Headers.Select(h => (h.Name, h.Value));
+        (string, string)[] expected = url is null ? [] : [("List-Unsubscribe", $"<{url}>"), ("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")];
+        Assert.Equal(expected, headers);
+    }
+
     [Fact]
     public async Task Guard_off_delivers_with_the_expected_request()
     {
