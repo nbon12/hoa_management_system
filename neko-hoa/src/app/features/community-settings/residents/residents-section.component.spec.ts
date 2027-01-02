@@ -109,7 +109,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
   }
 
   function table(): HTMLElement {
-    return screen.getByRole('table', { name: /^Properties in .+, with residents and invitations$/ });
+    return screen.getByRole('table', { name: 'Homes and their residents' });
   }
 
   function bodyRows(): HTMLElement[] {
@@ -134,7 +134,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       expect(svc.getResidents).toHaveBeenCalledOnceWith('c-sh', { search: undefined, filter: undefined, limit: 25, offset: 0 });
       const rows = bodyRows();
       expect(rows.length).toBe(25);
-      expect(within(table()).getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['Property', 'Residents', 'Invitations']);
+      expect(within(table()).getAllByRole('columnheader').map(h => h.textContent!.trim())).toEqual(['Home', 'Residents', 'Invitations']);
       const r29 = within(rows[0]);
       expect(r29.getByRole('rowheader').textContent).toContain('711 Keystone Park Dr #29');
       expect(rows[0].textContent).toContain('Jane Alvarez, Sam Ortiz');
@@ -144,8 +144,8 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       expect(within(rows[3]).getByText('None')).toBeTruthy();
       expect(within(rows[0]).queryByRole('button', { name: /Remove|Resend|Revoke/ })).toBeNull();
       expect(screen.getByText('Showing 1–25 of 120')).toBeTruthy();
-      expect(screen.getByText(/^Every property in Sakura Heights, its residents and its resident invitations\./)).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Invite a resident to a property in Sakura Heights' })).toBeTruthy();
+      expect(screen.getByText('Who can sign in for each home. Choose a home to invite or remove someone.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Invite a resident' })).toBeTruthy();
     });
 
     it('reads a scheduled invitation as "Scheduled" text, with the Onboarding helper (8.06.m, 8.06.n)', async () => {
@@ -154,8 +154,9 @@ describe('ResidentsSectionComponent (030 T116)', () => {
         page: page([row('r2', '2 Ridgeview Ct', [], { scheduled: 1 }), row('r8', '8 Ridgeview Ct', [], { scheduled: 1, expired: 1 })], { total: 2 }),
       });
       expect(within(bodyRows()[0]).getByText('1 scheduled')).toBeTruthy();
-      expect(bodyRows()[1].textContent!.replace(/\s+/g, ' ')).toContain('1 scheduled · 1 expired');
-      expect(screen.getByText('Keystone Ridge is Onboarding. Resident invitations are saved as Scheduled and emailed when it is marked Active.')).toBeTruthy();
+      expect(within(bodyRows()[1]).getByText('1 scheduled')).toBeTruthy();
+      expect(within(bodyRows()[1]).getByText('1 expired')).toBeTruthy();
+      expect(screen.getByText('Keystone Ridge is being set up. Invitations are saved as Scheduled and sent when it is marked Active.')).toBeTruthy();
     });
 
     it('shows the email a search matched under the name', async () => {
@@ -167,7 +168,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       const r = await setup();
       svc.getResidents.and.resolveTo(page([R29], { total: 1 }));
       const search = screen.getByRole('searchbox', { name: 'Search residents' }) as HTMLInputElement;
-      expect(search.placeholder).toBe('Search by address, resident name or email');
+      expect(search.placeholder).toBe('Address, name or email');
       fireEvent.input(search, { target: { value: 'keystone park dr #29' } });
       await until(() => svc.getResidents.calls.count() === 2);
       await settle(r);
@@ -179,7 +180,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
 
     it('offers the three filters with their counts, one at a time (8.06.d, 8.06.n)', async () => {
       const r = await setup();
-      const group = screen.getByRole('group', { name: 'Filter properties' });
+      const group = screen.getByRole('group', { name: 'Filter residents' });
       expect(within(group).getAllByRole('button').map(b => b.textContent!.replace(/\s+/g, ' ').trim()))
         .toEqual(['All · 120', 'No resident · 7', 'Invitation pending · 2', 'Invitation expired · 1']);
 
@@ -189,31 +190,30 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       expect(svc.getResidents.calls.mostRecent().args).toEqual(['c-sh', { search: undefined, filter: 'invitationPending', limit: 25, offset: 0 }]);
       expect(within(group).getByRole('button', { name: 'Invitation pending · 2' }).getAttribute('aria-pressed')).toBe('true');
       expect(within(group).getByRole('button', { name: 'All · 120' }).getAttribute('aria-pressed')).toBe('false');
-      expect(screen.getByText('Includes scheduled invitations.')).toBeTruthy();
 
       svc.getResidents.and.resolveTo(page([], { total: 0 }));
       fireEvent.click(within(group).getByRole('button', { name: 'No resident · 7' }));
       await settle(r);
       expect(svc.getResidents.calls.mostRecent().args[1]).toEqual({ search: undefined, filter: 'noResident', limit: 25, offset: 0 });
-      expect(screen.getByText('Every property has a resident.')).toBeTruthy();
+      expect(screen.getByText('No residents match your search and filters.')).toBeTruthy();
 
       fireEvent.click(within(group).getByRole('button', { name: 'Invitation expired · 1' }));
       await settle(r);
-      expect(screen.getByText('No properties have an expired invitation.')).toBeTruthy();
+      expect(svc.getResidents.calls.mostRecent().args[1]).toEqual({ search: undefined, filter: 'invitationExpired', limit: 25, offset: 0 });
     });
 
-    it('says when nothing matches, and "Clear search" restores the list (8.06.e)', async () => {
+    it('says when nothing matches, and "Clear search and filters" restores the list (8.06.e)', async () => {
       const r = await setup();
       svc.getResidents.and.resolveTo(page([], { total: 0 }));
       const search = screen.getByRole('searchbox', { name: 'Search residents' }) as HTMLInputElement;
       fireEvent.input(search, { target: { value: 'jane alvarex' } });
       await until(() => svc.getResidents.calls.count() === 2);
       await settle(r);
-      expect(screen.getByText('No properties match “jane alvarex”.')).toBeTruthy();
+      expect(screen.getByText('No residents match your search and filters.')).toBeTruthy();
       expect(screen.queryByRole('table')).toBeNull();
 
       svc.getResidents.and.resolveTo(page(BASELINE));
-      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
       await settle(r);
       expect(search.value).toBe('');
       expect(bodyRows().length).toBe(25);
@@ -231,18 +231,17 @@ describe('ResidentsSectionComponent (030 T116)', () => {
     it('shows the empty state and no invite action when properties are not loaded (US8-S14, 8.06.u)', async () => {
       await setup({ settings: settings({ communityName: 'Keystone Park', status: 'Onboarding' }), page: page([], { total: 0, propertiesLoaded: false }) });
       expect(screen.getByText('Keystone Park has no homes yet.')).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Homes' })).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Homes' }).getAttribute('href')).toBe('/app/board/settings/homes');
+      expect(screen.getByRole('link', { name: 'Add homes' }).getAttribute('href')).toBe('/app/board/settings/homes');
       expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
       expect(screen.queryByRole('searchbox')).toBeNull();
-      expect(screen.queryByRole('group', { name: 'Filter properties' })).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Filter residents' })).toBeNull();
       expect(screen.queryByRole('table')).toBeNull();
     });
 
     it('links the empty state to the community\'s Homes section in the company area (US8-S14)', async () => {
       await setup({ mode: 'company', settings: settings({ communityName: 'Keystone Park', status: 'Onboarding' }), page: page([], { total: 0, propertiesLoaded: false }) });
       expect(screen.getByText('Keystone Park has no homes yet.')).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Homes' }).getAttribute('href')).toBe('/app/company/communities/c-sh/settings/homes');
+      expect(screen.getByRole('link', { name: 'Add homes' }).getAttribute('href')).toBe('/app/company/communities/c-sh/settings/homes');
       expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
     });
 
@@ -519,7 +518,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
 
     it('from the header: the property is chosen from this community\'s properties (8.06.h)', async () => {
       const r = await setup({ mode: 'company' });
-      fireEvent.click(screen.getByRole('button', { name: 'Invite a resident to a property in Sakura Heights' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Invite a resident' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: 'Invite a resident' });
       const field = await send(r, dlg, 'kim@example.com');
@@ -683,7 +682,7 @@ describe('ResidentsSectionComponent (030 T116)', () => {
       });
       expect(screen.queryByRole('button', { name: /Invite/ })).toBeNull();
       expect(screen.getByRole('searchbox', { name: 'Search residents' })).toBeTruthy();
-      expect(screen.getByRole('group', { name: 'Filter properties' })).toBeTruthy();
+      expect(screen.getByRole('group', { name: 'Filter residents' })).toBeTruthy();
       const drawer = await openDrawer(r);
       expect(within(drawer).queryByRole('button', { name: /^(Remove|Resend|Revoke|Invite)/ })).toBeNull();
       expect(drawer.textContent).toContain('Revoked — community archived');

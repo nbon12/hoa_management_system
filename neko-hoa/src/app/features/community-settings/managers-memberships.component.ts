@@ -16,6 +16,7 @@ import {
   invitationStatusDetail, invitationStatusLabel, invitationTime, isOpenInvitation,
 } from '../../shared/invitation-display';
 import { RATE_LIMITED_MESSAGE, refusalCodeOf, refusalMessage, roleLabel } from '../../shared/refusal-messages';
+import { ListCellDirective, ListColumn, ListTableComponent } from '../../shared/patterns/list-table.component';
 import { CommunitySettingsContext } from './community-settings-context';
 import { AppointDialogComponent, AppointDone, AppointKind } from './appoint-dialog.component';
 import { ChangeDone, ChangeRequest, MembershipChangeDialogComponent } from './membership-change-dialog.component';
@@ -24,179 +25,86 @@ type Area = 'managers' | 'board-members-and-accountants' | 'invitations';
 
 /**
  * 030 US2, US5 / FR-018–FR-022b / brief 05: Community settings › Managers and memberships.
- * Managers, Board members and accountants, role Invitations, and (US8) Residents, stacked, with jump
- * links. Appointments, ends, downgrades, end dates, replacement, resend and revoke all go through
+ * Managers, Board members and accountants, and role Invitations. Appointments, ends, downgrades, end dates, replacement, resend and revoke all go through
  * the server, which decides; `can.*` and each row's `can*` only hide or explain controls. In an
  * Archived community only "End membership" remains (FR-012).
  */
 @Component({
   selector: 'app-managers-memberships-section',
   standalone: true,
-  imports: [NgTemplateOutlet, ActionsMenuComponent, DisabledReasonDirective, AppointDialogComponent, MembershipChangeDialogComponent],
+  imports: [NgTemplateOutlet, ActionsMenuComponent, DisabledReasonDirective, ListTableComponent, ListCellDirective, AppointDialogComponent, MembershipChangeDialogComponent],
   template: `
     <section class="mm" aria-labelledby="mm-title">
       <h2 class="section-title mm__title" id="mm-title" tabindex="-1" data-section-heading>Managers and memberships</h2>
-      <p class="muted">Who runs {{ name() }}, who holds a role, and the invitations waiting for an answer. Residents are at the end of this section.</p>
-      <nav class="mm__jump" aria-label="Jump to">
-        <a class="link" href="#mm-managers" (click)="jump($event, 'managers')">Managers</a> ·
-        <a class="link" href="#mm-board" (click)="jump($event, 'board-members-and-accountants')">Board members and accountants</a> ·
-        <a class="link" href="#mm-invitations" (click)="jump($event, 'invitations')">Invitations</a> ·
-        <a class="link" href="#mm-residents" (click)="jump($event, 'residents')">Residents</a>
-      </nav>
+      <p class="muted" id="mm-rule">{{ ruleHelp() }}</p>
 
-      <!-- Managers -->
-      <div class="card mm__card">
-        <div class="mm__head">
-          <h3 class="section-title" id="mm-managers" tabindex="-1" data-setting-id="managers">Managers</h3>
-          @if (canAppoint('manager')) {
-            <button type="button" class="btn" [attr.aria-label]="'Appoint a Community Manager for ' + name()" (click)="appoint.set('manager')">Appoint a manager</button>
-          }
-        </div>
-        <p class="field-help" id="mm-rule">{{ ruleHelp() }}</p>
-        @if (membershipsError()) {
-          <div class="mm__state" role="alert"><p>Couldn't load managers.</p><button type="button" class="btn" (click)="loadMemberships()">Try again</button></div>
-        } @else if (memberships()) {
-          @if (managers().active.length === 0 && managers().ended.length === 0) {
-            <div class="mm__state">
-              <p>{{ name() }} has no Community Manager yet.</p>
-              <p class="muted">{{ name() }} can't be marked Active until it has a Community Manager with no end date.</p>
-              @for (inv of pendingManagerInvitations(); track inv.id) {
-                <p class="muted">Invitation pending: {{ inv.email }}. It doesn't count until it's accepted.</p>
-              }
-            </div>
-          } @else {
-            <table class="data-table" aria-describedby="mm-rule">
-              <caption class="sr-only">Community Managers of {{ name() }}</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col">Term</th><th scope="col">Actions</th></tr></thead>
-              <tbody>
-                @for (m of managers().active; track m.id) {
-                  <tr>
-                    <th scope="row" class="mm__name">{{ displayName(m) }}</th>
-                    <td>
-                      @if (m.openEnded) { <span class="pill">Open-ended</span><br /><span class="muted">No end date</span> }
-                      @else { {{ endsLine(m) }}<br /><span class="muted">Doesn't count toward the rule above</span> }
-                    </td>
-                    <td><ng-container *ngTemplateOutlet="rowActions; context: { $implicit: m }" /></td>
-                  </tr>
-                }
-                @if (managers().ended.length) {
-                  <tr><th colspan="3" scope="rowgroup" class="mm__ended" aria-label="Ended Community Manager memberships">Ended</th></tr>
-                  @for (m of managers().ended; track m.id) {
-                    <tr><th scope="row" class="mm__name">{{ displayName(m) }}</th><td>{{ endedLine(m) }}</td><td><ng-container *ngTemplateOutlet="noActions" /></td></tr>
-                  }
-                }
-              </tbody>
-            </table>
-          }
-        }
+      <div tabindex="-1" role="group" aria-label="Managers" data-setting-id="managers">
+        <app-list-table heading="Managers" noun="managers" [columns]="managerColumns" [rows]="managerRows()" [rowKey]="rowKey" [state]="membershipsState()"
+                        [emptyHeading]="name() + ' has no Community Manager yet.'" [emptyDetail]="noManagerDetail()" (retry)="loadMemberships()">
+          @if (canAppoint('manager') && managerRows().length) { <button type="button" list-actions class="btn" (click)="appoint.set('manager')">Appoint a manager</button> }
+          <ng-template appListCell="name" let-m>{{ displayName(m) }}</ng-template>
+          <ng-template appListCell="term" let-m>
+            @if (!m.effective) { <span class="pill">Ended</span> {{ endedOn(m) }} }
+            @else if (m.openEnded) { No end date }
+            @else { {{ endsLine(m) }} }
+          </ng-template>
+          <ng-template appListCell="actions" let-m><ng-container *ngTemplateOutlet="rowActions; context: { $implicit: m }" /></ng-template>
+          @if (canAppoint('manager')) { <button type="button" list-empty class="btn btn--primary" (click)="appoint.set('manager')">Appoint a manager</button> }
+        </app-list-table>
       </div>
 
-      <!-- Board members and accountants -->
-      <div class="card mm__card">
-        <div class="mm__head">
-          <h3 class="section-title" id="mm-board" tabindex="-1" data-setting-id="board-members-and-accountants">Board members and accountants</h3>
-          @if (canAppoint('board')) {
-            <button type="button" class="btn" [attr.aria-label]="'Appoint a board member or accountant for ' + name()" (click)="appoint.set('board')">Appoint a board member or accountant</button>
-          }
-        </div>
-        @if (membershipsError()) {
-          <div class="mm__state" role="alert"><p>Couldn't load board members and accountants.</p><button type="button" class="btn" (click)="loadMemberships()">Try again</button></div>
-        } @else if (memberships()) {
-          @if (board().active.length === 0 && board().ended.length === 0) {
-            <p class="mm__state">No board members or accountants yet.</p>
-          } @else {
-            <table class="data-table">
-              <caption class="sr-only">Board members and accountants of {{ name() }}</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Term</th><th scope="col">Actions</th></tr></thead>
-              <tbody>
-                @for (m of board().active; track m.id) {
-                  <tr>
-                    <th scope="row" class="mm__name">{{ displayName(m) }}</th>
-                    <td>{{ roleName(m.role) }}</td>
-                    <td>{{ m.endDate ? endsLine(m) : 'No end date' }}</td>
-                    <td><ng-container *ngTemplateOutlet="rowActions; context: { $implicit: m }" /></td>
-                  </tr>
-                }
-                @if (board().ended.length) {
-                  <tr><th colspan="4" scope="rowgroup" class="mm__ended" aria-label="Ended board and accountant memberships">Ended</th></tr>
-                  @for (m of board().ended; track m.id) {
-                    <tr><th scope="row" class="mm__name">{{ displayName(m) }}</th><td>{{ roleName(m.role) }}</td><td>{{ endedLine(m) }}</td><td><ng-container *ngTemplateOutlet="noActions" /></td></tr>
-                  }
-                }
-              </tbody>
-            </table>
-          }
-        }
+      <div tabindex="-1" role="group" aria-label="Board members and accountants" data-setting-id="board-members-and-accountants">
+        <app-list-table heading="Board members and accountants" noun="board members and accountants" [columns]="boardColumns" [rows]="boardRows()" [rowKey]="rowKey"
+                        [state]="membershipsState()" emptyHeading="No board members or accountants yet." (retry)="loadMemberships()">
+          @if (canAppoint('board')) { <button type="button" list-actions class="btn" (click)="appoint.set('board')">Appoint a board member or accountant</button> }
+          <ng-template appListCell="name" let-m>{{ displayName(m) }}</ng-template>
+          <ng-template appListCell="role" let-m>{{ roleName(m.role) }}</ng-template>
+          <ng-template appListCell="term" let-m>
+            @if (!m.effective) { <span class="pill">Ended</span> {{ endedOn(m) }} } @else { {{ endsLine(m) }} }
+          </ng-template>
+          <ng-template appListCell="actions" let-m><ng-container *ngTemplateOutlet="rowActions; context: { $implicit: m }" /></ng-template>
+        </app-list-table>
       </div>
 
-      <!-- Invitations -->
-      <div class="card mm__card">
-        <h3 class="section-title" id="mm-invitations" tabindex="-1" data-setting-id="invitations">Invitations</h3>
-        <p class="field-help">Invitations to be a Community Manager, Board Member or Accountant. Each link works for 72 hours. Times are in {{ possessiveName() }} time zone. Resident invitations are under Residents.</p>
-        @if (invitationsError()) {
-          <div class="mm__state" role="alert"><p>Couldn't load invitations.</p><button type="button" class="btn" (click)="loadInvitations()">Try again</button></div>
-        } @else if (invitations()) {
-          @if (invitationRows().length === 0) {
-            <p class="mm__state">No invitations.</p>
-          } @else {
-            <div class="mm__scroll">
-              <table class="data-table">
-                <caption class="sr-only">Role invitations for {{ name() }}</caption>
-                <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Sent by</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-                <tbody>
-                  @for (inv of invitationRows(); track inv.id) {
-                    <tr>
-                      <th scope="row" class="mm__name">{{ inv.email }}</th>
-                      <td>{{ roleName(inv.role) }}@if (inv.termEndDate) {<br /><span class="muted">Term ends {{ plainDate(inv.termEndDate) }}</span>}</td>
-                      <td>{{ inv.sentBy || '—' }}</td>
-                      <td>{{ time(inv.sentAt) }}</td>
-                      <td>{{ inv.expiresAt ? time(inv.expiresAt) : '—' }}</td>
-                      <td><span class="pill">{{ statusLabel(inv) }}</span>@if (statusDetail(inv); as d) {<br /><span class="muted">{{ d }}</span>}</td>
-                      <td>
-                        @if (!readOnly() && isOpen(inv) && (inv.canResend || inv.canRevoke)) {
-                          <div class="mm__inv-actions">
-                            @if (inv.canResend || inv.resendBlockedReason) {
-                              <button type="button" class="btn" [attr.aria-label]="'Resend invitation to ' + inv.email"
-                                      [appDisabledReason]="resendReason(inv)" (click)="resend(inv)">Resend</button>
-                            }
-                            @if (inv.canRevoke) {
-                              <button type="button" class="btn btn--ghost" [attr.aria-label]="'Revoke invitation to ' + inv.email"
-                                      (click)="change.set({ kind: 'revoke', invitation: inv })">Revoke</button>
-                            }
-                          </div>
-                          @if (rateLimitedFor() === inv.id) { <p class="field-error" role="alert">{{ rateLimitedMessage }}</p> }
-                        } @else {
-                          <ng-container *ngTemplateOutlet="noActions" />
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-        }
-      </div>
-
-      <!-- Residents (brief 06; US8) -->
-      <div class="card mm__card">
-        <h3 class="section-title" id="mm-residents" tabindex="-1" data-setting-id="residents">Residents</h3>
-        <ng-content select="[residents]" />
+      <div tabindex="-1" role="group" aria-label="Invitations" data-setting-id="invitations">
+        <app-list-table heading="Invitations" noun="invitations" [columns]="invitationColumns" [rows]="invitationRows()" [rowKey]="rowKey" [state]="invitationsState()"
+                        emptyHeading="No invitations." (retry)="loadInvitations()">
+          <ng-template appListCell="email" let-inv>{{ inv.email }}</ng-template>
+          <ng-template appListCell="role" let-inv>{{ roleName(inv.role) }}@if (inv.termEndDate) {<br /><span class="muted">Term ends {{ plainDate(inv.termEndDate) }}</span>}</ng-template>
+          <ng-template appListCell="sent" let-inv>{{ time(inv.sentAt) }}<br /><span class="muted">by {{ inv.sentBy || 'someone' }}</span></ng-template>
+          <ng-template appListCell="status" let-inv>
+            <span class="pill">{{ statusLabel(inv) }}</span>
+            @if (statusDetail(inv); as d) { <br /><span class="muted">{{ d }}</span> }
+            @if (isOpen(inv) && inv.expiresAt) { <br /><span class="muted">{{ expiryLine(inv) }}</span> }
+          </ng-template>
+          <ng-template appListCell="actions" let-inv>
+            @if (!readOnly() && isOpen(inv) && (inv.canResend || inv.canRevoke)) {
+              <div class="mm__inv-actions">
+                @if (inv.canResend || inv.resendBlockedReason) {
+                  <button type="button" class="btn" [attr.aria-label]="'Resend invitation to ' + inv.email" [appDisabledReason]="resendReason(inv)" (click)="resend(inv)">Resend</button>
+                }
+                @if (inv.canRevoke) {
+                  <button type="button" class="btn" [attr.aria-label]="'Revoke invitation to ' + inv.email" (click)="change.set({ kind: 'revoke', invitation: inv })">Revoke</button>
+                }
+              </div>
+              @if (rateLimitedFor() === inv.id) { <p class="field-error" role="alert">{{ rateLimitedMessage }}</p> }
+            } @else { <span class="muted">No actions</span> }
+          </ng-template>
+        </app-list-table>
       </div>
     </section>
 
-    <ng-template #noActions><span aria-hidden="true">—</span><span class="sr-only">No actions</span></ng-template>
-
     <ng-template #rowActions let-m>
-      @if (readOnly()) {
+      @if (!m.effective) { <span class="muted">No actions</span> }
+      @else if (readOnly()) {
         @if (ctx.settings()?.can?.endMembershipsWhileArchived) {
           <button type="button" class="btn" [attr.aria-label]="endLabel(m)"
                   (click)="change.set({ kind: 'end', membership: m })">End membership</button>
-        } @else { <ng-container *ngTemplateOutlet="noActions" /> }
+        } @else { <span class="muted">No actions</span> }
       } @else if (actionsFor(m).length) {
         <app-actions-menu [actions]="actionsFor(m)" [accessibleName]="'Actions for ' + m.userDisplayName" (chosen)="onAction(m, $event)" />
       } @else {
-        <ng-container *ngTemplateOutlet="noActions" />
+        <span class="muted">No actions</span>
       }
     </ng-template>
 
@@ -214,17 +122,9 @@ type Area = 'managers' | 'board-members-and-accountants' | 'invitations';
   `,
   styles: [`
     .mm { display: flex; flex-direction: column; gap: 12px; }
-    .mm__jump { font-size: 12px; }
-    .mm__card { padding: 0; overflow: hidden; }
-    .mm__card > .section-title, .mm__card > .field-help, .mm__head, .mm__state { padding: 0 14px; }
-    .mm__card > .section-title, .mm__head { padding-top: 12px; }
-    .mm__card > .field-help { margin-bottom: 8px; }
-    .mm__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-    .mm__state { padding-bottom: 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-    .mm__name { text-align: left; font-weight: 600; background: transparent; text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--ink); }
-    .mm__ended { text-align: left; background: var(--lav); }
-    .mm__scroll { overflow-x: auto; position: relative; }
-    .mm__inv-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mm__title { margin: 0; }
+    .mm [data-setting-id]:focus { outline: none; }
+    .mm__inv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   `],
 })
 export class ManagersMembershipsSectionComponent implements OnInit {
@@ -255,8 +155,22 @@ export class ManagersMembershipsSectionComponent implements OnInit {
 
   readonly managers = computed(() => this.split(m => m.role === 'CommunityManager', managerOrder));
   readonly board = computed(() => this.split(m => m.role === 'BoardMember' || m.role === 'Accountant', boardOrder));
+  readonly managerRows = computed(() => [...this.managers().active, ...this.managers().ended]);
+  readonly boardRows = computed(() => [...this.board().active, ...this.board().ended]);
+  readonly membershipsState = computed(() => this.membershipsError() ? 'error' : this.memberships() ? 'ready' : 'loading');
+  readonly invitationsState = computed(() => this.invitationsError() ? 'error' : this.invitations() ? 'ready' : 'loading');
+  readonly rowKey = (row: { id: string }) => row.id;
+  readonly managerColumns: ListColumn[] = [{ key: 'name', label: 'Name' }, { key: 'term', label: 'Term' }, { key: 'actions', label: 'Actions' }];
+  readonly boardColumns: ListColumn[] = [{ key: 'name', label: 'Name' }, { key: 'role', label: 'Role' }, { key: 'term', label: 'Term' }, { key: 'actions', label: 'Actions' }];
+  readonly invitationColumns: ListColumn[] = [
+    { key: 'email', label: 'Email' }, { key: 'role', label: 'Role' }, { key: 'sent', label: 'Sent' }, { key: 'status', label: 'Status' }, { key: 'actions', label: 'Actions' },
+  ];
   readonly invitationRows = computed(() => this.invitations() ?? []);
   readonly hasOpenEndedManager = computed(() => this.managers().active.some(m => m.openEnded));
+  readonly noManagerDetail = computed(() => [
+    `It can't be marked Active until it has a Community Manager with no end date.`,
+    ...this.pendingManagerInvitations().map(i => `Invitation pending: ${i.email}. It doesn't count until it's accepted.`),
+  ].join(' '));
   readonly pendingManagerInvitations = computed(() =>
     (this.invitations() ?? []).filter(i => i.role === 'CommunityManager' && (i.effectiveState === 'Pending' || i.effectiveState === 'Scheduled')));
 
@@ -295,7 +209,7 @@ export class ManagersMembershipsSectionComponent implements OnInit {
   }
 
   endLabel(m: SettingsMembership): string {
-    return `End ${m.userDisplayName}'s ${roleLabel(m.role)} membership`;
+    return `End membership, ${m.userDisplayName}, ${roleLabel(m.role)}`;
   }
 
   canAppoint(kind: AppointKind): boolean {
@@ -316,8 +230,13 @@ export class ManagersMembershipsSectionComponent implements OnInit {
     return m.endDate ? `Ends ${formatPlainDate(m.endDate)}` : 'No end date';
   }
 
-  endedLine(m: SettingsMembership): string {
-    return m.endDate ? `Ended ${formatPlainDate(m.endDate)}` : 'Ended';
+  endedOn(m: SettingsMembership): string {
+    return m.endDate ? formatPlainDate(m.endDate) : '';
+  }
+
+  /** In the community's time zone. */
+  expiryLine(inv: CommunityInvitation): string {
+    return `${inv.effectiveState === 'Expired' ? 'on' : 'until'} ${this.time(inv.expiresAt)}`;
   }
 
   plainDate(iso: string): string {
@@ -338,7 +257,7 @@ export class ManagersMembershipsSectionComponent implements OnInit {
   }
 
   statusDetail(inv: CommunityInvitation): string | null {
-    // The Expires column already gives the time; the status line only says why a row was revoked.
+    // The expiry has its own line; this one only says why a row was revoked.
     return invitationStatusLabel(inv).startsWith('Revoked') || inv.effectiveState === 'Scheduled'
       ? invitationStatusDetail(inv, this.timeZoneId(), this.name()) : null;
   }
@@ -423,16 +342,11 @@ export class ManagersMembershipsSectionComponent implements OnInit {
     await this.refreshAll();
   }
 
-  jump(event: Event, area: Area | 'residents'): void {
-    event.preventDefault();
-    this.focusArea(area);
-  }
-
   areaHeading(area: Area): HTMLElement | null {
     return this.host.nativeElement.querySelector<HTMLElement>(`[data-setting-id="${area}"]`);
   }
 
-  private focusArea(area: Area | 'residents'): void {
+  private focusArea(area: Area): void {
     setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-setting-id="${area}"]`)?.focus());
   }
 

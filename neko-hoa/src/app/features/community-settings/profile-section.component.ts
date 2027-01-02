@@ -12,6 +12,8 @@ import {
 } from '../../shared/refusal-messages';
 import { CommunitySettingsContext } from './community-settings-context';
 import { ChangeParentDialogComponent } from './change-parent-dialog.component';
+import { SetupListComponent } from './setup-list.component';
+import { StatePanelComponent } from '../../shared/patterns/state-panel.component';
 import { todayIso } from './appoint-dialog.component';
 
 interface FieldDef {
@@ -26,15 +28,15 @@ interface FieldDef {
 }
 
 const FIELDS: readonly FieldDef[] = [
-  { id: 'legalName', settingId: 'legal-name', label: 'Legal name', required: true, kind: 'text', helper: 'Up to 200 characters.', max: 200 },
+  { id: 'legalName', settingId: 'legal-name', label: 'Legal name', required: true, kind: 'text', helper: null, max: 200 },
   {
     id: 'communityName', settingId: 'community-name', label: 'Community name', required: true, kind: 'text', max: 80,
-    helper: "2 to 80 characters. It must differ from every other community's name, including archived ones. Capital letters and spaces at the start or end don't make a name different.",
+    helper: 'No other community of your company can have this name.',
   },
   { id: 'county', settingId: 'county', label: 'County', required: true, kind: 'text', helper: null, max: null },
-  { id: 'formationDate', settingId: 'formation-date', label: 'Formation date', required: true, kind: 'date', helper: "MM/DD/YYYY. Can't be in the future.", max: null },
-  { id: 'managementStartDate', settingId: 'management-start-date', label: 'Management start date', required: true, kind: 'date', helper: 'MM/DD/YYYY.', max: null },
-  { id: 'description', settingId: 'description', label: 'Description', required: false, kind: 'textarea', helper: 'Up to 2,000 characters.', max: 2000 },
+  { id: 'formationDate', settingId: 'formation-date', label: 'Formation date', required: true, kind: 'date', helper: null, max: null },
+  { id: 'managementStartDate', settingId: 'management-start-date', label: 'Management start date', required: true, kind: 'date', helper: null, max: null },
+  { id: 'description', settingId: 'description', label: 'Description', required: false, kind: 'textarea', helper: null, max: 2000 },
 ];
 
 const STATUS_SENTENCES: Record<CommunityStatus, string> = {
@@ -77,39 +79,35 @@ function invalid(field: ProfileField, message: string): Promise<never> {
 @Component({
   selector: 'app-profile-section',
   standalone: true,
-  imports: [AutosaveFieldDirective, ChangeParentDialogComponent],
+  imports: [AutosaveFieldDirective, ChangeParentDialogComponent, SetupListComponent, StatePanelComponent],
   template: `
     <h2 class="section-title pf__title" tabindex="-1" data-section-heading>Profile</h2>
 
-    @if (banner()) { <div class="card card--lav" role="alert">{{ banner() }}</div> }
+    <app-setup-list />
+    @if (banner()) { <div class="alert alert--error" role="alert">{{ banner() }}</div> }
 
     @switch (state()) {
       @case ('loading') {
-        <p class="sr-only" role="status">Loading the profile…</p>
-        <div class="ph pf__ph" aria-hidden="true">Profile</div>
+        <div class="card"><app-state-panel kind="loading" noun="the profile" /></div>
       }
       @case ('error') {
-        <div class="card pf__error" role="alert">
-          <p>Couldn't load the profile.</p>
-          <button type="button" class="btn" (click)="retry()">Try again</button>
-        </div>
+        <div class="card"><app-state-panel kind="error" noun="the profile" (retry)="retry()" /></div>
       }
       @default {
         @if (profile(); as p) {
-          @if (missingNotice()) { <div class="card card--lav">{{ missingNotice() }}</div> }
+          @if (missingNotice()) { <div class="alert alert--info">{{ missingNotice() }}</div> }
 
           <section class="card pf__card" aria-labelledby="pf-details-title">
             <h3 class="section-title" id="pf-details-title">Details</h3>
             @if (editable()) {
+              <p class="muted">Changes save when you leave a field.</p>
               <div class="pf__fields">
                 @for (f of fields; track f.id) {
                   <div class="pf__field" [class.pf__field--wide]="f.kind === 'textarea'">
                     <div class="pf__label-row">
-                      <label class="field-label" #lbl [for]="'pf-' + f.id">{{ f.label }} {{ f.required ? '(required)' : '(optional)' }}</label>
+                      <label class="form-field__label pf__label" #lbl [for]="'pf-' + f.id">{{ f.label }}@if (!f.required) {&ngsp;<span class="form-field__optional">(optional)</span>}</label>
                       @if (isMissing(f.id)) { <span class="pill pill--warn pf__missing">Missing — required</span> }
                     </div>
-                    @if (f.helper) { <p class="field-help" [id]="'pf-' + f.id + '-help'">{{ f.helper }}</p> }
-                    @if (isMissing(f.id)) { <p class="field-help" [id]="'pf-' + f.id + '-missing'">{{ missingHelp }}</p> }
                     @if (f.kind === 'textarea') {
                       <textarea class="field" rows="4" [id]="'pf-' + f.id" [attr.data-setting-id]="f.settingId"
                                 [attr.aria-describedby]="describedBy(f)" [value]="valueOf(f.id)"
@@ -126,6 +124,8 @@ function invalid(field: ProfileField, message: string): Promise<never> {
                              [autosaveStatusHost]="lbl" [autosaveErrorMessage]="errorMessage"
                              (autosaveSaved)="onSaved(f.id, $event)" (autosaveFailed)="onFailed($event)" />
                     }
+                    @if (f.helper) { <p class="field-help" [id]="'pf-' + f.id + '-help'">{{ f.helper }}</p> }
+                    @if (isMissing(f.id)) { <p class="field-help" [id]="'pf-' + f.id + '-missing'">{{ missingHelp }}</p> }
                   </div>
                 }
               </div>
@@ -154,7 +154,7 @@ function invalid(field: ProfileField, message: string): Promise<never> {
         <dl class="pf__dl">
           <div class="pf__pair pf__field--wide">
             <dt>Status</dt>
-            <dd tabindex="-1" data-setting-id="status"><span class="pill">{{ s.status }}</span> <span>{{ statusSentence() }}</span></dd>
+            <dd tabindex="-1" data-setting-id="status"><span class="pill" [class.pill--ok]="s.status === 'Active'">{{ s.status }}</span>&ngsp;<span>{{ statusSentence() }}</span></dd>
           </div>
           <div class="pf__pair pf__field--wide">
             <dt>Parent association</dt>
@@ -201,16 +201,15 @@ function invalid(field: ProfileField, message: string): Promise<never> {
   styles: [`
     :host { display: flex; flex-direction: column; gap: 12px; }
     .pf__title { margin: 0; }
-    .pf__ph { height: 220px; }
-    .pf__error { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
     .pf__card { display: flex; flex-direction: column; gap: 10px; }
     .pf__fields, .pf__dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
     .pf__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .pf__field--wide { grid-column: 1 / -1; }
     .pf__label-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pf__label { margin: 0; }
     .pf__missing { font-size: 10.5px; }
     .pf__pair dt { font-size: 11px; color: var(--ink-soft); font-weight: 600; }
-    .pf__pair dd { margin: 2px 0 0; font-size: 13px; color: var(--ink); white-space: pre-line; }
+    .pf__pair dd { margin: 2px 0 0; font-size: 13px; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
     .pf__parent { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .pf__subs { list-style: none; display: flex; flex-direction: column; gap: 4px; }
     @media (max-width: 767.98px) { .pf__fields, .pf__dl { grid-template-columns: minmax(0, 1fr); } }

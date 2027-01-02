@@ -32,6 +32,11 @@ export class CommunitySettingsContext {
   private reloader: (() => Promise<void>) | null = null;
   private seq = 0;
 
+  /** Router commands for a section of this page. */
+  sectionPath(section: string): string[] {
+    return this.mode() === 'company' ? ['/app/company/communities', this.communityId() ?? '', 'settings', section] : ['/app/board/settings', section];
+  }
+
   /** Set by the page. */
   setReloader(fn: () => Promise<void>): void {
     this.reloader = fn;

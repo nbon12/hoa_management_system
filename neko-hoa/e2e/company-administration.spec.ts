@@ -158,11 +158,11 @@ test.describe('Company administration journeys @company', () => {
     const communityId = page.url().split('/communities/')[1].split('/')[0];
 
     // With no manager yet, Mark Active is disabled with its reason (US3-S4).
-    await expect(page.getByRole('button', { name: `Mark ${name} Active` })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name: 'Mark Active', exact: true })).toHaveAttribute('aria-disabled', 'true');
 
     // Invite the manager by email (brief 05).
     await page.goto(settingsUrl(communityId, 'managers-and-memberships'));
-    await page.getByRole('button', { name: `Appoint a Community Manager for ${name}` }).click();
+    await page.getByRole('button', { name: 'Appoint a manager' }).click();
     const appoint = page.getByRole('dialog', { name: 'Appoint a Community Manager' });
     await appoint.getByRole('radio', { name: 'Invite someone by email' }).check();
     await appoint.getByLabel('Email address (required)').fill(managerEmail);
@@ -176,7 +176,7 @@ test.describe('Company administration journeys @company', () => {
 
     // Back as the Company Administrator: Mark Active now works (US3-S3).
     await page.goto(settingsUrl(communityId));
-    const mark = page.getByRole('button', { name: `Mark ${name} Active` });
+    const mark = page.getByRole('button', { name: 'Mark Active', exact: true });
     await expect(mark).not.toHaveAttribute('aria-disabled', 'true');
     await mark.click();
     const dialog = page.getByRole('dialog', { name: `Mark ${name} Active?` });
@@ -201,9 +201,9 @@ test.describe('Company administration journeys @company', () => {
 
     // The Company Administrator invites from the property's drawer (brief 06).
     await signInAsCompanyAdmin(page);
-    await page.goto(settingsUrl(community.id, 'managers-and-memberships'));
+    await page.goto(settingsUrl(community.id, 'residents'));
     await page.getByRole('searchbox', { name: 'Search residents' }).fill(address);
-    const table = page.getByRole('table', { name: /^Properties in / });
+    const table = page.getByRole('table', { name: 'Homes and their residents' });
     await table.getByRole('button', { name: address, exact: true }).click();
     const drawer = page.getByRole('dialog', { name: address });
     await drawer.getByRole('button', { name: `Invite a resident to ${address}` }).click();
@@ -286,7 +286,7 @@ test.describe('Company administration accessibility @company', () => {
     await page.goto(settingsUrl(communityId));
 
     // US3-S4: Mark Active stays in the Tab order and reads its reason on keyboard focus.
-    const mark = page.getByRole('button', { name: `Mark ${name} Active` });
+    const mark = page.getByRole('button', { name: 'Mark Active', exact: true });
     await tabTo(page, mark);
     await expect(mark).toHaveAttribute('aria-disabled', 'true');
     const tipId = ((await mark.getAttribute('aria-describedby')) ?? '').split(/\s+/).pop()!;
@@ -299,7 +299,7 @@ test.describe('Company administration accessibility @company', () => {
     await expect(page.getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
 
     // Profile: per-field saving states are text, and every field has a visible label.
-    for (const label of ['Legal name (required)', 'Community name (required)', 'County (required)', 'Description (optional)']) {
+    for (const label of ['Legal name', 'Community name', 'County', 'Description (optional)']) {
       await expect(page.getByLabel(label)).toBeVisible();
     }
   });
@@ -310,9 +310,9 @@ test.describe('Company administration accessibility @company', () => {
       { headers: { Authorization: `Bearer ${token}` } });
     const community = (await list.json()).items[0] as { id: string };
     await signInAsCompanyAdmin(page);
-    await page.goto(settingsUrl(community.id, 'managers-and-memberships'));
+    await page.goto(settingsUrl(community.id, 'residents'));
 
-    const address = page.getByRole('table', { name: /^Properties in / }).locator('tbody th button').first();
+    const address = page.getByRole('table', { name: 'Homes and their residents' }).locator('tbody th button').first();
     const text = (await address.textContent())!.trim();
     await address.focus();
     await page.keyboard.press('Enter');
@@ -366,7 +366,7 @@ for (const size of WIDTHS) {
         { headers: { Authorization: `Bearer ${token}` } });
       const community = (await list.json()).items[0] as { id: string };
       await signInAsCompanyAdmin(page);
-      for (const section of ['profile', 'managers-and-memberships', 'homes', 'architectural-review']) {
+      for (const section of ['profile', 'managers-and-memberships', 'homes', 'residents', 'dues', 'architectural-review']) {
         await page.goto(settingsUrl(community.id, section));
         await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible();
         await page.waitForLoadState('networkidle');
@@ -388,8 +388,8 @@ for (const size of WIDTHS) {
         { headers: { Authorization: `Bearer ${token}` } });
       const community = (await list.json()).items[0] as { id: string };
       await signInAsCompanyAdmin(page);
-      await page.goto(settingsUrl(community.id, 'managers-and-memberships'));
-      const address = page.getByRole('table', { name: /^Properties in / }).locator('tbody th button').first();
+      await page.goto(settingsUrl(community.id, 'residents'));
+      const address = page.getByRole('table', { name: 'Homes and their residents' }).locator('tbody th button').first();
       const text = (await address.textContent())!.trim();
       await address.click();
       const drawer = page.getByRole('dialog', { name: text });

@@ -122,13 +122,13 @@ describe('ProfileSectionComponent (030 T102)', () => {
   it('shows the six fields as inputs for someone who may edit, with the section heading (8.04.a)', async () => {
     await setup();
     expect(screen.getByRole('heading', { level: 2, name: 'Profile' }).hasAttribute('data-section-heading')).toBeTrue();
-    expect(field('Legal name (required)').value).toBe('Sakura Heights Homeowners Association, Inc.');
-    expect(field('Community name (required)').value).toBe('Sakura Heights');
-    expect(field('County (required)').value).toBe('Wake County, NC');
-    expect(field('Formation date (required)').value).toBe('1998-06-09');
-    expect(field('Management start date (required)').value).toBe('2016-07-01');
+    expect(field('Legal name').value).toBe('Sakura Heights Homeowners Association, Inc.');
+    expect(field('Community name').value).toBe('Sakura Heights');
+    expect(field('County').value).toBe('Wake County, NC');
+    expect(field('Formation date').value).toBe('1998-06-09');
+    expect(field('Management start date').value).toBe('2016-07-01');
     expect(field('Description (optional)').value).toBe('');
-    expect(field('County (required)').getAttribute('data-setting-id')).toBe('county');
+    expect(field('County').getAttribute('data-setting-id')).toBe('county');
     expect(screen.getByText('0 / 2,000')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
     expect(svc.getProfile).toHaveBeenCalledOnceWith('c-sh');
@@ -141,7 +141,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
     await type(r, field('Description (optional)'), description);
 
     expect(svc.patchProfile).toHaveBeenCalledOnceWith('c-sh', { description });
-    const label = screen.getByText('Description (optional)');
+    const label = screen.getByText((_, e) => e?.tagName === 'LABEL' && e.textContent === 'Description (optional)');
     const status = label.nextElementSibling as HTMLElement;
     expect(status.getAttribute('role')).toBe('status');
     expect(status.textContent).toContain('✓ Saved');
@@ -162,7 +162,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
     expect(error.textContent).toContain("Couldn't save. Check your connection and try again.");
     expect(within(error).getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(screen.getAllByRole('alert').length).toBe(1);
-    expect(field('County (required)').hasAttribute('aria-invalid')).toBeFalse();
+    expect(field('County').hasAttribute('aria-invalid')).toBeFalse();
 
     svc.patchProfile.and.resolveTo(profile({ description: 'Townhomes.' }));
     fireEvent.click(within(error).getByRole('button', { name: 'Try again' }));
@@ -173,7 +173,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
 
   it('refuses to clear a required field that has a value, without saving it (FR-017, 8.04.e)', async () => {
     const r = await setup({ mode: 'board', settings: settings({}, MANAGER_CAN) });
-    const county = field('County (required)');
+    const county = field('County');
     await type(r, county, '   ');
 
     expect(svc.patchProfile).not.toHaveBeenCalled();
@@ -187,20 +187,20 @@ describe('ProfileSectionComponent (030 T102)', () => {
 
   it('checks lengths and the formation date before saving', async () => {
     const r = await setup();
-    await type(r, field('Community name (required)'), 'K');
-    expect(errorUnder(field('Community name (required)'))!.textContent!.trim()).toBe('Community name must be 2 to 80 characters.');
-    await type(r, field('Formation date (required)'), '2999-01-01');
-    expect(errorUnder(field('Formation date (required)'))!.textContent!.trim()).toBe("Formation date can't be in the future.");
+    await type(r, field('Community name'), 'K');
+    expect(errorUnder(field('Community name'))!.textContent!.trim()).toBe('Community name must be 2 to 80 characters.');
+    await type(r, field('Formation date'), '2999-01-01');
+    expect(errorUnder(field('Formation date'))!.textContent!.trim()).toBe("Formation date can't be in the future.");
     expect(svc.patchProfile).not.toHaveBeenCalled();
   });
 
   it('trims a text field, and saving the name or legal name re-reads the page header', async () => {
     const r = await setup();
     svc.patchProfile.and.resolveTo(profile({ communityName: 'Sakura Heights East' }));
-    await type(r, field('Community name (required)'), '  Sakura Heights East ');
+    await type(r, field('Community name'), '  Sakura Heights East ');
     expect(svc.patchProfile).toHaveBeenCalledOnceWith('c-sh', { communityName: 'Sakura Heights East' });
     expect(ctx.reload).toHaveBeenCalledTimes(1);
-    expect(field('Community name (required)').value).toBe('Sakura Heights East');
+    expect(field('Community name').value).toBe('Sakura Heights East');
   });
 
   it('sends a cleared description as null', async () => {
@@ -213,7 +213,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
   it("a taken name reads \"That community name is unavailable.\" for a Community Manager and isn't saved (US3-S18, 8.04.g)", async () => {
     const r = await setup({ mode: 'board', settings: settings({ communityName: 'Keystone Ridge', status: 'Onboarding' }, MANAGER_CAN), profile: profile({ communityName: 'Keystone Ridge' }) });
     svc.patchProfile.and.rejectWith(httpError(409, { code: 'COMMUNITY_NAME_TAKEN', message: 'Keystone Park is already the name of another community. Choose a different community name.' }));
-    const name = field('Community name (required)');
+    const name = field('Community name');
     await type(r, name, ' KEYSTONE PARK');
 
     expect(errorUnder(name)!.textContent!.trim()).toBe('That community name is unavailable.');
@@ -224,22 +224,22 @@ describe('ProfileSectionComponent (030 T102)', () => {
   it('a Company Administrator sees which community has the name', async () => {
     const r = await setup();
     svc.patchProfile.and.rejectWith(httpError(409, { code: 'COMMUNITY_NAME_TAKEN', message: 'Keystone Park is already the name of another community. Choose a different community name.' }));
-    await type(r, field('Community name (required)'), 'Keystone Park');
-    expect(errorUnder(field('Community name (required)'))!.textContent!.trim())
+    await type(r, field('Community name'), 'Keystone Park');
+    expect(errorUnder(field('Community name'))!.textContent!.trim())
       .toBe('Keystone Park is already the name of another community. Choose a different community name.');
   });
 
   it('shows the server\'s field message for a VALIDATION_ERROR', async () => {
     const r = await setup();
     svc.patchProfile.and.rejectWith(httpError(400, { code: 'VALIDATION_ERROR', message: 'Invalid.', errors: [{ field: 'county', message: 'County can be at most 100 characters.' }] }));
-    await type(r, field('County (required)'), 'Somewhere');
-    expect(errorUnder(field('County (required)'))!.textContent!.trim()).toBe('County can be at most 100 characters.');
+    await type(r, field('County'), 'Somewhere');
+    expect(errorUnder(field('County'))!.textContent!.trim()).toBe('County can be at most 100 characters.');
   });
 
   it('a save in a community archived in another tab shows the banner and re-reads the page', async () => {
     const r = await setup();
     svc.patchProfile.and.rejectWith(httpError(409, { code: 'COMMUNITY_ARCHIVED', message: 'Archived.' }));
-    await type(r, field('County (required)'), 'Durham County, NC');
+    await type(r, field('County'), 'Durham County, NC');
     expect(screen.getAllByText('Sakura Heights is archived, so it can\'t be changed. Restore it to make changes.').length).toBeGreaterThan(0);
     expect(ctx.reload).toHaveBeenCalled();
   });
@@ -254,14 +254,14 @@ describe('ProfileSectionComponent (030 T102)', () => {
     expect(screen.getByText('4 required fields are empty: Legal name, County, Formation date and Management start date. Add them when you have them.')).toBeTruthy();
     expect(screen.getAllByText('Missing — required').length).toBe(4);
     expect(screen.getAllByText("Still empty. You can save other changes without it. Once it has a value, it can't be cleared.").length).toBe(4);
-    const legal = field('Legal name (required)');
+    const legal = field('Legal name');
     expect(legal.getAttribute('aria-describedby')).toContain('pf-legalName-missing');
 
     const description = 'Townhome sub-association of Keystone Crossing. 168 homes.';
     svc.patchProfile.and.resolveTo({ ...missing, description });
     await type(r, field('Description (optional)'), description);
     expect(svc.patchProfile).toHaveBeenCalledOnceWith('c-sh', { description });
-    expect(screen.getByText('Description (optional)').nextElementSibling!.textContent).toContain('✓ Saved');
+    expect(screen.getByText((_, e) => e?.tagName === 'LABEL' && e.textContent === 'Description (optional)').nextElementSibling!.textContent).toContain('✓ Saved');
     expect(screen.getAllByText('Missing — required').length).toBe(4);
   });
 
@@ -269,7 +269,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
     const r = await setup({ profile: profile({ county: null, missingRequiredFields: ['county'] }) });
     expect(screen.getByText('1 required field is empty: County. Add it when you have it.')).toBeTruthy();
     svc.patchProfile.and.resolveTo(profile({ county: 'Wake County, NC', missingRequiredFields: [] }));
-    await type(r, field('County (required)'), 'Wake County, NC');
+    await type(r, field('County'), 'Wake County, NC');
     expect(screen.queryByText(/required field is empty/)).toBeNull();
     expect(ctx.reload).toHaveBeenCalledTimes(1);
   });
@@ -329,7 +329,7 @@ describe('ProfileSectionComponent (030 T102)', () => {
     svc.getProfile.and.resolveTo(profile());
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle(r);
-    expect(field('County (required)').value).toBe('Wake County, NC');
+    expect(field('County').value).toBe('Wake County, NC');
   });
 
   describe('Change parent (FR-016, 8.04.w, 8.04.x)', () => {
@@ -455,15 +455,14 @@ describe('ProfileSectionComponent (030 T102)', () => {
   });
 });
 
-// US3-S4 / brief 04 8.04.l: the status actions sit in the page header (brief 04 §4.1), above the
-// Profile section. Mark Active is disabled with its reason on hover and on keyboard focus.
+// US3-S4 / brief 04 8.04.l: Mark Active is the last step of the set-up list. It is disabled with its reason on hover and on keyboard focus.
 @Component({ standalone: true, template: '<h1>Landing</h1>' })
 class LandingStubComponent {}
 
-describe('Profile page header: Mark Active disabled with its reason (030 T102, US3-S4)', () => {
+describe('Set-up list: Mark Active disabled with its reason (030 T102, US3-S4)', () => {
   async function open() {
     const svc = jasmine.createSpyObj<CommunitySettingsService>('CommunitySettingsService', ['getSettings', 'getProfile']);
-    svc.getSettings.and.resolveTo(settings({ id: 'c-kp', communityName: 'Keystone Park', status: 'Onboarding', noManager: true },
+    svc.getSettings.and.resolveTo(settings({ id: 'c-kp', communityName: 'Keystone Park', status: 'Onboarding', noManager: true, setup: { next: 'appoint-manager', done: [], homes: 0, ownersToInvite: 0, homesWithPeople: 0, homesCharged: 0, monthlyTotal: 0 } },
       { activate: { allowed: false, reasonCode: 'NO_ACTIVE_MANAGER' } }));
     svc.getProfile.and.resolveTo(profile({ communityName: 'Keystone Park' }));
     const me: CurrentUser = {
@@ -494,7 +493,7 @@ describe('Profile page header: Mark Active disabled with its reason (030 T102, U
   it('shows the reason on hover and on keyboard focus, and keeps the button in the Tab order (8.04.l)', async () => {
     await open();
     expect(screen.getByRole('heading', { level: 2, name: 'Profile' })).toBeTruthy();
-    const mark = screen.getByRole('button', { name: 'Mark Keystone Park Active' });
+    const mark = screen.getByRole('button', { name: 'Mark Active' });
     expect(mark.getAttribute('aria-disabled')).toBe('true');
     expect(mark.hasAttribute('disabled')).toBeFalse();
     const tip = document.getElementById(mark.getAttribute('aria-describedby')!.split(' ').pop()!)!;

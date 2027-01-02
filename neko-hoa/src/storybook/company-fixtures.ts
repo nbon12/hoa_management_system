@@ -6,7 +6,7 @@ import { CurrentUser } from '../app/core/models';
 import { AuthService } from '../app/core/services/auth.service';
 import { BoardService } from '../app/core/services/board.service';
 import {
-  CommunitySettings, CommunitySettingsService, PropertyInvitation, ResidentProperty, ResidentsPage, SettingsArcSettings,
+  CommunitySettings, CommunitySettingsService, CommunitySetup, PropertyInvitation, ResidentProperty, ResidentsPage, SettingsArcSettings,
   SettingsMembership, CommunityInvitation,
 } from '../app/core/services/community-settings.service';
 import {
@@ -51,7 +51,7 @@ const YES = { allowed: true, reasonCode: null };
 export function settings(over: Partial<CommunitySettings> = {}, can: Partial<CommunitySettings['can']> = {}): CommunitySettings {
   return {
     id: 'c-sh', communityName: 'Sakura Heights', legalName: 'Sakura Heights Homeowners Association, Inc.', status: 'Active',
-    parent: null, noManager: false, missingRequiredFields: [], sections: ['profile', 'managers-and-memberships', 'homes', 'architectural-review'],
+    parent: null, noManager: false, missingRequiredFields: [], sections: ['profile', 'managers-and-memberships', 'homes', 'residents', 'dues', 'architectural-review'],
     can: {
       editProfile: true, changeParent: true, activate: NONE, archive: YES, restore: NONE, manageManagers: true,
       replaceLastManager: true, manageMemberships: true, manageResidents: true, editArcSettings: true, endMembershipsWhileArchived: false,
@@ -61,9 +61,14 @@ export function settings(over: Partial<CommunitySettings> = {}, can: Partial<Com
   };
 }
 
+export const NOT_SET_UP: CommunitySetup = { next: 'appoint-manager', done: [], homes: 0, ownersToInvite: 0, homesWithPeople: 0, homesCharged: 0, monthlyTotal: 0 };
+export const HALF_SET_UP: CommunitySetup = {
+  next: 'invite-residents', done: ['appoint-manager', 'add-homes', 'check-dues'], homes: 88, ownersToInvite: 9, homesWithPeople: 79, homesCharged: 88, monthlyTotal: 16280,
+};
+
 export const SAKURA = settings();
 export const KEYSTONE_PARK = settings(
-  { id: 'c-kp', communityName: 'Keystone Park', legalName: 'Keystone Park HOA, Inc.', status: 'Onboarding', noManager: true },
+  { id: 'c-kp', communityName: 'Keystone Park', legalName: 'Keystone Park HOA, Inc.', status: 'Onboarding', noManager: true, setup: NOT_SET_UP },
   { activate: { allowed: false, reasonCode: 'NO_ACTIVE_MANAGER' } },
 );
 export const OLD_MILL = settings(

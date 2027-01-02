@@ -17,7 +17,7 @@ import {
 // ─── GET /communities/{id}/settings (the page shell) ────────────────────────
 
 /** Section ids, in the order the side list shows them. `notifications` never appears (FR-029). */
-export type SettingsSectionId = 'profile' | 'managers-and-memberships' | 'homes' | 'dues' | 'architectural-review';
+export type SettingsSectionId = 'profile' | 'managers-and-memberships' | 'homes' | 'residents' | 'dues' | 'architectural-review';
 
 export interface CapabilityWithReason {
   allowed: boolean;
