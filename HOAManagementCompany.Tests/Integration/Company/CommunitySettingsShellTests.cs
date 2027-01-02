@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,7 @@ namespace HOAManagementCompany.Tests.Integration.Company;
 /// </summary>
 public class CommunitySettingsShellTests(TestDatabaseFixture fixture) : CompanyTestBase(fixture)
 {
-    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "dues", "architectural-review"];
+    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "residents", "dues", "architectural-review"];
 
     // US5-S1, per status: every section, and the status actions that fit the status.
     [Theory]
@@ -159,6 +160,77 @@ public class CommunitySettingsShellTests(TestDatabaseFixture fixture) : CompanyT
 
         Assert.False(restore.GetProperty("allowed").GetBoolean());
         Assert.Equal("PARENT_ARCHIVED", restore.GetProperty("reasonCode").GetString());
+    }
+
+    // US5-S10: what is done, what comes next, and the figures behind it.
+    [Fact]
+    public async Task AHalfSetUpCommunity_ListsWhatIsDone_AndInvitesResidentsNext()
+    {
+        var companyId = await CreateCompanyAsync();
+        var community = await CreateCommunityInAsync(companyId, CommunityStatus.Onboarding);
+        var (managerId, _) = await CreateManagerAsync(community);
+        var invited = await CreatePropertyAsync(community);
+        await CreatePropertyAsync(community);
+        await CreatePropertyAsync(community);
+        var retired = await CreatePropertyAsync(community);
+        await WithDbAsync(db => db.Properties.Where(p => p.Id == retired).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PropertyStatuses.Retired)));
+        await InsertResidencyInvitationAsync(companyId, community, invited, "new@example.com", managerId, InvitationState.Scheduled);
+        var (_, email) = await CreateCompanyAdminAsync(companyId);
+
+        var setup = (await GetSettingsAsync(email, community)).GetProperty("setup");
+
+        Assert.Equal("invite-residents", setup.GetProperty("next").GetString());
+        Assert.Equal(["appoint-manager", "add-homes", "check-dues"], setup.GetProperty("done").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal((3, 2, 1, 3, 750m), (setup.GetProperty("homes").GetInt32(), setup.GetProperty("ownersToInvite").GetInt32(),
+            setup.GetProperty("homesWithPeople").GetInt32(), setup.GetProperty("homesCharged").GetInt32(), setup.GetProperty("monthlyTotal").GetDecimal()));
+    }
+
+    // US5-S11: nothing is done yet, so the manager comes first and the community can't be marked Active.
+    [Fact]
+    public async Task ANewCommunity_StartsWithAppointingAManager()
+    {
+        var companyId = await CreateCompanyAsync();
+        var community = await CreateCommunityInAsync(companyId, CommunityStatus.Onboarding);
+        // A manager whose term ends doesn't count, as for activation (FR-010).
+        await CreateManagerAsync(community, endDate: DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(3));
+        var (_, email) = await CreateCompanyAdminAsync(companyId);
+
+        var body = await GetSettingsAsync(email, community);
+
+        Assert.Equal("appoint-manager", body.GetProperty("setup").GetProperty("next").GetString());
+        Assert.Empty(body.GetProperty("setup").GetProperty("done").EnumerateArray());
+        Assert.Equal(0, body.GetProperty("setup").GetProperty("homes").GetInt32());
+        Assert.Equal("NO_ACTIVE_MANAGER", body.GetProperty("can").GetProperty("activate").GetProperty("reasonCode").GetString());
+    }
+
+    // US5-S12: with everything done, only marking it Active is left, which the manager may not do.
+    [Fact]
+    public async Task WhenEverythingIsDone_MarkingItActiveIsNext_AndTheManagerMayNot()
+    {
+        var companyId = await CreateCompanyAsync();
+        var community = await CreateCommunityInAsync(companyId, CommunityStatus.Onboarding);
+        var (_, email) = await CreateManagerAsync(community);
+        await CreateResidentAsync(await CreatePropertyAsync(community));
+
+        var body = await GetSettingsAsync(email, community);
+
+        Assert.Equal("mark-active", body.GetProperty("setup").GetProperty("next").GetString());
+        Assert.Equal(["appoint-manager", "add-homes", "invite-residents", "check-dues"],
+            body.GetProperty("setup").GetProperty("done").EnumerateArray().Select(s => s.GetString()));
+        Assert.False(Allowed(body.GetProperty("can"), "activate"));
+    }
+
+    // US5-S13: the list is gone once the community is live.
+    [Theory]
+    [InlineData(CommunityStatus.Active)]
+    [InlineData(CommunityStatus.Archived)]
+    public async Task ALiveOrArchivedCommunity_HasNoSetUpList(CommunityStatus status)
+    {
+        var companyId = await CreateCompanyAsync();
+        var community = await CreateCommunityInAsync(companyId, status);
+        var (_, email) = await CreateCompanyAdminAsync(companyId);
+
+        Assert.Equal(JsonValueKind.Null, (await GetSettingsAsync(email, community)).GetProperty("setup").ValueKind);
     }
 
     private async Task<JsonElement> GetSettingsAsync(string email, Guid communityId)

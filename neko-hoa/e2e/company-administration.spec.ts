@@ -250,12 +250,12 @@ test.describe('Company administration accessibility @company', () => {
     const add = page.getByRole('main').getByRole('link', { name: 'Add community' });
     await tabTo(page, add);
     await expectVisibleFocus(add);
-    const filters = page.getByRole('group', { name: 'Filter by status' });
-    await tabTo(page, filters.getByRole('button', { name: /^All, / }));
-    await expect(filters.getByRole('button', { name: /^All, / })).toHaveAttribute('aria-pressed', 'true');
+    const filters = page.getByRole('group', { name: 'Filter communities' });
+    await tabTo(page, filters.getByRole('button', { name: /^All · / }));
+    await expect(filters.getByRole('button', { name: /^All · / })).toHaveAttribute('aria-pressed', 'true');
     const search = page.getByRole('searchbox', { name: 'Search communities' });
     await tabTo(page, search);
-    await tabTo(page, page.getByRole('link', { name: /^Community settings for / }).first());
+    await tabTo(page, page.getByRole('table', { name: 'Communities' }).getByRole('rowheader').getByRole('link').first());
 
     // Status and flags are words, never colour alone.
     const statuses = await page.getByRole('table', { name: 'Communities' }).locator('tbody td .pill').allTextContents();

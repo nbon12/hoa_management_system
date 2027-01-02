@@ -109,6 +109,19 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
     harness.detectChanges();
   }
 
+  it("opens the community's documents from the company area, until it is archived", async () => {
+    await open('/app/company/communities/c-kp/settings/profile');
+    expect(screen.getByRole('link', { name: 'Documents' }).getAttribute('href')).toBe('/app/company/communities/c-kp/documents');
+  });
+
+  it('offers no Documents button for an archived community, nor in board mode, which has a menu entry', async () => {
+    await open('/app/company/communities/c-kp/settings/profile', { result: settings({ status: 'Archived' }) });
+    expect(screen.queryByRole('link', { name: 'Documents' })).toBeNull();
+    TestBed.resetTestingModule();
+    await open('/app/board/settings/profile', { result: settings({ id: 'c-kr' }, MANAGER_CAN), signedIn: user(), activeCommunity: 'c-kr' });
+    expect(screen.queryByRole('link', { name: 'Documents' })).toBeNull();
+  });
+
   function url(): string {
     return TestBed.inject(Router).url;
   }

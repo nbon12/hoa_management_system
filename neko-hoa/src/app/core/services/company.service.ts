@@ -73,6 +73,10 @@ export interface PortfolioItem {
   pendingManagerInvitations: PortfolioPendingInvitation[];
   noManager: boolean;
   differsFromDefaults: boolean;
+  /** Without retired ones. */
+  homes: number;
+  /** The next set-up step, or `appoint-manager` for a live community without one. `null` when there is nothing to do. */
+  nextStep: 'appoint-manager' | 'add-homes' | 'invite-residents' | 'check-dues' | 'mark-active' | null;
 }
 
 export interface PortfolioCounts {

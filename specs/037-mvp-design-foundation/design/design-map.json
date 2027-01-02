@@ -608,14 +608,35 @@
             "Company Administrator"
           ],
           "flow": "set-up-a-community",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/portfolio.html",
+          "artboard": "specs/030-company-administration/design/artboards/portfolio.html",
           "states": [
             "default",
             "loading",
             "error",
-            "denied",
             "empty",
-            "no-match"
+            "no-match",
+            "denied"
+          ]
+        },
+        {
+          "title": "Add community",
+          "routes": [
+            "/app/company/communities/new",
+            "/app/board/communities/new"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/add-community.html",
+          "states": [
+            "default",
+            "manager",
+            "invalid",
+            "refused",
+            "saving",
+            "denied"
           ]
         },
         {
@@ -629,15 +650,221 @@
             "Community Manager"
           ],
           "flow": "set-up-a-community",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/community-setup.html",
+          "artboard": "specs/030-company-administration/design/artboards/community-setup.html",
           "states": [
             "default",
+            "just-added",
+            "manager",
+            "confirm",
+            "invite",
+            "refused",
             "loading",
             "error",
-            "denied",
+            "denied"
+          ]
+        },
+        {
+          "title": "Community settings: Profile",
+          "routes": [
+            "/app/board/settings/profile",
+            "/app/company/communities/:communityId/settings/profile"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/community-profile.html",
+          "states": [
+            "default",
+            "manager",
+            "saved",
+            "missing",
+            "invalid",
+            "change-parent",
+            "archive",
+            "archive-refused",
+            "archived",
+            "restore",
+            "loading",
+            "error",
+            "denied"
+          ]
+        },
+        {
+          "title": "Managers and memberships",
+          "routes": [
+            "/app/board/settings/managers-and-memberships",
+            "/app/company/communities/:communityId/settings/managers-and-memberships"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/managers-and-memberships.html",
+          "states": [
+            "default",
+            "empty",
+            "appoint",
+            "actions",
+            "end",
+            "last-manager",
+            "revoke",
+            "archived",
+            "loading",
+            "error",
+            "denied"
+          ]
+        },
+        {
+          "title": "Residents",
+          "routes": [
+            "/app/board/settings/residents",
+            "/app/company/communities/:communityId/settings/residents"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/residents.html",
+          "states": [
+            "default",
+            "drawer",
+            "onboarding",
+            "invite",
+            "remove",
+            "empty",
+            "no-match",
+            "archived",
+            "loading",
+            "error",
+            "denied"
+          ]
+        },
+        {
+          "title": "Architectural review settings",
+          "routes": [
+            "/app/board/settings/architectural-review",
+            "/app/company/communities/:communityId/settings/architectural-review"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/architectural-review.html",
+          "states": [
+            "default",
+            "edit",
+            "invalid",
+            "reset",
+            "matches",
+            "archived",
+            "loading",
+            "error",
+            "denied"
+          ]
+        },
+        {
+          "title": "Company defaults",
+          "routes": [
+            "/app/company/defaults",
+            "/app/board/company-defaults"
+          ],
+          "roles": [
+            "Company Administrator",
+            "Community Manager"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/company-defaults.html",
+          "states": [
+            "default",
+            "edit",
             "confirm",
+            "look-only",
+            "loading",
+            "error",
+            "denied"
+          ]
+        },
+        {
+          "title": "Company administrators",
+          "routes": [
+            "/app/company/administrators"
+          ],
+          "roles": [
+            "Company Administrator"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/company-administrators.html",
+          "states": [
+            "default",
+            "last",
+            "invite",
+            "confirm",
+            "none",
+            "loading",
+            "error",
+            "denied"
+          ]
+        },
+        {
+          "title": "An invitation",
+          "routes": [
+            "/invite"
+          ],
+          "roles": [
+            "Anyone with the link"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/invitation.html",
+          "states": [
+            "default",
+            "resident",
+            "create",
+            "sign-in",
+            "confirm",
+            "expired",
+            "invalid",
+            "mismatch",
+            "loading",
+            "error"
+          ]
+        },
+        {
+          "title": "Company sign-in",
+          "routes": [
+            "/company/sign-in"
+          ],
+          "roles": [
+            "Company Administrator"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/company-sign-in.html",
+          "states": [
+            "default",
             "refused",
-            "manager"
+            "saving",
+            "not-admin"
+          ]
+        },
+        {
+          "title": "Signed in without a home",
+          "routes": [
+            "/app/no-home",
+            "/app/not-live"
+          ],
+          "roles": [
+            "Anyone signed in"
+          ],
+          "flow": "set-up-a-community",
+          "artboard": "specs/030-company-administration/design/artboards/no-home.html",
+          "states": [
+            "default",
+            "not-live",
+            "removed"
           ]
         }
       ]

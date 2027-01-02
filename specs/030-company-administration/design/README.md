@@ -1,5 +1,9 @@
 # Claude Design briefs — spec 030 Company Administration
 
+> **Designed on 2027-01-02.** The screens are drawn in [`screens.mjs`](./screens.mjs) and built into `artboards/`, as [037's patterns](../../037-mvp-design-foundation/design/patterns.md) describe. No handoff bundle is coming. The briefs below stay as background on behavior and copy; where an artboard differs, the artboard wins.
+>
+> The artboards draw the settings' side list open at every width. Below 768 px the app folds it into one "Sections" button.
+
 This folder holds one brief per screen or flow that spec 030 needs. Together they cover about 200 lofi artboards and emails. They are written for **Claude Design** (claude.ai/design). They add a new canvas section, **"8 · Company administration"**, to the existing **"HOA Management CRM"** project, the same canvas as the board wireframes from spec 025 (sections 1–7 of "NekoHOA Wireframes").
 
 The spec ([`../spec.md`](../spec.md)) is the authority. When a brief and the spec disagree, the spec wins. Next comes [`00-conventions.md`](./00-conventions.md), which holds the shared rules, dataset, vocabulary and refusal copy. The individual brief comes last.

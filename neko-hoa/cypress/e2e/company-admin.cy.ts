@@ -26,12 +26,12 @@ function row(id: string, communityName: string, status: string, over: Record<str
   return {
     id, communityName, legalName: `${communityName} HOA, Inc.`, status, parent: null,
     managers: [{ userId: 'u-morgan', name: 'Morgan Manager' }], pendingManagerInvitations: [],
-    noManager: false, differsFromDefaults: false, ...over,
+    noManager: false, differsFromDefaults: false, homes: 12, nextStep: null, ...over,
   };
 }
 
 const PORTFOLIO = {
-  items: [row(RIDGE_ID, 'Keystone Ridge', 'Onboarding'), row(SAKURA_ID, 'Sakura Heights', 'Active', { differsFromDefaults: true })],
+  items: [row(RIDGE_ID, 'Keystone Ridge', 'Onboarding', { nextStep: 'invite-residents' }), row(SAKURA_ID, 'Sakura Heights', 'Active', { differsFromDefaults: true })],
   total: 2, limit: 25, offset: 0,
   counts: { all: 2, onboarding: 1, active: 1, archived: 0, noManager: 0 },
 };
@@ -79,7 +79,8 @@ describe('Company Administrator E2E (030 T147)', () => {
     cy.get('nav[aria-label="Company area navigation"]').should('contain.text', 'Company defaults');
     cy.get('table').contains('tr', 'Keystone Ridge').within(() => {
       cy.contains('Onboarding').should('be.visible');
-      cy.contains('a', 'Community settings').click();
+      cy.contains('a', 'Invite residents').should('be.visible');
+      cy.contains('a', 'Keystone Ridge').click();
     });
 
     cy.url({ timeout: 15000 }).should('include', `/app/company/communities/${RIDGE_ID}/settings/profile`);

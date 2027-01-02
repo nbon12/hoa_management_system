@@ -138,18 +138,18 @@ export const ARC: SettingsArcSettings = {
 function portfolioRow(id: string, communityName: string, status: PortfolioItem['status'], over: Partial<PortfolioItem> = {}): PortfolioItem {
   return {
     id, communityName, legalName: `${communityName} Association, Inc.`, status, parent: null,
-    managers: [{ userId: 'u-jordan', name: 'Jordan Blake' }], pendingManagerInvitations: [], noManager: false, differsFromDefaults: false, ...over,
+    managers: [{ userId: 'u-jordan', name: 'Jordan Blake' }], pendingManagerInvitations: [], noManager: false, differsFromDefaults: false, homes: 88, nextStep: null, ...over,
   };
 }
 
 export const PORTFOLIO: PortfolioPage = {
   items: [
-    portfolioRow('c-bh', 'Briar Hollow', 'Onboarding', { managers: [], noManager: true }),
+    portfolioRow('c-bh', 'Briar Hollow', 'Onboarding', { homes: 0, nextStep: 'add-homes' }),
     portfolioRow('c-kcm', 'Keystone Crossing Master', 'Active'),
     portfolioRow('c-sf', 'Keystone Crossing SF', 'Active', { parent: { id: 'c-kcm', communityName: 'Keystone Crossing Master' }, differsFromDefaults: true }),
     portfolioRow('c-th', 'Keystone Crossing TH', 'Active', { legalName: '', parent: { id: 'c-kcm', communityName: 'Keystone Crossing Master' } }),
-    portfolioRow('c-kp', 'Keystone Park', 'Onboarding', { managers: [], noManager: true, pendingManagerInvitations: [{ email: 'pat@example.com', expiresAt: '2026-10-15T14:00:00Z' }] }),
-    portfolioRow('c-kr', 'Keystone Ridge', 'Onboarding'),
+    portfolioRow('c-kp', 'Keystone Park', 'Onboarding', { managers: [], noManager: true, homes: 40, nextStep: 'appoint-manager', pendingManagerInvitations: [{ email: 'pat@example.com', expiresAt: '2026-10-15T14:00:00Z' }] }),
+    portfolioRow('c-kr', 'Keystone Ridge', 'Onboarding', { nextStep: 'invite-residents' }),
     portfolioRow('c-om', 'Old Mill Commons', 'Archived', { managers: [{ userId: 'u-morgan', name: 'Morgan Ellis' }] }),
     portfolioRow('c-sh', 'Sakura Heights', 'Active'),
   ],

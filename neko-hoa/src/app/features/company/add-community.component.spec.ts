@@ -16,7 +16,7 @@ import { CurrentUser } from '../../core/models';
 // a Community Manager (board mode).
 
 function row(id: string, communityName: string, status: PortfolioItem['status']): PortfolioItem {
-  return { id, communityName, legalName: `${communityName} HOA, Inc.`, status, parent: null, managers: [], pendingManagerInvitations: [], noManager: false, differsFromDefaults: false };
+  return { id, communityName, legalName: `${communityName} HOA, Inc.`, status, parent: null, managers: [], pendingManagerInvitations: [], noManager: false, differsFromDefaults: false, homes: 0, nextStep: null };
 }
 
 const PORTFOLIO = [

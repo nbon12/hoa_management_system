@@ -52,6 +52,23 @@ export interface CommunitySettings {
   /** Server order; unknown ids are ignored by the page. */
   sections: string[];
   can: CommunitySettingsCan;
+  /** The set-up list (FR-029a): `null` unless the community is Onboarding. */
+  setup?: CommunitySetup | null;
+}
+
+/** In this order. The server decides what is done. */
+export type SetupStep = 'appoint-manager' | 'add-homes' | 'invite-residents' | 'check-dues' | 'mark-active';
+
+export interface CommunitySetup {
+  next: SetupStep;
+  done: SetupStep[];
+  homes: number;
+  /** Homes with an owner email, no resident and no open invitation. */
+  ownersToInvite: number;
+  /** Homes with a resident or an open invitation. */
+  homesWithPeople: number;
+  homesCharged: number;
+  monthlyTotal: number;
 }
 
 // ─── Profile (saved per field, FR-017) ──────────────────────────────────────
