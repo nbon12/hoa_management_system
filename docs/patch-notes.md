@@ -6,6 +6,19 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Company and community settings, part 3: the remaining company screens (030) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [030](../specs/030-company-administration/spec.md). Finishes [#441](https://github.com/nbon12/hoa_management_system/issues/441) and [#251](https://github.com/nbon12/hoa_management_system/issues/251). Design: [screens.mjs](../specs/030-company-administration/design/screens.mjs).
+
+**Behavior and contract changes**
+
+- Add community, Company defaults, Company administrators, the invitation page and the company sign-in follow their designs. Nothing changed in what they do.
+- Field labels no longer say "(required)". Only optional fields are marked, as in every other form. Tests that look for "County (required)" need "County".
+- Buttons that take something away (archive, end, revoke, remove) are red.
+- The architectural rules show time zones as "Eastern Time (New York)".
+
+---
+
 ## 2027-01-02 · Company and community settings, part 2: set-up list, people and residents (030) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
 
 Spec: [030](../specs/030-company-administration/spec.md), FR-029 and FR-029a. Part of [#441](https://github.com/nbon12/hoa_management_system/issues/441). Design: [screens.mjs](../specs/030-company-administration/design/screens.mjs).
