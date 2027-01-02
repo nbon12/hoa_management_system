@@ -123,13 +123,13 @@ As a resident, I am limited by my own use and not by everyone's, in Dev and in P
 
 **Promotion (US2)**
 
-- **FR-004**: The promotion MUST run daily, from `main`, and MUST pick the newest commit whose deployment to the proving environment, with its health and end-to-end checks, succeeded at least 24 hours ago. It MUST be refused if any deployment to, or infrastructure change of, that environment failed after that, or if the last infrastructure change before it failed.
+- **FR-004**: The promotion MUST run daily, from `main`, and MUST pick the newest commit whose deployment to the proving environment, with its health and end-to-end checks, succeeded at least 24 hours ago. It MUST be refused if any deployment to, or infrastructure change of, that environment failed after that, also if it passed when it ran again, or if the last infrastructure change before it failed.
 - **FR-005**: The proving environment MUST be Staging unless `PROD_SOAK_ENVIRONMENT` is `dev`.
 - **FR-006**: The infrastructure plan MUST pass the plan gate of spec 010 before it is applied, and exactly the plan that passed MUST be applied.
 - **FR-007**: Production MUST run the image that was scanned and that passed in the proving environment, not a new build. It MUST be identified by the digest that CI recorded, because a tag can be overwritten.
 - **FR-008**: A backup MUST be taken before a version that may change the database is started.
 - **FR-009**: The new version MUST be healthy, MUST be Production (no API documentation, no test tools), and MUST refuse a request without a sign-in, before it gets traffic.
-- **FR-010**: For 15 minutes after it got traffic, the promotion MUST watch its health and the share of server errors, and send traffic back to the version before it if either is bad. A commit that was rolled back MUST NOT be tried again, and Production MUST NOT go back to a commit older than the live one, or than one that already has the traffic. A version that was left behind by a failed promotion MUST NOT stop the next one.
+- **FR-010**: For 15 minutes after it got traffic, the promotion MUST watch its health and the share of server errors, and send traffic back to the version before it if either is bad. A commit that was rolled back MUST NOT be tried again, and Production MUST NOT go back to a commit older than the live one, than one that already has the traffic, or than one that was rolled back. A version that was left behind by a failed promotion MUST NOT stop the next one.
 - **FR-011**: The web app MUST be built from the same commit without Production credentials, and deployed only after the watch.
 
 **The application in Production (US3)**

@@ -59,6 +59,13 @@ job_of() {
     | jq -r --arg n "$2" '[.jobs[] | select(.name == $n and .status == "completed")][0] // empty | "\(.conclusion) \(.completed_at)"'
 }
 
+# failures_of RUN_ID NAME: how often a run's job failed after the candidate got there, in any attempt. One that passed
+# when it ran again still counts: that is what 24 hours are meant to show.
+failures_of() {
+  gh api "repos/${REPO}/actions/runs/$1/jobs?filter=all&per_page=100" | jq --arg n "$2" --arg since "$applied" '[.jobs[]
+    | select(.name == $n and .status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out") and .completed_at > $since)] | length'
+}
+
 # Every run in the window, newest first: id, commit, and when it last changed.
 : >"$tmp/runs"
 page=1
@@ -88,9 +95,8 @@ fi
 # Everything that failed after that counts against it: deployments, also of a run that started earlier or ran again...
 failures=0
 while read -r id _; do
-  job="$(job_of "$id" "$deploy_job")"
-  read -r conclusion ended <<<"$job"
-  case "${conclusion:-}" in failure | timed_out) if [[ "$ended" > "$applied" ]]; then failures=$((failures + 1)); fi ;; esac
+  count="$(failures_of "$id" "$deploy_job")"
+  failures=$((failures + count))
 done < <(awk -v since="$applied" '$3 > since' "$tmp/runs")
 
 # ...and changes of that environment's infrastructure. The newest one before it counts too: it starts on the same
@@ -98,12 +104,12 @@ done < <(awk -v since="$applied" '$3 > since' "$tmp/runs")
 gh api "repos/${REPO}/actions/workflows/infra-apply.yml/runs?branch=main&created=%3E%3D${oldest}&per_page=100" >"$tmp/page"
 before="" before_ended=""
 while read -r id; do
+  count="$(failures_of "$id" "Apply (${soak})")"
+  failures=$((failures + count))
   job="$(job_of "$id" "Apply (${soak})")"
   read -r conclusion ended <<<"$job"
   case "${conclusion:-}" in success | failure | timed_out) ;; *) continue ;; esac
-  if [[ "$ended" > "$applied" ]]; then
-    [ "$conclusion" = success ] || failures=$((failures + 1))
-  elif [[ "$ended" > "$before_ended" ]]; then before="$conclusion" before_ended="$ended"; fi
+  if [[ ! "$ended" > "$applied" ]] && [[ "$ended" > "$before_ended" ]]; then before="$conclusion" before_ended="$ended"; fi
 done < <(jq -r '.workflow_runs[].id' "$tmp/page")
 case "$before" in "" | success) ;; *) failures=$((failures + 1)) ;; esac
 

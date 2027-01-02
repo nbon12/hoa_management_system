@@ -221,7 +221,7 @@ The GitHub Environment `prod` has **Deployment branches: `main` only** and no re
 | `PROD_GCP_WIF_PROVIDER`, `PROD_GCP_DEPLOY_SERVICE_ACCOUNT` | the outputs `wif_provider` and `deployer_service_account` of the first apply |
 | `PROD_NEON_API_KEY` | a Neon API key |
 | `PROD_CLOUDFLARE_API_TOKEN`, `PROD_CLOUDFLARE_ACCOUNT_ID`, `PROD_CLOUDFLARE_ZONE_ID` | as for Dev, with a token of its own |
-| `PROD_TF_VAR_OPERATOR_SECRETS` | a JSON object with the keys of `operator_secrets` in [`terraform.tfvars.example`](./environments/prod/terraform.tfvars.example) |
+| `PROD_TF_VAR_OPERATOR_SECRETS` | read only when a secret is created (see [below](#changing-a-secret-later)). A JSON object with the keys of `operator_secrets` in [`terraform.tfvars.example`](./environments/prod/terraform.tfvars.example) |
 | `PROD_FIRST_ADMIN_EMAIL` | who is invited as the first Company Administrator. Optional |
 
 **Repository variables**, which aren't secret:
@@ -234,6 +234,25 @@ The GitHub Environment `prod` has **Deployment branches: `main` only** and no re
 | `PROD_BACKUPS` | `on` from the first promotion |
 | `PROD_OPS_AUTOMATED` | `on`, last |
 | `PROD_SES_REGION`, `PROD_NEON_HISTORY_SECONDS`, `PROD_SENTRY_WEB_DSN` | optional: another SES region than `us-east-1`, a longer database history than 6 hours, and a Sentry project of its own for the web app |
+
+### Changing a secret later
+
+`PROD_TF_VAR_OPERATOR_SECRETS` is only read when a secret is created, and a change of it has no effect afterwards.
+Add a version instead. The next version of the API that starts reads it:
+
+```bash
+printf '%s' "$NEW_VALUE" | gcloud secrets versions add prod-<name> --data-file=- --project <project>
+```
+
+**From Stripe's test keys to the live ones**, before anyone has paid, because test customers don't exist in live
+mode. The API refuses to start with a live and a test key together, so do these steps in one go. Until the last one
+has finished, a new instance of the running version can't start:
+
+1. Add versions of `prod-stripe-secret-key` and `prod-stripe-webhook-secret` with the live values.
+2. Change the variable `PROD_STRIPE_PUBLISHABLE_KEY` to the live key.
+3. Let the live commit be promoted again:
+   `gcloud run services update-traffic nekohoa-api-prod --remove-tags live --region <region> --project <project>`,
+   and then start `prod-promote.yml` by hand.
 
 ### The first apply
 

@@ -111,6 +111,10 @@ CASE="nor behind a version that has the traffic but wasn't finished"
 reset; deploy candidate SHA="$(printf 'd%.0s' {1..40})"; deploy traffic
 deploy status; passes; gives state=older; gives first=false
 deploy status SHA="$(printf 'd%.0s' {1..40})"; gives state=go
+CASE="US2-AS8: done again, the way back is the live version and not the same commit"
+deploy candidate SHA="$(printf 'd%.0s' {1..40})"; deploy traffic SHA="$(printf 'd%.0s' {1..40})"; gives previous=rev-old
+CASE="a promotion that can't look up the way back moves no traffic"
+reset; deploy candidate; deploy traffic NO_REVISION=1; [ "$rc" != 0 ] && ok || bad "exit 0"; serving rev-old
 CASE="the first promotion: a placeholder has the traffic"
 reset; jq 'del(.status.traffic[1]) | .images["rev-old"] = "us-docker.pkg.dev/cloudrun/container/hello"' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
 deploy status; gives state=go; gives first=true
@@ -141,21 +145,27 @@ reset; deploy candidate HEALTHY_AFTER=5; passes; serving rev-old
 
 CASE="US2-AS8: it gets traffic, and the version before it is remembered"
 deploy traffic; passes; gives previous=rev-old; serving rev-new
+WATCH=(URL=https://api.invalid REVISION=rev-new)
+gives url=https://api.invalid; gives revision=rev-new
 CASE="a quiet 15 minutes"
-deploy watch STATUSES="200 200 500 500 500 500"; passes
+deploy watch "${WATCH[@]}" STATUSES="200 200 500 500 500 500"; passes
 [ "$(grep -c '/health' "$TMP/calls")" = 30 ] && ok || bad "didn't watch for 15 minutes"
 grep -q 'revision_name="rev-new"' "$TMP/calls" && ok || bad "looked at another version"
-deploy watch STATUSES="500 500 500 500 500 $(printf '200 %.0s' {1..200})"; passes
+deploy watch "${WATCH[@]}" STATUSES="500 500 500 500 500 $(printf '200 %.0s' {1..200})"; passes
 CASE="US2-AS8: too many server errors"
-deploy watch STATUSES="200 500 502 503 500 500"; fails "server error"
+deploy watch "${WATCH[@]}" STATUSES="200 500 502 503 500 500"; fails "server error"
 CASE="US2-AS8: it becomes unhealthy"
-deploy watch HEALTHY_FOR=10; fails "health checks in a row"
+deploy watch "${WATCH[@]}" HEALTHY_FOR=10; fails "health checks in a row"
 CASE="errors that can't be read are as bad as errors"
-deploy watch BLIND=1; fails "can't be read"
+deploy watch "${WATCH[@]}" BLIND=1; fails "can't be read"
+CASE="a question about the service can't spoil the watch of a good version"
+deploy watch "${WATCH[@]}" NO_SERVICE=1; passes
 CASE="US2-AS8: traffic goes back, and that commit isn't tried again"
 deploy rollback PREVIOUS=rev-old REJECT=true; passes; serving rev-old; gives marked=true
 deploy status; passes; gives state=rejected
 deploy status SHA="$(printf 'c%.0s' {1..40})"; gives state=go
+CASE="nor is a commit from before the one that was rolled back"
+deploy status SHA="$(printf 'a%.0s' {1..39})b"; passes; gives state=older
 CASE="US2-AS8: the traffic goes back even if nothing else can be read"
 reset; deploy candidate; deploy traffic; deploy rollback PREVIOUS=rev-old REJECT=true NO_SERVICE=1
 passes; serving rev-old; grep -q "::warning::.*tries it again" "$TMP/out" && ok || bad "no warning"

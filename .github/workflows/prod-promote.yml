@@ -225,6 +225,8 @@ jobs:
         if: steps.status.outputs.state == 'go'
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
+          URL: ${{ steps.traffic.outputs.url }}
+          REVISION: ${{ steps.traffic.outputs.revision }}
         run: scripts/prod-deploy.sh watch
       # Also after a cancelled run: then the commit is tried again the next day.
       - name: Go back to the version before it

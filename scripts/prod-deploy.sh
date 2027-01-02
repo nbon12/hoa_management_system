@@ -8,8 +8,8 @@
 #   reset      makes the version with the traffic the service's newest again, if the last promotion left another one
 #   image      copies the scanned image, by its DIGEST, to Production's registry
 #   candidate  starts the version without traffic, waits for its health, and checks that it is Production
-#   traffic    sends traffic to it; previous=the revision that had it
-#   watch      WATCH_MINUTES (15) of health and server errors; exit 1 if either is bad
+#   traffic    sends traffic to it; previous=the way back, and url and revision for the watch
+#   watch      WATCH_MINUTES (15) of URL and REVISION: health and server errors; exit 1 if either is bad
 #   rollback   sends traffic back to PREVIOUS. With REJECT=true this commit isn't tried again; marked=false if
 #              that couldn't be recorded
 #   admin      spec 030's setup step for ADMIN_EMAIL; nothing if there is an administrator or a
@@ -63,35 +63,34 @@ case "$MODE" in
   status)
     need SHA GCP_REGION PROD_GCP_PROJECT_ID REPO
     # Each answer in an assignment of its own: inside a condition a failed call would only look like "no".
-    live="$(revision_of live)"
-    rejected="$(revision_of rejected)"
     serving="$(serving_revision)"
     serving_image="$(image_of "$serving")"
-    # What Production must not go back from: what is live, and what has the traffic. They differ if the last
-    # promotion stopped before its end, and then the newer one has already changed the tables.
-    relation=ahead
+    live="$(revision_of live)"
+    rejected="$(revision_of rejected)"
+    bases=()
     case "$serving_image" in
-      */images-prod/nekohoa-api:*)
-        output "first=false"
-        relation="$(relation_to "${serving_image##*:}")"
-        [ "$relation" != identical ] || relation=ahead # has the traffic, but isn't finished
-        ;;
+      */images-prod/nekohoa-api:*) output "first=false"; bases+=("serving ${serving_image##*:}") ;;
       *) output "first=true" ;;
     esac
-    if [ -n "$live" ] && [ "$relation" = ahead ]; then
-      live_image="$(image_of "$live")"
-      relation="$(relation_to "${live_image##*:}")"
-    fi
-    rejected_image=""
-    if [ -n "$rejected" ]; then rejected_image="$(image_of "$rejected")"; fi
-    if [ "$relation" = identical ]; then output "state=live"
-    # Production never goes back to an older commit, whose version may not work on the newer tables.
-    elif [ "$relation" = behind ]; then echo "::notice::${SHA:0:12} is older than what is live."; output "state=older"
-    elif [ "$relation" != ahead ]; then fail "${SHA:0:12} doesn't follow what is live (${relation:-no answer})."
-    elif [ "${rejected_image##*:}" = "$SHA" ]; then
-      echo "::notice::${SHA:0:12} was rolled back before, so it isn't tried again. A newer commit is."
-      output "state=rejected"
-    else output "state=go"; fi ;;
+    if [ -n "$rejected" ]; then image="$(image_of "$rejected")"; bases+=("rejected ${image##*:}"); fi
+    if [ -n "$live" ]; then image="$(image_of "$live")"; bases+=("live ${image##*:}"); fi
+    # Production only moves forward: from what is live, from what has the traffic (if the last promotion stopped
+    # before its end) and from what was rolled back, because each of them has changed the tables.
+    state=go
+    for base in ${bases[@]+"${bases[@]}"}; do
+      relation="$(relation_to "${base#* }")"
+      case "$relation ${base% *}" in
+        ahead* | "identical serving") ;;
+        "identical live" | "identical rejected") state="${base% *}"; break ;;
+        behind*) state=older; break ;;
+        *) fail "${SHA:0:12} doesn't follow the ${base% *} commit (${relation:-no answer})." ;;
+      esac
+    done
+    case "$state" in
+      older) echo "::notice::${SHA:0:12} is older than a commit that Production already had." ;;
+      rejected) echo "::notice::${SHA:0:12} was rolled back before, so it isn't tried again. A newer commit is." ;;
+    esac
+    output "state=$state" ;;
 
   reset)
     need GCP_REGION PROD_GCP_PROJECT_ID
@@ -130,23 +129,35 @@ case "$MODE" in
 
   traffic)
     need SHA GCP_REGION PROD_GCP_PROJECT_ID
+    # Everything that the watch and the way back need is looked up while nothing has happened yet.
     previous="$(serving_revision)" || fail "No version has traffic now, so there would be no way back."
+    previous_image="$(image_of "$previous")"
+    if [ "${previous_image##*:}" = "$SHA" ]; then
+      # This commit had the traffic before, in a promotion that wasn't finished. The way back is the live one.
+      live="$(revision_of live)"
+      previous="${live:-$previous}"
+    fi
+    url="$(service | jq -re .status.url)"
+    revision="$(revision_of candidate)"
+    [ -n "$revision" ] || fail "There is no new version."
+    output "url=$url"
+    output "revision=$revision"
     output "previous=$previous" # before the change, so that the way back is known if this stops halfway
     run_gcloud services update-traffic "$SERVICE" --to-tags candidate=100 >/dev/null
     echo "${SHA:0:12} has the traffic." ;;
 
   watch)
-    need GCP_REGION PROD_GCP_PROJECT_ID
-    url="$(service | jq -re .status.url)" revision="$(revision_of candidate)"
+    need GCP_REGION PROD_GCP_PROJECT_ID URL REVISION
     since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     minutes="${WATCH_MINUTES:-15}" unhealthy=0 blind=0
     for minute in $(seq 1 "$minutes"); do
       for _ in 1 2; do
         sleep "${WATCH_SECONDS:-30}"
-        if [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$url/health" || true)" = 200 ]; then unhealthy=0; else unhealthy=$((unhealthy + 1)); fi
+        if [ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$URL/health" || true)" = 200 ]; then unhealthy=0; else unhealthy=$((unhealthy + 1)); fi
         [ "$unhealthy" -lt 3 ] || fail "Three health checks in a row failed."
       done
-      if statuses="$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.revision_name=\"${revision}\" AND httpRequest.status>0 AND timestamp>=\"${since}\"" \
+      # shellcheck disable=SC2153 # REVISION is from the environment
+      if statuses="$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.revision_name=\"${REVISION}\" AND httpRequest.status>0 AND timestamp>=\"${since}\"" \
         --project "$PROD_GCP_PROJECT_ID" --limit 5000 --format='value(httpRequest.status)')"; then
         blind=0
         # At least 5 server errors, and at least 5% of the requests.

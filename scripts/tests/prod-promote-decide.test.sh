@@ -22,7 +22,8 @@ case "$2" in
   */actions/runs/*/artifacts*) id="${2#*/actions/runs/}"; if [ -n "${NO_DIGEST:-}" ]; then echo '{"artifacts":[]}'; else jq -n --argjson id "${id%%/*}" '{artifacts: [{id: 1, created_at: "2026-01-01T00:00:00Z"}, {id: $id, created_at: "2026-01-03T00:00:00Z"}, {id: 2, created_at: "2026-01-02T00:00:00Z"}]}'; fi ;;
   */actions/artifacts/[12]/zip) echo "an older attempt's image" ;;
   */actions/artifacts/*/zip) cat "$STUB_DIR/digest.zip" ;;
-  */actions/runs/*/jobs*) id="${2#*/actions/runs/}"; cat "$STUB_DIR/jobs-${id%%/*}" ;;
+  */actions/runs/*/jobs*) id="${2#*/actions/runs/}"; f="$STUB_DIR/jobs-${id%%/*}"
+    case "$2" in *filter=all*) jq -s '{jobs: map(.jobs) | add}' "$f" $(ls "$f-earlier" 2>/dev/null) ;; *) cat "$f" ;; esac ;;
   *"issues?labels=ops-log"*) echo 296 ;;
   *"/issues/296/comments?"*) cat "$STUB_DIR/comments" ;;
   *"/issues/296/comments") jq --arg b "${4#body=}" '. + [{user: {login: "github-actions[bot]"}, body: $b}]' "$STUB_DIR/comments" >"$STUB_DIR/c" && mv "$STUB_DIR/c" "$STUB_DIR/comments" ;;
@@ -37,7 +38,7 @@ zip_digest() { python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w"
 zip_digest
 ago() { jq -rn --argjson h "$1" 'now - $h * 3600 | todate'; }
 sha_of() { printf '%040d' "$1"; }
-reset() { echo '{"workflow_runs":[]}' | tee "$TMP/runs" >"$TMP/applies"; echo '[]' >"$TMP/comments"; }
+reset() { rm -f "$TMP"/jobs-*; echo '{"workflow_runs":[]}' | tee "$TMP/runs" >"$TMP/applies"; echo '[]' >"$TMP/comments"; }
 # run_ FILE ID JOB CONCLUSION HOURS_AGO: adds a run. Add them newest first, as GitHub lists them.
 run_() {
   jq --argjson id "$2" --arg s "$(sha_of "$2")" --arg c "$4" --arg u "$(ago "$5")" '.workflow_runs += [{id: $id, head_sha: $s, conclusion: $c, updated_at: $u}]' "$TMP/$1" >"$TMP/r" && mv "$TMP/r" "$TMP/$1"
@@ -91,6 +92,11 @@ decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
 
 CASE="US2-AS2: also of a run that started earlier and failed later"
 reset; deployed 30 success 30; deployed 31 failure 5
+decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
+
+CASE="US2-AS2: also if it passed when it ran again"
+reset; deployed 10 failure 10; mv "$TMP/jobs-10" "$TMP/jobs-10-earlier"; reset_runs="$(jq 'del(.workflow_runs[0])' "$TMP/runs")"; echo "$reset_runs" >"$TMP/runs"
+deployed 10 success 9; deployed 30 success 30
 decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
 
 CASE="a failure before that commit, a cancelled or a skipped deployment doesn't count"

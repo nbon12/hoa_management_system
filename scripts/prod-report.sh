@@ -22,7 +22,7 @@ elif [ "${PROMOTE:-}" = success ]; then
     [ "${ADMIN:-}" != skipped ] || text+=" Nobody was invited as the first Company Administrator: that takes the secret \`PROD_FIRST_ADMIN_EMAIL\` and the variable \`PROD_SES_FROM_EMAIL\`."
   fi
 elif [ "${ROLLBACK:-}" = success ]; then
-  key="rolled-back-$short" text="**${short} was rolled back.** It went wrong after it got traffic, so Production is on the version before it."
+  key="rolled-back-$short" text="**${short} was rolled back.** It went wrong after it got traffic, so the traffic went back."
   [ "${MARKED:-}" != false ] || text+=" It couldn't be marked as rejected, so the next promotion tries it again, unless a newer commit is ready or \`PROD_OPS_AUTOMATED\` is turned off."
 elif [ -n "${ROLLBACK:-}" ] && [ "$ROLLBACK" != skipped ]; then
   key="stuck-$short" text="**Production needs attention.** ${short} went wrong after it got traffic, and the traffic couldn't be sent back to the version before it."
