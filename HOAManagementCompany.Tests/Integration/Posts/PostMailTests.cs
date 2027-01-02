@@ -8,7 +8,6 @@ using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace HOAManagementCompany.Tests.Integration.Posts;
@@ -16,23 +15,6 @@ namespace HOAManagementCompany.Tests.Integration.Posts;
 /// <summary>040 user story 3: emailing residents about a post.</summary>
 public class PostMailTests(TestDatabaseFixture fixture) : PostsTestBase(fixture)
 {
-    private readonly Opinions _opinions = new();
-
-    /// <summary>Stands in for M09's setting.</summary>
-    private sealed class Opinions : IPostMailPreferences
-    {
-        public string? NotThem { get; set; }
-        public IQueryable<ApplicationUser> WhoWant(IQueryable<ApplicationUser> residents, Guid communityId, string kind) =>
-            residents.Where(u => u.Id != NotThem);
-    }
-
-    protected override void ConfigureTestServices(IServiceCollection services)
-    {
-        base.ConfigureTestServices(services);
-        services.RemoveAll<IPostMailPreferences>();
-        services.AddSingleton<IPostMailPreferences>(_opinions);
-    }
-
     private static Dictionary<string, object?> WithEmail(Dictionary<string, object?> post)
     {
         post["emailResidents"] = true;
@@ -200,7 +182,8 @@ public class PostMailTests(TestDatabaseFixture fixture) : PostsTestBase(fixture)
     {
         var s = await SetupAsync();
         var second = await ResidentOfAsync(s.CommunityId);
-        _opinions.NotThem = s.ResidentId;
+        foreach (var type in new[] { "announcements", "events" })
+            (await s.Resident.PutAsJsonAsync("/api/v1/account/notifications", new { type, placeId = s.CommunityId, on = false })).EnsureSuccessStatusCode();
 
         Assert.Equal(1, (await GetJsonAsync(s.Manager, Posts(s.CommunityId, "/options"))).GetProperty("announcementRecipients").GetInt32());
         var added = await AddAsync(s.Manager, s.CommunityId, "announcements", WithEmail(Announcement()));

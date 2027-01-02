@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using FastEndpoints;
 using FluentValidation;
-using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Residents;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -46,13 +46,10 @@ public class GetAlertPreferencesEndpoint(ResidentAccess access, ApplicationDbCon
 /// appends an immutable <see cref="AlertConsent"/> row (opt_in/opt_out) with the consent text and
 /// source IP — the TCPA paper trail (FR-031). SMS may only be enabled once a phone is on file.
 /// </summary>
-public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDbContext db)
+public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDbContext db, PaymentAlertSettings settings,
+    TimeProvider clock, ILogger<UpdateAlertPreferencesEndpoint> logger)
     : Endpoint<UpdateAlertPreferencesRequest, AlertPreferencesDto>
 {
-    private const string SmsOptInText =
-        "I agree to receive SMS payment alerts from NekoHOA. Msg & data rates may apply. Reply STOP to opt out.";
-    private const string EmailOptInText = "I agree to receive email payment alerts from NekoHOA.";
-
     public override void Configure()
     {
         Put("/payments/alert-preferences");
@@ -62,7 +59,10 @@ public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDb
     public override async Task HandleAsync(UpdateAlertPreferencesRequest req, CancellationToken ct)
     {
         // 030 FR-024g: re-check the resident link and the community status on every request.
-        var home = await access.RequireAsync(User, ResidentOperation.Write, ct);
+        // 043 FR-005: for the home that is named, which needn't be the selected one.
+        var home = Query<Guid?>("homeId", isRequired: false) is { } homeId
+            ? await access.RequireForHomeAsync(User, homeId, ResidentOperation.Write, ct)
+            : await access.RequireAsync(User, ResidentOperation.Write, ct);
         var propertyId = home.PropertyId;
         var owner = await db.Owners.FirstOrDefaultAsync(o => o.PropertyId == propertyId, ct);
         if (owner is null) { await SendNotFoundAsync(ct); return; }
@@ -77,31 +77,13 @@ public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDb
             return;
         }
 
-        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-
-        if (sms != owner.AlertSmsOptIn)
-            AppendConsent(owner, "sms", sms, ip);
-        if (email != owner.AlertEmailOptIn)
-            AppendConsent(owner, "email", email, ip);
-
-        owner.AlertSmsOptIn = sms;
-        owner.AlertEmailOptIn = email;
-        owner.AlertPhone = phone;
-        owner.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        var (smsBefore, emailBefore) = (owner.AlertSmsOptIn, owner.AlertEmailOptIn);
+        await settings.UpdateAsync(owner, sms, email, phone, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        if (sms != smsBefore) NotificationLog.Changed(logger, home.UserId, $"{NotificationCatalogue.PaymentFailed}_text", propertyId, smsBefore, sms, clock.GetUtcNow());
+        if (email != emailBefore) NotificationLog.Changed(logger, home.UserId, NotificationCatalogue.PaymentFailed, propertyId, emailBefore, email, clock.GetUtcNow());
 
         await SendOkAsync(new AlertPreferencesDto(owner.AlertSmsOptIn, owner.AlertEmailOptIn, owner.AlertPhone), ct);
     }
-
-    private void AppendConsent(Owner owner, string channel, bool optIn, string? ip) =>
-        db.AlertConsents.Add(new AlertConsent
-        {
-            OwnerId = owner.Id,
-            Channel = channel,
-            Action = optIn ? "opt_in" : "opt_out",
-            ConsentText = optIn ? (channel == "sms" ? SmsOptInText : EmailOptInText) : $"Opted out of {channel} payment alerts.",
-            SourceIp = ip,
-        });
 }
 
 public partial class UpdateAlertPreferencesValidator : Validator<UpdateAlertPreferencesRequest>

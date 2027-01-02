@@ -28,7 +28,7 @@ public class CompanyEmailRendererTests
     [Fact]
     public void CommunityAdded_NamesTheManager_AndLinksToTheSettingsPage()
     {
-        var row = Renderer.CommunityAdded("u1", "robin@example.com", CommunityId, "Keystone Ridge", "Jordan Blake");
+        var row = Renderer.CommunityAdded("u1", "robin@example.com", Guid.NewGuid(), CommunityId, "Keystone Ridge", "Jordan Blake");
         var msg = Payload(row);
 
         Assert.Equal(CompanyEmailKinds.CommunityAdded, row.Kind);
@@ -116,7 +116,7 @@ public class CompanyEmailRendererTests
     {
         var bodies = new[]
         {
-            Renderer.CommunityAdded("u", "a@example.com", CommunityId, "C", "M"),
+            Renderer.CommunityAdded("u", "a@example.com", Guid.NewGuid(), CommunityId, "C", "M"),
             Renderer.CommunityArchived("u", "a@example.com", CommunityId, "C", "Co", At, [new("A", true)]),
             Renderer.ResidentRemoved("u", "a@example.com", Guid.NewGuid(), "A", "C", true, At),
             Renderer.AutopayEnded("u", "a@example.com", Guid.NewGuid(), "A", At),
