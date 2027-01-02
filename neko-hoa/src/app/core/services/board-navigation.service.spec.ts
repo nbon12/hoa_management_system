@@ -266,4 +266,17 @@ describe('BoardNavigationService (030 signal-derived)', () => {
     expect(item(svc.nav(), 'My Communities')).toBeUndefined();
     expect(item(svc.nav(), 'Add community')!.locked).toBeTrue();
   });
+
+  // 044 US4-AS5: serving on one board while being a Resident elsewhere is still one community served.
+  it('US4-AS5: a Resident membership in another community does not count, so no My Communities', () => {
+    userSig.set({
+      id: 'u1', firstName: 'A', lastName: 'B', email: 'a@b.dev', initials: 'AB', lastActiveMode: 'Board',
+      memberships: [
+        { communityId: 'c1', communityName: 'One', role: 'BoardMember', communityStatus: 'Active' },
+        { communityId: 'c2', communityName: 'Two', role: 'Resident', communityStatus: 'Active' },
+      ],
+    });
+    expect(svc.communityCount()).toBe(1);
+    expect(item(svc.nav(), 'My Communities')).toBeUndefined();
+  });
 });
