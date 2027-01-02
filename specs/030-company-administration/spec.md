@@ -225,7 +225,7 @@ Restore it and confirm memberships and settings are unchanged.
 
 As a Company Administrator, I set the defaults a new community starts with, so every new HOA follows our standard setup until its own governing documents say otherwise.
 
-Defaults cover, at minimum, architectural review (spec 027): review period in days, lapse rule (flag overdue only, deemed approved, or deemed denied), decision rule (majority of members, or majority of votes cast with a quorum), reminder days, time zone, and the formal disapproval statement. Notification defaults are added once the Notification Settings spec exists; until then that section is not shown.
+Defaults cover, at minimum, architectural review (spec 027): review period in days, lapse rule (flag overdue only, deemed approved, or deemed denied), decision rule (majority of members, or majority of votes cast with a quorum), reminder days, time zone, and the formal disapproval statement. Notifications have no defaults: each person chooses their own ([spec 043](../043-notification-settings/spec.md)).
 
 **Why this priority**: Without defaults, each new community starts from hard-coded values and someone must remember to fix each one. It is P2 because, until it lands, new communities start from spec 027's built-in values (see Spec independence).
 
@@ -238,7 +238,7 @@ Defaults cover, at minimum, architectural review (spec 027): review period in da
 3. **Given** I am a Community Manager, **When** I open "Company defaults" from my community's Architectural review section, **Then** I can read them. **When** I try to change them, **Then** I am refused with 403 `FORBIDDEN`.
 4. **Given** I am a Board Member, an Accountant or a Resident, **When** I try to read the company defaults, **Then** I am refused with 403 `FORBIDDEN`.
 5. **Given** I enter a review period of 0 or 400 days, reminder days of 31, or a statement over 1,000 characters, **When** I save, **Then** it is refused with a message naming the allowed range (the same ranges as spec 027 FR-028a and FR-029).
-6. **Given** I open the company defaults, **When** the page renders, **Then** exactly one section, Architectural review, is shown. (The Notification Settings spec updates this scenario when it adds its section.)
+6. **Given** I open the company defaults, **When** the page renders, **Then** exactly one section, Architectural review, is shown. ([spec 043](../043-notification-settings/spec.md) adds no section: each person chooses their own emails.)
 
 ---
 
@@ -249,7 +249,6 @@ As a Company Administrator or that community's Community Manager, I open one **C
 - Profile, including status actions;
 - Managers and memberships: managers, board and accountants, residents, and pending invitations;
 - Architectural review;
-- Notifications, shown only once the Notification Settings spec lands.
 
 The Architectural review section is spec 027's ARC settings, moved under this page rather than rebuilt.
 
@@ -649,11 +648,11 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   Their initial values MUST be spec 027's defaults: 30 days, flag overdue only, majority of members, 7 days, America/New_York, and 027's standard statement. `[no WFb]`
 - **FR-026**: Changing a default MUST affect only communities created afterwards. It MUST NOT change any existing community's settings, nor the rules already copied onto applications already received (spec 027 FR-030). A community whose ARC settings were never saved counts as having spec 027's built-in defaults, and those do not change when a company default changes. The product MUST NOT offer to push a changed default to existing communities.
 - **FR-027**: Community Managers MUST be able to read the company defaults, read-only, through a "Company defaults" link in their community's Architectural review section. Board Members, Accountants and Residents MUST NOT.
-- **FR-028**: The company defaults page MUST show exactly one section, Architectural review, until the Notification Settings spec adds its own.
+- **FR-028**: The company defaults page MUST show exactly one section, Architectural review.
 
 ### Community settings page
 
-- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Dues and late fees (spec 039), Architectural review and Notifications. Notifications is not shown until the Notification Settings spec lands.
+- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Dues and late fees (spec 039) and Architectural review. Notifications are each person's own choice ([spec 043](../043-notification-settings/spec.md)).
   - The page's API is addressed by community ID, not by the board-mode active community. In the company area the page address also carries the community ID (`/app/company/communities/{id}/settings/…`), so it works for Onboarding and Archived communities that appear in no switcher. In board mode, a Community Manager opens it for the active community (`/app/board/settings/…`).
   - Company Administrators reach it from the portfolio. Community Managers reach it from board mode in the active community.
   - A Community Manager of an Onboarding community sees on the Profile section that a Company Administrator must mark it Active, and that resident invitations are sent then.

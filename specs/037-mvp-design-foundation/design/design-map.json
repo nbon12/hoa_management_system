@@ -505,14 +505,41 @@
             "Accountant"
           ],
           "flow": "post-news-and-events",
-          "artboard": "specs/037-mvp-design-foundation/design/artboards/notification-settings.html",
+          "artboard": "specs/043-notification-settings/design/artboards/notification-settings.html",
+          "states": [
+            "default",
+            "saved",
+            "refused",
+            "denied",
+            "texts-setup",
+            "texts-invalid",
+            "texts-on",
+            "manager",
+            "company",
+            "empty",
+            "loading",
+            "error"
+          ]
+        },
+        {
+          "title": "Turn off these emails",
+          "routes": [
+            "/unsubscribe"
+          ],
+          "roles": [
+            "Anyone"
+          ],
+          "flow": "post-news-and-events",
+          "artboard": "specs/043-notification-settings/design/artboards/unsubscribe.html",
           "states": [
             "default",
             "loading",
-            "error",
-            "denied",
+            "saving",
             "saved",
-            "refused"
+            "already",
+            "denied",
+            "error",
+            "offline"
           ]
         }
       ]
