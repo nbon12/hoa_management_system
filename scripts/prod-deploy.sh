@@ -37,6 +37,11 @@ service() { run_gcloud services describe "$SERVICE" --format=json; }
 revision_of() { service | jq -r --arg t "$1" '[.status.traffic[]? | select(.tag == $t) | .revisionName][0] // empty'; }
 serving_revision() { service | jq -re '[.status.traffic[]? | select((.percent // 0) > 0)] | max_by(.percent) | .revisionName'; }
 image_of() { run_gcloud revisions describe "$1" --format='value(spec.containers[0].image)' | grep .; }
+# commit_in IMAGE: its tag. An image that someone deployed by digest has none, and then nobody can say what it is.
+commit_in() {
+  [[ "$1" =~ /images-prod/nekohoa-api:([0-9a-f]{40})$ ]] || fail "A version in Production has an image without a commit, so it can't be compared."
+  echo "${BASH_REMATCH[1]}"
+}
 # relation_to COMMIT: ahead, identical, behind or diverged, for SHA.
 relation_to() { gh api "repos/${REPO}/compare/$1...${SHA}" --jq .status; }
 # A call that the way back depends on gets three tries.
@@ -70,11 +75,12 @@ case "$MODE" in
     rejected="$(revision_of rejected)"
     bases=()
     case "$serving_image" in
-      */images-prod/nekohoa-api:*) output "first=false"; bases+=("serving ${serving_image##*:}") ;;
-      *) output "first=true" ;;
+      */images-prod/*) first=false commit="$(commit_in "$serving_image")"; bases+=("serving $commit") ;;
+      *) first=true ;; # the placeholder
     esac
-    if [ -n "$rejected" ]; then image="$(image_of "$rejected")"; bases+=("rejected ${image##*:}"); fi
-    if [ -n "$live" ]; then image="$(image_of "$live")"; bases+=("live ${image##*:}"); fi
+    if [ -n "$rejected" ]; then image="$(image_of "$rejected")"; commit="$(commit_in "$image")"; bases+=("rejected $commit"); fi
+    if [ -n "$live" ]; then image="$(image_of "$live")"; commit="$(commit_in "$image")"; bases+=("live $commit"); fi
+    output "first=$first"
     # Production only moves forward: from what is live, from what has the traffic (if the last promotion stopped
     # before its end) and from what was rolled back, because each of them has changed the tables.
     state=go

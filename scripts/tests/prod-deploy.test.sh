@@ -122,6 +122,9 @@ deploy status; gives state=go; gives first=true
 CASE="FR-008: a promotion that stopped after people got in isn't the first one any more"
 reset; jq 'del(.status.traffic[1])' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
 deploy status; gives state=go; gives first=false
+CASE="FR-008, FR-010: an image without a commit isn't a placeholder, and stops the promotion"
+reset; jq '.images["rev-old"] = "r1-docker.pkg.dev/p1/images-prod/nekohoa-api@sha256:aaa"' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
+deploy status; fails "image without a commit"; grep -qE 'state=|first=' "$TMP/output" && bad "decided anyway" || ok
 CASE="a question that gets no answer stops the promotion"
 reset; deploy status NO_REVISION=1; [ "$rc" != 0 ] && ok || bad "exit 0"; grep -q 'state=' "$TMP/output" && bad "decided anyway" || ok
 

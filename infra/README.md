@@ -251,15 +251,23 @@ start. Do steps 2 to 4 in one go:
 
 1. Change the variable `PROD_STRIPE_PUBLISHABLE_KEY` to the live key.
 2. Add versions of `prod-stripe-secret-key` and `prod-stripe-webhook-secret` with the live values, as above.
-3. Start the running version again with the matching key:
-   `gcloud run services update nekohoa-api-prod --no-traffic --update-env-vars "Stripe__PublishableKey=<pk_live_…>" --region <region> --project <project>`
+3. Start the running version again with the matching key. `<commit>` is the full commit from that comment. Leave the
+   image in: without it, `gcloud` records the image without its commit, and promotions stop.
+
+   ```bash
+   gcloud run services update nekohoa-api-prod --no-traffic --region <region> --project <project> \
+     --image "<region>-docker.pkg.dev/<project>/images-prod/nekohoa-api:<commit>" \
+     --update-env-vars "Stripe__PublishableKey=<key>"
+   ```
 4. Give it the traffic, by its name from the output of step 3:
    `gcloud run services update-traffic nekohoa-api-prod --to-revisions <name>=100 --region <region> --project <project>`
 5. The web app still has the test key, so nobody can pay by card until it is built again:
    `gcloud run services update-traffic nekohoa-api-prod --remove-tags live --region <region> --project <project>`,
    and then start `prod-promote.yml` by hand. If its gate refuses, the next promotion that goes through does it.
 
-If step 3 fails, go back: add the test values as new versions of the two secrets, and change the variable back.
+If step 3 fails, go back: add the test values as new versions of the two secrets, change the variable back, and do
+step 3 again with the test key. Without that, the service keeps the live key in its settings, and no promotion can
+start a version.
 
 ### The first apply
 
