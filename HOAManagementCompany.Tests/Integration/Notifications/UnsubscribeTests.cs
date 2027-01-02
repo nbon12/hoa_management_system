@@ -110,7 +110,7 @@ public partial class UnsubscribeTests(TestDatabaseFixture fixture) : ViolationsT
             links.Create(new UnsubscribeTarget(s.ResidentId, "no_such_type", s.CommunityId)),
             links.Create(new UnsubscribeTarget(s.ResidentId, "events", Guid.NewGuid())),
             links.Create(new UnsubscribeTarget("nobody", "events", s.CommunityId)),
-            links.Create(new UnsubscribeTarget(null, "payment_failed", Guid.NewGuid())),
+            links.Create(new UnsubscribeTarget(UnsubscribeTarget.OwnerOf(OwnerEmail(s.HomeId)), "payment_failed", Guid.NewGuid())),
         ];
 
         foreach (var token in broken)
@@ -173,6 +173,12 @@ public partial class UnsubscribeTests(TestDatabaseFixture fixture) : ViolationsT
         var owner = await WithDbAsync(db => db.Owners.SingleAsync(o => o.PropertyId == s.HomeId));
         Assert.Equal((false, true), (owner.AlertEmailOptIn, owner.AlertSmsOptIn));
         Assert.Equal(["email opt_out"], await WithDbAsync(db => db.AlertConsents.Where(c => c.Owner.PropertyId == s.HomeId).Select(c => c.Channel + " " + c.Action).ToArrayAsync()));
+
+        // FR-011: once the home has another owner, the one before can't turn the new one's emails off.
+        await WithDbAsync(async db => { await db.Owners.Where(o => o.PropertyId == s.HomeId).ExecuteUpdateAsync(u => u.SetProperty(o => o.AlertEmailOptIn, true).SetProperty(o => o.Email, "next@nekohoa.dev")); });
+        await RefusedAsync(await SendAsync("/check", token), HttpStatusCode.NotFound, "UNSUBSCRIBE_LINK_INVALID");
+        await RefusedAsync(await SendAsync("", token), HttpStatusCode.NotFound, "UNSUBSCRIBE_LINK_INVALID");
+        Assert.True(await WithDbAsync(db => db.Owners.Where(o => o.PropertyId == s.HomeId).Select(o => o.AlertEmailOptIn).SingleAsync()));
 
         using var links = Services.CreateScope();
         var company = links.ServiceProvider.GetRequiredService<NotificationLinks>().Create(new UnsubscribeTarget(admin, "community_added", s.CompanyId));

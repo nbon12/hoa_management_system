@@ -38,7 +38,7 @@ import { landingTargetFor } from '../../core/services/landing';
         <div class="login__form">
           <div class="field-label" style="font-size:13px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.1em;">Sign in</div>
 
-          @if (returnUrl) { <p style="margin-top:10px;">Sign in to choose whether your AI app may read your documents.</p> }
+          @if (returnUrl?.startsWith('/connect?')) { <p style="margin-top:10px;">Sign in to choose whether your AI app may read your documents.</p> }
 
           @if (error()) {
             <div class="alert alert--error" style="margin-top:14px;">

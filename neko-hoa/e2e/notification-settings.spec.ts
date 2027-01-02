@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { TEST_PASSWORD, emailedToken, provisionResident } from './helpers/accounts';
-import { establishSession } from './helpers/auth';
 
 /**
  * 043 SC-003: the link in an email turns that kind of email off with two clicks and without signing in, and the
@@ -11,18 +10,21 @@ test('the link in an email turns it off, and the settings turn it on again', asy
   const { email } = await provisionResident(request, 'notifications', 'Nora Quiet');
   const token = await emailedToken(request, email, 'unsubscribeLink');
 
-  const signedOut = await (await browser.newContext()).newPage();
-  await signedOut.goto(`/unsubscribe#t=${token}`);
-  await expect(signedOut.getByRole('heading', { name: 'Turn off these emails?' })).toBeVisible();
-  expect(signedOut.url()).not.toContain(token);
-  await signedOut.getByRole('button', { name: 'Turn off these emails' }).click();
-  await expect(signedOut.getByRole('heading', { name: 'These emails are off' })).toBeVisible();
-
   const page = await (await browser.newContext()).newPage();
-  await establishSession(page, email, TEST_PASSWORD);
-  await page.goto('/app/dashboard');
-  await page.getByRole('button', { name: /your account$/ }).click();
-  await page.getByRole('menuitem', { name: 'Notification settings' }).click();
+  await page.goto(`/unsubscribe#t=${token}`);
+  await expect(page.getByRole('heading', { name: 'Turn off these emails?' })).toBeVisible();
+  expect(page.url()).not.toContain(token);
+  await page.getByRole('button', { name: 'Turn off these emails' }).click();
+  await expect(page.getByRole('heading', { name: 'These emails are off' })).toBeVisible();
+
+  // The settings need a sign-in, which leads back to them.
+  await page.getByRole('link', { name: 'See all your notification settings' }).click();
+  await expect(page).toHaveURL(/\/login\?returnUrl=/);
+  await expect(page.getByText(/AI app/)).toHaveCount(0);
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: /Sign in/ }).click();
+  await expect(page).toHaveURL(/\/app\/account\/notifications$/);
   const announcements = page.getByRole('checkbox', { name: /^Announcements/ });
   await expect(announcements).not.toBeChecked();
   await expect(page.getByRole('checkbox', { name: /^Events/ })).toBeChecked();

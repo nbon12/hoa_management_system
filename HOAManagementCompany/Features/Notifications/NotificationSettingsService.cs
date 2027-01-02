@@ -104,8 +104,8 @@ public sealed class NotificationSettingsService(
         var (target, words) = await ReadLinkAsync(token, ct);
         if (words.On)
         {
-            await StoreAsync(target.UserId!, target.Type, target.PlaceId, on: false, ip, ct);
-            NotificationLog.Changed(logger, target.UserId ?? "link", target.Type, target.PlaceId, true, false, clock.GetUtcNow());
+            await StoreAsync(target.Recipient, target.Type, target.PlaceId, on: false, ip, ct);
+            NotificationLog.Changed(logger, target.Type == NotificationCatalogue.PaymentFailed ? "link" : target.Recipient, target.Type, target.PlaceId, true, false, clock.GetUtcNow());
         }
         return words with { On = false };
     }
@@ -114,15 +114,21 @@ public sealed class NotificationSettingsService(
     {
         if (links.Read(token) is { } target && NotificationCatalogue.Find(target.Type) is { } type)
         {
-            var (place, on) = type.Id == NotificationCatalogue.PaymentFailed
-                ? (await db.Properties.Where(p => p.Id == target.PlaceId).Select(p => p.Address).FirstOrDefaultAsync(ct),
-                    await db.Owners.AnyAsync(o => o.PropertyId == target.PlaceId && o.AlertEmailOptIn, ct))
-                : (type.Audience == NotificationAudience.Company
+            if (type.Id == NotificationCatalogue.PaymentFailed)
+            {
+                var owner = await db.Owners.Where(o => o.PropertyId == target.PlaceId)
+                    .Select(o => new { o.Email, o.Property.Address, o.AlertEmailOptIn }).FirstOrDefaultAsync(ct);
+                if (owner is not null && UnsubscribeTarget.OwnerOf(owner.Email) == target.Recipient)
+                    return (target, new UnsubscribeDto(type.Id, type.Label, owner.Address, owner.AlertEmailOptIn));
+            }
+            else
+            {
+                var place = type.Audience == NotificationAudience.Company
                     ? await db.ManagementCompanies.Where(c => c.Id == target.PlaceId).Select(c => c.Name).FirstOrDefaultAsync(ct)
-                    : await db.Communities.Where(c => c.Id == target.PlaceId).Select(c => c.CommunityName == "" ? c.LegalName : c.CommunityName).FirstOrDefaultAsync(ct),
-                    await preferences.WantsAsync(target.UserId!, type.Id, target.PlaceId, ct));
-            if (place is not null && (target.UserId is null || await db.Users.AnyAsync(u => u.Id == target.UserId, ct)))
-                return (target, new UnsubscribeDto(type.Id, type.Label, place, on));
+                    : await db.Communities.Where(c => c.Id == target.PlaceId).Select(c => c.CommunityName == "" ? c.LegalName : c.CommunityName).FirstOrDefaultAsync(ct);
+                if (place is not null && await db.Users.AnyAsync(u => u.Id == target.Recipient, ct))
+                    return (target, new UnsubscribeDto(type.Id, type.Label, place, await preferences.WantsAsync(target.Recipient, type.Id, target.PlaceId, ct)));
+            }
         }
         throw new DomainException("UNSUBSCRIBE_LINK_INVALID", "This link doesn't work.", StatusCodes.Status404NotFound);
     }
