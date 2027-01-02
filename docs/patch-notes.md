@@ -7,7 +7,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 ---
 
 <<<<<<< HEAD
-## 2027-01-02 · Production environment, part 2: its infrastructure (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-02 · Production environment, part 2: its infrastructure (046) · [#524](https://github.com/nbon12/hoa_management_system/pull/524)
 
 Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444). Nothing applies `infra/environments/prod` yet.
 
