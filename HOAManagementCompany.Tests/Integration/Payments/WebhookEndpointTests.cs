@@ -218,4 +218,30 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
 
         Assert.Equal("""{"id":"evt_1","object":"event","type":"customer.updated","data":{"object":{"object":"customer"}}}""", scrubbed);
     }
+
+    // A retry has only the stored event, so everything a handler reads from one has to be in it.
+    [Fact]
+    public void ScrubbedPayload_KeepsWhatEachHandlerReads()
+    {
+        static T Stored<T>(string type, object data) => (T)global::Stripe.EventUtility.ParseEvent(StripePayloadScrubber.Scrub(
+            JsonSerializer.Serialize(new
+            {
+                id = "evt_1", @object = "event", type, api_version = global::Stripe.StripeConfiguration.ApiVersion,
+                request = (string?)null, data = new { @object = data },
+            }))).Data.Object;
+
+        var settled = Stored<global::Stripe.PaymentIntent>("payment_intent.succeeded", new
+        {
+            id = "pi_1", @object = "payment_intent", latest_charge = "ch_1", amount_received = 25000L, currency = "usd", created = 1784817665,
+        });
+        Assert.Equal(("pi_1", "ch_1", 25000L, "usd", 2026),
+            (settled.Id, settled.LatestChargeId, settled.AmountReceived, settled.Currency, settled.Created.Year));
+
+        var refunded = Stored<global::Stripe.Charge>("charge.refunded", new { id = "ch_1", @object = "charge", amount_refunded = 3000L });
+        Assert.Equal(("ch_1", 3000L), (refunded.Id, refunded.AmountRefunded));
+
+        var dispute = Stored<global::Stripe.Dispute>("charge.dispute.closed",
+            new { id = "dp_1", @object = "dispute", charge = "ch_1", payment_intent = "pi_1", status = "lost" });
+        Assert.Equal(("dp_1", "ch_1", "pi_1", "lost"), (dispute.Id, dispute.ChargeId, dispute.PaymentIntentId, dispute.Status));
+    }
 }
