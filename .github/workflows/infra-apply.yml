@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "infra/**"
+      - "scripts/edge-rule.sh"
       - ".github/workflows/infra-apply.yml"
 
 permissions:

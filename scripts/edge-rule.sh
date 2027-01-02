@@ -54,13 +54,19 @@ jq --arg ref "$ref" '{
 }' <<<"$input" >"$tmp/rule"
 
 status="$(call GET "$phase")"
+if [ "$status" = 404 ]; then
+  # No ruleset in the zone yet. POST creates one only if there is none, unlike a PUT, which would erase the rule of
+  # another environment that did the same a moment ago. So if it is refused, look again.
+  jq --arg name "Edge rules" '{name: $name, kind: "zone", phase: "http_request_late_transform", rules: [.]}' "$tmp/rule" >"$tmp/body"
+  created="$(call POST "$zone" "$tmp/body")"
+  case "$created" in 200 | 201) echo "Added the edge rule for ${host}."; exit 0 ;; esac
+  status="$(call GET "$phase")"
+  if [ "$status" = 404 ]; then
+    case "$created" in 401 | 403) refused ;; *) failed "$created" "adding" ;; esac
+  fi
+fi
 case "$status" in
   200) ;;
-  404) # No ruleset in the zone yet.
-    jq '{rules: [.]}' "$tmp/rule" >"$tmp/body"
-    status="$(call PUT "$phase" "$tmp/body")"
-    case "$status" in 200 | 201) echo "Added the edge rule for ${host}."; exit 0 ;; 401 | 403) refused ;; *) failed "$status" "adding" ;; esac
-    ;;
   401 | 403) refused ;;
   *) failed "$status" "reading" ;;
 esac

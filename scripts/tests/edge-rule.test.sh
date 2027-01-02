@@ -32,7 +32,10 @@ zone=/zones/zone1/rulesets entry=phases/http_request_late_transform/entrypoint d
 edit() { jq --slurpfile b "$body" "$@" "$db" >"$db.new" && mv "$db.new" "$db"; printf 200; }
 case "$method ${url#*/v4}" in
   "GET $zone/$entry") [ -f "$db" ] || { printf 404; exit 0; }; jq '{result: .}' "$db" >"$out"; printf 200 ;;
-  "PUT $zone/$entry") jq '{id: "rs1", rules: [.rules[] + {id: "new"}]}' "$body" >"$db"; printf 200 ;;
+  # Another environment gets there first, between the read and the write.
+  "POST $zone") [ -z "${RACE:-}" ] || cp "$STUB_DIR/others" "$db"
+    if [ -f "$db" ]; then printf 400; else jq 'select(.kind == "zone" and .phase == "http_request_late_transform")
+      | {id: "rs1", rules: [.rules[] + {id: "new"}]}' "$body" >"$db"; printf 200; fi ;;
   "POST $zone/rs1/rules") edit '.rules = (.rules // []) + [$b[0] + {id: "new"}]' ;;
   "PATCH $zone/rs1/rules/"*) edit --arg id "${url##*/}" '.rules |= map(if .id == $id then $b[0] + {id: $id} else . end)' ;;
   *) printf 405 ;;
@@ -86,6 +89,19 @@ CASE="a ruleset without rules gets one"
 echo '{"id": "rs1"}' >"$TMP/ruleset"
 run dev api-dev.example.com devsecret
 exit_is 0; rule_is edge_auth_dev '(http.host eq "api-dev.example.com")' devsecret
+
+CASE="US5-AS1: two environments that add the zone's first rule at the same time both keep theirs"
+jq -n '{id: "rs1", rules: [{id: "p1", ref: "edge_auth_prod", expression: "(http.host eq \"api.example.com\")"}]}' >"$TMP/others"
+rm "$TMP/ruleset"
+run dev api-dev.example.com devsecret RACE=1
+exit_is 0; rule_is edge_auth_dev '(http.host eq "api-dev.example.com")' devsecret
+jq -e '.rules[] | select(.ref == "edge_auth_prod" and .id == "p1")' "$TMP/ruleset" >/dev/null && ok || bad "the other rule is gone"
+
+CASE="a zone without rules and a token that can't add one"
+rm "$TMP/ruleset"
+run dev api-dev.example.com s WRITE_STATUS=403; exit_is 0; says "::warning::"
+run dev api-dev.example.com s WRITE_STATUS=500; exit_is 1
+run dev api-dev.example.com devsecret
 
 CASE="US5-AS3: a token that may not manage the rules is a warning"
 for status in 401 403; do run dev api-dev.example.com s READ_STATUS=$status; exit_is 0; writes 0; says "::warning::"; done
