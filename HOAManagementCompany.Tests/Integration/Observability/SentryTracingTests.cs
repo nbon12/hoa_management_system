@@ -21,8 +21,18 @@ public abstract class SentryTracingTestBase(TestDatabaseFixture fixture) : Integ
         new("Observability:SentryTraceSampleRatio", SampleRatio),
     ];
 
-    protected override void ConfigureTestServices(IServiceCollection services) =>
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
         services.PostConfigure<SentryAspNetCoreOptions>(o => o.Transport = Sent);
+        services.AddHttpClient("outgoing").ConfigurePrimaryHttpMessageHandler(() => new Echo());
+    }
+
+    /// <summary>Answers with the names of the headers it got.</summary>
+    private sealed class Echo : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage { Content = new StringContent(string.Join(' ', request.Headers.Select(h => h.Key))) });
+    }
 
     protected async Task<string[]> TransactionsAfterARequestAsync(string path = "/api/v1/auth/me")
     {
@@ -50,6 +60,18 @@ public class SentryTracingTests(TestDatabaseFixture fixture) : SentryTracingTest
         Assert.Contains(TraceId, transaction);   // FR-002
         Assert.DoesNotContain("dana@example.com", transaction);   // FR-009
         Assert.DoesNotContain("edge-secret-test", transaction);
+    }
+
+    // Some of these go to hosts that an outside caller names, such as a client's metadata document.
+    [Fact]
+    public async Task OutgoingCalls_CarryNoSentryHeaders()
+    {
+        var client = Services.GetRequiredService<IHttpClientFactory>().CreateClient("outgoing");
+
+        var headers = (await client.GetStringAsync("https://elsewhere.example.com/")).Split(' ');
+
+        Assert.DoesNotContain("sentry-trace", headers);
+        Assert.DoesNotContain("baggage", headers);
     }
 
     [Fact]

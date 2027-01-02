@@ -103,6 +103,8 @@ builder.Services.Configure<Sentry.AspNetCore.SentryAspNetCoreOptions>(o =>
     var sentryTraceSampleRate = builder.Configuration.GetValue<double?>("Observability:SentryTraceSampleRatio") ?? 0.2;
     o.TracesSampler = _ => sentryTraceSampleRate;
     o.UseOpenTelemetry();
+    // The SDK also adds its own trace headers to every HttpClient call. No service that this API calls needs them.
+    o.TracePropagationTargets = [];
     // Broaden the before-send scrub to the FR-009 field set (adds emails, names, etc.).
     var scrubKeys = new[]
     {
