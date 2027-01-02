@@ -75,6 +75,7 @@ public class StripeWebhookEndpoint(
                 StripeEventId = evt.Id,
                 EventType = evt.Type,
                 Payload = StripePayloadScrubber.Scrub(json),   // FR-032a. Only the signature check needs the rest.
+                PayloadScrubbed = true,
                 Status = WebhookProcessingStatus.Received,
             };
             db.WebhookEventInbox.Add(inbox);

@@ -14,7 +14,7 @@ using NpgsqlTypes;
 namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20270102091433_ScrubWebhookPayloads")]
+    [Migration("20270102092937_ScrubWebhookPayloads")]
     partial class ScrubWebhookPayloads
     {
         /// <inheritdoc />
@@ -3076,6 +3076,11 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("PayloadScrubbed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3092,6 +3097,9 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PayloadScrubbed")
+                        .HasFilter("NOT \"PayloadScrubbed\"");
 
                     b.HasIndex("Status");
 

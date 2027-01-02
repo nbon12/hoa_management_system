@@ -38,15 +38,40 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
             EXCEPTION WHEN data_exception THEN
                 RETURN '{}';
             END $$;
-            UPDATE "WebhookEventInbox" SET "Payload" = scrub_stripe_text("Payload");
+            UPDATE "WebhookEventInbox" SET "Payload" = scrub_stripe_text("Payload"), "PayloadScrubbed" = true;
             DROP FUNCTION scrub_stripe_text(text);
             DROP FUNCTION scrub_stripe_payload(jsonb);
             """;
 
         /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql(ScrubSql);
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.AddColumn<bool>(
+                name: "PayloadScrubbed",
+                table: "WebhookEventInbox",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
 
-        /// <summary>Nothing to undo: what was removed is gone, and nothing reads it.</summary>
-        protected override void Down(MigrationBuilder migrationBuilder) { }
+            migrationBuilder.Sql(ScrubSql);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_WebhookEventInbox_PayloadScrubbed",
+                table: "WebhookEventInbox",
+                column: "PayloadScrubbed",
+                filter: "NOT \"PayloadScrubbed\"");
+        }
+
+        /// <summary>The scrubbed fields don't come back.</summary>
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropIndex(
+                name: "IX_WebhookEventInbox_PayloadScrubbed",
+                table: "WebhookEventInbox");
+
+            migrationBuilder.DropColumn(
+                name: "PayloadScrubbed",
+                table: "WebhookEventInbox");
+        }
     }
 }

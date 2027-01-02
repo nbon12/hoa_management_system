@@ -21,7 +21,7 @@ Spec: [006](../specs/006-stripe-payments/spec.md), FR-026 and FR-032a. Part of [
 
 **Migration**
 
-- `ScrubWebhookPayloads` cuts down the events stored so far. It can't be undone.
+- `ScrubWebhookPayloads` cuts down the events stored so far, which can't be undone, and adds `WebhookEventInbox.PayloadScrubbed`. The reconcile job scrubs events that an older version stores during a deploy.
 
 ---
 

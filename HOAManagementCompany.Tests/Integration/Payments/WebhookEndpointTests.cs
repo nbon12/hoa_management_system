@@ -118,8 +118,11 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
         using var scope = Services.CreateScope();
-        var stored = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
-            .WebhookEventInbox.SingleAsync(w => w.StripeEventId == eventId)).Payload;
+        var row = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .WebhookEventInbox.SingleAsync(w => w.StripeEventId == eventId);
+        var stored = row.Payload;
+
+        Assert.True(row.PayloadScrubbed);
 
         Assert.All(StripeEventJson.PersonalData, personal => Assert.DoesNotContain(personal, stored));
         var intent = JsonDocument.Parse(stored).RootElement.GetProperty("data").GetProperty("object");
@@ -157,6 +160,7 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
             await command.ExecuteNonQueryAsync();
         }
 
+        Assert.False(await db.WebhookEventInbox.AnyAsync(w => !w.PayloadScrubbed));
         var stored = await db.WebhookEventInbox.AsNoTracking().Where(w => w.StripeEventId == raw || w.StripeEventId == broken)
             .ToDictionaryAsync(w => w.StripeEventId, w => w.Payload);
         Assert.All(StripeEventJson.PersonalData, personal => Assert.DoesNotContain(personal, stored[raw]));
@@ -182,7 +186,7 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
             JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(scrubbed)!["metadata"].OrderBy(m => m.Key));
     }
 
-    // FR-032a: what the previous version stored while this one was being rolled out.
+    // FR-032a: what the previous version stored during a rollout, or during a rollback of weeks.
     [Fact]
     public async Task Reconcile_ScrubsEventsStoredDuringADeploy()
     {
@@ -192,6 +196,7 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
         db.WebhookEventInbox.Add(new WebhookEventInbox
         {
             StripeEventId = eventId, EventType = "payment_intent.payment_failed", Status = WebhookProcessingStatus.Processed,
+            ReceivedAt = DateTimeOffset.UtcNow.AddDays(-40),
             Payload = StripeEventJson.Decline(eventId, "pi_rollout", "ch_rollout"),
         });
         await db.SaveChangesAsync();

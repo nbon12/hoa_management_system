@@ -106,6 +106,7 @@ prior `ProcessedWebhookEvent` (superset).
 | `StripeEventId` | `string` | No | `evt_...`; **unique** |
 | `EventType` | `string` | No | e.g. `payment_intent.succeeded` |
 | `Payload` | `string` | No | The verified event, cut down to the fields processing reads (FR-032a, `HOAManagementCompany/Features/Payments/Webhooks/StripePayloadScrubber.cs`) |
+| `PayloadScrubbed` | `bool` | No | Default false, which marks an event stored by a version before FR-032a; the reconcile job scrubs it |
 | `Status` | `WebhookProcessingStatus` | No | Received, Processed, DeadLettered |
 | `Attempts` | `int` | No | Default 0 |
 | `LastError` | `string` | Yes | Last processing error (scrubbed) |

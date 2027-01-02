@@ -580,6 +580,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.Property(x => x.StripeEventId).HasMaxLength(255);
             e.Property(x => x.EventType).HasMaxLength(100);
             e.Property(x => x.Status).HasConversion<string>();
+            e.Property(x => x.PayloadScrubbed).HasDefaultValue(false);   // What a version that doesn't know it writes.
+            e.HasIndex(x => x.PayloadScrubbed).HasFilter("NOT \"PayloadScrubbed\"");
             e.ToTable("WebhookEventInbox");
         });
 
