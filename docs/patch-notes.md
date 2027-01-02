@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Production environment, part 3: backup and restore (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-02 · Production environment, part 3: backup and restore (046) · [#525](https://github.com/nbon12/hoa_management_system/pull/525)
 
 Spec: [046](../specs/046-production-environment/spec.md), US4. Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444).
 
