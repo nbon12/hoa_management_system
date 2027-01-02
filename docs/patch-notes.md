@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Production safety, part 2: rate limits per client behind Cloudflare (014) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+## 2027-01-02 · Production safety, part 2: rate limits per client behind Cloudflare (014) · [#518](https://github.com/nbon12/hoa_management_system/pull/518)
 
 Spec: [014](../specs/014-post-deploy-hardening/spec.md), FR-002a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
 
