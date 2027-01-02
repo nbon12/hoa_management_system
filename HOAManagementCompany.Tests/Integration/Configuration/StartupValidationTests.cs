@@ -102,6 +102,7 @@ public class StartupValidationTests
     [Theory]
     [InlineData("Observability:TraceSampleRatio", "1.5")]   // out of [0,1]
     [InlineData("Observability:TraceSampleRatio", "-0.1")]  // out of [0,1]
+    [InlineData("Observability:SentryTraceSampleRatio", "20")] // 20 for 20%; Sentry would fail every request
     [InlineData("Observability:OtlpProtocol", "grpc")]      // unsupported protocol
     [InlineData("Observability:OtlpEndpoint", "not-a-uri")] // not absolute URI
     [InlineData("Stripe:SecretKey", "")]                    // required secret unset

@@ -9,10 +9,12 @@
 
 using HOAManagementCompany.Infrastructure.Observability;
 using Npgsql;
+using OpenTelemetry.Context.Propagation;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Sentry.OpenTelemetry;
 
 namespace HOAManagementCompany.Infrastructure.Observability;
 
@@ -35,6 +37,7 @@ public static class ObservabilityServiceCollectionExtensions
             sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
         builder.Services.AddSingleton(sp => new ScrubbingPolicy(
             sp.GetRequiredService<ObservabilityOptions>().ScrubbedKeys));
+        builder.Services.AddSingleton<OtlpTraceScrubber>();
 
         // 019-C FR-C1: register the Serilog-side scrubbing enricher so `ReadFrom.Services` composes
         // it. The processor below scrubs OTel spans; without this, the Serilog → OTLP log path
@@ -64,6 +67,11 @@ public static class ObservabilityServiceCollectionExtensions
                 //   US1 → AddAspNetCoreInstrumentation / AddHttpClientInstrumentation
                 //   US4 → AddNpgsql
                 AddTracingInstrumentation(tracing, startup);
+
+                // FR-023: Sentry gets the same spans, after the scrubbing above, and samples them at its own
+                // rate (Program.cs). W3C headers only, for two reasons: Sentry's own headers would override
+                // the browser's traceparent (FR-002), and every service this API calls would get them.
+                tracing.AddSentry(new CompositeTextMapPropagator([new TraceContextPropagator(), new BaggagePropagator()]));
 
                 if (exportToOtlp)
                     tracing.AddOtlpExporter(o => ConfigureOtlp(o, startup, "traces"));

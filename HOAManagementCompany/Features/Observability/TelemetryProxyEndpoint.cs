@@ -1,12 +1,11 @@
 // <!-- REPOWISE:START domain=observability -->
 // Browser telemetry egress proxy (FR-016/FR-029/FR-031). Anonymous, rate-limited, and
 // body-size-capped. Accepts OTLP/HTTP protobuf trace payloads from the browser, then
-// forwards them PASSTHROUGH (preserving the browser's trace/span IDs for end-to-end
-// correlation) to the SERVER-configured destination — never a client-specified one —
-// attaching vendor credentials server-side. Fire-and-forget: forwarding failures are
-// swallowed and never surfaced to the client (FR-008). The destination's own ingest
-// performs final scrubbing; browser spans are emitted traces-only from controlled
-// document-load + XHR instrumentation that carries no PII attributes (FR-009).
+// applies the FR-009 scrubbing policy to them and forwards them, with the browser's trace
+// and span IDs unchanged for end-to-end correlation, to the SERVER-configured destination —
+// never a client-specified one — attaching vendor credentials server-side. Fire-and-forget:
+// forwarding failures are swallowed and never surfaced to the client (FR-008). What can't be
+// read can't be scrubbed, so a malformed payload is dropped.
 // <!-- REPOWISE:END -->
 
 using System.Buffers;
@@ -17,7 +16,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace HOAManagementCompany.Features.Observability;
 
-public class TelemetryProxyEndpoint(IHttpClientFactory httpClientFactory, ObservabilityOptions options)
+public class TelemetryProxyEndpoint(IHttpClientFactory httpClientFactory, ObservabilityOptions options, OtlpTraceScrubber scrubber)
     : EndpointWithoutRequest
 {
     private const string ProtobufMediaType = "application/x-protobuf";
@@ -95,7 +94,7 @@ public class TelemetryProxyEndpoint(IHttpClientFactory httpClientFactory, Observ
             var client = httpClientFactory.CreateClient("telemetry-forward");
             var destination = $"{options.OtlpEndpoint.TrimEnd('/')}/v1/traces";
 
-            using var content = new ByteArrayContent(payload);
+            using var content = new ByteArrayContent(scrubber.Scrub(payload));
             content.Headers.ContentType = new MediaTypeHeaderValue(ProtobufMediaType);
 
             using var message = new HttpRequestMessage(System.Net.Http.HttpMethod.Post, destination) { Content = content };

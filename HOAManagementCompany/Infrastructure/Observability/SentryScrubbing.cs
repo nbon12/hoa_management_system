@@ -9,6 +9,10 @@ public static class SentryScrubbing
 
     public static void Clean(SentryRequest request)
     {
+        // A query can hold an email address or a token.
+        request.QueryString = null;
+        if (request.Url is { } url) request.Url = url.Split('?', '#')[0];
+
         foreach (var name in request.Headers.Keys.Where(k => !KeptHeaders.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
             request.Headers.Remove(name);
     }

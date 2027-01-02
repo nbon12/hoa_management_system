@@ -91,15 +91,22 @@ builder.Host.UseSerilog((ctx, services, cfg) =>
 });
 
 // ── Sentry (consumes the OpenTelemetry pipeline — Sentry-on-OTel, FR-023) ────
-var sentryTraceSampleRate = builder.Configuration.GetValue<double?>("Observability:SentryTraceSampleRatio") ?? 0.2;
 builder.WebHost.UseSentry();
+// The SDK also puts a handler of its own on every HttpClient. Next to OpenTelemetry's it would report each call
+// twice, the second time with its query, and send Sentry's trace headers to every service this API calls.
+foreach (var filter in builder.Services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Http.IHttpMessageHandlerBuilderFilter)
+             && d.ImplementationType?.Namespace?.StartsWith("Sentry", StringComparison.Ordinal) == true).ToList())
+    builder.Services.Remove(filter);
 builder.Services.Configure<Sentry.AspNetCore.SentryAspNetCoreOptions>(o =>
 {
     o.Dsn = builder.Configuration["Sentry:Dsn"] ?? "";
     o.Environment = builder.Environment.EnvironmentName;
     // Sentry keeps its OWN trace sample rate so its quota is decoupled from OTel's 100%
     // default; error capture stays unconditional (FR-013/FR-023/FR-027).
-    o.TracesSampleRate = sentryTraceSampleRate;
+    // A sampler, not TracesSampleRate: that one gives way to the caller's traceparent, in which the browser
+    // marks every trace as sampled.
+    var sentryTraceSampleRate = builder.Configuration.GetValue<double?>("Observability:SentryTraceSampleRatio") ?? 0.2;
+    o.TracesSampler = _ => sentryTraceSampleRate;
     o.UseOpenTelemetry();
     // Broaden the before-send scrub to the FR-009 field set (adds emails, names, etc.).
     var scrubKeys = new[]
@@ -117,6 +124,13 @@ builder.Services.Configure<Sentry.AspNetCore.SentryAspNetCoreOptions>(o =>
         }
         SentryScrubbing.Clean(sentryEvent.Request);
         return sentryEvent;
+    });
+    o.SetBeforeSendTransaction((transaction, _) =>
+    {
+        // Cloud Run asks for this every 30 seconds, which would use up the quota and says nothing.
+        if (transaction.Name.EndsWith(" /health", StringComparison.Ordinal)) return null;
+        SentryScrubbing.Clean(transaction.Request);
+        return transaction;
     });
 });
 

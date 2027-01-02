@@ -40,13 +40,15 @@ public class TelemetryProxyTests(TestDatabaseFixture fixture) : IntegrationTestB
         public readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? ForwardedUri;
         public string? AuthorizationHeader;
+        public byte[] Body = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             ForwardedUri = request.RequestUri?.ToString();
             AuthorizationHeader = request.Headers.TryGetValues("Authorization", out var v) ? string.Join(",", v) : null;
+            Body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
             Done.TrySetResult();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }
 
@@ -110,5 +112,32 @@ public class TelemetryProxyTests(TestDatabaseFixture fixture) : IntegrationTestB
 
         Assert.Equal("https://vendor.example.com/v1/traces", _forward.ForwardedUri);
         Assert.Equal("Bearer secret-vendor-token", _forward.AuthorizationHeader);
+    }
+
+    // FR-031 / FR-009: what the vendor gets is scrubbed, and still belongs to the same trace.
+    [Fact]
+    public async Task Post_ForwardsScrubbedSpans_WithTheSameTraceAndSpanIds()
+    {
+        var traceId = Convert.FromHexString("0af7651916cd43dd8448eb211c80319c");
+        var spanId = Convert.FromHexString("b7ad6b7169203331");
+        var payload = Otlp.Request(Otlp.Span(traceId, spanId, "HTTP POST",
+            Otlp.Attribute("email", "dana@example.com"), Otlp.Attribute("http.method", "POST")));
+
+        Assert.Equal(HttpStatusCode.Accepted, (await Client.PostAsync(Url, Protobuf(payload))).StatusCode);
+        await _forward.Done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Otlp.Request(Otlp.Span(traceId, spanId, "HTTP POST",
+            Otlp.Attribute("email", "[REDACTED]"), Otlp.Attribute("http.method", "POST"))), _forward.Body);
+    }
+
+    [Fact]
+    public async Task Post_MalformedPayload_IsNotForwarded()
+    {
+        Assert.Equal(HttpStatusCode.Accepted, (await Client.PostAsync(Url, Protobuf("email=dana@example.com"u8.ToArray()))).StatusCode);
+
+        // The next one arrives, so the first had its turn.
+        await Client.PostAsync(Url, Protobuf([0x0a, 0x00]));
+        await _forward.Done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal([0x0a, 0x00], _forward.Body);
     }
 }
