@@ -28,6 +28,8 @@ cloud resources** and the **module's input/output interface**. All resources are
 | `google_cloud_run_domain_mapping.api` | host `api-dev.nekohoa.com` (only when `enable_api_domain`) | FR-018 |
 | `google_cloud_scheduler_job.arc_sweep` | `nekohoa-arc-sweep-${env_name}`, hourly (`7 * * * *`) POST `<service uri>/api/v1/architectural/jobs/sweep` with `X-Scheduler-Secret` | 027 |
 | `google_cloud_scheduler_job.document_conversion` | `nekohoa-document-conversion-${env_name}`, hourly (`37 * * * *`) POST `<service uri>/api/v1/documents/jobs/convert` with `X-Scheduler-Secret` | 033 |
+| `google_cloud_scheduler_job.community_send_posts` | `nekohoa-community-send-posts-${env_name}`, twice an hour (`1,31 * * * *`) POST `<service uri>/api/v1/community/jobs/send-posts` with `X-Scheduler-Secret` | 040 |
+| `google_cloud_scheduler_job.payments_post_dues` | `nekohoa-payments-post-dues-${env_name}`, three times daily (`11 11,13,21 * * *`) POST `<service uri>/api/v1/payments/jobs/post-dues` with `X-Scheduler-Secret` | 039 |
 | `google_cloud_scheduler_job.payments_run_drafts` | `nekohoa-payments-run-drafts-${env_name}`, twice daily (`41 14,22 * * *`) POST `<service uri>/api/v1/payments/jobs/run-drafts` with `X-Scheduler-Secret` | 006 |
 | `google_cloud_scheduler_job.payments_reconcile` | `nekohoa-payments-reconcile-${env_name}`, hourly (`52 * * * *`) POST `<service uri>/api/v1/payments/jobs/reconcile` with `X-Scheduler-Secret` | 006 |
 | `google_service_account.runtime` | `…-run-dev@` | FR-009 |
