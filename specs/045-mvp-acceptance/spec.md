@@ -95,7 +95,7 @@ As the maintainer, I know that the MVP still works without trying it, because no
 - **FR-002**: Everything a person does in the journey MUST be done in the app, in a browser. Only what no person does may go through the API: reading a link that would be in an email, running the scheduled dues job, entering the wrong passwords, and cleaning up.
 - **FR-003**: The card MUST be a real Stripe test card, typed into Stripe's own form.
 - **FR-004**: The journey MUST run in the environment of each pull request that gets one, and MUST pass on Dev before a new version gets traffic.
-- **FR-005**: The journey MUST archive its community at the end, also when it failed.
+- **FR-005**: The journey MUST archive its community at the end, also when it failed. A run that was cancelled can't, so the next one MUST archive what is left from runs more than 15 minutes old.
 - **FR-006**: The cleanup of test users MUST leave the ones whom a kept record names, and remove the others.
 
 ### Constitution Requirements

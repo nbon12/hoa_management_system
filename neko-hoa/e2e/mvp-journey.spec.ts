@@ -16,7 +16,8 @@ const COMPANY_EMAIL = process.env.PLAYWRIGHT_COMPANY_EMAIL || 'company@nekohoa.d
 const COMPANY_PASSWORD = process.env.PLAYWRIGHT_COMPANY_PASSWORD || 'Password1!';
 
 const run = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-const COMMUNITY = `E2E Maple Row ${run}`;
+const NAME = 'E2E Maple Row';
+const COMMUNITY = `${NAME} ${run}`;
 const MANAGER = `e2e+mvp-manager-${run}@test.dev`;
 const PAYER = { email: `e2e+mvp-payer-${run}@test.dev`, firstName: 'Pia', home: '12 Maple Row' };
 const NEIGHBOR = { email: `e2e+mvp-neighbor-${run}@test.dev`, firstName: 'Nico', home: '14 Maple Row' };
@@ -58,6 +59,28 @@ async function signUpFromInvitation(browser: Browser, request: APIRequestContext
   return page;
 }
 
+async function companyHeaders(request: APIRequestContext): Promise<{ Authorization: string }> {
+  const login = await request.post(`${API}/api/v1/auth/login`, { data: { email: COMPANY_EMAIL, password: COMPANY_PASSWORD } });
+  expect(login.ok(), `login as ${COMPANY_EMAIL}`).toBeTruthy();
+  return { Authorization: `Bearer ${(await login.json()).token}` };
+}
+
+async function archive(request: APIRequestContext, headers: { Authorization: string }, id: string): Promise<void> {
+  const archived = await request.post(`${API}/api/v1/communities/${id}/archive`, { headers });
+  if (!archived.ok()) console.warn(`[mvp] community ${id} was not archived: ${archived.status()}`);
+}
+
+/** A run that was cancelled, as when a newer deployment replaces it, couldn't archive its community. Leaves out young ones, which another run may be using. */
+async function archiveLeftovers(request: APIRequestContext): Promise<void> {
+  const headers = await companyHeaders(request);
+  const res = await request.get(`${API}/api/v1/company/communities?status=active&limit=100&search=${encodeURIComponent(NAME)}`, { headers });
+  expect(res.ok(), 'list the communities of earlier runs').toBeTruthy();
+  for (const { id, communityName } of (await res.json()).items as { id: string; communityName: string }[]) {
+    const startedAt = Number(communityName.slice(NAME.length + 1, NAME.length + 14));
+    if (communityName.startsWith(`${NAME} `) && Date.now() - startedAt > 15 * 60_000) await archive(request, headers, id);
+  }
+}
+
 const settings = (section: string) => `/app/company/communities/${communityId}/settings/${section}`;
 
 /** What the home's owner sees as owed on their statement. */
@@ -69,18 +92,15 @@ async function expectStatementBalance(page: Page, amount: string): Promise<void>
 test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: '@mvp' }, () => {
   test.setTimeout(120_000);
 
-  test.beforeAll(async ({ browser }) => {
+  test.beforeAll(async ({ browser, request }) => {
+    await archiveLeftovers(request);
     company = await newPage(browser);
   });
 
-  // Archived through the API, also when a chapter failed: otherwise every run on Dev would leave one more
-  // community that the daily dues job charges.
+  // Also when a chapter failed: otherwise every run on Dev would leave one more community that the daily
+  // dues job charges.
   test.afterAll(async ({ request }) => {
-    if (!communityId) return;
-    const login = await request.post(`${API}/api/v1/auth/login`, { data: { email: COMPANY_EMAIL, password: COMPANY_PASSWORD } });
-    const archived = await request.post(`${API}/api/v1/communities/${communityId}/archive`,
-      { headers: { Authorization: `Bearer ${(await login.json()).token}` } });
-    if (!archived.ok()) console.warn(`[mvp] ${COMMUNITY} was not archived: ${archived.status()}`);
+    if (communityId) await archive(request, await companyHeaders(request), communityId);
   });
 
   test('US1-AS1: a company administrator adds a community, and its manager accepts by email', async ({ browser, request }) => {
@@ -264,8 +284,7 @@ test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: 
 
     // It is the neighbor's alone.
     await payer.goto('/app/community/violations');
-    await expect(payer.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(payer.getByText(VIOLATION)).toHaveCount(0);
+    await expect(payer.getByText('Your home has no violations.')).toBeVisible();
   });
 
   test('US4-AS1: a resident who is locked out chooses a new password by email and is back in their home', async ({ browser, request }) => {
