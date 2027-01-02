@@ -1,6 +1,6 @@
 # MVP flows
 
-The path a person takes through each MVP journey. The heading's anchor is the flow's name in [`design-map.json`](./design-map.json). Screen names match [`inventory.md`](./inventory.md), and the drawings are in [`artboards/`](./artboards/).
+The path a person takes through each MVP journey. The heading's anchor is the flow's name in [`design-map.json`](./design-map.json). Screen names match [`inventory.md`](./inventory.md), which links to each screen's drawing.
 
 In each picture a box is a screen or a step, a rounded box is where the journey ends, and a dashed line is something going wrong.
 
@@ -138,7 +138,7 @@ flowchart LR
 | Someone else edited it | "Someone else changed this announcement" | On the form, with a way to reload |
 | An event moves or is called off | The people who are going are named in the confirmation, and get an email | On the list |
 | It was posted by mistake | "Remove", with a warning that sent emails can't be called back | On the list |
-| A resident doesn't want the email | Notification settings, linked from every email | On their settings, saved as they change them |
+| A resident doesn't want the email | A link in it that turns that kind off, and one to the notification settings | On a page that says it is off, or on their settings |
 
 **Ends:** residents of that community see the post, and those who get that email received it. Events collect who is going.
 
