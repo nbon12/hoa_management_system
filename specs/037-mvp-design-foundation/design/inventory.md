@@ -75,7 +75,8 @@ The shell picks its side menu from the address, so each of these pages also has 
 | M08 | Forgot your password | `/forgot-password` | [Recover an account](./flows.md#recover-an-account) | [forgot-password](../../042-account-recovery/design/artboards/forgot-password.html) |
 | M08 | Choose a new password | `/reset-password` | [Recover an account](./flows.md#recover-an-account) | [reset-password](../../042-account-recovery/design/artboards/reset-password.html) |
 | M08 | Change your password | `/app/account/password`, `/app/company/account/password` | [Recover an account](./flows.md#recover-an-account) | [change-password](../../042-account-recovery/design/artboards/change-password.html) |
-| M09 | Notification settings | `/app/account/notifications`, `/app/company/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](./artboards/notification-settings.html) |
+| M09 | Notification settings | `/app/account/notifications`, `/app/company/account/notifications` | [Post news and events](./flows.md#post-news-and-events) | [notification-settings](../../043-notification-settings/design/artboards/notification-settings.html) |
+| M09 | Turn off these emails | `/unsubscribe` | [Post news and events](./flows.md#post-news-and-events) | [unsubscribe](../../043-notification-settings/design/artboards/unsubscribe.html) |
 | M10 | Community home | `/app/board/home` | [Charge dues](./flows.md#charge-dues) | [board-home](../../044-board-overview/design/artboards/board-home.html) |
 | M10 | My communities | `/app/board/communities` | [Set up a community](./flows.md#set-up-a-community) | [my-communities](../../044-board-overview/design/artboards/my-communities.html) |
 | M11 | Portfolio | `/app/company/portfolio` | [Set up a community](./flows.md#set-up-a-community) | [portfolio](../../030-company-administration/design/artboards/portfolio.html) |

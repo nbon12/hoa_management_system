@@ -205,7 +205,7 @@ A homeowner whose request was denied (wording "Revisions requested" or "Denied")
 
 **Notifications**
 
-- **FR-025**: On submission, the system MUST send the submitting resident a plain-template submission-confirmation email identifying the request by its `ARC-<number>` ID, queued through the existing OutboxMessage pipeline under a new `Kind` (e.g. `arc_owner_submitted`, within the existing 30-character limit) addressed by `RecipientUserId`. (Approved/denied/revisions-requested outcome emails are owned by 027 and are out of scope here.)
+- **FR-025**: On submission, the system MUST send the submitting resident a plain-template submission-confirmation email identifying the request by its `ARC-<number>` ID, queued through the existing OutboxMessage pipeline under a new `Kind` (e.g. `arc_owner_submitted`, within the existing 30-character limit) addressed by `RecipientUserId`, unless the resident turned this email off ([spec 043](../043-notification-settings/spec.md)). (Approved/denied/revisions-requested outcome emails are owned by 027 and are out of scope here.)
 
 **Responsive UI**
 

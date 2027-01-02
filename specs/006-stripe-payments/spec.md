@@ -142,7 +142,8 @@ and simulate a scheduled draft producing a recurring transaction record.
 
 A resident on auto-pay wants to know promptly if a scheduled draft fails (e.g. expired
 card) so they can fix it before incurring late fees. They opt in to SMS and/or email
-alerts on the auto-pay page and provide a phone number/email. When a recurring charge
+alerts in the notification settings ([spec 043](../043-notification-settings/spec.md)), which the auto-pay page links to, and
+provide a phone number/email. When a recurring charge
 fails, the system notifies them on the channels they chose, with a link to update their
 payment method.
 
