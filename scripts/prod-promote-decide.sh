@@ -62,7 +62,8 @@ job_of() {
 # failures_of RUN_ID NAME: how often a run's job failed after the candidate got there, in any attempt. One that passed
 # when it ran again still counts: that is what 24 hours are meant to show.
 failures_of() {
-  gh api "repos/${REPO}/actions/runs/$1/jobs?filter=all&per_page=100" | jq --arg n "$2" --arg since "$applied" '[.jobs[]
+  gh api "repos/${REPO}/actions/runs/$1/jobs?filter=all&per_page=100" | jq --arg n "$2" --arg since "$applied" '
+    if (.total_count // 0) > 100 then error("more jobs than one answer holds") else . end | [.jobs[]
     | select(.name == $n and .status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out") and .completed_at > $since)] | length'
 }
 

@@ -164,6 +164,28 @@ def test_only_a_bad_watch_rejects_a_commit_and_anything_but_a_good_one_goes_back
     assert back["env"]["REJECT"] == "${{ steps.watch.outcome == 'failure' }}"
 
 
+def test_the_watch_looks_at_what_got_the_traffic():
+    """US2-AS9: without these two values the watch of a good version fails, and the commit is rejected."""
+    steps = promotion()["promote"]["steps"]
+    assert steps[position(steps, "prod-deploy.sh traffic")]["id"] == "traffic"
+    watch = steps[position(steps, "prod-deploy.sh watch")]
+    assert watch["id"] == "watch"
+    assert watch["env"]["URL"] == "${{ steps.traffic.outputs.url }}"
+    assert watch["env"]["REVISION"] == "${{ steps.traffic.outputs.revision }}"
+
+
+def test_each_step_gets_what_its_script_needs():
+    """Every variable that a mode of prod-deploy.sh requires is in the env of the step that runs it."""
+    script = (HERE.parent.parent / "scripts" / "prod-deploy.sh").read_text()
+    needs = {m: set(v.split()) for m, v in re.findall(r"^  (\w+)\)\n(?:    #.*\n)*    need ([A-Z_ ]+)", script, re.M)}
+    assert {"status", "image", "watch", "rollback", "finish"} <= set(needs)
+    for job in (promotion()[j] for j in ("promote", "web", "finish")):
+        for step in job["steps"]:
+            for mode in re.findall(r"prod-deploy\.sh (\w+)", step.get("run", "")):
+                given = set(job.get("env", {})) | set(step.get("env", {})) | {"GITHUB_RUN_ATTEMPT"}
+                assert needs.get(mode, set()) <= given, (mode, needs[mode] - given)
+
+
 def test_the_web_app_is_the_same_commit_and_built_without_credentials():
     jobs = promotion()
     build, sha = jobs["build-web"], "${{ needs.gate.outputs.sha }}"

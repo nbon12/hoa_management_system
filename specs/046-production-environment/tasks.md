@@ -43,7 +43,7 @@
 | US2-AS6 | `scripts/tests/prod-deploy.test.sh` and `scripts/tests/prod-promote-decide.test.sh`, the cases US2-AS6; `test_the_steps_are_in_order` |
 | US2-AS7 | `scripts/tests/prod-deploy.test.sh`, the cases US2-AS7; `scripts/tests/db-rehearsal.test.sh`, the same check against the real API |
 | US2-AS8 | `scripts/tests/prod-deploy.test.sh`, the cases US2-AS8; `test_only_a_bad_watch_rejects_a_commit_and_anything_but_a_good_one_goes_back`; `scripts/tests/prod-report.test.sh` |
-| US2-AS9 | `scripts/tests/prod-deploy.test.sh`, the case US2-AS9; `test_the_web_app_is_the_same_commit_and_built_without_credentials`; `scripts/tests/prod-report.test.sh` |
+| US2-AS9 | `scripts/tests/prod-deploy.test.sh`, the case US2-AS9; `test_the_watch_looks_at_what_got_the_traffic`; `test_the_web_app_is_the_same_commit_and_built_without_credentials`; `scripts/tests/prod-report.test.sh` |
 | US3-AS1 | `ProductionStartTests.AnEmptyDatabase_GetsItsTables_AndNothingElse` |
 | US3-AS2 | `ProductionStartTests.SettingsThatAskForDevelopmentTools_AreIgnored`, `StartupConfigTests.Production_ForcesSeedAndSwaggerOff_EvenIfConfigEnablesThem` |
 | US3-AS3 | `scripts/tests/prod-deploy.test.sh`, the case US3-AS3; `the_api_is_production_and_can_send_email` in `infra/environments/prod/tests/production.tftest.hcl`; `SetupStepTests.NoAdministrator_AndNoAccount_SendsAnInvitationFromTheSetupStep` |

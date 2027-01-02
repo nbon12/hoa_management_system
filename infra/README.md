@@ -244,15 +244,22 @@ Add a version instead. The next version of the API that starts reads it:
 printf '%s' "$NEW_VALUE" | gcloud secrets versions add prod-<name> --data-file=- --project <project>
 ```
 
-**From Stripe's test keys to the live ones**, before anyone has paid, because test customers don't exist in live
-mode. The API refuses to start with a live and a test key together, so do these steps in one go. Until the last one
-has finished, a new instance of the running version can't start:
+**From Stripe's test keys to the live ones.** Do this before anyone has paid, because test customers don't exist in
+live mode, and only while the newest comment on the ops log says that Production is on a commit. The API refuses to
+start with a live and a test key together, so until step 3 has finished, new instances of the running version can't
+start. Do steps 2 to 4 in one go:
 
-1. Add versions of `prod-stripe-secret-key` and `prod-stripe-webhook-secret` with the live values.
-2. Change the variable `PROD_STRIPE_PUBLISHABLE_KEY` to the live key.
-3. Let the live commit be promoted again:
+1. Change the variable `PROD_STRIPE_PUBLISHABLE_KEY` to the live key.
+2. Add versions of `prod-stripe-secret-key` and `prod-stripe-webhook-secret` with the live values, as above.
+3. Start the running version again with the matching key:
+   `gcloud run services update nekohoa-api-prod --no-traffic --update-env-vars "Stripe__PublishableKey=<pk_live_…>" --region <region> --project <project>`
+4. Give it the traffic, by its name from the output of step 3:
+   `gcloud run services update-traffic nekohoa-api-prod --to-revisions <name>=100 --region <region> --project <project>`
+5. The web app still has the test key, so nobody can pay by card until it is built again:
    `gcloud run services update-traffic nekohoa-api-prod --remove-tags live --region <region> --project <project>`,
-   and then start `prod-promote.yml` by hand.
+   and then start `prod-promote.yml` by hand. If its gate refuses, the next promotion that goes through does it.
+
+If step 3 fails, go back: add the test values as new versions of the two secrets, and change the variable back.
 
 ### The first apply
 
