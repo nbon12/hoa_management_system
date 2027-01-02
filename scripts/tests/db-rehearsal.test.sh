@@ -59,7 +59,7 @@ CASE="US4-AS1: every table of the restored copy matches the backup"
 tool source db-backup.sh /tmp/one.dump; [ "$rc" = 0 ] && ok || bad "the backup failed"
 new_database copy
 tool copy db-restore.sh /tmp/one.dump; [ "$rc" = 0 ] && ok || bad "the restore failed"
-grep -q "every table and sequence matches" "$TMP/out" && ok || bad "nothing was compared"
+grep -q "every table matches" "$TMP/out" && ok || bad "nothing was compared"
 # A comparison of its own, so that the scripts aren't their own judge.
 dump() { docker exec "$BOX" pg_dump -h 127.0.0.1 -U postgres --no-owner --schema=public --restrict-key=rehearsal "$2" "$1" 2>"$TMP/dump-warnings" | sort; }
 # PostgreSQL prints the same index condition with its casts in other places after a restore.
@@ -96,6 +96,23 @@ tool source db-backup.sh /tmp/two.dump \
 new_database during
 tool during db-restore.sh /tmp/two.dump; [ "$rc" = 0 ] && ok || bad "the restore failed"
 [ "$(sql during "SELECT count(*) FROM \"ManagementCompanies\" WHERE \"Name\" = 'Written during the backup'")" = 0 ] && ok || bad "the backup has the later write"
+
+CASE="US4-AS2: a document uploaded between the dump and the record doesn't spoil the backup"
+# The upload takes a number from this sequence, which isn't part of any snapshot.
+sequence="$(sql source "SELECT pg_get_serial_sequence('\"HoaDocuments\"', 'ReferenceNumber')")"
+number="$(sql source "SELECT last_value FROM $sequence")"
+tool source db-backup.sh /tmp/three.dump \
+  DB_BACKUP_AFTER_DUMP="psql -Xq -v ON_ERROR_STOP=1 <<<'SELECT nextval(pg_get_serial_sequence(\$\$\"HoaDocuments\"\$\$, \$\$ReferenceNumber\$\$));' >/dev/null"
+[ "$rc" = 0 ] && ok || bad "the backup failed"
+[ "$(sql source "SELECT last_value FROM $sequence")" -gt "$number" ] && ok || bad "the sequence didn't move"
+new_database uploaded
+tool uploaded db-restore.sh /tmp/three.dump; [ "$rc" = 0 ] && ok || bad "the restore failed"
+
+CASE="US4-AS3: a sequence that would hand out a number twice fails the restore"
+sql uploaded "SELECT setval('$sequence', 1)" >/dev/null
+tool uploaded db-backup.sh /tmp/behind.dump
+new_database behind
+tool behind db-restore.sh /tmp/behind.dump; [ "$rc" = 1 ] && grep -q "is behind its table" "$TMP/out" && ok || bad "exit $rc"
 
 CASE="US4-AS3: a backup that is cut short fails"
 docker exec "$BOX" sh -c 'head -c $(($(wc -c </tmp/one.dump) * 9 / 10)) /tmp/one.dump >/tmp/cut.dump; cp /tmp/one.dump.fingerprint /tmp/cut.dump.fingerprint'
