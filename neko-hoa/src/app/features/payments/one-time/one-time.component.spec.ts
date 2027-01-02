@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { provideNgxStripe } from 'ngx-stripe';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { useFakeStripe } from '../testing/fake-stripe';
 import { OneTimeComponent } from './one-time.component';
 import {
@@ -153,7 +153,7 @@ describe('OneTimeComponent', () => {
     comp.intent.set(INTENT);
     comp.clientSecret.set(INTENT.clientSecret);
     comp.currentStep.set(3);
-    stripeForm(comp, 'confirmPayment', { error: { message: 'Your card was declined.' } });
+    stripeForm(comp, 'confirmPayment', { error: { message: 'Your card was declined.', payment_intent: { status: 'requires_payment_method' } } });
 
     await comp.next();
 
@@ -217,5 +217,48 @@ describe('OneTimeComponent', () => {
     await sending;
 
     expect(svc.confirmPayment).toHaveBeenCalledOnceWith('pi_test_123');
+  });
+
+  async function reviewing() {
+    const { fixture } = await renderComponent();
+    const comp = fixture.componentInstance;
+    comp.intent.set(INTENT);
+    comp.clientSecret.set(INTENT.clientSecret);
+    comp.currentStep.set(3);
+    return { fixture, comp, svc: fixture.debugElement.injector.get(PaymentsService) };
+  }
+
+  it('a charge whose answer was lost counts as paid', async () => {
+    const { comp, svc } = await reviewing();
+    stripeForm(comp, 'confirmPayment', { error: { type: 'api_connection_error', message: 'Network error' } });
+    const ask = spyOn(comp.stripe, 'retrievePaymentIntent').and.returnValue(of({ paymentIntent: { status: 'succeeded' } }) as any);
+
+    await comp.next();
+
+    expect(ask).toHaveBeenCalledOnceWith(INTENT.clientSecret);
+    expect(svc.confirmPayment).toHaveBeenCalledOnceWith('pi_test_123');
+    expect(comp.currentStep()).toBe(4);
+  });
+
+  it('when nobody can tell whether it was charged, the owner stays on this payment, and the next try finds out', async () => {
+    const { fixture, comp, svc } = await reviewing();
+    const charge = stripeForm(comp, 'confirmPayment', { error: { type: 'api_connection_error', message: 'Network error' } });
+    const form = (comp as any).paymentElement;
+    spyOn(comp.stripe, 'retrievePaymentIntent').and.returnValue(throwError(() => new Error('offline')));
+
+    await comp.next();
+    fixture.detectChanges();
+
+    expect(svc.confirmPayment).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain("We can't tell whether your payment was sent.");
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
+
+    (comp as any).paymentElement = form;   // Drawing the page put the real one there, which has no form without Stripe.
+    // Stripe refuses to confirm an intent that already succeeded, and says so in the error.
+    charge.and.returnValue(of({ error: { code: 'payment_intent_unexpected_state', payment_intent: { status: 'succeeded' } } }) as any);
+    await comp.next();
+
+    expect(svc.confirmPayment).toHaveBeenCalledOnceWith('pi_test_123');
+    expect(comp.currentStep()).toBe(4);
   });
 });

@@ -248,6 +248,22 @@ describe('RecurringComponent', () => {
     expect((svc.saveRecurring as jasmine.Spy).calls.mostRecent().args[0].setupIntentId).toBe('seti_2');
   });
 
+  it('auto-pay that was saved counts as saved, also when its history cannot be loaded', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    stripeForm(comp, 'confirmSetup', { error: { message: 'Already confirmed', setup_intent: { status: 'succeeded' } } });
+    (svc.getDrafts as jasmine.Spy).and.rejectWith(new Error('offline'));
+
+    await comp.save();
+
+    expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
+    expect(comp.saved()).toBeTrue();
+    expect(comp.vaulted()).toBeFalse();
+    expect(comp.error()).toBe('');
+  });
+
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {
     const { fixture, svc } = await renderComponent(ENROLLED);
     const comp = fixture.componentInstance;

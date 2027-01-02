@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CurrencyPipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
+import type { StripeError } from '@stripe/stripe-js';
 import { injectStripe, StripePaymentElementComponent } from 'ngx-stripe';
 import { formatPlainDate } from '../../../shared/date-format';
 import { environment } from '../../../../environments/environment';
@@ -167,8 +168,8 @@ type WizardStep = 1 | 2 | 3 | 4;
     <!-- Navigation buttons -->
     @if (currentStep() < 4) {
       <div style="display:flex;gap:8px;margin-top:auto;">
-        @if (paid()) {
-          <!-- No way back to a new payment: this one has the money already. -->
+        @if (paid() || unsure()) {
+          <!-- No way back to a new payment: this one has the money already, or may have it. -->
         } @else if (currentStep() > 1) {
           <button class="btn btn--ghost" (click)="back()" [disabled]="loading()">← Back</button>
         } @else {
@@ -221,6 +222,8 @@ export class OneTimeComponent implements OnInit {
 
   /** The intent that Stripe has taken the money for, while our own record of it is still missing. */
   readonly paid = signal<string | null>(null);
+  /** Stripe's answer was lost, so the money may have been taken. */
+  readonly unsure = signal(false);
 
   customAmount = '';
 
@@ -350,13 +353,27 @@ export class OneTimeComponent implements OnInit {
         clientSecret: secret,
         redirect: 'if_required',
       }),
-    );
-    if (error) { this.error.set(error.message ?? 'Your payment could not be processed.'); return false; }
-    if (paymentIntent?.status !== 'succeeded' && paymentIntent?.status !== 'processing') {
-      this.error.set('Your payment could not be processed.');
-      return false;
+    ).catch((thrown: Error) => {
+      console.error('Stripe could not confirm the payment:', thrown?.name, thrown?.message);
+      return { error: {} as Partial<StripeError>, paymentIntent: undefined };
+    });
+
+    // An error doesn't mean that nothing was charged: the connection can drop after the charge.
+    const status = paymentIntent?.status ?? error?.payment_intent?.status ?? await this.statusAtStripe(secret);
+    this.unsure.set(!status);
+    if (status === 'succeeded' || status === 'processing') return true;
+    this.error.set(status
+      ? error?.message ?? 'Your payment could not be processed.'
+      : "We can't tell whether your payment was sent. Check your connection, then choose “Submit payment” again. You won't be charged twice.");
+    return false;
+  }
+
+  private async statusAtStripe(clientSecret: string): Promise<string | undefined> {
+    try {
+      return (await firstValueFrom(this.stripe.retrievePaymentIntent(clientSecret))).paymentIntent?.status;
+    } catch {
+      return undefined;
     }
-    return true;
   }
 
   back() {

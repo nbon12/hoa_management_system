@@ -304,8 +304,10 @@ export class RecurringComponent implements OnInit {
         const { error, setupIntent } = await firstValueFrom(
           this.stripe.confirmSetup({ elements: element!, clientSecret: secret!, redirect: 'if_required' })
         );
-        if (error) { this.error.set(error.message ?? 'Your method could not be saved.'); return; }
-        if (setupIntent?.status !== 'succeeded') {
+        // Stripe refuses to confirm a setup twice. Then it has the method from a try whose answer was lost.
+        const status = setupIntent?.status ?? error?.setup_intent?.status;
+        if (error && status !== 'succeeded') { this.error.set(error.message ?? 'Your method could not be saved.'); return; }
+        if (status !== 'succeeded') {
           this.error.set('Your method could not be saved. Please try again.'); return;
         }
         this.vaulted.set(true);
@@ -321,12 +323,13 @@ export class RecurringComponent implements OnInit {
         mandateVersion:  MANDATE_VERSION,
       };
       this.rec.set(await this.svc.saveRecurring(req));
-      this.drafts.set(await this.svc.getDrafts());
       this.setupMode.set(false);
       this.clientSecret.set(null);
       this.vaulted.set(false);
       this.saved.set(true);
       setTimeout(() => this.saved.set(false), 3000);
+      // Auto-pay is on. A history that can't be loaded doesn't change that.
+      await this.svc.getDrafts().then(drafts => this.drafts.set(drafts), () => undefined);
     } catch (e: any) {
       console.error('Auto-pay could not be saved:', e?.name, e?.message);
       this.error.set(e?.error?.message ?? 'Save failed. Please try again.');
