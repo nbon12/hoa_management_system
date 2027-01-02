@@ -7,7 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { landingTargetFor } from '../../core/services/landing';
 import { Paged } from '../../core/services/board.service';
 import { DialogComponent } from '../../shared/dialog.component';
-import { PaginationComponent } from '../../shared/pagination.component';
+import { ListCellDirective, ListColumn, ListTableComponent } from '../../shared/patterns/list-table.component';
 import { DisabledReasonDirective } from '../../shared/disabled-reason.directive';
 import { formatDateTimeInZone, formatPlainDate } from '../../shared/date-format';
 import { invitationStatusLabel } from '../../shared/invitation-display';
@@ -33,111 +33,42 @@ type ListState = 'loading' | 'ready' | 'error';
 @Component({
   selector: 'app-company-administrators',
   standalone: true,
-  imports: [DialogComponent, PaginationComponent, DisabledReasonDirective, InviteCompanyAdminDialogComponent],
+  imports: [DialogComponent, ListTableComponent, ListCellDirective, DisabledReasonDirective, InviteCompanyAdminDialogComponent],
   template: `
-    <div class="page-header">
-      <h1 class="page-title" id="ca-title" tabindex="-1">Company administrators</h1>
-      <p class="muted">The people who set up the management company's business in this app.</p>
-    </div>
+    <div class="page-header"><h1 class="page-title" id="ca-title" tabindex="-1">Company administrators</h1></div>
+    <p class="muted ca__intro">They add communities, appoint managers and set the company defaults. The role gives no vote in any community, and doesn't show applications or what a home owes. Your company always needs at least one.</p>
 
-    <section class="card card--lav" aria-labelledby="ca-note-title">
-      <h2 class="section-title" id="ca-note-title">What this role is</h2>
-      <p>Company Administrators set up the company's business here: communities, their managers and residents, company defaults, and who holds this role. It's a business role, not a platform or technical one. It gives no board powers in any community: no vote on architectural applications, no recording of their outcomes, no reading of applications, and no homeowner or financial data beyond these company pages. To do those things in a community, you need a role there, given by another Company Administrator or that community's Community Manager.</p>
-    </section>
+    <app-list-table id="ca-admins" heading="Administrators" noun="administrators" [columns]="adminColumns" [rows]="admins()?.items ?? []" [rowKey]="adminKey" [state]="adminsState()"
+                    [total]="admins()?.total ?? 0" [offset]="adminsOffset()" (pageChange)="pageAdmins($event)" (retry)="loadAdmins()">
+      <button type="button" list-actions class="btn btn--primary" (click)="inviteOpen.set(true)">Invite an administrator</button>
+      <ng-template appListCell="name" let-a>{{ a.name }}{{ isMe(a) ? ' (you)' : '' }}</ng-template>
+      <ng-template appListCell="email" let-a>{{ a.email }}</ng-template>
+      <ng-template appListCell="since" let-a>{{ granted(a) }}<br /><span class="muted">{{ a.grantedBy ? 'by ' + a.grantedBy : 'when the company was set up' }}</span></ng-template>
+      <ng-template appListCell="actions" let-a>
+        <button type="button" class="btn" [attr.aria-label]="revokeLabel(a)" [appDisabledReason]="lastReason()" (click)="openRevokeRole(a)">Revoke role</button>
+      </ng-template>
+    </app-list-table>
 
-    <section class="card ca__card" aria-labelledby="ca-admins-title">
-      <div class="ca__head">
-        <h2 class="section-title" id="ca-admins-title" tabindex="-1">Current Company Administrators</h2>
-        <button type="button" class="btn btn--primary ca__invite" (click)="inviteOpen.set(true)">Invite a Company Administrator</button>
-      </div>
-      <p class="muted" id="ca-rule">The company always needs at least one Company Administrator. The last one can't be revoked.</p>
-      @switch (adminsState()) {
-        @case ('loading') { <p class="sr-only" role="status">Loading Company Administrators…</p><div class="ph ca__ph" aria-hidden="true"></div> }
-        @case ('error') {
-          <div role="alert" class="ca__error">
-            <p>Couldn't load Company Administrators.</p>
-            <button type="button" class="btn" (click)="loadAdmins()">Try again</button>
-          </div>
+    <app-list-table id="ca-invitations" heading="Invitations" noun="invitations" [columns]="invitationColumns" [rows]="invitations()?.items ?? []" [rowKey]="invitationKey"
+                    [state]="invitationsState()" [total]="invitations()?.total ?? 0" [offset]="invitationsOffset()" emptyHeading="No invitations."
+                    (pageChange)="pageInvitations($event)" (retry)="loadInvitations()">
+      <ng-template appListCell="email" let-i>{{ i.email }}</ng-template>
+      <ng-template appListCell="sent" let-i>{{ time(i.sentAt) }}<br /><span class="muted">by {{ i.sentBy || 'the set-up step' }}</span></ng-template>
+      <ng-template appListCell="status" let-i>
+        <span class="pill">{{ status(i) }}</span>
+        @if (i.expiresAt && (i.effectiveState === 'Pending' || i.effectiveState === 'Expired')) {
+          <br /><span class="muted">{{ i.effectiveState === 'Expired' ? 'on' : 'until' }} {{ time(i.expiresAt) }}</span>
         }
-        @default {
-          <div class="ca__table-wrap">
-            <table class="table" aria-describedby="ca-rule">
-              <caption class="sr-only">Current Company Administrators</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Granted by</th><th scope="col">Granted</th><th scope="col">Actions</th></tr></thead>
-              <tbody>
-                @for (a of admins()?.items ?? []; track a.userId) {
-                  <tr>
-                    <th scope="row">{{ a.name }}{{ isMe(a) ? ' (you)' : '' }}</th>
-                    <td>{{ a.email }}</td>
-                    <td>
-                      @if (a.grantedBy) { <span>{{ a.grantedBy }}</span> }
-                      @else { <span aria-hidden="true">Setup step</span><span class="sr-only">Granted by the setup step</span> }
-                    </td>
-                    <td>{{ granted(a) }}</td>
-                    <td>
-                      <button type="button" class="btn ca__action" [attr.aria-label]="revokeLabel(a)" [appDisabledReason]="lastReason()"
-                              (click)="openRevokeRole(a)">Revoke role</button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <app-pagination [totalItems]="admins()?.total ?? 0" [limit]="limit" [offset]="adminsOffset()" noun="Company Administrators"
-                          (pageChange)="pageAdmins($event)" />
-        }
-      }
-    </section>
-
-    <section class="card ca__card" aria-labelledby="ca-inv-title">
-      <h2 class="section-title" id="ca-inv-title" tabindex="-1">Invitations</h2>
-      <p class="muted">Invitations to be a Company Administrator. Each link works once, for 72 hours, and only for the email it was sent to. Times are in the company's default time zone.</p>
-      @switch (invitationsState()) {
-        @case ('loading') { <p class="sr-only" role="status">Loading invitations…</p><div class="ph ca__ph" aria-hidden="true"></div> }
-        @case ('error') {
-          <div role="alert" class="ca__error">
-            <p>Couldn't load invitations.</p>
-            <button type="button" class="btn" (click)="loadInvitations()">Try again</button>
-          </div>
-        }
-        @default {
-          @if (invitations()?.items?.length) {
-            <div class="ca__table-wrap">
-              <table class="table">
-                <caption class="sr-only">Company Administrator invitations</caption>
-                <thead><tr><th scope="col">Email</th><th scope="col">Sent by</th><th scope="col">Sent</th><th scope="col">Expires</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-                <tbody>
-                  @for (i of invitations()?.items ?? []; track i.id) {
-                    <tr>
-                      <th scope="row">{{ i.email }}</th>
-                      <td>{{ i.sentBy || '—' }}</td>
-                      <td>{{ time(i.sentAt) }}</td>
-                      <td>{{ time(i.expiresAt) }}</td>
-                      <td><span class="pill">{{ status(i) }}</span></td>
-                      <td>
-                        <span class="ca__actions">
-                          @if (i.canResend) {
-                            <button type="button" class="btn ca__action" [attr.aria-label]="'Resend invitation to ' + i.email" (click)="resend(i)">Resend</button>
-                          }
-                          @if (i.canRevoke) {
-                            <button type="button" class="btn ca__action" [attr.aria-label]="'Revoke invitation to ' + i.email" (click)="openRevokeInvitation(i)">Revoke</button>
-                          }
-                        </span>
-                        @if (rateLimitedId() === i.id) { <span class="field-error" role="alert">{{ rateLimitedMessage }}</span> }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            <app-pagination [totalItems]="invitations()?.total ?? 0" [limit]="limit" [offset]="invitationsOffset()" noun="invitations"
-                            (pageChange)="pageInvitations($event)" />
-          } @else {
-            <p class="muted">No invitations.</p>
-          }
-        }
-      }
-    </section>
+      </ng-template>
+      <ng-template appListCell="actions" let-i>
+        <span class="ca__actions">
+          @if (i.canResend) { <button type="button" class="btn" [attr.aria-label]="'Resend invitation to ' + i.email" (click)="resend(i)">Resend</button> }
+          @if (i.canRevoke) { <button type="button" class="btn" [attr.aria-label]="'Revoke invitation to ' + i.email" (click)="openRevokeInvitation(i)">Revoke</button> }
+          @if (!i.canResend && !i.canRevoke) { <span class="muted">No actions</span> }
+        </span>
+        @if (rateLimitedId() === i.id) { <span class="field-error" role="alert">{{ rateLimitedMessage }}</span> }
+      </ng-template>
+    </app-list-table>
 
     @if (inviteOpen()) {
       <app-invite-company-admin-dialog (done)="onInvited($event)" (cancelled)="inviteOpen.set(false)" (closeAfterRefusal)="reloadAfterRefusal()" />
@@ -172,7 +103,7 @@ type ListState = 'loading' | 'ready' | 'error';
           @if (dialogClose()) {
             <button type="button" class="btn btn--primary" (click)="closeRefusedRevoke()">Close</button>
           } @else {
-            <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="confirmRevokeRole(a)">{{ busy() ? 'Revoking…' : (isMe(a) ? 'Revoke my role' : 'Revoke role') }}</button>
+            <button type="button" class="btn btn--danger" [disabled]="busy()" (click)="confirmRevokeRole(a)">{{ busy() ? 'Revoking…' : (isMe(a) ? 'Revoke my role' : 'Revoke role') }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="closeRevokeRole()">Cancel</button>
             @if (dialogRateLimited()) { <span class="field-error" role="alert">{{ rateLimitedMessage }}</span> }
           }
@@ -198,7 +129,7 @@ type ListState = 'loading' | 'ready' | 'error';
           @if (dialogClose()) {
             <button type="button" class="btn btn--primary" (click)="reloadAfterRefusal()">Close</button>
           } @else {
-            <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="confirmRevokeInvitation(i)">{{ busy() ? 'Revoking…' : 'Revoke invitation' }}</button>
+            <button type="button" class="btn btn--danger" [disabled]="busy()" (click)="confirmRevokeInvitation(i)">{{ busy() ? 'Revoking…' : 'Revoke invitation' }}</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="closeRevokeInvitation()">Cancel</button>
             @if (dialogRateLimited()) { <span class="field-error" role="alert">{{ rateLimitedMessage }}</span> }
           }
@@ -208,14 +139,8 @@ type ListState = 'loading' | 'ready' | 'error';
   `,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 14px; }
-    .ca__card { display: flex; flex-direction: column; gap: 8px; }
-    .ca__head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .ca__invite { margin-left: auto; }
-    .ca__ph { height: 120px; }
-    .ca__error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-    .ca__table-wrap { overflow-x: auto; position: relative; }
-    .ca__actions { display: inline-flex; gap: 6px; }
-    .ca__action { min-height: 32px; }
+    .ca__intro { max-width: 80ch; }
+    .ca__actions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
   `],
 })
 export class CompanyAdministratorsComponent implements OnInit {
@@ -226,7 +151,10 @@ export class CompanyAdministratorsComponent implements OnInit {
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
 
-  readonly limit = LIMIT;
+  readonly adminColumns: ListColumn[] = [{ key: 'name', label: 'Name' }, { key: 'email', label: 'Email' }, { key: 'since', label: 'Since' }, { key: 'actions', label: 'Actions' }];
+  readonly invitationColumns: ListColumn[] = [{ key: 'email', label: 'Email' }, { key: 'sent', label: 'Sent' }, { key: 'status', label: 'Status' }, { key: 'actions', label: 'Actions' }];
+  readonly adminKey = (a: CompanyAdministrator) => a.userId;
+  readonly invitationKey = (i: CompanyInvitation) => i.id;
   readonly rateLimitedMessage = RATE_LIMITED_MESSAGE;
 
   readonly admins = signal<Paged<CompanyAdministrator> | null>(null);
@@ -263,7 +191,7 @@ export class CompanyAdministratorsComponent implements OnInit {
   }
 
   revokeLabel(a: CompanyAdministrator): string {
-    return this.isMe(a) ? 'Revoke your own Company Administrator role' : `Revoke ${a.name}'s Company Administrator role`;
+    return this.isMe(a) ? 'Revoke role, you' : `Revoke role, ${a.name}`;
   }
 
   granted(a: CompanyAdministrator): string {
@@ -336,7 +264,7 @@ export class CompanyAdministratorsComponent implements OnInit {
   onInvited(message: string): void {
     this.inviteOpen.set(false);
     this.toasts.show(message);
-    this.focusAfterRender('ca-inv-title');
+    this.focusAfterRender('ca-invitations');
     void this.loadInvitations();
   }
 
@@ -387,7 +315,7 @@ export class CompanyAdministratorsComponent implements OnInit {
       return;
     }
     this.toasts.show(`${a.name} is no longer a Company Administrator.`);
-    this.focusAfterRender('ca-admins-title');
+    this.focusAfterRender('ca-admins');
     await this.loadAdmins();
   }
 
@@ -420,7 +348,7 @@ export class CompanyAdministratorsComponent implements OnInit {
         return;
       }
     }
-    this.focusAfterRender('ca-inv-title');
+    this.focusAfterRender('ca-invitations');
     await this.loadInvitations();
   }
 
@@ -470,8 +398,8 @@ export class CompanyAdministratorsComponent implements OnInit {
   }
 
   /** Renders first, so a closing dialog's own focus return runs before this one. */
-  private focusAfterRender(id: string): void {
+  private focusAfterRender(list: 'ca-admins' | 'ca-invitations'): void {
     this.cdr.detectChanges();
-    setTimeout(() => document.getElementById(id)?.focus());
+    setTimeout(() => document.querySelector<HTMLElement>(`#${list} h2`)?.focus());
   }
 }

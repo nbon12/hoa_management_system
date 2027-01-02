@@ -42,12 +42,12 @@ export interface InviteDone {
             }
           </div>
         } @else {
-          <app-combo-picker label="Property (required)" placeholder="Search by address" [helper]="'Only properties in ' + communityName + ' are listed.'"
+          <app-combo-picker label="Property" placeholder="Search by address" [helper]="'Only properties in ' + communityName + ' are listed.'"
                             [noun]="['property', 'properties']" [noMatchMessage]="noMatch" [options]="options()" [value]="propertyId()"
                             [error]="propertyError()" [disabled]="busy()" (valueChange)="chooseProperty($event)" (queryChange)="searchProperties($event)" />
         }
         <div class="dlg-field">
-          <label class="field-label" for="ir-email">Email address (required)</label>
+          <label class="form-field__label" for="ir-email">Email address</label>
           <p class="field-help" id="ir-email-help">Until they accept, the invitation shows only this email address.</p>
           <input class="field" id="ir-email" type="email" autocomplete="off" [value]="email()" [disabled]="busy()"
                  [attr.aria-invalid]="emailError() ? 'true' : null"

@@ -95,8 +95,10 @@ public class LifecycleArchiveTests(TestDatabaseFixture fixture) : CompanyTestBas
     [Fact]
     public async Task Archiving_CancelsEveryAutopay_AndEmailsEachResidentOnce()
     {
-        var companyId = await CreateCompanyAsync();
-        var community = await CreateCommunityInAsync(companyId, name: $"Old Mill Commons {Guid.NewGuid():N}"[..30]);
+        var companyName = $"Brightside Management {Guid.NewGuid():N}";
+        var companyId = await CreateCompanyAsync(companyName);
+        var communityName = $"Old Mill Commons {Guid.NewGuid():N}"[..30];
+        var community = await CreateCommunityInAsync(companyId, name: communityName);
         var a = await CreatePropertyAsync(community, "16 Old Mill Ln");
         var b = await CreatePropertyAsync(community, "18 Old Mill Ln");
         var c = await CreatePropertyAsync(community, "20 Old Mill Ln");
@@ -139,8 +141,12 @@ public class LifecycleArchiveTests(TestDatabaseFixture fixture) : CompanyTestBas
         Assert.Contains("18 Old Mill Ln", sam.Body);
         Assert.Contains("Autopay for 16 Old Mill Ln has ended.", sam.Body);
         Assert.Contains("Autopay for 18 Old Mill Ln has ended.", sam.Body);
+        Assert.Equal($"{companyName} no longer manages {communityName}", sam.Subject);
+        Assert.StartsWith($"{companyName} no longer manages {communityName}.", sam.Body);
         var luke = JsonSerializer.Deserialize<AlertMessage>(emails.Single(m => m.RecipientUserId == lukeId).PayloadJson)!;
         Assert.DoesNotContain("Autopay for", luke.Body);
+        Assert.Equal($"{companyName} no longer manages {communityName}", luke.Subject);
+        Assert.StartsWith($"{companyName} no longer manages {communityName}.", luke.Body);
         Assert.Equal(3, LogSink.Events.Count(e => e.MessageTemplate.Text.StartsWith("AutopayCancelled")
             && schedules.Any(s => e.Properties["RecurringId"].ToString() == s.ToString())));
     }

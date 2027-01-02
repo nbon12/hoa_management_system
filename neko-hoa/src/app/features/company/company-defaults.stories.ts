@@ -1,24 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/angular';
 import { CompanyDefaultsComponent } from './company-defaults.component';
-import { DEFAULTS, JORDAN, withServices } from '../../../storybook/company-fixtures';
-import { storyAt } from '../../../storybook/variants';
+import { DEFAULTS, JORDAN, refused, withServices } from '../../../storybook/company-fixtures';
 
 // 030 T149 — brief 08: the company defaults, editable for a Company Administrator and read-only
 // for a Community Manager in board mode.
-const meta: Meta<CompanyDefaultsComponent> = { title: 'Company/CompanyDefaults', component: CompanyDefaultsComponent };
+const meta: Meta<CompanyDefaultsComponent> = { title: 'Screens/Company defaults', component: CompanyDefaultsComponent };
 export default meta;
 type Story = StoryObj<CompanyDefaultsComponent>;
-const at = storyAt<CompanyDefaultsComponent>();
 
 const base: Story = { args: { mode: 'company' }, decorators: [withServices()] };
 
-export const Desktop: Story = at('desktop', base);
-export const DesktopDark: Story = at('desktop', base, true);
-export const Tablet: Story = at('tablet', base);
-export const Phone: Story = at('phone', base);
-export const PhoneDark: Story = at('phone', base, true);
-export const ReadOnlyForACommunityManager: Story = at('desktop', {
+export const Default: Story = base;
+export const ReadOnlyForACommunityManager: Story = {
   args: { mode: 'board' },
   decorators: [withServices({ user: JORDAN, company: { getDefaults: () => Promise.resolve({ ...DEFAULTS, updatedAt: null, canEdit: false }) } })],
-});
-export const ReadOnlyOnAPhone: Story = at('phone', ReadOnlyForACommunityManager);
+};
+export const Loading: Story = { ...base, decorators: [withServices({ company: { getDefaults: () => new Promise(() => undefined) } })] };
+export const CouldntLoad: Story = { ...base, decorators: [withServices({ company: { getDefaults: () => Promise.reject(refused(0, '')) } })] };

@@ -96,7 +96,7 @@ export default kit => {
   const auth = (title, body) => `<div class="card"><div style="display:flex;align-items:center;gap:8px"><span class="logo-mark"></span><span class="hand" style="font-size:22px;font-weight:700">NekoHOA</span></div><h1 class="page-title">${esc(title)}</h1>${body}</div>`;
   const authState = (title, body) => `<div class="card" style="max-width:420px;display:grid;gap:14px;padding:24px"><p class="page-title">${esc(title)}</p>${body}</div>`;
   const offer = (what, rows) => `<div class="card card--lav"><p class="section-title">${esc(what)}</p>${facts(rows)}</div>`;
-  const managerOffer = offer('Harbor Row', [['Your role', 'Community Manager'], ['Invited by', 'Robin Hale'], ['For', 'pat@example.com'], ['Accept by', 'Jan 4, 2027, 10:30 AM EST']]);
+  const managerOffer = offer('Harbor Row', [["You're invited as", 'Community Manager'], ['Sent by', 'Robin Hale'], ['For', 'pat@example.com'], ['Expires', 'Jan 4, 2027, 10:30 AM EST']]);
   const password = field('Password', { type: 'password', help: 'At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol.' });
   const column = (...fields) => `<div class="edit-form">${fields.join('')}</div>`;
 
@@ -125,7 +125,7 @@ export default kit => {
     () => ({ file: 'community-setup', title: 'A community being set up', area: 'company', initials: 'RH', nav: 'Portfolio', role: 'Company Administrator; Community Manager, without "Mark Active"',
       main: settings('Profile', halfway() + card('Details', muted('Changes save when you leave a field.') + profileFields({ legal: { value: 'Cedar Point Homeowners Association, Inc.' }, name: { value: 'Cedar Point' } })), { title: 'Cedar Point', status: 'Onboarding', crumbs: crumbs('Cedar Point'), actions: [button('Documents'), button('Archive')] }),
       states: [['just-added', 'Just added', justAdded], ['manager', 'As a Community Manager', halfway(false)],
-        ['confirm', 'Mark it Active', dialog({ title: 'Mark Cedar Point Active?', confirm: 'Mark Active', happens: ['Residents can sign in and use their homes.', '9 scheduled resident invitations are sent now.', "88 homes are charged dues from each one's next due day."], unchanged: ['You can still change homes, dues and people.'] })],
+        ['confirm', 'Mark it Active', dialog({ title: 'Mark Cedar Point Active?', confirm: 'Mark community Active', happens: ['Residents can sign in and use their homes.', '9 scheduled resident invitations are sent now.', "88 homes are charged dues from each one's next due day."], unchanged: ['You can still change homes, dues and people.'] })],
         ['invite', 'Invite the owners', dialog({ title: 'Invite 9 owners of Cedar Point?', confirm: 'Invite 9 owners', happens: ['9 invitations are saved. They are emailed when Cedar Point is marked Active.'], unchanged: ['Owners without an email address are not invited.'] })],
         ['refused', "It isn't ready", dialog({ title: 'Mark Cedar Point Active?', refusal: "Cedar Point can't be marked Active yet. It needs a Community Manager with no end date.", body: link('Appoint a manager') })],
         ...loads('this community')] }),
@@ -146,7 +146,7 @@ export default kit => {
     () => ({ file: 'managers-and-memberships', title: 'Community settings: Managers and memberships', area: 'company', initials: 'RH', nav: 'Portfolio', role: BOTH,
       main: settings('Managers and memberships', team, { crumbs: crumbs('Willow Bend'), actions: [button('Documents'), button('Archive')] }),
       states: [['empty', 'No manager yet', empty('Cedar Point has no Community Manager yet.', "It can't be marked Active until it has one with no end date.", [primary('Appoint a manager')])],
-        ['appoint', 'Appoint someone', dialog({ title: 'Appoint a Community Manager', confirm: 'Appoint manager', body: choices('Who is it?', [['Someone already in Willow Bend', true, 'They have a role or a home here. It takes effect now.'], ['Someone else, by email', false, 'They get an invitation that works for 72 hours.']]) + field('Person', { placeholder: 'Search by name' }) + field('End date', { type: 'date', optional: true, help: 'Leave it empty for no end date.' }) })],
+        ['appoint', 'Appoint someone', dialog({ title: 'Appoint a Community Manager', confirm: 'Appoint', body: choices('Who is it?', [['Someone already in Willow Bend', true, 'They have a role or a home here. It takes effect now.'], ['Someone else, by email', false, 'They get an invitation that works for 72 hours.']]) + field('Person', { placeholder: 'Search by name' }) + field('End date', { type: 'date', optional: true, help: 'Leave it empty for no end date.' }) })],
         ['actions', 'What "Actions" offers', `<div class="ab-dialog">${row(button('Change end date'), button('End membership'), button('Make Board Member'))}</div>`],
         ['end', 'End a membership', dialog({ title: "End Maya Okafor's Board Member membership?", confirm: 'End membership', danger: true, happens: ['They lose the Board Member role in Willow Bend now.'], unchanged: ['They keep their account, their home and their other roles.'] })],
         ['last-manager', 'The last manager', dialog({ title: 'Replace Rosa Valdez as Community Manager?', confirm: 'Replace manager', happens: ['Willow Bend needs a Community Manager with no end date, so choose who takes over.', 'The person you choose becomes Community Manager now.', 'Rosa Valdez stops being Community Manager now.'], unchanged: ['Rosa Valdez keeps their account, home and other roles.'], body: field('New Community Manager', { placeholder: 'Search by name', help: 'To choose someone who has no role or home here, invite them first.' }) })],
@@ -165,22 +165,22 @@ export default kit => {
         ['archived', 'Archived', readOnly('Willow Bend')], ...loads('residents')] }),
 
     () => ({ file: 'architectural-review', title: 'Community settings: Architectural review', area: 'company', initials: 'RH', nav: 'Portfolio', role: BOTH,
-      main: settings('Architectural review', `${muted('Set these to match your governing documents. Changes apply to applications received from now on.')}${card('Review rules', `${rules(true)}${row(button('Edit', { name: 'Edit architectural review' }), button('Reset to company defaults'))}<p>${link('See the company defaults')}</p>`)}`, { crumbs: crumbs('Willow Bend'), actions: [button('Documents'), button('Archive')] }),
-      states: [['edit', 'Edit', card('Review rules', rulesForm('Save review rules', { period: { value: '45', help: '1 to 365 days. Company default: 30.' } }))],
-        ['invalid', 'Not valid', rulesForm('Save review rules', { errors: ['Review period must be 1 to 365 days.'], period: { value: '0', error: 'Review period must be 1 to 365 days.' } })],
-        ['reset', 'Reset', dialog({ title: "Reset Willow Bend's architectural review to the company defaults?", confirm: 'Reset to company defaults', happens: ['Review period: 45 days becomes 30 days.'], unchanged: ['Applications already received keep their rules.', 'Application numbers carry on as before.'] })],
+      main: settings('Architectural review', `${muted('Set these to match your governing documents. Changes apply to applications received from now on.')}${card('Review rules', `${rules(true)}${row(button('Edit architectural review'), button('Reset architectural review to company defaults'))}<p>${link('See the company defaults')}</p>`)}`, { crumbs: crumbs('Willow Bend'), actions: [button('Documents'), button('Archive')] }),
+      states: [['edit', 'Edit', card('Review rules', rulesForm('Save architectural review', { period: { value: '45', help: '1 to 365 days. Company default: 30.' } }))],
+        ['invalid', 'Not valid', rulesForm('Save architectural review', { errors: ['Review period must be 1 to 365 days.'], period: { value: '0', error: 'Review period must be 1 to 365 days.' } })],
+        ['reset', 'Reset', dialog({ title: "Reset Willow Bend's architectural review to the company defaults?", confirm: 'Reset architectural review', happens: ['Review period: 45 days becomes 30 days.'], unchanged: ['Applications already received keep their rules.', 'Application numbers carry on as before.'] })],
         ['matches', 'Nothing to reset', muted('These settings already match the company defaults.')],
         ['archived', 'Archived', readOnly('Willow Bend')], ...loads('the architectural review settings')] }),
 
     () => ({ file: 'company-defaults', title: 'Company defaults', area: 'company', initials: 'RH', nav: 'Company defaults', role: 'Company Administrator; Community Manager, to read only',
-      main: header('Company defaults', { intro: 'New communities start with these rules. Communities you already have keep their own.' }) + card('Architectural review', rules() + row(button('Edit', { name: 'Edit company defaults' }))),
-      states: [['edit', 'Edit', card('Architectural review', rulesForm('Review changes'))],
+      main: header('Company defaults', { intro: 'New communities start with these rules. Communities you already have keep their own, and so do applications already received.' }) + card('Architectural review', rules() + row(button('Edit company defaults'))),
+      states: [['edit', 'Edit', card('Architectural review', rulesForm('Save company defaults'))],
         ['confirm', 'Before saving', dialog({ title: 'Save the company defaults?', confirm: 'Save company defaults', happens: ['Review period: 30 days becomes 45 days.', 'Communities added from now on start with this.'], unchanged: ['Communities you already have keep their own rules.', 'Applications already received keep their rules.'] })],
         ['look-only', 'As a Community Manager', card('Architectural review', muted('Only a Company Administrator can change these.') + rules())],
         ...loads('the company defaults')] }),
 
     () => ({ file: 'company-administrators', title: 'Company administrators', area: 'company', initials: 'RH', nav: 'Company administrators', role: ADMIN,
-      main: header('Company administrators', { intro: "They add communities, appoint managers and set the company defaults. The role gives no vote and doesn't show a home's balance." })
+      main: header('Company administrators', { intro: "They add communities, appoint managers and set the company defaults. The role gives no vote in any community, and doesn't show applications or what a home owes. Your company always needs at least one." })
         + list({ title: 'Administrators', noun: 'administrators', actions: [primary('Invite an administrator')], columns: [{ label: 'Name' }, { label: 'Email' }, { label: 'Since' }, { label: 'Actions' }],
           rows: [['Robin Hale (you)', 'robin@example.com', `Oct 1, 2026${small('when the company was set up')}`, button('Revoke role', { name: 'Revoke role, you' })], ['Casey Novak', 'casey@example.com', `Oct 2, 2026${small('by Robin Hale')}`, button('Revoke role', { name: 'Revoke role, Casey Novak' })]] })
         + list({ title: 'Invitations', noun: 'invitations', columns: [{ label: 'Email' }, { label: 'Sent' }, { label: 'Status' }, { label: 'Actions' }],
@@ -191,9 +191,9 @@ export default kit => {
         ['none', 'No invitations', empty('No open invitations.')], ...loads('administrators')] }),
 
     () => ({ file: 'invitation', title: 'An invitation', area: 'public', role: 'Anyone with the link from an invitation email',
-      main: auth("You're invited", `${managerOffer}${button('Create an account', { kind: 'primary' })}${button('I have an account')}`),
-      states: [['resident', 'To a home', authState("You're invited", offer('16 Lantern Way', [['Community', 'Willow Bend'], ['Your role', 'Resident'], ['Invited by', 'Rosa Valdez'], ['For', 'arun@example.com'], ['Accept by', 'Jan 4, 2027, 10:30 AM EST']]) + button('Create an account', { kind: 'primary' }) + button('I have an account'))],
-        ['create', 'Create an account', authState('Create your account', muted('Community Manager of Harbor Row, for pat@example.com. Creating the account accepts the invitation.') + column(field('First name'), field('Last name'), password) + button('Create account and accept', { kind: 'primary' }) + link('I have an account'))],
+      main: auth("You're invited", `${managerOffer}${button('Create an account', { kind: 'primary' })}${button('Sign in to accept')}`),
+      states: [['resident', 'To a home', authState("You're invited", offer('16 Lantern Way', [['Community', 'Willow Bend'], ["You're invited as", 'Resident of this home'], ['Sent by', 'Rosa Valdez'], ['For', 'arun@example.com'], ['Expires', 'Jan 4, 2027, 10:30 AM EST']]) + button('Create an account', { kind: 'primary' }) + button('Sign in to accept'))],
+        ['create', 'Create an account', authState('Create your account', muted('Community Manager of Harbor Row, for pat@example.com. Creating the account accepts the invitation.') + column(field('First name'), field('Last name'), password) + button('Create account and accept', { kind: 'primary' }) + link('Already have an account? Sign in to accept'))],
         ['sign-in', 'Sign in', authState('Sign in to accept', muted('Use the account for pat@example.com.') + column(field('Email', { type: 'email', value: 'pat@example.com' }), field('Password', { type: 'password' })) + button('Sign in', { kind: 'primary' }) + link('Forgot password'))],
         ['confirm', 'Accept', authState('Accept this invitation?', "<p>You're signed in as pat@example.com.</p>" + managerOffer + button('Accept invitation', { kind: 'primary' }) + button('Not now'))],
         ['expired', 'Too late', authState('This invitation has expired', '<p>Ask the person who sent it to send a new one.</p>' + link('Go to sign in'))],
@@ -202,13 +202,13 @@ export default kit => {
         ['loading', 'Loading', loading('your invitation')], ['error', "Couldn't load", loadError('your invitation')]] }),
 
     () => ({ file: 'company-sign-in', title: 'Company sign-in', area: 'public', role: 'Company Administrators, before they sign in',
-      main: auth('Company sign-in', `${muted('For Company Administrators.')}${column(field('Email', { type: 'email' }), field('Password', { type: 'password' }))}${button('Sign in', { kind: 'primary' })}${link('Forgot password')}<p>Community Manager, board member or resident? ${link('Use the usual sign-in')}</p>`),
+      main: auth('Company sign-in', `${muted('For Company Administrators. You can bookmark this page.')}${column(field('Email', { type: 'email' }), field('Password', { type: 'password' }))}${button('Sign in', { kind: 'primary' })}${link('Forgot password')}<p>Community Manager, board member or resident? ${link('Use the usual sign-in')}</p>`),
       states: [['refused', 'Wrong email or password', alert('The email or password is wrong.')], ['saving', 'Signing in', button('Signing in…', { kind: 'primary', disabled: true })],
         ['not-admin', "Signed in, but it isn't an administrator", alert("This account isn't a Company Administrator, so we opened your usual start page.", 'info')]] }),
 
     () => ({ file: 'no-home', title: 'Signed in without a home', area: 'public', role: 'Someone who is signed in and has no home and no role',
-      main: auth('No home is linked to this account', `<p>You're signed in as dana@example.com.</p><p>If you got an invitation, open the link in that email. If not, ask your community manager to send you one.</p>${button('Sign out')}`),
-      states: [['not-live', "Their community isn't live", authState("Your community isn't live yet", "<p>Your management company is still setting it up. Your home appears here once it's live. There is nothing you need to do now.</p>" + button('Sign out'))],
+      main: auth('No home linked to this account', `<p>You're signed in as dana@example.com, but this account isn't linked to a home.</p><p>If you received an invitation, open the link in that email.</p><p>Otherwise, contact your community manager.</p>${button('Sign out')}`),
+      states: [['not-live', "Their community isn't live", authState("Your community isn't live yet", "<p>Your management company is still setting up your community. You'll see your home here once it's live.</p><p>There's nothing you need to do now.</p>" + button('Sign out'))],
         ['removed', 'Just removed from a home', alert('You no longer have access to that home.', 'info')]] }),
 
     () => ({ file: 'emails', title: 'Emails about communities and roles', area: 'public', role: 'The person each email is sent to. The emails are plain text',

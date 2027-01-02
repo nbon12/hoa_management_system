@@ -55,3 +55,14 @@ test('FR-001: the inventory lists every screen of the map', () => {
   for (const s of allScreens) expect(inventory, s.title).toContain(`| ${s.title} |`);
   for (const area of ['### Resident', '### Board mode', '### Company area', '### Account menu']) expect(inventory).toContain(area);
 });
+
+test('#441: every screen requirement of spec 030 cites a drawing that exists, and none still waits for one', () => {
+  const folder = 'specs/030-company-administration';
+  const spec = read(`${folder}/spec.md`);
+  expect(spec).not.toContain('[no WFb]');
+  const cited = new Set([...spec.matchAll(/\]\(\.\/(design\/artboards\/[a-z-]+\.html)\)/g)].map(m => m[1]));
+  for (const path of cited) expect(existsSync(join(REPO, folder, path)), path).toBe(true);
+  // …and each of the chunk's screens is cited.
+  const screens = map.chunks.find(c => c.id === 'M11')!.screens!.map(s => s.artboard.replace(`${folder}/`, ''));
+  expect([...cited]).toEqual(expect.arrayContaining(screens));
+});

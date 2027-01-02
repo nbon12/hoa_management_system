@@ -5,6 +5,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { BoardNavigationService } from '../../core/services/board-navigation.service';
 import { ToastService } from '../../core/services/toast.service';
 import { landingTargetFor } from '../../core/services/landing';
+import { StatePanelComponent } from '../../shared/patterns/state-panel.component';
 import { DialogComponent } from '../../shared/dialog.component';
 import { ArcRulesViewComponent } from '../../shared/arc-rules-view.component';
 import { ArcRulesFormComponent } from '../../shared/arc-rules-form.component';
@@ -30,30 +31,17 @@ interface ChangeRow {
 @Component({
   selector: 'app-company-defaults',
   standalone: true,
-  imports: [RouterLink, DialogComponent, ArcRulesViewComponent, ArcRulesFormComponent],
+  imports: [RouterLink, StatePanelComponent, DialogComponent, ArcRulesViewComponent, ArcRulesFormComponent],
   template: `
     @if (mode === 'board') {
       <a class="link cd__back" routerLink="/app/board/settings/architectural-review" [attr.aria-label]="backLabel()">Back to architectural review</a>
     }
-    <div class="page-header">
-      <h1 class="page-title" id="cd-title" tabindex="-1">Company defaults</h1>
-      <p class="muted">Every community added from now on starts with these settings. Each community can then change its own.</p>
-    </div>
-
-    <h2 class="section-title">Architectural review</h2>
-
-    <section class="card card--lav cd__note" aria-labelledby="cd-note-title">
-      <h3 class="section-title" id="cd-note-title">Changes apply only to new communities</h3>
-      @if (editable()) {
-        <p>A change here applies only to communities added after you save it. Existing communities keep their own settings, including communities that never changed them. Applications already received keep their rules. A change can't be applied to existing communities. To change one community, edit its Architectural review settings in Community settings.</p>
-      } @else {
-        <p>A change here applies only to communities added afterwards. Existing communities, including yours, keep their own settings, and applications already received keep their rules.</p>
-      }
-    </section>
+    <div class="page-header"><h1 class="page-title" id="cd-title" tabindex="-1">Company defaults</h1></div>
+    <p class="muted">New communities start with these rules. {{ editable() ? 'Communities you already have keep their own, and so do applications already received.' : 'Communities you already have, including yours, keep their own.' }}</p>
 
     <section class="card cd__card" aria-labelledby="cd-rules-title">
       <div class="cd__head">
-        <h3 class="section-title" id="cd-rules-title">Review rules</h3>
+        <h2 class="section-title" id="cd-rules-title">Architectural review</h2>
         @if (state() === 'ready' && !editing()) {
           @if (editable()) {
             <button type="button" class="btn cd__edit" #editButton (click)="startEdit()">Edit company defaults</button>
@@ -62,19 +50,15 @@ interface ChangeRow {
           }
         }
       </div>
-      @if (!editable()) { <p class="muted">You can read the company defaults. Only a Company Administrator can change them.</p> }
+      @if (!editable()) { <p class="muted">Only a Company Administrator can change these.</p> }
       @if (banner()) { <p class="field-error" role="alert">{{ banner() }}</p> }
 
       @switch (state()) {
         @case ('loading') {
-          <p class="sr-only" role="status">Loading company defaults…</p>
-          <div class="ph cd__ph" aria-hidden="true"></div>
+          <app-state-panel kind="loading" noun="the company defaults" />
         }
         @case ('error') {
-          <div role="alert" class="cd__error">
-            <p>Couldn't load the company defaults.</p>
-            <button type="button" class="btn" (click)="load()">Try again</button>
-          </div>
+          <app-state-panel kind="error" noun="the company defaults" (retry)="load()" />
         }
         @default {
           @if (saved(); as v) {
@@ -128,12 +112,9 @@ interface ChangeRow {
   styles: [`
     :host { display: flex; flex-direction: column; gap: 14px; }
     .cd__back { align-self: flex-start; font-size: 12px; }
-    .cd__note p { margin-top: 4px; }
     .cd__card { display: flex; flex-direction: column; gap: 10px; }
     .cd__head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .cd__head > :last-child:not(:first-child) { margin-left: auto; }
-    .cd__ph { height: 160px; }
-    .cd__error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
   `],
 })
 export class CompanyDefaultsComponent implements OnInit {

@@ -18,7 +18,7 @@ import { ARC_RULE_FIELDS, ARC_RULE_LABELS, ARC_RULE_SETTING_IDS, ArcRuleField, a
           <dd tabindex="-1" [attr.data-setting-id]="settingIds[f]">
             <span class="arv__value">{{ display(f, value) }}</span>
             @if (isDifferent(f)) {
-              <span class="sr-only">, </span><span class="pill pill--warn arv__chip">Differs from defaults</span>
+              <span class="sr-only">, </span><span class="pill arv__chip">Differs from defaults</span>
               @if (defaults) { <span class="muted arv__default">Company default: {{ display(f, defaults) }}</span> }
             }
           </dd>

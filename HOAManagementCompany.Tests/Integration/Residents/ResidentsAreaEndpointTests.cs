@@ -60,6 +60,48 @@ public class ResidentsAreaEndpointTests(TestDatabaseFixture fixture) : CompanyTe
         Assert.Equal(7, AccessEvents(managerId, community, "communities/residents").Count);
     }
 
+    // US8-S13: every property on the first page shows its address, its residents (name, email,
+    // resident since) and its scheduled, pending or expired invitations with who sent them. The list
+    // row carries the names and invitation counts; the property's drawer carries the rest.
+    [Fact]
+    public async Task EveryPropertyOnTheFirstPage_ShowsItsResidents_AndItsInvitationsWithWhoSentThem()
+    {
+        var (community, homes, managerId, manager) = await CommunityWith120HomesAsync();
+        await InsertInvitationAsync(community, homes[3], "three-scheduled@example.com", managerId, InvitationState.Scheduled);
+        await InsertInvitationAsync(community, homes[3], "three-pending@example.com", managerId, InvitationState.Pending);
+        await InsertInvitationAsync(community, homes[3], "three-expired@example.com", managerId, InvitationState.Pending, expired: true);
+
+        var first = await ListAsync(manager, community, "");
+
+        Assert.Equal(120, first.GetProperty("total").GetInt32());
+        var items = first.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(25, items.Count);
+        foreach (var (item, n) in items.Select((item, i) => (item, i + 1)))
+        {
+            Assert.Equal((homes[n], $"{Street} #{n}"), (item.GetProperty("propertyId").GetGuid(), item.GetProperty("address").GetString()));
+            Assert.Equal([$"Resident {n}"], item.GetProperty("residentNames").EnumerateArray().Select(x => x.GetString()));
+            var summary = item.GetProperty("invitationSummary");
+            var expected = n == 3 ? (1, 1, 1) : (0, 0, 0);
+            Assert.Equal(expected, (summary.GetProperty("scheduled").GetInt32(), summary.GetProperty("pending").GetInt32(),
+                summary.GetProperty("expired").GetInt32()));
+
+            var drawer = await JsonAsync(await manager.GetAsync($"/api/v1/communities/{community}/residents/{homes[n]}"));
+            Assert.Equal($"{Street} #{n}", drawer.GetProperty("address").GetString());
+            var resident = Assert.Single(drawer.GetProperty("residents").EnumerateArray());
+            Assert.Equal(($"Resident {n}", $"resident-{n}@example.com", "2025-06-01"),
+                (resident.GetProperty("name").GetString(), resident.GetProperty("email").GetString(),
+                    resident.GetProperty("residentSince").GetString()));
+            var invitations = drawer.GetProperty("invitations").EnumerateArray()
+                .Select(i => (i.GetProperty("email").GetString(), i.GetProperty("effectiveState").GetString(), i.GetProperty("sentBy").GetString()))
+                .OrderBy(i => i.Item1).ToList();
+            if (n == 3)
+                Assert.Equal([("three-expired@example.com", "Expired", "Board Tester"), ("three-pending@example.com", "Pending", "Board Tester"),
+                    ("three-scheduled@example.com", "Scheduled", "Board Tester")], invitations);
+            else
+                Assert.Empty(invitations);
+        }
+    }
+
     // US8-S13 (the drawer)
     [Fact]
     public async Task TheDrawer_ListsResidents_AndEveryInvitationWithWhoSentIt()

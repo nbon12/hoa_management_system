@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { CommunitySettingsService, SettingsArcSettings } from '../../core/services/community-settings.service';
 import { ArcRuleFields } from '../../core/services/company.service';
 import { ToastService } from '../../core/services/toast.service';
+import { StatePanelComponent } from '../../shared/patterns/state-panel.component';
 import { DialogComponent } from '../../shared/dialog.component';
 import { ArcRulesViewComponent } from '../../shared/arc-rules-view.component';
 import { ArcRulesFormComponent } from '../../shared/arc-rules-form.component';
@@ -34,21 +35,17 @@ interface ChangeRow {
 @Component({
   selector: 'app-architectural-review-section',
   standalone: true,
-  imports: [RouterLink, DialogComponent, ArcRulesViewComponent, ArcRulesFormComponent],
+  imports: [RouterLink, StatePanelComponent, DialogComponent, ArcRulesViewComponent, ArcRulesFormComponent],
   template: `
     <h2 class="section-title ar__title" id="ar-title" tabindex="-1" data-section-heading>Architectural review</h2>
     <p class="muted">Set these to match your governing documents. Changes apply to applications received from now on.</p>
 
     @switch (state()) {
       @case ('loading') {
-        <p class="sr-only" role="status">Loading architectural review settings…</p>
-        <div class="ph ar__ph" aria-hidden="true"></div>
+        <div class="card"><app-state-panel kind="loading" noun="the architectural review settings" /></div>
       }
       @case ('error') {
-        <div class="card ar__error" role="alert">
-          <p>Couldn't load the architectural review settings.</p>
-          <button type="button" class="btn" (click)="retry()">Try again</button>
-        </div>
+        <div class="card"><app-state-panel kind="error" noun="the architectural review settings" (retry)="retry()" /></div>
       }
       @default {
         @if (arc(); as a) {
@@ -141,15 +138,13 @@ interface ChangeRow {
   styles: [`
     :host { display: flex; flex-direction: column; gap: 12px; }
     .ar__title { margin: 0; }
-    .ar__ph { height: 200px; }
     .ar__ph-sm { height: 80px; margin-top: 10px; }
-    .ar__error { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
     .ar__bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 13px; }
     .ar__link { display: flex; flex-direction: column; gap: 2px; max-width: 420px; }
     .ar__card { display: flex; flex-direction: column; gap: 10px; }
     .ar__head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .ar__edit { margin-left: auto; }
-    .ar__reset { border-style: dashed; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .ar__reset { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   `],
 })
 export class ArchitecturalReviewSectionComponent {

@@ -78,12 +78,14 @@ public class SignInWithoutHomeTests(TestDatabaseFixture fixture) : CompanyTestBa
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/board-mode", new { mode = "Board" })).StatusCode);
     }
 
-    // US9-S2
-    [Fact]
-    public async Task ManagerOfAnOnboardingCommunity_WithNoHome_LandsOnTheBoard()
+    // US9-S2: an Onboarding or an Active community.
+    [Theory]
+    [InlineData(CommunityStatus.Onboarding)]
+    [InlineData(CommunityStatus.Active)]
+    public async Task ManagerOfAnOnboardingCommunity_WithNoHome_LandsOnTheBoard(CommunityStatus status)
     {
         var companyId = await CreateCompanyAsync();
-        var onboarding = await CreateCommunityInAsync(companyId, CommunityStatus.Onboarding);
+        var onboarding = await CreateCommunityInAsync(companyId, status);
         var (_, email) = await CreateManagerAsync(onboarding);
 
         var (body, _) = await LoginAsync(email);
@@ -96,7 +98,7 @@ public class SignInWithoutHomeTests(TestDatabaseFixture fixture) : CompanyTestBa
         var membership = Assert.Single(me.GetProperty("memberships").EnumerateArray());
         Assert.Equal(onboarding, membership.GetProperty("communityId").GetGuid());
         Assert.Equal("CommunityManager", membership.GetProperty("role").GetString());
-        Assert.Equal("Onboarding", membership.GetProperty("communityStatus").GetString());
+        Assert.Equal(status.ToString(), membership.GetProperty("communityStatus").GetString());
 
         using var client = ClientWithToken(body.GetProperty("token").GetString()!);
         var mode = await client.PostAsJsonAsync("/api/v1/auth/board-mode", new { mode = "Board" });
@@ -108,7 +110,7 @@ public class SignInWithoutHomeTests(TestDatabaseFixture fixture) : CompanyTestBa
         var mine = await JsonAsync(await client.GetAsync("/api/v1/me/communities"));
         var item = Assert.Single(mine.GetProperty("items").EnumerateArray());
         Assert.Equal(onboarding, item.GetProperty("id").GetGuid());
-        Assert.Equal("Onboarding", item.GetProperty("status").GetString());
+        Assert.Equal(status.ToString(), item.GetProperty("status").GetString());
     }
 
     // US9-S3

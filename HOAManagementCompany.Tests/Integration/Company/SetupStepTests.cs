@@ -86,6 +86,51 @@ public class SetupStepTests(TestDatabaseFixture fixture) : CompanyTestBase(fixtu
         Assert.Equal(["Granted", "NoChange", "NoChange"], SetupEvents().Select(e => Prop(e, "Change")));
     }
 
+    // US7 Independent Test, as one sequence: the setup step makes one administrator and a second run
+    // changes nothing; that administrator invites a second, who accepts and revokes the first; the
+    // survivor, now the last one, can't be revoked; and the role gives no vote.
+    [Fact]
+    public async Task SetupThenASecondAdministrator_RevokesTheFirst_AndTheLastCantBeRevoked()
+    {
+        var firstId = await WithDbAsync(CreateUserAsync);
+        Assert.Equal(new SetupResult(0, $"Granted Company Administrator to {firstId}."), await SetupAsync(EmailOf(firstId)));
+        var afterSetup = await CountsAsync();
+        Assert.Equal(new SetupResult(0, "A Company Administrator already exists; nothing changed."), await SetupAsync(EmailOf(firstId)));
+        Assert.Equal(afterSetup, await CountsAsync());
+        Assert.Equal(1, await WithDbAsync(db => db.CompanyAdministratorGrants.CountAsync(g => g.RevokedAt == null)));
+
+        using var first = await ClientForAsync(EmailOf(firstId));
+        var secondEmail = $"ops-{Guid.NewGuid():N}@example.com";
+        Assert.Equal(HttpStatusCode.Created,
+            (await first.PostAsJsonAsync("/api/v1/company/administrators/invitations", new { email = secondEmail })).StatusCode);
+        var token = Regex.Match(Email.Sent.Single(m => m.Target == secondEmail).Body, "/invite#t=([A-Za-z0-9_-]{43})").Groups[1].Value;
+        var register = await CreateClient().PostAsJsonAsync("/api/v1/invitations/register",
+            new { token, firstName = "Ops", lastName = "Lead", password = "Str0ng!Pass" });
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+        using var second = ClientWithToken((await JsonAsync(register)).GetProperty("token").GetString()!);
+        var secondId = await WithDbAsync(db => db.Users.Where(u => u.Email == secondEmail).Select(u => u.Id).SingleAsync());
+        Assert.Equal(2, await WithDbAsync(db => db.CompanyAdministratorGrants.CountAsync(g => g.RevokedAt == null)));
+
+        var revokeFirst = await second.PostAsync($"/api/v1/company/administrators/{firstId}/revoke", null);
+        Assert.Equal(HttpStatusCode.OK, revokeFirst.StatusCode);
+        Assert.True((await JsonAsync(revokeFirst)).GetProperty("revoked").GetBoolean());
+
+        var revokeLast = await second.PostAsync($"/api/v1/company/administrators/{secondId}/revoke", null);
+
+        Assert.Equal((HttpStatusCode)422, revokeLast.StatusCode);
+        Assert.Equal("LAST_COMPANY_ADMIN", (await JsonAsync(revokeLast)).GetProperty("code").GetString());
+        var live = await WithDbAsync(db => db.CompanyAdministratorGrants.Where(g => g.RevokedAt == null).Select(g => g.UserId).ToListAsync());
+        Assert.Equal([secondId], live);
+
+        // Holding the role gives no vote.
+        var community = await CreateCommunityInAsync(await WithDbAsync(db => DeploymentCompany.IdAsync(db)));
+        var app = await CreateArcApplicationAsync(community, await CreatePropertyAsync(community), 1001);
+        var vote = await second.PostAsJsonAsync($"/api/v1/communities/{community}/architectural-applications/{app}/votes",
+            new { choice = "Approve" });
+        Assert.Equal(HttpStatusCode.Forbidden, vote.StatusCode);
+        Assert.Equal("FORBIDDEN", (await JsonAsync(vote)).GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task CompanyName_SetsTheCompanysName()
     {

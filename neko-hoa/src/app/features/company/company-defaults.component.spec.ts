@@ -66,7 +66,7 @@ describe('CompanyDefaultsComponent (030 T125)', () => {
   }
 
   function rules(): HTMLElement {
-    return screen.getByRole('region', { name: 'Review rules' });
+    return screen.getByRole('region', { name: 'Architectural review' });
   }
 
   async function edit(r: Awaited<ReturnType<typeof setup>>) {
@@ -106,19 +106,16 @@ describe('CompanyDefaultsComponent (030 T125)', () => {
     it('shows exactly one section, "Architectural review", with the note and the saved values (US4-S6, 8.08.a)', async () => {
       await setup();
       expect(screen.getByRole('heading', { level: 1, name: 'Company defaults' })).toBeTruthy();
-      expect(screen.getByText('Every community added from now on starts with these settings. Each community can then change its own.')).toBeTruthy();
+      expect(screen.getByText('New communities start with these rules. Communities you already have keep their own, and so do applications already received.')).toBeTruthy();
       expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent!.trim())).toEqual(['Architectural review']);
       expect(screen.queryByRole('navigation', { name: /sections/i })).toBeNull();
-      const note = screen.getByRole('region', { name: 'Changes apply only to new communities' });
-      expect(note.textContent).toContain('A change here applies only to communities added after you save it.');
-      expect(note.textContent).toContain("A change can't be applied to existing communities.");
 
       const view = within(rules());
       expect(view.getByText('30')).toBeTruthy();
       expect(view.getByText('7')).toBeTruthy();
       expect(view.getByText('No automatic action')).toBeTruthy();
       expect(view.getByText('Majority of board members')).toBeTruthy();
-      expect(view.getByText('America/New_York')).toBeTruthy();
+      expect(view.getByText('Eastern Time (New York)')).toBeTruthy();
       expect(view.getByText(`“${STATEMENT}”`)).toBeTruthy();
       expect(view.getByRole('button', { name: 'Edit company defaults' })).toBeTruthy();
       expect(view.queryByText('Read-only')).toBeNull();
@@ -250,7 +247,7 @@ describe('CompanyDefaultsComponent (030 T125)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save company defaults' }));
       await settle(r);
       const dlg = screen.getByRole('dialog', { name: 'Save the company defaults?' });
-      expect(within(within(dlg).getByRole('list', { name: 'These settings change:' })).getByRole('listitem').textContent).toContain('Time zone: America/New_York → America/Chicago');
+      expect(within(within(dlg).getByRole('list', { name: 'These settings change:' })).getByRole('listitem').textContent).toContain('Time zone: Eastern Time (New York) → Central Time (Chicago)');
       company.putDefaults.and.rejectWith(httpError(422, { code: 'VALIDATION_ERROR', message: 'Invalid.', errors: [{ field: 'timeZoneId', message: "Time zone isn't recognized. Use a name such as America/New_York." }] }));
       fireEvent.click(within(dlg).getByRole('button', { name: 'Save company defaults' }));
       await settle(r);
@@ -336,14 +333,13 @@ describe('CompanyDefaultsComponent (030 T125)', () => {
       expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent!.trim())).toEqual(['Architectural review']);
       const card = rules();
       expect(within(card).getByText('Read-only')).toBeTruthy();
-      expect(within(card).getByText('You can read the company defaults. Only a Company Administrator can change them.')).toBeTruthy();
+      expect(within(card).getByText('Only a Company Administrator can change these.')).toBeTruthy();
       expect(within(card).queryAllByRole('button')).toEqual([]);
       expect(screen.queryByRole('textbox')).toBeNull();
       expect(screen.queryByRole('spinbutton')).toBeNull();
       expect(screen.queryByRole('combobox')).toBeNull();
       expect(within(card).getByText('No automatic action')).toBeTruthy();
-      const note = screen.getByRole('region', { name: 'Changes apply only to new communities' });
-      expect(note.textContent).toContain('A change here applies only to communities added afterwards. Existing communities, including yours, keep their own settings');
+      expect(screen.getByText('New communities start with these rules. Communities you already have, including yours, keep their own.')).toBeTruthy();
     });
 
     it('offers "Back to architectural review" for the active community', async () => {
