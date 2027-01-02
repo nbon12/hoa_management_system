@@ -167,6 +167,27 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
       expect(screen.getByRole('heading', { level: 2, name: 'Profile' })).toBeTruthy();
     });
 
+    it('shows all six sections, editable, with the status actions and the reset (US5-S1)', async () => {
+      const h = await open(URL, {
+        configure: svc => svc.getProfile.and.resolveTo({
+          legalName: 'Keystone Park HOA, Inc.', communityName: 'Keystone Park', county: 'Wake', formationDate: '2004-06-03',
+          managementStartDate: '2026-12-29', description: null, missingRequiredFields: [],
+        }),
+      });
+      const nav = screen.getByRole('navigation', { name: 'Community settings sections' });
+      expect(within(nav).getAllByRole('link').map(a => a.textContent!.trim()))
+        .toEqual(['Profile', 'Managers and memberships', 'Homes', 'Residents', 'Dues and late fees', 'Architectural review']);
+      expect((screen.getByLabelText('County') as HTMLInputElement).value).toBe('Wake');
+      expect(screen.getByRole('button', { name: 'Mark Active' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Archive Keystone Park' })).toBeTruthy();
+
+      fireEvent.click(within(nav).getByRole('link', { name: 'Architectural review' }));
+      await until(() => url().endsWith('/architectural-review'));
+      await settle(h);
+      expect(screen.getByRole('button', { name: 'Edit architectural review' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Reset architectural review to company defaults' })).toBeTruthy();
+    });
+
     it('opens the section the address names', async () => {
       await open('/app/company/communities/c-kp/settings/architectural-review');
       expect(screen.getByRole('heading', { level: 2, name: 'Architectural review' })).toBeTruthy();
