@@ -215,9 +215,31 @@ test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: 
     await payer.locator('[data-preset="current"]').click();
     await payer.getByRole('button', { name: /Continue/ }).click();
     await fillCard(await paymentElementFrame(payer));
+    // DIAGNOSTIC, removed before merge: why does this click not lead to the review?
+    const look = async (when: string) => console.log(`[diag] ${when}`, JSON.stringify(await payer.evaluate(() => ({
+      events: (window as any).__diag, buttons: [...document.querySelectorAll('button.btn--primary')].map(b => [b.textContent?.trim(), (b as HTMLButtonElement).disabled, Math.round(b.getBoundingClientRect().top)]),
+      frames: [...document.querySelectorAll('ngx-stripe-payment iframe')].map(f => Math.round(f.getBoundingClientRect().height)),
+      titles: [...document.querySelectorAll('.section-title,[role=alert]')].map(t => t.textContent?.trim()),
+    }))));
+    await payer.evaluate(() => {
+      const seen: unknown[] = (window as any).__diag = [];
+      for (const type of ['mousedown', 'mouseup', 'click'])
+        document.addEventListener(type, e => seen.push([type, (e.target as HTMLElement).tagName, (e.target as HTMLElement).textContent?.trim().slice(0, 20), Math.round((e as MouseEvent).clientY),
+          Math.round(document.querySelector('button.btn--primary')!.getBoundingClientRect().top)]), true);
+    });
+    await look('before');
     await payer.getByRole('button', { name: /Continue/ }).click();
+    await payer.waitForTimeout(3000);
+    await look('after one click');
+    if (!await payer.getByTestId('summary-amount').isVisible()) {
+      await payer.getByRole('button', { name: /Continue/ }).click({ timeout: 5000 }).catch(e => console.log('[diag]', String(e).slice(0, 600)));
+      await payer.waitForTimeout(2000);
+      await look('after two clicks');
+    }
     await expect(payer.getByTestId('summary-amount')).toHaveText('$185.00');
     await payer.getByRole('button', { name: /Submit payment/ }).click();
+    await payer.waitForTimeout(8000);
+    await look('after submit');
 
     const receipt = payer.getByTestId('receipt');
     await expect(receipt).toContainText('Payment submitted!', { timeout: 30_000 });

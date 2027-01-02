@@ -21,6 +21,6 @@
 | US4-AS1 | `Journey` |
 | US5-AS1 | The check "E2E against the PR preview", which runs `npm run e2e:playwright-dev` |
 | US5-AS2 | The step "MVP journey (vs Dev preview)" of the job "Deploy to Dev" in `.github/workflows/test.yml` |
-| US5-AS3 | `E2ECleanupKeepsAuthorsTests.ATestUserWhoRecordedAViolation_Stays_AndTheOthersGo` and `.TheCleanup_KnowsEveryTableThatKeepsItsUser` in `HOAManagementCompany.Tests/Integration/DevTools/E2ECleanupEndpointTests.cs` |
+| US5-AS3 | `E2ECleanupKeepsAuthorsTests.ATestUserWhomAKeptRecordNames_Stays_AndTheOthersGo` and `.TheCleanup_KnowsEveryTableThatKeepsItsUser` in `HOAManagementCompany.Tests/Integration/DevTools/E2ECleanupEndpointTests.cs` |
 
 The independent tests of US1 to US4 are the chapters of their story, run after the ones before them.
