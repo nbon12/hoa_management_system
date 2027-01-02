@@ -39,7 +39,11 @@ const PORTFOLIO = {
 const SETTINGS = {
   id: RIDGE_ID, communityName: 'Keystone Ridge', legalName: 'Keystone Ridge HOA, Inc.', status: 'Onboarding',
   parent: null, noManager: false, missingRequiredFields: [],
-  sections: ['profile', 'managers-and-memberships', 'architectural-review'],
+  sections: ['profile', 'managers-and-memberships', 'homes', 'residents', 'dues', 'architectural-review'],
+  setup: {
+    next: 'invite-residents', done: ['appoint-manager', 'add-homes', 'check-dues'], homes: 12, ownersToInvite: 2, homesWithPeople: 10,
+    homesCharged: 12, monthlyTotal: 3000,
+  },
   can: {
     editProfile: true, changeParent: true, activate: { allowed: true, reasonCode: null }, archive: { allowed: true, reasonCode: null },
     restore: NONE, manageManagers: true, replaceLastManager: true, manageMemberships: true, manageResidents: true,
@@ -87,7 +91,8 @@ describe('Company Administrator E2E (030 T147)', () => {
     cy.wait('@settings');
     cy.get('nav[aria-label="Breadcrumb"]').should('contain.text', 'Portfolio');
     cy.contains('h1', 'Keystone Ridge').should('be.visible');
-    cy.get('button[aria-label="Mark Keystone Ridge Active"]').should('be.visible');
+    cy.contains('h3', 'Set up Keystone Ridge').should('be.visible');
+    cy.contains('button', 'Mark Active').should('be.visible');
     cy.wait('@profile');
     cy.contains('h2', 'Profile').should('be.visible');
     cy.get('#pf-county').should('have.value', 'Durham County, NC');
