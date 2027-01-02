@@ -119,6 +119,7 @@ export class NotificationsPageComponent implements OnInit {
         await this.service.set({ type: item.type, placeId: item.placeId, on });
         this.store(item.type, item.placeId, on);
         if (click === this.clicks[key]) this.note(key, { text: '✓ Saved', failed: false });
+        if (item.type === 'payment_failed') await this.refreshTexts(item.placeId);
       } catch (err) {
         const code = refusalCodeOf(err);
         if (code === 'FORBIDDEN') {
@@ -131,6 +132,16 @@ export class NotificationsPageComponent implements OnInit {
         }
       }
     });
+  }
+
+  /** 006 US3-AS9: a STOP reply may have turned the home's texts off since the page was opened. */
+  private async refreshTexts(homeId: string): Promise<void> {
+    try {
+      const home = (await this.service.load()).groups.flatMap(g => g.homes).find(h => h.homeId === homeId);
+      if (home) this.textsChanged(homeId, { on: home.textOn, phone: home.phone });
+    } catch {
+      // The change was saved. What the page says about texts is as old as it was.
+    }
   }
 
   textsChanged(homeId: string, texts: { on: boolean; phone: string | null }): void {

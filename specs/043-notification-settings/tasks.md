@@ -53,6 +53,7 @@
 | US3-AS1, and the Independent Test | `Settings.ExistingPaymentAlertChoices_AreShown_AndStillFollowed` |
 | US3-AS2, US3-AS3 | `Settings.FailedPaymentEmails_FollowTheSwitchOfTheirHome_WithTheConsentRecorded`; `Page` |
 | US3-AS4 | `Settings.Texts_AreTurnedOnPerHome_WithANumberAndConsent`; `Page` |
+| A STOP reply while the page is open (edge case, 006 US3-AS9) | `006 US3-AS9` in `Page`; `SmsStopTests.PageLoadedBeforeTheStop_SavingEmail_LeavesSmsOff` |
 | US3-AS5 | `043 US3-AS5` in `neko-hoa/src/app/features/payments/recurring/recurring.component.spec.ts` |
 | US4-AS1 to US4-AS6 | Slice 4 |
 | FR-001 | `Settings.EveryKindOfOutboxEmail_IsInTheCatalogueOnce` |

@@ -134,6 +134,7 @@ describe('NotificationsPageComponent (043)', () => {
     const request = put();
     expect(request.request.body).toEqual({ type: 'payment_failed', placeId: 'h2', on: true });
     await answer(request, request.request.body);
+    await answer(http.expectOne(URL), settingsOf({ ...LIVES_THERE, homes: [home, { ...home, homeId: 'h2', emailOn: true }] }));
     expect([first.checked, second.checked]).toEqual([true, true]);
   });
 
@@ -147,8 +148,31 @@ describe('NotificationsPageComponent (043)', () => {
     const request = put();
     expect(request.request.body).toEqual({ type: 'payment_failed', placeId: 'h2', on: false });
     await answer(request, request.request.body);
+    await answer(http.expectOne(URL), settingsOf({ ...LIVES_THERE, homes: [home, { ...home, homeId: 'h2', emailOn: false }] }));
     const [firstAfter, secondAfter] = within(card('Willow Bend')).getAllByRole('checkbox', { name: /^By email/ }) as HTMLInputElement[];
     expect([firstAfter.checked, secondAfter.checked]).toEqual([true, false]);
+  });
+
+  it('006 US3-AS9: after a STOP reply, saving the email alerts shows texts as off', async () => {
+    const home = { ...LIVES_THERE.homes[0], textOn: true, phone: '+19195551234' };
+    await open(settingsOf({ ...LIVES_THERE, homes: [home] }));
+    expect(screen.getByText('By text: on, to +19195551234')).toBeTruthy();
+
+    await click(/^By email/);
+    const request = put();
+    expect(request.request.body).toEqual({ type: 'payment_failed', placeId: 'h1', on: false });   // nothing about texts
+    await answer(request, request.request.body);
+    await answer(http.expectOne(URL), settingsOf({ ...LIVES_THERE, homes: [{ ...home, emailOn: false, textOn: false }] }));
+    expect(screen.getByText('By text: off')).toBeTruthy();
+    expect(box(/^By email/).checked).toBeFalse();
+
+    // When that can't be read, the change is saved all the same.
+    await click(/^By email/);
+    const again = put();
+    await answer(again, again.request.body);
+    await fail(http.expectOne(URL));
+    expect(box(/^By email/).checked).toBeTrue();
+    expect(screen.getByText('✓ Saved')).toBeTruthy();
   });
 
   describe('texts (US3-AS4)', () => {
