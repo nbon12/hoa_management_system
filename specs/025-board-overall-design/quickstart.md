@@ -42,9 +42,9 @@ rather than a raw SQL insert — this also exercises FR-042 in the same pass:
    Accountant against the same seeded community in turn; confirm the sidebar differs per role, and
    sections a role can't use render locked (FR-040), not absent. Navigate directly to a
    manager-only route as the Board Member: refused and redirected (FR-028), not a blank page.
-4. **Metric glossary (US4)** — `GET /api/v1/board/metrics?communityId=...&surface=...` returns
-   `{ items: [] }` until spec 2 registers descriptors; confirm the frontend renders the explicit
-   empty state, not a headerless table.
+4. **Metric glossary (US4)** — on Community Home, choose the "?" next to any number: a panel opens at
+   its definition. `GET /api/v1/board/metrics?communityId=...&surface=...` returns the numbers and
+   definitions it shows (044).
 5. **Grant and edit membership (US5)** — as the Community Manager, grant a membership per
    step 3 above; confirm the new Board Member's mode control appears on their very next request
    with no engineering/seed-script step (SC-009). End the membership with `PATCH …/memberships/{id}` `{ "end": true }` (030; an end date before the start date is refused with 422);

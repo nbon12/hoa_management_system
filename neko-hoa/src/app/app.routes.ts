@@ -71,7 +71,8 @@ export const routes: Routes = [
       // Board (025) — guarded by authGuard + boardGuard; role-gated routes carry requiredRoles.
       { path: 'board/home',        canActivate: [boardGuard], loadComponent: () => import('./features/board/community-home/community-home.component').then(m => m.CommunityHomeComponent) },
       { path: 'board/communities', canActivate: [boardGuard], loadComponent: () => import('./features/board/communities/communities.component').then(m => m.CommunitiesComponent) },
-      { path: 'board/metrics',     canActivate: [boardGuard], loadComponent: () => import('./features/board/metrics/metrics-page.component').then(m => m.BoardMetricsPageComponent) },
+      // 044 FR-010: its numbers are on Community Home.
+      { path: 'board/metrics', redirectTo: 'board/home' },
       { path: 'board/architectural', canActivate: [boardGuard], data: { requiredRoles: ['BoardMember', 'CommunityManager'] }, loadComponent: () => import('./features/board/architectural/applications-page.component').then(m => m.ApplicationsPageComponent) },
       { path: 'board/ask', canActivate: [boardGuard], loadComponent: () => import('./features/ask/ask-page.component').then(m => m.AskPageComponent) },
       // 040: announcements and events.

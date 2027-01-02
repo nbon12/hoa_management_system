@@ -17,10 +17,10 @@
 
 ## Slice 3: Community Home (US1, US2, US3)
 
-- [ ] T008 Tiles, tables and definitions, with a state for each way of having no numbers (FR-001, FR-006)
-- [ ] T009 The page with its overview, and the community in its address (FR-001, FR-009)
-- [ ] T010 `/app/board/metrics` leads to Community Home (FR-010)
-- [ ] T011 Stories per state, and screenshots next to the artboard
+- [x] T008 Tiles, tables and definitions, with a state for each way of having no numbers (FR-001, FR-006)
+- [x] T009 The page with its overview, and the community in its address (FR-001, FR-009)
+- [x] T010 `/app/board/metrics` leads to Community Home (FR-010)
+- [x] T011 Stories per state, and screenshots next to the artboard
 
 ## Slice 4: My Communities (US4)
 
@@ -29,23 +29,28 @@
 
 ## Tests per scenario
 
-Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration/Board/Home/BoardHomeTests.cs`.
+Filled in as each slice lands. `Home` is `HOAManagementCompany.Tests/Integration/Board/Home/BoardHomeTests.cs`. `Page` is `neko-hoa/src/app/features/board/community-home/community-home.component.spec.ts`, whose tests name the scenario.
 
 | Scenario | Test |
 |---|---|
-| US1-AS1 | `Home.NeedsAttention_CountsWhatIsWaitingInMyCommunity` and `Home.NeedsAttention_SaysWhereEachNumberLeads` |
-| US1-AS2 | `Home.AnAccountant_GetsNothingAboutViolationsOrApplications` |
-| US1-AS3 | `Home.NothingWaiting_IsZero_NotUnavailable` |
+| US1-AS1 | `Home.NeedsAttention_CountsWhatIsWaitingInMyCommunity` and `Home.NeedsAttention_SaysWhereEachNumberLeads`; `Page` |
+| US1-AS2 | `Home.AnAccountant_GetsNothingAboutViolationsOrApplications`; `Page` |
+| US1-AS3 | `Home.NothingWaiting_IsZero_NotUnavailable`; `Page` |
 | US1-AS4 | `Home.OnlySomeoneWhoServesInTheCommunity_GetsItsNumbersOrOverview` |
-| US2-AS1 | `Home.DuesCollected_IsTheShareOfEachMonthsDuesThatIsPaid` |
-| US2-AS2 | `Home.HomesLate_CountsChargesOlderThan30And60Days_OfCurrentHomes` |
-| US2-AS3 | `Home.AutopayAccountsAndOpenViolations_AreCountedForMyCommunitysCurrentHomes` |
-| US2-AS4 | `Home.DoneInTheLast30Days_CountsOnlyWhatHappenedInside_AndStillStands` |
-| US2-AS5 | `Home.ANumberThatMakesNoSenseYet_SaysWhy_AndTheOthersStillShow` |
-| US2-AS6 | `Home.OneNumberThatFails_SaysSo_IsLogged_AndStopsNoOther` |
+| US1-AS5 | `Page` |
+| US2-AS1 | `Home.DuesCollected_IsTheShareOfEachMonthsDuesThatIsPaid`; `Page` |
+| US2-AS2 | `Home.HomesLate_CountsChargesOlderThan30And60Days_OfCurrentHomes`; `Page` |
+| US2-AS3 | `Home.AutopayAccountsAndOpenViolations_AreCountedForMyCommunitysCurrentHomes`; `Page` |
+| US2-AS4 | `Home.DoneInTheLast30Days_CountsOnlyWhatHappenedInside_AndStillStands`; `Page` |
+| US2-AS5 | `Home.ANumberThatMakesNoSenseYet_SaysWhy_AndTheOthersStillShow`; `Page` |
+| US2-AS6 | `Home.OneNumberThatFails_SaysSo_IsLogged_AndStopsNoOther`; `Page` |
+| US2-AS7 | `Page` |
+| US2-AS8 | `Page`; `neko-hoa/src/app/features/board/metrics/glossary-panel.component.spec.ts` |
 | US2-AS9 | `Home.HomesLate_CountsChargesOlderThan30And60Days_OfCurrentHomes` and `Home.AutopayAccountsAndOpenViolations_AreCountedForMyCommunitysCurrentHomes` |
-| US2-AS10 | `Home.AnAccountant_GetsNothingAboutViolationsOrApplications` |
-| US3-AS1 | `Home.TheOverview_IsTheCommunitysOwnRecord` |
-| US3-AS2 | `Home.TheOverview_IsTheCommunitysOwnRecord`, its empty fields |
+| US2-AS10 | `Home.AnAccountant_GetsNothingAboutViolationsOrApplications`; `Page` |
+| US3-AS1 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
+| US3-AS2 | `Home.TheOverview_IsTheCommunitysOwnRecord`, its empty fields; `Page` |
+| US3-AS3 | `Page` |
+| US3-AS4 | `Home.TheOverview_IsTheCommunitysOwnRecord`; `Page` |
 
 Edge cases: shares in `HOAManagementCompany.Tests/Unit/CommunityFiguresTests.cs`, the community's clock in `Home.TodayAndThisMonth_FollowTheCommunitysClock`, and an archived community in US1-AS4's test.
