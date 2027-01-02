@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Company and community settings, part 3: the remaining company screens (030) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-02 · Company and community settings, part 3: the remaining company screens (030) · [#511](https://github.com/nbon12/hoa_management_system/pull/511)
 
 Spec: [030](../specs/030-company-administration/spec.md). Finishes [#441](https://github.com/nbon12/hoa_management_system/issues/441) and [#251](https://github.com/nbon12/hoa_management_system/issues/251). Design: [screens.mjs](../specs/030-company-administration/design/screens.mjs).
 
