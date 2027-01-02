@@ -2,6 +2,8 @@
 // Usage: node scripts/stamp-headers.mjs <api-origin> [headers-file]
 //   api-origin    e.g. https://api-dev.nekohoa.com or https://nekohoa-api-pr-42-xyz.run.app
 //   headers-file  defaults to dist/neko-hoa/browser/_headers
+// SENTRY_WEB_DSN in the environment (005 FR-032) also allows the host that error reports go to. It has to
+// be the same value the build got. Without it, no such host is allowed.
 // Exits non-zero if the origin is missing/invalid or the placeholder survives stamping, so an
 // unstamped CSP can never ship silently.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -33,8 +35,22 @@ if (!existsSync(target)) {
   process.exit(1);
 }
 
-const stamped = readFileSync(target, 'utf8').replaceAll(PLACEHOLDER, origin);
-if (stamped.includes(PLACEHOLDER)) {
+const SENTRY_PLACEHOLDER = '__SENTRY_ORIGIN__';
+const dsn = process.env.SENTRY_WEB_DSN ?? '';
+let sentryOrigin = '';
+if (dsn) {
+  try {
+    sentryOrigin = `https://${new URL(dsn).host} `; // the DSN without its key and project
+  } catch {
+    console.error('stamp-headers: SENTRY_WEB_DSN is not a valid URL');
+    process.exit(1);
+  }
+}
+
+const stamped = readFileSync(target, 'utf8')
+  .replaceAll(PLACEHOLDER, origin)
+  .replaceAll(`${SENTRY_PLACEHOLDER} https:`, `${sentryOrigin}https:`);
+if (/^[^#]*__[A-Z_]+__/m.test(stamped)) {
   console.error('stamp-headers: placeholder survived stamping');
   process.exit(1);
 }

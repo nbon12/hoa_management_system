@@ -15,8 +15,19 @@ let target = process.argv[2];
 if (!target) {
   const tmp = mkdtempSync(join(tmpdir(), 'headers-'));
   target = join(tmp, '_headers');
-  copyFileSync(join(root, 'src/_headers'), target);
-  execFileSync('node', [join(root, 'scripts/stamp-headers.mjs'), FIXTURE_ORIGIN, target]);
+  const stamp = (file, dsn) => {
+    copyFileSync(join(root, 'src/_headers'), file);
+    execFileSync('node', [join(root, 'scripts/stamp-headers.mjs'), FIXTURE_ORIGIN, file], { env: { ...process.env, SENTRY_WEB_DSN: dsn } });
+    return readFileSync(file, 'utf8').match(/connect-src '[^;]*/)[0];
+  };
+  // 005 FR-032: the host of error reports is allowed only if this deployment sends them.
+  const withReports = stamp(join(tmp, '_headers-sentry'), 'https://abc123@o1.ingest.sentry.test/42');
+  const without = stamp(target, '');
+  if (withReports !== `connect-src 'self' ${FIXTURE_ORIGIN} https://o1.ingest.sentry.test https://api.stripe.com`
+    || without !== `connect-src 'self' ${FIXTURE_ORIGIN} https://api.stripe.com`) {
+    console.error(`stamp-headers.test: FAIL\n - with a DSN: ${withReports}\n - without: ${without}`);
+    process.exit(1);
+  }
 }
 
 const content = readFileSync(target, 'utf8');

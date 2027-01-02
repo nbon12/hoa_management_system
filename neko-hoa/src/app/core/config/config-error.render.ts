@@ -14,7 +14,7 @@ export function renderConfigError(missingKeys: string[], doc: Document = documen
                  border-radius: 8px; color: #1a1a1a; line-height: 1.5;">
       <h1 style="color: #b00020; font-size: 1.25rem; margin-top: 0;">Application configuration error</h1>
       <p>The application cannot start because the following required configuration
-         ${isPlural ? 'values are' : 'value is'} missing:</p>
+         ${isPlural ? 'values are' : 'value is'} missing or not valid:</p>
       <ul>${items}</ul>
       <p>This is a deployment configuration problem. Please contact your administrator.</p>
     </main>`;

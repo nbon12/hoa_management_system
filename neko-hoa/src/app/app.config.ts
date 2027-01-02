@@ -1,8 +1,9 @@
-import { APP_INITIALIZER, ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { APP_INITIALIZER, ApplicationConfig, ErrorHandler, provideZoneChangeDetection } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideNgxStripe } from 'ngx-stripe';
 import { routes } from './app.routes';
+import { ReportingErrorHandler } from './core/errors/error-reporting';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { initObservability } from './core/observability/otel.bootstrap';
 import { SessionRefreshService, sessionRefreshInitializer } from './core/services/session-refresh';
@@ -16,6 +17,7 @@ export const appConfig: ApplicationConfig = {
     provideZoneChangeDetection(),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([authInterceptor])),
+    { provide: ErrorHandler, useClass: ReportingErrorHandler },   // 005 FR-032
     // Stripe.js loader. The publishable key (pk_…) is browser-safe and supplied per environment
     // (set at deploy time for prod); components obtain a Stripe instance via injectStripe(key).
     provideNgxStripe(),

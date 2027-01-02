@@ -339,6 +339,9 @@ jobs:
       DEV_SERVICE: nekohoa-api-dev
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/images-dev/nekohoa-api:${{ github.sha }}
       PAGES_PROJECT: nekohoa-dev
+      # 005 FR-032: where the browser's error reports go. Public by design, like the Stripe publishable key. The
+      # frontend builds and the CSP stamp both read it. Not set: the app sends no reports.
+      SENTRY_WEB_DSN: ${{ vars.SENTRY_WEB_DSN }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

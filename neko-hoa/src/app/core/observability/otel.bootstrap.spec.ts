@@ -1,8 +1,8 @@
 import { context, propagation, trace } from '@opentelemetry/api';
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-web';
 import {
-  FragmentStrippingSpanProcessor, buildSpanProcessors, initObservability, resetObservabilityForTesting,
-  stripUrlFragment, stripUrlFragments,
+  FragmentStrippingSpanProcessor, RequestTraceProcessor, buildSpanProcessors, initObservability, resetObservabilityForTesting,
+  stripUrlFragment, stripUrlFragments, traceOfRequest,
 } from './otel.bootstrap';
 
 describe('OpenTelemetry bootstrap', () => {
@@ -114,5 +114,29 @@ describe('OpenTelemetry URL fragment stripping (030 R6)', () => {
     const p = new FragmentStrippingSpanProcessor();
     await expectAsync(p.forceFlush()).toBeResolved();
     await expectAsync(p.shutdown()).toBeResolved();
+  });
+});
+
+// 005 FR-032: an error report names the trace of the request that failed.
+describe('OpenTelemetry request traces', () => {
+  afterEach(() => resetObservabilityForTesting());
+
+  const start = (url: string) =>
+    new BasicTracerProvider({ spanProcessors: [new RequestTraceProcessor()] })
+      .getTracer('test').startSpan('HTTP GET', { attributes: { 'http.url': url } }).spanContext();
+
+  it('gives the trace of the newest request to an address', () => {
+    start('https://api/homes');
+    const newest = start('https://api/homes');
+    start('https://api/other');
+    expect(traceOfRequest('https://api/homes')).toEqual(newest);
+    expect(traceOfRequest('https://api/never')).toBeUndefined();
+  });
+
+  it('forgets the oldest, so it stays small', () => {
+    start('https://api/first');
+    for (let i = 0; i < 50; i++) start(`https://api/${i}`);
+    expect(traceOfRequest('https://api/first')).toBeUndefined();
+    expect(traceOfRequest('https://api/49')).toBeDefined();
   });
 });

@@ -6,6 +6,7 @@ describe('findMissingRequiredConfig', () => {
     production: true,
     apiBaseUrl: 'https://api.example.com',
     stripePublishableKey: 'pk_live_x',
+    sentry: { dsn: '', environment: 'production', release: 'abc123' },
   };
 
   it('returns [] when a production config is complete', () => {
@@ -31,8 +32,18 @@ describe('findMissingRequiredConfig', () => {
 
   it('never blocks non-production builds, even when values are empty', () => {
     expect(
-      findMissingRequiredConfig({ production: false, apiBaseUrl: '', stripePublishableKey: '' }),
+      findMissingRequiredConfig({ ...base, production: false, apiBaseUrl: '', stripePublishableKey: '' }),
     ).toEqual([]);
+  });
+
+  // 005 FR-032
+  it('accepts a Sentry DSN with an environment and a release', () => {
+    expect(findMissingRequiredConfig({ ...base, sentry: { ...base.sentry, dsn: 'https://abc123@o1.ingest.sentry.test/42' } })).toEqual([]);
+  });
+
+  it('flags a malformed Sentry DSN, and one without an environment or release', () => {
+    expect(findMissingRequiredConfig({ ...base, sentry: { dsn: 'o1.ingest.sentry.test/42', environment: '', release: ' ' } }))
+      .toEqual(['sentry.dsn', 'sentry.environment', 'sentry.release']);
   });
 });
 

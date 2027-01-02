@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production safety, part 4: error reports from the browser (005) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+
+Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-032. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442), finishes [#226](https://github.com/nbon12/hoa_management_system/issues/226).
+
+**Behavior and contract changes**
+
+- Errors in the app go to Sentry, without personal data. **It is off until the repository variable `SENTRY_WEB_DSN` is set**, which takes a Sentry project: see [#226](https://github.com/nbon12/hoa_management_system/issues/226).
+- `environment.*.ts` has `sentry`, and `neko-hoa/scripts/generate-build-id.mjs` also writes the commit and the DSN into `build-id.ts`.
+
+**Shared pieces to reuse**
+
+- `reportError(error)` in `neko-hoa/src/app/core/errors/error-reporting.ts` reports an error that you catch but didn't expect. Angular's `ErrorHandler` already calls it.
+- `scrubText` takes email addresses, phone numbers and tokens out of a message.
+
+---
+
 ## 2027-01-02 · Production safety, part 3: Sentry traces, and scrubbed browser telemetry (005) · [#519](https://github.com/nbon12/hoa_management_system/pull/519)
 
 Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-023 and FR-031. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
