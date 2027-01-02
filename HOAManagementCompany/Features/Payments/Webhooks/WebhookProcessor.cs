@@ -447,7 +447,11 @@ public sealed class WebhookProcessor(
         if (intent is not null && decline is not null && (txn is null || IsAnotherAttempt(txn, intent, decline, pi.LatestChargeId)))
         {
             var recorded = await declines.RecordAsync(intent, pi.Id, pi.Currency ?? "usd", decline, ct);
-            if (recorded is not null) metrics.RecordPaymentProcessed("failed");
+            if (recorded is not null)
+            {
+                metrics.RecordPaymentProcessed("failed");
+                FailureSpans.PaymentFailed("failed", decline.Code);
+            }
             return;
         }
         if (txn is null) { LogUnknown("payment_intent.payment_failed", pi.Id); return; }
@@ -549,6 +553,8 @@ public sealed class WebhookProcessor(
             throw;
         }
         if (outcome is not null) metrics.RecordPaymentProcessed(outcome);
+        if (outcome is "failed" or "returned" or "dispute_lost")
+            FailureSpans.PaymentFailed(outcome, txn.ReturnCode ?? txn.FailureCode);
         return outcome is not null;
     }
 

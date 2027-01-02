@@ -6,6 +6,7 @@ using HOAManagementCompany.Features.Payments.Alerts;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Features.Payments.Webhooks;
+using HOAManagementCompany.Infrastructure.Observability;
 using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -70,6 +71,7 @@ public class ConfirmPaymentEndpoint(ResidentAccess access,
                 pi.LatestChargeId, null, pi.PaymentMethodType, pi.CardFunding, pi.CardBrand ?? pi.BankName, pi.Last4,
                 pi.FailureCode, pi.FailureMessage), ct);
             if (declined is null) { await SendNotFoundAsync(ct); return; }
+            FailureSpans.PaymentFailed("failed", declined.FailureCode);
             await SendOkAsync(Map(declined), ct);
             return;
         }

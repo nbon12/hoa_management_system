@@ -190,6 +190,7 @@ public sealed class OutboxDispatcher(
         }
 
         metrics.RecordAlertSent(channel, result.Success);
+        if (!result.Success) FailureSpans.AlertFailed(channel);
         await db.SaveChangesAsync(ct);
         return result;
     }

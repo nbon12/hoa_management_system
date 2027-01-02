@@ -15,7 +15,7 @@ public class WebhookEventInbox
 
     public string EventType { get; set; } = string.Empty;
 
-    /// <summary>Verified raw event JSON, PII-scrubbed.</summary>
+    /// <summary>The verified event, cut down to the fields processing reads (<c>StripePayloadScrubber</c>).</summary>
     public string Payload { get; set; } = string.Empty;
 
     public WebhookProcessingStatus Status { get; set; } = WebhookProcessingStatus.Received;
