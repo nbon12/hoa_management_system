@@ -10,7 +10,8 @@
 #   candidate  starts the version without traffic, waits for its health, and checks that it is Production
 #   traffic    sends traffic to it; previous=the revision that had it
 #   watch      WATCH_MINUTES (15) of health and server errors; exit 1 if either is bad
-#   rollback   sends traffic back to PREVIOUS. With REJECT=true this commit isn't tried again
+#   rollback   sends traffic back to PREVIOUS. With REJECT=true this commit isn't tried again; marked=false if
+#              that couldn't be recorded
 #   admin      spec 030's setup step for ADMIN_EMAIL; nothing if there is an administrator
 #   finish     marks the version as live
 #
@@ -168,8 +169,10 @@ case "$MODE" in
       if rejected="$(insist revision_of candidate)" && [ -n "$rejected" ] \
         && insist run_gcloud services update-traffic "$SERVICE" --update-tags "rejected=${rejected}" >/dev/null; then
         echo "This commit won't be tried again."
+        output "marked=true"
       else
         echo "::warning::This commit couldn't be marked as rejected, so the next promotion tries it again."
+        output "marked=false"
       fi
     fi ;;
 

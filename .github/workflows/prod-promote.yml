@@ -96,6 +96,7 @@ jobs:
       state: ${{ steps.status.outputs.state }}
       refusal: ${{ steps.infra.outputs.refusal }}
       rollback: ${{ steps.rollback.outcome }}
+      marked: ${{ steps.rollback.outputs.marked }}
     env:
       SHA: ${{ needs.gate.outputs.sha }}
       GCP_REGION: ${{ vars.GCP_REGION }}
@@ -334,6 +335,7 @@ jobs:
           STATE: ${{ needs.promote.outputs.state }}
           REFUSAL: ${{ needs.promote.outputs.refusal }}
           ROLLBACK: ${{ needs.promote.outputs.rollback }}
+          MARKED: ${{ needs.promote.outputs.marked }}
           FINISH: ${{ needs.finish.result }}
           ADMIN: ${{ needs.finish.outputs.admin }}
         run: scripts/prod-report.sh

@@ -2,7 +2,8 @@
 # Says on the ops log how a promotion ended (spec 046 FR-003). The last job of prod-promote.yml.
 # Env: REPO, RUN_URL, GH_TOKEN, and from the jobs before it: GATE, PROMOTE and FINISH (their results), REPORTED ("true" if the
 # gate already said why there is no promotion), SHA, STATE (see prod-deploy.sh status), REFUSAL (why the plan was
-# refused), ROLLBACK (that step's outcome) and ADMIN ("skipped" if nobody could be invited).
+# refused), ROLLBACK (that step's outcome), MARKED
+# ("false" if the commit that was rolled back couldn't be marked) and ADMIN ("skipped" if nobody could be invited).
 set -euo pipefail
 
 : "${REPO:?}" "${RUN_URL:?}" "${GATE:?}"
@@ -22,6 +23,7 @@ elif [ "${PROMOTE:-}" = success ]; then
   fi
 elif [ "${ROLLBACK:-}" = success ]; then
   key="rolled-back-$short" text="**${short} was rolled back.** It went wrong after it got traffic, so Production is on the version before it."
+  [ "${MARKED:-}" != false ] || text+=" It couldn't be marked as rejected, so the next promotion tries it again, unless a newer commit is ready or \`PROD_OPS_AUTOMATED\` is turned off."
 elif [ -n "${ROLLBACK:-}" ] && [ "$ROLLBACK" != skipped ]; then
   key="stuck-$short" text="**Production needs attention.** ${short} went wrong after it got traffic, and the traffic couldn't be sent back to the version before it."
 else

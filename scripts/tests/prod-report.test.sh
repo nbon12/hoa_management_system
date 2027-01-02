@@ -38,6 +38,7 @@ says "US2-AS9: success names the commit" "Production is on bbbbbbbbbbbb" PROMOTE
 says "nobody invited" "Nobody was invited" PROMOTE=success STATE=go FINISH=success ADMIN=skipped
 says "a web app that failed" "isn't finished" PROMOTE=success STATE=go FINISH=skipped
 says "US2-AS8: a rollback" "was rolled back" PROMOTE=failure STATE=go ROLLBACK=success
+says "a rollback that couldn't be marked" "tries it again" PROMOTE=failure STATE=go ROLLBACK=success MARKED=false
 says "a rollback that failed" "needs attention" PROMOTE=failure STATE=go ROLLBACK=failure
 says "a rollback that was cut off" "needs attention" PROMOTE=cancelled STATE=go ROLLBACK=cancelled
 says "US2-AS4: a refused plan, with the gate" 'Gate plan' PROMOTE=failure STATE=go ROLLBACK=skipped REFUSAL="Gate plan: it would delete data"

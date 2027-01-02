@@ -153,12 +153,13 @@ deploy watch HEALTHY_FOR=10; fails "health checks in a row"
 CASE="errors that can't be read are as bad as errors"
 deploy watch BLIND=1; fails "can't be read"
 CASE="US2-AS8: traffic goes back, and that commit isn't tried again"
-deploy rollback PREVIOUS=rev-old REJECT=true; passes; serving rev-old
+deploy rollback PREVIOUS=rev-old REJECT=true; passes; serving rev-old; gives marked=true
 deploy status; passes; gives state=rejected
 deploy status SHA="$(printf 'c%.0s' {1..40})"; gives state=go
 CASE="US2-AS8: the traffic goes back even if nothing else can be read"
 reset; deploy candidate; deploy traffic; deploy rollback PREVIOUS=rev-old REJECT=true NO_SERVICE=1
 passes; serving rev-old; grep -q "::warning::.*tries it again" "$TMP/out" && ok || bad "no warning"
+gives marked=false
 CASE="a promotion that was cancelled goes back too, and is tried again"
 reset; deploy candidate; deploy traffic; deploy rollback PREVIOUS=rev-old; serving rev-old; deploy status; gives state=go
 
