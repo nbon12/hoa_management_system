@@ -30,6 +30,7 @@ Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https:/
 
 - As `Production`, the API applies migrations when it starts and holds only the management company and its defaults. Seed data and the test tools stay off there whatever the settings say.
 - **The API refuses to start with a live Stripe key outside Production**, or with a live and a test key together. No environment has live keys today.
+- In every environment, settings are checked before migrations and seed data run. A bad setting used to stop the API only after them.
 - `npm run build:production` builds the web app for Production. It takes the Stripe publishable key from `STRIPE_PUBLISHABLE_KEY` and fails without it. `npm run build` is unchanged.
 
 **Shared pieces to reuse**

@@ -84,6 +84,22 @@ public class ProductionStartTests(TestDatabaseFixture fixture)
             await TablesWithRowsAsync(database));
     }
 
+    // US3-AS5: a refused start must not change the live database either.
+    [Fact]
+    public async Task ABadSetting_StopsTheStart_BeforeTheDatabaseIsTouched()
+    {
+        var database = await fixture.CreateFreshDatabaseAsync(migrate: false);
+        await using var factory = StartProduction(database, ("Stripe:PublishableKey", "pk_test_placeholder"));
+
+        var refusal = Record.Exception(() => factory.CreateClient());
+
+        Assert.Contains("must both be live keys or both be test keys", refusal?.ToString());
+        await using var conn = new NpgsqlConnection(database);
+        await conn.OpenAsync();
+        await using var tables = new NpgsqlCommand("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'", conn);
+        Assert.Equal(0L, await tables.ExecuteScalarAsync());
+    }
+
     // US3-AS2
     [Fact]
     public async Task SettingsThatAskForDevelopmentTools_AreIgnored()

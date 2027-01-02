@@ -673,6 +673,10 @@ catch (Exception ex)
 // ═══════════════════════════════════════════════════════════════════════════
 var app = builder.Build();
 
+// Check every setting before anything below touches the database. ValidateOnStart alone runs in app.Run(), which is
+// after the migrations: a version with a bad setting would refuse to start but leave its schema behind (046 FR-012).
+app.Services.GetRequiredService<IStartupValidator>().Validate();
+
 // ── --seed CLI flag (T068 amendment) — bootstrap glue lives in StartupTasks (009) ─────────
 var seedExitCode = await StartupTasks.RunSeedCommandAsync(app, args);
 if (seedExitCode is not null)
