@@ -15,6 +15,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<UserProperty> UserProperties => Set<UserProperty>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
+    public DbSet<NotificationChoice> NotificationChoices => Set<NotificationChoice>();
     public DbSet<EmailVerification> EmailVerifications => Set<EmailVerification>();
     public DbSet<PropertyClaimCode> PropertyClaimCodes => Set<PropertyClaimCode>();
     public DbSet<Property> Properties => Set<Property>();
@@ -125,6 +126,14 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
             e.Property(x => x.TokenHash).HasMaxLength(64);
             e.Property(x => x.EmailHash).HasMaxLength(64);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 043 FR-003
+        builder.Entity<NotificationChoice>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Type, x.PlaceId });
+            e.Property(x => x.Type).HasMaxLength(30);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

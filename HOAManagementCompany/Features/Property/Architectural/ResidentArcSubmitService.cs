@@ -2,7 +2,9 @@ using System.Security.Claims;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Board.Architectural;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Payments.Alerts;
+using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +24,7 @@ public sealed class ResidentArcSubmitService(
     ResidentArcScope scope,
     ArcApplicationFactory factory,
     ArcEmailRenderer renderer,
+    NotificationPreferences preferences,
     OutboxDispatcher dispatcher,
     TimeProvider clock,
     ILogger<ResidentArcSubmitService> logger)
@@ -85,9 +88,11 @@ public sealed class ResidentArcSubmitService(
             // The draft becomes the application. Its objects stay: the new rows reference the same keys.
             db.ArchitecturalApplicationDrafts.Remove(draft);
 
-            if (!string.IsNullOrWhiteSpace(submitter.Email))
+            if (!string.IsNullOrWhiteSpace(submitter.Email)
+                && await preferences.WantsAsync(userId, NotificationCatalogue.RequestReceived, app.CommunityId, ct))
             {
-                var message = renderer.OwnerSubmitted(app, property.Address, submitter.FirstName, submitter.Email, property.CommunityName);
+                var message = renderer.OwnerSubmitted(app, property.Address, submitter.FirstName, submitter.Email, property.CommunityName)
+                    with { Optional = new OptionalEmail(NotificationCatalogue.RequestReceived, app.CommunityId) };
                 db.OutboxMessages.Add(ArcEmailRenderer.ToOutbox(ArcEmailKinds.OwnerSubmitted, message,
                     SubmittedDedupKey(app.Id), ownerId: null, recipientUserId: userId));
             }

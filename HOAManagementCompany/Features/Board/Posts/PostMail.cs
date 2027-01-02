@@ -4,6 +4,7 @@ using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Auth;
 using HOAManagementCompany.Features.Invitations;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Infrastructure.Configuration;
 using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
@@ -16,24 +17,9 @@ public static class PostMailKinds
     public const string Announcement = "post_announcement";
     public const string Event = "post_event";
 
-    // To the people who are going. They always get these (FR-013), so IPostMailPreferences isn't asked.
+    // To the people who are going. They always get these (FR-013), so nobody can turn them off.
     public const string EventChanged = "post_event_changed";
     public const string EventRemoved = "post_event_removed";
-}
-
-/// <summary>
-/// Seam for spec 043 (chunk M09): which of these people want an email of this kind (040 FR-013). It works on a
-/// query, so that counting and sending always agree. Until 043 lands, everyone gets them.
-/// </summary>
-public interface IPostMailPreferences
-{
-    /// <param name="kind"><see cref="PostMailKinds.Announcement"/> or <see cref="PostMailKinds.Event"/>.</param>
-    IQueryable<ApplicationUser> WhoWant(IQueryable<ApplicationUser> residents, Guid communityId, string kind);
-}
-
-public sealed class EveryoneWantsPostMail : IPostMailPreferences
-{
-    public IQueryable<ApplicationUser> WhoWant(IQueryable<ApplicationUser> residents, Guid communityId, string kind) => residents;
 }
 
 // <!-- REPOWISE:START domain=posts -->
@@ -41,7 +27,7 @@ public sealed class EveryoneWantsPostMail : IPostMailPreferences
 // together with the mark that the post was emailed, so a post is mailed once whatever is retried. Nothing is
 // sent here: OutboxDispatcher sends rows that have a PostId only when asked to, apart from receipts and alerts.
 // <!-- REPOWISE:END -->
-public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences preferences, AppLinks links)
+public sealed class PostMail(ApplicationDbContext db, NotificationPreferences preferences, AppLinks links)
 {
     public const int DailyLimit = 10;
     private static readonly TimeSpan Day = TimeSpan.FromHours(24);
@@ -52,7 +38,12 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
             && up.Property.Community.Status == CommunityStatus.Active));
 
     public Task<int> CountRecipientsAsync(Guid communityId, string kind, CancellationToken ct) =>
-        preferences.WhoWant(Residents(communityId), communityId, kind).CountAsync(ct);
+        WhoGet(communityId, kind).CountAsync(ct);
+
+    private static string TypeOf(string kind) => kind == PostMailKinds.Event ? NotificationCatalogue.Events : NotificationCatalogue.Announcements;
+
+    private IQueryable<ApplicationUser> WhoGet(Guid communityId, string kind) =>
+        preferences.WhoWant(Residents(communityId), TypeOf(kind), communityId);
 
     /// <summary>Queues the email of a post that is published and waits for one. The caller saves, under the community lock.</summary>
     public async Task QueueAsync(IPost post, CommunityTime time, DateTimeOffset now, CancellationToken ct)
@@ -60,13 +51,14 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
         if (!post.EmailResidents || post.EmailedAt is not null || post.RemovedAt is not null || !(post.PublishedAt <= now))
             return;
         var kind = post is CalendarEvent ? PostMailKinds.Event : PostMailKinds.Announcement;
-        var people = await preferences.WhoWant(Residents(post.CommunityId), post.CommunityId, kind).Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        var people = await WhoGet(post.CommunityId, kind).Select(u => new { u.Id, u.Email }).ToListAsync(ct);
         var (subject, body) = Render(post, await CommunityNameAsync(post.CommunityId, ct), time);
+        var optional = new OptionalEmail(TypeOf(kind), post.CommunityId);
         foreach (var person in people)
             db.OutboxMessages.Add(new OutboxMessage
             {
                 Kind = kind, RecipientUserId = person.Id, PostId = post.Id, DedupKey = $"post:{post.Id}:published:{person.Id}",
-                PayloadJson = JsonSerializer.Serialize(new AlertMessage(person.Email!, subject, body)),
+                PayloadJson = JsonSerializer.Serialize(new AlertMessage(person.Email!, subject, body) { Optional = optional }),
             });
         (post.EmailedAt, post.EmailedCount) = (now, people.Count);
     }
@@ -77,15 +69,18 @@ public sealed class PostMail(ApplicationDbContext db, IPostMailPreferences prefe
     /// </summary>
     public async Task RefreshAsync(IPost post, CommunityTime time, CancellationToken ct)
     {
-        var waiting = await db.OutboxMessages.Where(m => m.PostId == post.Id && m.Status == OutboxStatus.Pending
-            && (m.Kind == PostMailKinds.Announcement || m.Kind == PostMailKinds.Event)).ToListAsync(ct);
+        // Locked, because the outbox deletes a row whose recipient turned these emails off, and saving one that is gone fails.
+        var waiting = await db.OutboxMessages.FromSqlInterpolated($"""
+            SELECT * FROM "OutboxMessages" WHERE "PostId" = {post.Id} AND "Status" = {nameof(OutboxStatus.Pending)}
+                AND "Kind" IN ({PostMailKinds.Announcement}, {PostMailKinds.Event}) ORDER BY "Id" FOR UPDATE
+            """).ToListAsync(ct);
         if (waiting.Count == 0)
             return;
         var (subject, body) = Render(post, await CommunityNameAsync(post.CommunityId, ct), time);
         foreach (var message in waiting)
         {
-            var to = JsonSerializer.Deserialize<AlertMessage>(message.PayloadJson)!.Target;
-            message.PayloadJson = JsonSerializer.Serialize(new AlertMessage(to, subject, body));
+            var old = JsonSerializer.Deserialize<AlertMessage>(message.PayloadJson)!;
+            message.PayloadJson = JsonSerializer.Serialize(old with { Subject = subject, Body = body });
         }
     }
 
