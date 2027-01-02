@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
+import type { StripeError } from '@stripe/stripe-js';
 import { injectStripe, StripePaymentElementComponent } from 'ngx-stripe';
 import { environment } from '../../../../environments/environment';
 import {
@@ -303,12 +304,19 @@ export class RecurringComponent implements OnInit {
         if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return; }
         const { error, setupIntent } = await firstValueFrom(
           this.stripe.confirmSetup({ elements: element!, clientSecret: secret!, redirect: 'if_required' })
-        );
-        // Stripe refuses to confirm a setup twice. Then it has the method from a try whose answer was lost.
-        const status = setupIntent?.status ?? error?.setup_intent?.status;
-        if (error && status !== 'succeeded') { this.error.set(error.message ?? 'Your method could not be saved.'); return; }
+        ).catch((thrown: Error) => {
+          console.error('Stripe could not confirm the setup:', thrown?.name, thrown?.message);
+          return { error: {} as Partial<StripeError>, setupIntent: undefined };
+        });
+        if (error?.setup_intent?.status === 'succeeded') {
+          // From an earlier try whose answer was lost. The form may hold another card by now, so the owner decides.
+          this.vaulted.set(true);
+          this.error.set('Stripe already has the card or bank account from your earlier try. Save again to use it, or choose a different one.');
+          return;
+        }
+        const status = setupIntent?.status ?? error?.setup_intent?.status ?? await this.statusAtStripe(secret!);
         if (status !== 'succeeded') {
-          this.error.set('Your method could not be saved. Please try again.'); return;
+          this.error.set(error?.message ?? 'Your method could not be saved. Please try again.'); return;
         }
         this.vaulted.set(true);
       }
@@ -335,6 +343,14 @@ export class RecurringComponent implements OnInit {
       this.error.set(e?.error?.message ?? 'Save failed. Please try again.');
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  private async statusAtStripe(clientSecret: string): Promise<string | undefined> {
+    try {
+      return (await firstValueFrom(this.stripe.retrieveSetupIntent(clientSecret))).setupIntent?.status;
+    } catch {
+      return undefined;
     }
   }
 

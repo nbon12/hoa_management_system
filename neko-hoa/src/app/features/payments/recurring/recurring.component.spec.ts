@@ -186,7 +186,7 @@ describe('RecurringComponent', () => {
     await comp.beginSetup();
     (comp as any).paymentElement = { elements: {} };
     comp.mandateAccepted = true;
-    stripeForm(comp, 'confirmSetup', { error: { message: 'Your card was declined.' } });
+    stripeForm(comp, 'confirmSetup', { error: { message: 'Your card was declined.', setup_intent: { status: 'requires_payment_method' } } });
 
     await comp.save();
 
@@ -253,7 +253,7 @@ describe('RecurringComponent', () => {
     const comp = fixture.componentInstance;
     await comp.beginSetup();
     comp.mandateAccepted = true;
-    stripeForm(comp, 'confirmSetup', { error: { message: 'Already confirmed', setup_intent: { status: 'succeeded' } } });
+    stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
     (svc.getDrafts as jasmine.Spy).and.rejectWith(new Error('offline'));
 
     await comp.save();
@@ -262,6 +262,39 @@ describe('RecurringComponent', () => {
     expect(comp.saved()).toBeTrue();
     expect(comp.vaulted()).toBeFalse();
     expect(comp.error()).toBe('');
+  });
+
+  it('a card that Stripe stored counts, also when its answer was lost', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    stripeForm(comp, 'confirmSetup', { error: { type: 'api_connection_error', message: 'Network error' } });
+    const ask = spyOn(comp.stripe, 'retrieveSetupIntent').and.returnValue(of({ setupIntent: { status: 'succeeded' } }) as any);
+
+    await comp.save();
+
+    expect(ask).toHaveBeenCalledOnceWith(SETUP.clientSecret);
+    expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
+    expect(comp.saved()).toBeTrue();
+  });
+
+  it('a card from an earlier try is never saved without asking', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    stripeForm(comp, 'confirmSetup', { error: { message: 'Already confirmed', setup_intent: { status: 'succeeded' } } });
+
+    await comp.save();
+
+    expect(svc.saveRecurring).not.toHaveBeenCalled();
+    expect(comp.saved()).toBeFalse();
+    expect(comp.vaulted()).toBeTrue();
+    expect(comp.error()).toContain('Stripe already has the card or bank account from your earlier try.');
+
+    await comp.save();
+    expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
   });
 
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {
