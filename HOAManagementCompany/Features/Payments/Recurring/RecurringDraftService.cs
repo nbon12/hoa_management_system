@@ -6,6 +6,7 @@ using HOAManagementCompany.Features.Payments.Dues;
 using HOAManagementCompany.Features.Payments.Ledger;
 using HOAManagementCompany.Features.Payments.Models;
 using HOAManagementCompany.Features.Payments.Services;
+using HOAManagementCompany.Infrastructure.Observability;
 using HOAManagementCompany.Infrastructure.Payments;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -193,6 +194,7 @@ public sealed class RecurringDraftService(
             {
                 if (noNewCharge) { skipped++; continue; }
                 logger.LogWarning("Recurring {RecurringId} has no vaulted Stripe customer; skipping draft.", r.Id);
+                FailureSpans.PaymentFailed("failed", "no_vaulted_customer");
                 failed++;
                 continue;
             }
@@ -249,6 +251,7 @@ public sealed class RecurringDraftService(
                 // No outcome to record: Stripe was unreachable, or broke off. The others still draft, and a
                 // re-run looks for a charge that did go through before it tries this one again.
                 logger.LogError(ex, "Recurring {RecurringId} could not be drafted for {Period}; a re-run will retry it", r.Id, period);
+                FailureSpans.PaymentFailed("not attempted", "processor_unavailable");
                 errors++;
                 continue;
             }
@@ -268,7 +271,7 @@ public sealed class RecurringDraftService(
             {
                 case TransactionStatus.Succeeded: charged++; break;
                 case TransactionStatus.Pending: pending++; break;
-                default: failed++; break;
+                default: failed++; FailureSpans.PaymentFailed("failed", result.FailureCode); break;
             }
         }
 

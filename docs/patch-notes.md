@@ -15,7 +15,6 @@ Spec: [045](../specs/045-mvp-acceptance/spec.md). Part of [#443](https://github.
 - **Paying by card and setting up auto-pay work.** Both stopped with "Please try again", because Stripe now refuses to confirm before `elements.submit()` was called. Call it first wherever you confirm with Stripe's form. The unit tests' fake form now refuses too. If our API fails after Stripe has charged or saved a card, the page says so and retries only our part, so nobody pays twice.
 - `neko-hoa/e2e/mvp-journey.spec.ts` sets up a new community, charges dues, pays by test card and runs the community, with no seeded community, home or person. It runs in every PR environment, and on Dev as `npm run e2e:mvp` **before a version is promoted**. If you change a label or a step it uses, change the journey in the same PR.
 - `DELETE /e2e/cleanup` leaves test users who wrote in a history that is kept, such as a violation's. It failed on the first one, and then removed nobody.
-- Unit tests no longer fail at random in the pages that read a link from the address (`unsubscribe`, `invite`, `reset-password`). Chrome ignored their address change when the whole suite made more than 200.
 
 **Shared pieces to reuse**
 
@@ -25,6 +24,25 @@ Spec: [045](../specs/045-mvp-acceptance/spec.md). Part of [#443](https://github.
 **Assumptions that no longer hold**
 
 - The Dev deployment doesn't only read: each run leaves one archived "E2E Maple Row …" community.
+
+---
+
+## 2027-01-02 · Production safety, part 1: stored Stripe events without personal data (006) · [#514](https://github.com/nbon12/hoa_management_system/pull/514)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), FR-026 and FR-032a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
+
+**Behavior and contract changes**
+
+- `WebhookEventInbox.Payload` holds only the fields that processing reads. **A handler that reads another field of an event, or a charge stamped with another metadata key, needs that name in `StripePayloadScrubber` too.** Without it the first try works, and the sweep's retry doesn't see the field.
+- A declined or returned payment, a lost dispute, a failed auto-pay draft and an alert that couldn't be sent mark their request's trace as errored, with a code and no message. The answer is still 200.
+
+**Shared pieces to reuse**
+
+- `FailureSpans` marks the current trace as errored. In tests, `RequestSpanAsync(path)` waits for a request's span.
+
+**Migration**
+
+- `ScrubWebhookPayloads` cuts down the events stored so far, which can't be undone, and adds `WebhookEventInbox.PayloadScrubbed`. The reconcile job scrubs events that an older version stores during a deploy.
 
 ---
 

@@ -15,8 +15,14 @@ public class WebhookEventInbox
 
     public string EventType { get; set; } = string.Empty;
 
-    /// <summary>Verified raw event JSON, PII-scrubbed.</summary>
+    /// <summary>The verified event, cut down to the fields processing reads (<c>StripePayloadScrubber</c>).</summary>
     public string Payload { get; set; } = string.Empty;
+
+    /// <summary>
+    /// False for an event that a version before FR-032a stored, as it does during a deploy or after a rollback.
+    /// The reconcile job scrubs those.
+    /// </summary>
+    public bool PayloadScrubbed { get; set; }
 
     public WebhookProcessingStatus Status { get; set; } = WebhookProcessingStatus.Received;
     public int Attempts { get; set; }

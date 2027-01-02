@@ -73,6 +73,20 @@ public abstract class IntegrationTestBase : IClassFixture<TestDatabaseFixture>, 
         Services.GetService<MeterProvider>()?.ForceFlush(timeoutMilliseconds);
     }
 
+    /// <summary>The span of the one request to this path. The response can arrive just before it ends.</summary>
+    protected async Task<Activity> RequestSpanAsync(string path)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            FlushTelemetry();
+            var span = ExportedSpans.SingleOrDefault(s => s.Kind == ActivityKind.Server
+                && s.GetTagItem("url.path") is string p && p.EndsWith(path, StringComparison.Ordinal));
+            if (span is not null) return span;
+            await Task.Delay(50);
+        }
+        throw new InvalidOperationException($"No span for {path}");
+    }
+
     /// <summary>
     /// Makes every auto-pay schedule look long-standing. The draft job ignores one saved after the day it
     /// runs for, and tests save theirs now but run the job for a fixed date.
