@@ -31,9 +31,12 @@ Per environment the module provisions:
   `/api/v1/payments/jobs/reconcile`. Twice an hour: `nekohoa-community-send-posts-${env_name}` (spec 040) calls
   `/api/v1/community/jobs/send-posts`. Daily at 11:11, 13:11 and 21:11 UTC: `nekohoa-payments-post-dues-${env_name}`
   (spec 039) calls `/api/v1/payments/jobs/post-dues`. Daily at 14:41 and 22:41 UTC:
-  `nekohoa-payments-run-drafts-${env_name}` (spec 006) calls `/api/v1/payments/jobs/run-drafts`. All are authenticated by the `X-Scheduler-Secret` header. The header takes
-  the operator `scheduler-secret` value from tfvars / `TF_VAR_OPERATOR_SECRETS`, so rotate it there and
-  not out-of-band. PR environments get none of them.
+  `nekohoa-payments-run-drafts-${env_name}` (spec 006) calls `/api/v1/payments/jobs/run-drafts`. All are
+  authenticated by the `X-Scheduler-Secret` header, which takes the operator `scheduler-secret` value from
+  tfvars / `TF_VAR_OPERATOR_SECRETS`. To rotate it, change the value there, not out-of-band. A plain apply ignores
+  the new value (`ignore_changes` in `modules/environment/secrets.tf`), so apply once with
+  `-replace='module.environment.google_secret_manager_secret_version.operator["scheduler-secret"]'`, then
+  deploy a new API revision, because running instances keep the old value. PR environments get none of the jobs.
 
 The one-time **state bucket** is created by [`bootstrap/state-bucket`](./bootstrap/state-bucket)
 (local state) to resolve the backend chicken-and-egg. Two workflows wrap the lifecycle:
