@@ -12,7 +12,8 @@ namespace HOAManagementCompany.Infrastructure.Configuration;
 /// local <c>Development</c> behavior (auto-migrate, seed, Swagger) is preserved with no config,
 /// while a deployed <c>Dev</c> service gets the same conveniences and <c>Test</c>/<c>Staging</c>/
 /// <c>Production</c> stay off. Explicit config values always win over the env-derived default —
-/// except that Swagger is force-disabled in Production regardless of config (Constitution §4).
+/// except that Swagger (Constitution §4) and seed data (046 FR-012) are force-disabled in Production
+/// regardless of config. <c>appsettings.Production.json</c> turns migrations on there.
 /// </para>
 /// </summary>
 public sealed class StartupOptions
@@ -25,7 +26,10 @@ public sealed class StartupOptions
     /// <summary>Apply EF Core migrations idempotently at startup before serving traffic.</summary>
     public bool ApplyMigrations { get; set; }
 
-    /// <summary>Seed reference/synthetic data at startup (idempotent; migrates first).</summary>
+    /// <summary>
+    /// Seed reference/synthetic data at startup (idempotent; migrates first). Always false in Production:
+    /// it would create people with known passwords.
+    /// </summary>
     public bool SeedData { get; set; }
 
     /// <summary>Expose Swagger UI. Always false in Production (Constitution §4).</summary>
@@ -37,7 +41,7 @@ public sealed class StartupOptions
 
     /// <summary>
     /// Resolve the effective options: start from env-derived defaults, bind the
-    /// <c>"Startup"</c> section over them, then enforce the production Swagger invariant.
+    /// <c>"Startup"</c> section over them, then enforce the Production invariants.
     /// </summary>
     public static StartupOptions Resolve(IConfiguration configuration, IHostEnvironment environment)
     {
@@ -51,9 +55,12 @@ public sealed class StartupOptions
 
         configuration.GetSection(SectionName).Bind(options);
 
-        // Hard invariant: Swagger is never enabled in Production, whatever config says.
+        // Hard invariants: no Swagger and no seed data in Production, whatever config says.
         if (environment.IsProduction())
+        {
             options.EnableSwagger = false;
+            options.SeedData = false;
+        }
 
         return options;
     }

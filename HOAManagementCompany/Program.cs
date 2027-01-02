@@ -222,7 +222,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddValidatedOptions<StorageOptions, StorageOptionsValidator>(
     builder.Configuration, "Storage");
 builder.Services.AddValidatedOptions<StripeOptions, StripeOptionsValidator>(
-    builder.Configuration, StripeOptions.SectionName);
+    builder.Configuration, StripeOptions.SectionName, o => o.ApplyEnvironment(builder.Environment));
 builder.Services.AddValidatedOptions<PaymentsOptions, PaymentsOptionsValidator>(
     builder.Configuration, PaymentsOptions.SectionName);
 builder.Services.AddValidatedOptions<JobsOptions, JobsOptionsValidator>(
@@ -518,7 +518,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Auth.IAuthNotifier>(sp 
             sp.GetRequiredService<ILogger<HOAManagementCompany.Features.Auth.EmailAuthNotifier>>())
         : new HOAManagementCompany.Features.Auth.LoggingAuthNotifier(
             sp.GetRequiredService<ILogger<HOAManagementCompany.Features.Auth.LoggingAuthNotifier>>());
-    return builder.Configuration.GetValue<bool>("DevTools:E2ECleanupEnabled")
+    return DevToolsOptions.KeepsEmailedCodes(builder.Configuration, builder.Environment)
         ? new HOAManagementCompany.Features.DevTools.VaultingAuthNotifier(
             notifier, sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
         : notifier;
@@ -541,8 +541,7 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Invitations.IInvitation
     HOAManagementCompany.Features.Invitations.ResidencyOfferHandler>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Settings.MembershipService>();
 builder.Services.AddSingleton<HOAManagementCompany.Features.Invitations.IInvitationLinkObserver>(sp =>
-    sp.GetRequiredService<IConfiguration>().GetValue<bool>("DevTools:E2ECleanupEnabled")
-    && !builder.Environment.IsProduction() && !builder.Environment.IsStaging()
+    DevToolsOptions.KeepsEmailedCodes(sp.GetRequiredService<IConfiguration>(), builder.Environment)
         ? new HOAManagementCompany.Features.DevTools.VaultingInvitationLinkObserver(
             sp.GetRequiredService<HOAManagementCompany.Features.DevTools.AuthCodeVault>())
         : new HOAManagementCompany.Features.Invitations.NoInvitationLinkObserver());

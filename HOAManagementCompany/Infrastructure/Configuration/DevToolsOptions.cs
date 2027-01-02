@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
 namespace HOAManagementCompany.Infrastructure.Configuration;
@@ -18,6 +19,14 @@ public sealed class DevToolsOptions
     /// <c>E2ECleanupEndpoint</c>; included here so the section binds cohesively.)
     /// </summary>
     public bool E2ECleanupEnabled { get; set; }
+
+    /// <summary>
+    /// Whether to keep emailed codes and links in memory for the e2e endpoints. Never in Production or
+    /// Staging, whatever config says, like the endpoints themselves (016-A FR-A6, 046 FR-012).
+    /// </summary>
+    public static bool KeepsEmailedCodes(IConfiguration configuration, IHostEnvironment environment) =>
+        configuration.GetValue<bool>($"{SectionName}:{nameof(E2ECleanupEnabled)}")
+        && !environment.IsProduction() && !environment.IsStaging();
 
     /// <summary>
     /// When true, the global exception handler returns full exception detail in its response body.

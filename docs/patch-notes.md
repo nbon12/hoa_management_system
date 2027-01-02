@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production environment, part 1: the app in Production (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444). Production still doesn't exist.
+
+**Behavior and contract changes**
+
+- As `Production`, the API applies migrations when it starts and holds only the management company and its defaults. Seed data and the test tools stay off there whatever the settings say.
+- **The API refuses to start with a live Stripe key outside Production**, or with a live and a test key together. No environment has live keys today.
+- `npm run build:production` builds the web app for Production. It takes the Stripe publishable key from `STRIPE_PUBLISHABLE_KEY` and fails without it. `npm run build` is unchanged.
+
+**Shared pieces to reuse**
+
+- `DevToolsOptions.KeepsEmailedCodes` decides whether emailed codes are kept for the end-to-end tests. `ProductionStartTests` starts the API as Production on an empty database.
+
+---
+
 ## 2027-01-02 · Production safety, part 4: error reports from the browser (005) · [#521](https://github.com/nbon12/hoa_management_system/pull/521)
 
 Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-032. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442), finishes [#226](https://github.com/nbon12/hoa_management_system/issues/226).

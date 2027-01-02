@@ -141,6 +141,20 @@ public class StartupValidationTests
         Assert.Contains(ex.Failures, f => f.Contains("CreditOnly", StringComparison.OrdinalIgnoreCase));
     }
 
+    // 046 US3-AS5
+    [Fact]
+    public void ALiveStripeKeyOutsideProduction_AbortsStartup()
+    {
+        var ex = AssertStartupThrows(new Dictionary<string, string?>
+        {
+            ["Stripe:SecretKey"] = "sk_live_DO_NOT_LEAK_ME",
+            ["Stripe:PublishableKey"] = "pk_live_DO_NOT_LEAK_ME",
+            ["Stripe:LiveKeysAllowed"] = "true", // configuration can't switch the rule off
+        });
+        Assert.Contains(ex.Failures, f => f.Contains("Stripe:SecretKey is a live key, which only Production may use."));
+        Assert.DoesNotContain(ex.Failures, f => f.Contains("DO_NOT_LEAK_ME"));
+    }
+
     [Fact]
     public void PartiallyConfiguredTwilio_AbortsStartup()
     {

@@ -7,6 +7,7 @@
     "start": "ng serve",
     "prebuild": "node scripts/generate-build-id.mjs",
     "build": "ng build",
+    "build:production": "node scripts/generate-build-id.mjs --production && ng build --configuration=production",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:ci": "ng test --watch=false --browsers=ChromeHeadlessCI",
@@ -22,7 +23,7 @@
     "artboards": "node scripts/artboards/build.mjs",
     "test:design": "playwright test --config playwright.design.config.ts",
     "stamp-headers": "node scripts/stamp-headers.mjs",
-    "test:headers": "node scripts/stamp-headers.test.mjs"
+    "test:headers": "node scripts/stamp-headers.test.mjs && node scripts/stripe-key.test.mjs"
   },
   "private": true,
   "dependencies": {
