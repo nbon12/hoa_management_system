@@ -61,6 +61,16 @@ public sealed class ResidentAccess(ApplicationDbContext db)
         return await RecheckAsync(db, userId, home.Value, operation, ct);
     }
 
+    /// <summary>The same check on a home the caller names (043). Somebody else's home is refused like one that doesn't exist.</summary>
+    public async Task<ResidentContext> RequireForHomeAsync(ClaimsPrincipal user, Guid propertyId, ResidentOperation operation, CancellationToken ct)
+    {
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
+        // Not PROPERTY_ACCESS_DENIED, which tells the app that the selected home is gone.
+        if (string.IsNullOrEmpty(userId) || !await db.UserProperties.AnyAsync(up => up.UserId == userId && up.PropertyId == propertyId, ct))
+            throw new Auth.DomainException("FORBIDDEN", "You do not have access to this home.", StatusCodes.Status403Forbidden);
+        return await RecheckAsync(db, userId, propertyId, operation, ct);
+    }
+
     /// <summary>
     /// The same check for a known user and home, for a write that must check again under a lock
     /// (for example after slow processor calls), so a removal or archive in between wins.

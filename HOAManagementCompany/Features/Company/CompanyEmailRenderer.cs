@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Infrastructure.Configuration;
 using HOAManagementCompany.Infrastructure.Payments.Alerts;
 
@@ -27,12 +28,13 @@ public sealed class CompanyEmailRenderer(AppLinks links)
 {
     public sealed record PropertyLine(string Address, bool AutopayEnded);
 
-    public OutboxMessage CommunityAdded(string recipientUserId, string recipientEmail, Guid communityId,
+    public OutboxMessage CommunityAdded(string recipientUserId, string recipientEmail, Guid companyId, Guid communityId,
         string communityName, string managerName) =>
         Row(CompanyEmailKinds.CommunityAdded, recipientUserId, $"co:community-added:{communityId}:{recipientUserId}",
             new AlertMessage(recipientEmail, $"{communityName} was added and is waiting to be marked Active",
                 $"{managerName} added {communityName}. It is in Onboarding and hidden from residents until a Company Administrator marks it Active.\n\n"
-                + $"Open its Community settings: {links.Link($"/app/company/communities/{communityId}/settings/profile")}\n"));
+                + $"Open its Community settings: {links.Link($"/app/company/communities/{communityId}/settings/profile")}\n")
+                { Optional = new OptionalEmail(NotificationCatalogue.CommunityAdded, companyId) });
 
     public OutboxMessage CommunityArchived(string recipientUserId, string recipientEmail, Guid communityId,
         string communityName, string companyName, DateTimeOffset archivedAt, IReadOnlyList<PropertyLine> properties)

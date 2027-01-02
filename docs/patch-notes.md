@@ -23,6 +23,27 @@ Spec: [030](../specs/030-company-administration/spec.md), FR-029a and FR-034. Pa
 
 ---
 
+## 2027-01-02 · Notification settings, part 1: API, and every sender follows it (043) · [#503](https://github.com/nbon12/hoa_management_system/pull/503)
+
+Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 to 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439). Contract: [notification-settings.md](../specs/043-notification-settings/contracts/notification-settings.md).
+
+**Behavior and contract changes**
+
+- `GET` and `PUT /account/notifications`: a person turns a kind of email on or off for one community, home or company. No screen uses them yet.
+- `PUT /payments/alert-preferences` takes `?homeId=`, for a home that isn't the selected one. Payment alerts stay on the owner record, and nobody's choice changed.
+- An email that was turned off while it waited in the outbox is deleted, not marked as failed.
+
+**Shared pieces to reuse**
+
+- **A new kind of email** needs an entry in `NotificationCatalogue`, or a test fails. If people can turn it off, pick the recipients with `NotificationPreferences.WhoWant` and mark the message with `AlertMessage.Optional`. It then shows on the settings page by itself.
+- `IPostMailPreferences` and `IArcNotificationPreferences` are gone.
+
+**Migration**
+
+- `AddNotificationChoices`: new `NotificationChoices`.
+
+---
+
 ## 2027-01-01 · Board home, part 3: My communities (044) · [#499](https://github.com/nbon12/hoa_management_system/pull/499)
 
 Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440) and [#180](https://github.com/nbon12/hoa_management_system/issues/180).

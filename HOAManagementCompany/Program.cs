@@ -580,8 +580,6 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.Arc
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcApplicationFactory>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcEmailRenderer>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.ArcSweepService>();
-builder.Services.AddScoped<HOAManagementCompany.Features.Board.Architectural.IArcNotificationPreferences,
-    HOAManagementCompany.Features.Board.Architectural.AllowAllArcNotificationPreferences>();
 
 // Resident architectural submission (029): drafts, submit, reads and actions, all scoped to the
 // caller's active property by ResidentArcScope.
@@ -604,7 +602,9 @@ builder.Services.AddScoped<HOAManagementCompany.Features.Board.Balances.EntrySer
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostService>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMail>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.PostMailJob>();
-builder.Services.AddScoped<HOAManagementCompany.Features.Board.Posts.IPostMailPreferences, HOAManagementCompany.Features.Board.Posts.EveryoneWantsPostMail>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Notifications.NotificationPreferences>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Notifications.NotificationSettingsService>();
+builder.Services.AddScoped<HOAManagementCompany.Features.Payments.Alerts.PaymentAlertSettings>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationPhotoStore>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationMail>();
 builder.Services.AddScoped<HOAManagementCompany.Features.Board.Violations.ViolationQueries>();
