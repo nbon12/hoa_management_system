@@ -373,7 +373,7 @@ describe('ShellComponent — company area (030 T069)', () => {
     }
     async function choosePassword(): Promise<string> {
       const items = await openAccountMenu();
-      expect(items.map(i => i.textContent!.trim())).toEqual(['Password', 'Sign out']);
+      expect(items.map(i => i.textContent!.trim())).toEqual(['Notification settings', 'Password', 'Sign out']);
       items.find(i => i.textContent!.trim() === 'Password')!.click();
       await fixture.whenStable();
       fixture.detectChanges();

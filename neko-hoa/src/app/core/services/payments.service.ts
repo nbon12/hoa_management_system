@@ -98,19 +98,6 @@ export interface RecurringSaveRequest {
   mandateVersion?: string;
 }
 
-/**
- * Payment-alert opt-in matrix for the signed-in owner (mirrors backend AlertPreferencesDto, FR-013/FR-031).
- * Alerts default OFF (TCPA-safe). SMS requires a phone number on file in E.164 form.
- */
-export interface AlertPreferences {
-  smsOptIn: boolean;
-  emailOptIn: boolean;
-  alertPhone: string | null;
-}
-
-/** A change to the matrix. A channel left out keeps its state on the server. */
-export type AlertPreferencesUpdate = Partial<Pick<AlertPreferences, 'smsOptIn' | 'emailOptIn'>> & Pick<AlertPreferences, 'alertPhone'>;
-
 /** One scheduled/historical auto-pay draft row (mirrors backend DraftEntryDto). */
 export interface DraftRow {
   id: string;
@@ -251,22 +238,6 @@ export class PaymentsService {
   /** Disables auto-pay and terminates the stored mandate. */
   async cancelRecurring(): Promise<void> {
     await firstValueFrom(this.http.delete(`${this.base}/payments/recurring`));
-  }
-
-  // ── Payment alerts (opt-in) ─────────────────────────────────────────────────
-
-  /** Current SMS/email opt-in flags + alert phone for the signed-in owner. */
-  async getAlertPreferences(): Promise<AlertPreferences> {
-    return firstValueFrom(
-      this.http.get<AlertPreferences>(`${this.base}/payments/alert-preferences`)
-    );
-  }
-
-  /** Updates the given channels; the backend appends an immutable TCPA consent row per changed channel. */
-  async saveAlertPreferences(prefs: AlertPreferencesUpdate): Promise<AlertPreferences> {
-    return firstValueFrom(
-      this.http.put<AlertPreferences>(`${this.base}/payments/alert-preferences`, prefs)
-    );
   }
 
   // ── Mappers ───────────────────────────────────────────────────────────────

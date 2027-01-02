@@ -24,6 +24,17 @@ Spec: [030](../specs/030-company-administration/spec.md), FR-029 and FR-029a. Pa
 
 ---
 
+## 2027-01-02 · Notification settings, part 2: the page (043) · [#507](https://github.com/nbon12/hoa_management_system/pull/507)
+
+Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 and 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439).
+
+**Behavior and contract changes**
+
+- "Notification settings" in the account menu, at `/app/account/notifications` and `/app/company/account/notifications`.
+- Payment alerts moved there from the auto-pay page, which now links to them. `app-payment-alerts` is gone.
+
+---
+
 ## 2027-01-02 · Company and community settings, part 1: what a community still needs, and a new portfolio (030) · [#506](https://github.com/nbon12/hoa_management_system/pull/506)
 
 Spec: [030](../specs/030-company-administration/spec.md), FR-029a and FR-034. Part of [#441](https://github.com/nbon12/hoa_management_system/issues/441). Contracts: [community-settings.md](../specs/030-company-administration/contracts/community-settings.md), [company.md](../specs/030-company-administration/contracts/company.md).

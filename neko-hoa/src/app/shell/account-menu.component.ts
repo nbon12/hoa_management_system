@@ -59,7 +59,7 @@ export class AccountMenuComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Each needs a route under `app/account/` and one under `app/company/account/`. */
-  readonly pages = [{ label: 'Password', path: 'password' }];
+  readonly pages = [{ label: 'Notification settings', path: 'notifications' }, { label: 'Password', path: 'password' }];
   readonly open = signal(false);
 
   toggle(): void {

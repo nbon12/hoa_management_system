@@ -41,6 +41,8 @@ export const routes: Routes = [
       // 034: connect an AI app, for everyone who is signed in. The company area has its own address, to keep its navigation.
       { path: 'connect-ai', loadComponent: () => import('./features/ai-connections/connect-ai-page.component').then(m => m.ConnectAiPageComponent) },
       // 042: the pages of the account menu, for everyone who is signed in, with an address in each area.
+      { path: 'account/notifications', loadComponent: () => import('./features/account/notifications-page.component').then(m => m.NotificationsPageComponent) },
+      { path: 'company/account/notifications', canActivate: [companyAdminGuard], loadComponent: () => import('./features/account/notifications-page.component').then(m => m.NotificationsPageComponent) },
       { path: 'account/password', loadComponent: () => import('./features/account/password-page.component').then(m => m.PasswordPageComponent) },
       { path: 'company/account/password', canActivate: [companyAdminGuard], loadComponent: () => import('./features/account/password-page.component').then(m => m.PasswordPageComponent) },
       { path: 'company/connect-ai', canActivate: [companyAdminGuard], loadComponent: () => import('./features/ai-connections/connect-ai-page.component').then(m => m.ConnectAiPageComponent) },

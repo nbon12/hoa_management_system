@@ -31,11 +31,6 @@ function mockPaymentsService(recurring: RecurringInfo | null = null): Partial<Pa
     createSetupIntent: jasmine.createSpy('createSetupIntent').and.resolveTo(SETUP),
     saveRecurring:     jasmine.createSpy('saveRecurring').and.resolveTo(ENROLLED),
     cancelRecurring:   jasmine.createSpy('cancelRecurring').and.resolveTo(undefined),
-    // The embedded payment-alerts section loads its own prefs on init.
-    getAlertPreferences: jasmine.createSpy('getAlertPreferences')
-      .and.resolveTo({ smsOptIn: false, emailOptIn: false, alertPhone: null }),
-    saveAlertPreferences: jasmine.createSpy('saveAlertPreferences')
-      .and.resolveTo({ smsOptIn: false, emailOptIn: false, alertPhone: null }),
   };
 }
 
@@ -148,6 +143,13 @@ describe('RecurringComponent', () => {
     expect(req.mandateAccepted).toBeTrue();
     expect(req.mandateVersion).toBeTruthy();
     expect(comp.saved()).toBeTrue();
+  });
+
+  it('043 US3-AS5: links to the payment alerts in the notification settings', async () => {
+    const { fixture } = await renderComponent(null);
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a[href="/app/account/notifications"]');
+    expect(link?.textContent).toContain('Choose your payment alerts');
   });
 
   it('rejects a fixed amount of zero or less', async () => {
