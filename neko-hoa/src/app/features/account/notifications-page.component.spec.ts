@@ -137,6 +137,20 @@ describe('NotificationsPageComponent (043)', () => {
     expect([first.checked, second.checked]).toEqual([true, true]);
   });
 
+  it('US3-AS3: changing failed-payment emails for one home leaves the other home as it was', async () => {
+    const home = LIVES_THERE.homes[0];
+    await open(settingsOf({ ...LIVES_THERE, homes: [{ ...home, emailOn: true }, { ...home, homeId: 'h2', address: '14 Lantern Way', emailOn: true }] }));
+    const [first, second] = within(card('Willow Bend')).getAllByRole('checkbox', { name: /^By email/ }) as HTMLInputElement[];
+    expect([first.checked, second.checked]).toEqual([true, true]);
+    fireEvent.click(second);
+    await settled();
+    const request = put();
+    expect(request.request.body).toEqual({ type: 'payment_failed', placeId: 'h2', on: false });
+    await answer(request, request.request.body);
+    const [firstAfter, secondAfter] = within(card('Willow Bend')).getAllByRole('checkbox', { name: /^By email/ }) as HTMLInputElement[];
+    expect([firstAfter.checked, secondAfter.checked]).toEqual([true, false]);
+  });
+
   describe('texts (US3-AS4)', () => {
     const setUp = () => screen.getByRole('button', { name: 'Set up texts for 12 Lantern Way' });
     async function submit(phone: string) {
