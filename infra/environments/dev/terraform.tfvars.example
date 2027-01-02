@@ -26,6 +26,10 @@ cloudflare_api_token  = "REPLACE_WITH_CLOUDFLARE_API_TOKEN"
 cloudflare_account_id = "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID"
 cloudflare_zone_id    = "REPLACE_WITH_CLOUDFLARE_ZONE_ID_FOR_nekohoa.com"
 
+# --- Edge rule (014 FR-002a): use what scripts/edge-rule-permission.sh prints for this token. With false, an
+# apply deletes the rule if there is one. ---
+enable_edge_auth_rule = false
+
 # --- The eight operator secrets (become the first version of each dev-<key> secret) ---
 operator_secrets = {
   "jwt-secret"            = "REPLACE_WITH_DEV_JWT_SIGNING_KEY"

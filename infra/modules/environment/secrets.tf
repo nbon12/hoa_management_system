@@ -70,13 +70,16 @@ resource "google_secret_manager_secret_version" "optional" {
 
 # 014 FR-002: proves to the API that a request came through Cloudflare, which adds it to each request
 # (cloudflare.tf). Nobody has to supply it: it is made up once, and ignore_changes keeps that value. To
-# rotate it, add a version with `gcloud secrets versions add`, apply, and then deploy the API.
+# rotate it, see infra/README.md: a version added by hand would reach the API and not Cloudflare.
 resource "google_secret_manager_secret_version" "edge" {
   secret      = google_secret_manager_secret.this["edge-secret"].id
   secret_data = "${uuid()}-${uuid()}"
 
   lifecycle {
     ignore_changes = [secret_data]
+
+    # On rotation, an instance that starts in between still finds a version.
+    create_before_destroy = true
   }
 }
 

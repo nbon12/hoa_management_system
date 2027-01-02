@@ -2,7 +2,14 @@
 # API does with it is tested in HOAManagementCompany.Tests/Integration/RateLimiting/.
 # Run: tofu init -backend=false && tofu test
 
-mock_provider "google" {}
+mock_provider "google" {
+  # The provider checks the form of this name where it is used.
+  mock_resource "google_service_account" {
+    defaults = {
+      name = "projects/test-project/serviceAccounts/test@test-project.iam.gserviceaccount.com"
+    }
+  }
+}
 mock_provider "google-beta" {}
 mock_provider "cloudflare" {}
 mock_provider "neon" {}

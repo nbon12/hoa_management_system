@@ -115,6 +115,7 @@ builder.Services.Configure<Sentry.AspNetCore.SentryAspNetCoreOptions>(o =>
                 if (scrubKeys.Any(s => key.Contains(s, StringComparison.OrdinalIgnoreCase)))
                     data.Remove(key);
         }
+        SentryScrubbing.Clean(sentryEvent.Request);
         return sentryEvent;
     });
 });

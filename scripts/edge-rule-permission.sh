@@ -2,6 +2,9 @@
 # Prints TF_VAR_enable_edge_auth_rule=true if CLOUDFLARE_API_TOKEN may manage the zone's request header
 # rules, and =false if it may not (spec 014 FR-002). The infra workflows add the line to GITHUB_ENV.
 #
+# It asks with a read, so a token with "Transform Rules: Read" gets "true" and the apply then fails on the
+# rule. That is meant to be seen: someone set the token up wrong. Everything else in the apply still happens.
+#
 # Any other answer fails: with "false" after an outage, an apply would try to delete a rule that is in use.
 set -euo pipefail
 

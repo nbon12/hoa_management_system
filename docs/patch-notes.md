@@ -12,7 +12,8 @@ Spec: [014](../specs/014-post-deploy-hardening/spec.md), FR-002a. Part of [#442]
 
 **Behavior and contract changes**
 
-- Every environment made from `infra/modules/environment` has its own edge secret, `<env>-edge-secret`. The API gets it, and a Cloudflare rule adds it to requests for the API. From then on, signed-out callers are limited by their own address and no longer share one limit.
+- Every environment made from `infra/modules/environment` has its own edge secret, `<env>-edge-secret`. The API gets it, and a Cloudflare rule adds it to requests for the API. From then on, signed-out callers are limited by their own address and no longer share one limit. An IPv6 client counts by its /64 network.
+- Reports to Sentry no longer have request headers, except for a few harmless ones.
 - **The rule isn't there yet.** The Cloudflare token needs two more permissions, which only nbon12 can add: see [#269](https://github.com/nbon12/hoa_management_system/issues/269). `infra-apply` creates the rule by itself once it can. Until then, limits work as before.
 - Requests straight to a `*.run.app` address, such as the deploy checks and per-PR environments, still share the `unknown` limit, so it stays high on Dev.
 
