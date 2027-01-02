@@ -127,6 +127,7 @@ As a person who got an email, I turn that kind off without signing in.
 - **A community is archived**: its groups disappear.
 - **A home is retired**: no announcements or events for it, and its payment alerts stay, because it can still owe money.
 - **Somebody forwards an email**: the receiver can turn that type off for the sender, and nothing else. The sender can turn it on again.
+- **The home gets another owner**: links in emails to the one before stop working for its payment alerts.
 - **The signing key is replaced**: links in older emails stop working, and the page points to the settings.
 - **The page can't be loaded**: it says so and has "Try again".
 

@@ -58,6 +58,6 @@
 | US4-AS1, US4-AS3, US4-AS4, and the Independent Test | `Link.TheLinkInAnEmail_NamesTheType_AndTurnsItOff_ForThatPlaceOnly`, `Link.LinksForAHomeAndACompany_NameThem_AndTurnThemOff`; `Off` |
 | US4-AS2 | `Link.AnAlwaysOnEmail_LinksToTheSettings_AndHasNoLinkToTurnItOff` |
 | US4-AS5 | `Link.ALinkThatWeDidntSign_IsRefused_AndChangesNothing`; `Off` |
-| US4-AS6 | `Link.AMailAppsOwnButton_TurnsItOff_WithOneRequest`; `SesEmailProviderTests.An_optional_email_carries_the_unsubscribe_headers` |
+| US4-AS6 | `Link.AMailAppsOwnButton_TurnsItOff_WithOneRequest`; `SesEmailProviderTests.An_optional_email_carries_the_unsubscribe_headers`; `NotificationLinksTests` |
 | SC-003 | `neko-hoa/e2e/notification-settings.spec.ts` |
 | FR-001 | `Settings.EveryKindOfOutboxEmail_IsInTheCatalogueOnce` |
