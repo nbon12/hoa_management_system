@@ -21,7 +21,7 @@ locals {
   # API reads as "not configured", so an environment never waits for an operator.
   optional_secret_names = ["anthropic-api-key"]
 
-  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names)
+  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names, ["edge-secret"])
 }
 
 resource "google_secret_manager_secret" "this" {
@@ -62,6 +62,18 @@ resource "google_secret_manager_secret_version" "optional" {
 
   secret      = google_secret_manager_secret.this[each.key].id
   secret_data = lookup(var.operator_secrets, each.key, "unset")
+
+  lifecycle {
+    ignore_changes = [secret_data]
+  }
+}
+
+# 014 FR-002: proves to the API that a request came through Cloudflare, which adds it to each request
+# (cloudflare.tf). Nobody has to supply it: it is made up once, and ignore_changes keeps that value. To
+# rotate it, add a version with `gcloud secrets versions add`, apply, and then deploy the API.
+resource "google_secret_manager_secret_version" "edge" {
+  secret      = google_secret_manager_secret.this["edge-secret"].id
+  secret_data = "${uuid()}-${uuid()}"
 
   lifecycle {
     ignore_changes = [secret_data]

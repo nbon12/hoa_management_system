@@ -17,7 +17,12 @@ locals {
     "Storage__SecretKey"                   = "storage-secret-key"
     "Jobs__SchedulerSharedSecret"          = "scheduler-secret"
     "Anthropic__ApiKey"                    = "anthropic-api-key"
+
+    "RateLimiting__TrustedEdge__SecretHeaderValue" = "edge-secret"
   }
+
+  # The request header that carries the edge secret from Cloudflare to the API.
+  edge_header = "X-Edge-Auth"
 }
 
 resource "google_cloud_run_v2_service" "api" {
@@ -91,7 +96,15 @@ resource "google_cloud_run_v2_service" "api" {
         value = "https://${var.api_domain}"
       }
 
-      # The nine secret-backed env vars, each pointing at its Secret Manager secret's latest version.
+      # 014 FR-002: the API believes CF-Connecting-IP only on requests that carry this header with the edge
+      # secret (secret_env above). Without cloudflare_ruleset.edge_auth none does, and every signed-out
+      # caller shares one limit.
+      env {
+        name  = "RateLimiting__TrustedEdge__SecretHeaderName"
+        value = local.edge_header
+      }
+
+      # The secret-backed env vars, each pointing at its Secret Manager secret's latest version.
       dynamic "env" {
         for_each = local.secret_env
         content {
@@ -159,6 +172,7 @@ resource "google_cloud_run_v2_service" "api" {
     google_secret_manager_secret_version.db_connection,
     google_secret_manager_secret_version.operator,
     google_secret_manager_secret_version.optional,
+    google_secret_manager_secret_version.edge,
     google_secret_manager_secret_iam_member.runtime_accessor,
   ]
 }

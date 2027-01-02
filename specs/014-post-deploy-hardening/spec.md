@@ -95,6 +95,7 @@ The project already uses the right pattern elsewhere (config flags such as `Star
 
 - **FR-001**: Auth and payment rate limits MUST be enforced per individual client identity, not as a single global bucket shared by all clients. The auth limiter (login/refresh, which run before the caller is identified) MUST partition by the resolved client IP; the payment limiter (authenticated) MUST partition by the authenticated user identity, so that users sharing a network address (e.g., corporate NAT) do not share a payment quota.
 - **FR-002**: The system MUST derive client identity for rate limiting from the Cloudflare-set `CF-Connecting-IP` header, trusting it only when the request arrives via the known Cloudflare/Cloud Run edge, and MUST reject or ignore any client-supplied identity value that does not originate from that trusted edge.
+- **FR-002a** *(added 2027-01-02)*: Each deployed environment behind Cloudflare MUST have its own edge secret, created by the infrastructure code and never supplied or seen by a person. The API gets it from the secret store, and a Cloudflare rule sets it on requests for that environment's API host only, replacing any value the client sent. Where the infrastructure token may not manage that rule, the environment MUST still deploy, without the rule, and say so in the run.
 - **FR-003**: A single client exceeding a limit MUST NOT cause rate-limit rejections for other clients.
 - **FR-004**: Rate-limit thresholds MUST be configurable per environment without code changes.
 - **FR-005**: The post-deploy smoke gate MUST execute only a designated subset of checks oriented to deployment health, excluding state-mutating and local-only tests.
@@ -134,7 +135,7 @@ The project already uses the right pattern elsewhere (config flags such as `Star
 
 ## Assumptions
 
-- The production edge is Cloudflare in front of Cloud Run; the trusted client-identity source is the Cloudflare-set `CF-Connecting-IP` header, honored only for requests arriving via the known Cloudflare/Cloud Run edge. The exact trusted-edge verification mechanism (source-range check and/or shared edge secret) is finalized during planning.
+- The production edge is Cloudflare in front of Cloud Run; the trusted client-identity source is the Cloudflare-set `CF-Connecting-IP` header, honored only for requests arriving via the known Cloudflare/Cloud Run edge. The verification mechanism is a shared edge secret (FR-002a).
 - Rate-limit thresholds are set conservatively for production and may be raised for non-production environments via configuration.
 - The smoke subset is defined by tagging (or an equivalent selection mechanism) the deployment-health-appropriate checks; the full suite continues to exist unchanged for local/PR runs.
 - "Dev" debugging enablement (exception detail, SQL text) is acceptable from a data-sensitivity standpoint for a non-production environment, provided secret/PII exclusions still apply. *(Superseded for exception detail by 019 FR-C5, PR #102; this now holds for SQL text only.)*

@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production safety, part 2: rate limits per client behind Cloudflare (014) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+
+Spec: [014](../specs/014-post-deploy-hardening/spec.md), FR-002a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
+
+**Behavior and contract changes**
+
+- Every environment made from `infra/modules/environment` has its own edge secret, `<env>-edge-secret`. The API gets it, and a Cloudflare rule adds it to requests for the API. From then on, signed-out callers are limited by their own address and no longer share one limit.
+- **The rule isn't there yet.** The Cloudflare token needs two more permissions, which only nbon12 can add: see [#269](https://github.com/nbon12/hoa_management_system/issues/269). `infra-apply` creates the rule by itself once it can. Until then, limits work as before.
+- Requests straight to a `*.run.app` address, such as the deploy checks and per-PR environments, still share the `unknown` limit, so it stays high on Dev.
+
+**Open follow-ups**
+
+- M14: a zone has one ruleset for this kind of rule. If Production uses the same zone as Dev, both hosts must go into one `cloudflare_ruleset`.
+
+---
+
 ## 2027-01-02 · Production safety, part 1: stored Stripe events without personal data (006) · [#514](https://github.com/nbon12/hoa_management_system/pull/514)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), FR-026 and FR-032a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
