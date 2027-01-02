@@ -6,6 +6,17 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Notification settings, part 2: the page (043) · [#PR2](https://github.com/nbon12/hoa_management_system/pull/PR2)
+
+Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 and 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439).
+
+**Behavior and contract changes**
+
+- "Notification settings" in the account menu, at `/app/account/notifications` and `/app/company/account/notifications`.
+- Payment alerts moved there from the auto-pay page, which now links to them. `app-payment-alerts` is gone.
+
+---
+
 ## 2027-01-02 · Notification settings, part 1: API, and every sender follows it (043) · [#503](https://github.com/nbon12/hoa_management_system/pull/503)
 
 Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 to 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439). Contract: [notification-settings.md](../specs/043-notification-settings/contracts/notification-settings.md).
