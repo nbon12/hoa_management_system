@@ -47,7 +47,7 @@ function profile(over: Partial<CommunityProfile> = {}): CommunityProfile {
 function portfolioItem(id: string, communityName: string, status: PortfolioItem['status'], parent: PortfolioItem['parent']): PortfolioItem {
   return {
     id, communityName, legalName: `${communityName} HOA`, status, parent, managers: [], pendingManagerInvitations: [],
-    noManager: false, differsFromDefaults: false,
+    noManager: false, differsFromDefaults: false, homes: 0, nextStep: null,
   };
 }
 
