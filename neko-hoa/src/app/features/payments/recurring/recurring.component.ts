@@ -8,7 +8,6 @@ import { environment } from '../../../../environments/environment';
 import {
   PaymentsService, RecurringInfo, RecurringSaveRequest, DraftRow,
 } from '../../../core/services/payments.service';
-import { PaymentAlertsComponent } from './alerts/alerts.component';
 
 type AmountType = 'assessment' | 'balance' | 'fixed';
 
@@ -23,7 +22,7 @@ const MANDATE_TEXT =
 @Component({
   selector: 'app-recurring',
   standalone: true,
-  imports: [FormsModule, RouterLink, CurrencyPipe, DatePipe, StripePaymentElementComponent, PaymentAlertsComponent],
+  imports: [FormsModule, RouterLink, CurrencyPipe, DatePipe, StripePaymentElementComponent],
   template: `
     <div class="page-header">
       <h1 class="page-title">Auto-pay</h1>
@@ -154,8 +153,11 @@ const MANDATE_TEXT =
         <div class="alert alert--success" role="status" data-testid="saved"><span aria-hidden="true">✓</span> Auto-pay settings saved.</div>
       }
 
-      <!-- Payment alerts opt-in (US3) -->
-      <app-payment-alerts />
+      <!-- 043 FR-013 -->
+      <div class="card card--dashed">
+        <h2 class="section-title">Payment alerts</h2>
+        <p>Get an email or a text when auto-pay fails. <a class="link" routerLink="/app/account/notifications">Choose your payment alerts</a></p>
+      </div>
 
       <!-- Draft history -->
       <div class="card card--dashed">

@@ -59,7 +59,7 @@ export default kit => {
       states: [
         ['saved', 'Saved', resident(under('✓ Saved'))],
         ['refused', "Couldn't save", resident(under("⚠ Couldn't save. This is still off. Check your connection and try again.", 'error'))],
-        ['denied', 'The role ended while the page was open', place('Harbor Row', 'You are on the board', '<p role="status">You no longer have this role, so you won\'t get these emails.</p>')],
+        ['denied', 'A home or role ended while the page was open', `<p role="status">Your homes or roles changed. This page now shows the emails you can get.</p>${resident()}`],
         ['texts-setup', 'Setting up texts', resident('', textRow('off', '') + texts())],
         ['texts-invalid', 'A wrong mobile number', texts({ errors: [WRONG] }, WRONG, '919 555 1234')],
         ['texts-on', 'Texts are on', resident('', textsOn)],
