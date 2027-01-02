@@ -49,7 +49,7 @@ Copy `infra/environments/dev/terraform.tfvars.example` to `infra/environments/de
 | 5  | `gcp_project_id` | GCP **project ID** (not name), e.g. `nekohoa-prod-1234` |
 | 18 | `stripe_publishable_key` | Stripe **test** publishable key `pk_test_…` (non-secret; becomes `Stripe__PublishableKey`) |
 | 22 | `neon_api_key` | Neon API key string (starts `napi_…`) |
-| 25 | `cloudflare_api_token` | Cloudflare API token (~40 chars), scoped Pages+R2+DNS |
+| 25 | `cloudflare_api_token` | Cloudflare API token (~40 chars), scoped Pages+R2+DNS+Transform Rules |
 | 26 | `cloudflare_account_id` | 32-char hex account id |
 | 27 | `cloudflare_zone_id` | 32-char hex zone id for `nekohoa.com` |
 | 31, 33, 34, 38 | `operator_secrets["jwt-secret" / "stripe-secret-key" / "stripe-webhook-secret" / "scheduler-secret"]` | Dev JWT signing key / `sk_test_…` / `whsec_…` / random shared secret |
@@ -99,14 +99,18 @@ Quick check that nothing is left: `grep -nE 'REPLACE|<account>|your-gcp-project-
 1. https://dash.cloudflare.com → click the **`nekohoa.com`** zone.
 2. **Overview** page → right sidebar **API** section → copy **Account ID** and **Zone ID**.
 
-### Cloudflare — `cloudflare_api_token` (Pages + R2 + DNS)
+### Cloudflare — `cloudflare_api_token` (Pages + R2 + DNS + Transform Rules)
 1. https://dash.cloudflare.com/profile/api-tokens → **Create Token → Create Custom Token**.
-2. Permissions (add three rows):
+2. Permissions (add five rows):
    - **Account → Cloudflare Pages → Edit**
    - **Account → Workers R2 Storage → Edit**
    - **Zone → DNS → Edit**
+   - **Zone → Transform Rules → Edit** and **Account → Account Rulesets → Read** (014 FR-002a: the rule that lets the API tell clients apart)
 3. Account Resources: your account. Zone Resources: **Specific zone → nekohoa.com**.
 4. **Continue to summary → Create Token** → copy now.
+
+To add a permission to a token that is already in use: same page → the token's **⋯ → Edit** → add the rows →
+**Continue to summary → Update token**. Its value stays the same. Then re-run the newest `infra-apply` run.
 
 ### Cloudflare R2 — `storage-service-url`, `storage-access-key`, `storage-secret-key`
 1. Dashboard left nav → **R2** (enable if prompted; needs a payment method, generous free tier).

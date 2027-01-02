@@ -155,6 +155,13 @@ straight from `tofu output` (`wif_provider`, `deployer_service_account`).
 `pk_test_…` key. It is passed as `TF_VAR_stripe_publishable_key` and set on Cloud Run as
 `Stripe__PublishableKey`; the API refuses to start without it.
 
+**The edge rule.** Both workflows ask Cloudflare whether the token may manage Transform Rules
+(`scripts/edge-rule-permission.sh`) and turn `enable_edge_auth_rule` on if it may. Without that permission
+everything else still applies, and the run has a warning. For an apply by hand, set the variable to what the
+script prints, because `false` deletes the rule. To rotate the secret, apply once with
+`-replace='module.environment.google_secret_manager_secret_version.edge'` and deploy a new API revision
+right after: until then the API doesn't know the new value, and signed-out callers share one limit.
+
 > These wire the **infra workflows** (which run OpenTofu). They are separate from the **009 deploy**
 > secrets/variables an operator sets from `tofu output` (see
 > [`contracts/github-actions-wiring.md`](../specs/010-dev-env-iac-opentofu/contracts/github-actions-wiring.md)).

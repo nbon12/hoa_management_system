@@ -55,6 +55,19 @@ jobs:
       - name: tofu validate
         run: tofu validate
 
+      # The module's own tests, with mocked providers: no credentials and no live calls.
+      - name: tofu test (modules/environment)
+        working-directory: infra/modules/environment
+        run: tofu init -input=false -backend=false && tofu test
+
+      # 014 FR-002: the edge rule needs a permission that the token may not have yet. Ask Cloudflare, so the
+      # rule appears by itself once the token has it, and its absence never fails this run.
+      - name: May the token manage the edge rule?
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: bash "$GITHUB_WORKSPACE/scripts/edge-rule-permission.sh" >> "$GITHUB_ENV"
+
       # -lock=false: a read-only plan needs no lock, and a plan cancelled by a newer push
       # (cancel-in-progress above) would otherwise strand the Dev lock and block infra-apply (#236).
       - name: tofu plan

@@ -40,6 +40,20 @@ public class ClientIdentityResolverTests
         Assert.Equal("203.0.113.7", key);
     }
 
+    // FR-002b: one connection can use any address in its /64, so it gets one limit for all of them.
+    [Theory]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2::/64")]
+    [InlineData("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64")]
+    [InlineData("2001:db8:1:3::1", "2001:db8:1:3::/64")]
+    [InlineData("::ffff:203.0.113.7", "203.0.113.7")]
+    [InlineData("not an address", ClientIdentityResolver.UnknownPartition)]
+    public void Auth_TellsIPv6ClientsApartByNetwork(string clientIp, string partition)
+    {
+        var ctx = ContextWith(("X-Edge-Auth", "edge-secret"), ("CF-Connecting-IP", clientIp));
+
+        Assert.Equal(partition, ClientIdentityResolver.ResolveAuthPartition(ctx, ConfiguredEdge));
+    }
+
     // ── auth partition: forged header from untrusted source is ignored (RL-2 / SC-003) ─────
 
     [Fact]

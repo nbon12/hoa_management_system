@@ -155,3 +155,14 @@ variable "deploy_alert_webhook_url" {
   type        = string
   sensitive   = true
 }
+
+variable "enable_edge_auth_rule" {
+  description = <<-EOT
+    Create the Cloudflare rule that adds the edge secret to requests for the API (014 FR-002). Needs an API
+    token with Zone > Transform Rules > Edit and Account > Account Rulesets > Read. CI sets it from what the
+    token may do (scripts/edge-rule-permission.sh). A zone has one ruleset for this phase, so only one
+    environment per zone can turn this on.
+  EOT
+  type        = bool
+  default     = false
+}

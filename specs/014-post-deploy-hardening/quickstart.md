@@ -34,6 +34,8 @@ dotnet test --filter "FullyQualifiedName~ClientIdentityResolverTests|FullyQualif
 
 The Cloudflare Transform Rule injects `X-Edge-Auth: <secret>` on requests to the origin; only then is `CF-Connecting-IP` trusted.
 
+Deployed environments get both settings and the rule from `infra/modules/environment`, and the secret is made up there (FR-002a). The rule needs two more permissions on the Cloudflare token, described in [the credentials runbook](../010-dev-env-iac-opentofu/CREDENTIALS-RUNBOOK.md). `infra/modules/environment/tests/trusted_edge.tftest.hcl` checks that Cloudflare sends what the API expects.
+
 ## US2 — Curated smoke gate
 
 **Run the smoke subset locally against a target:**

@@ -126,7 +126,7 @@ jobs:
         run: >-
           shellcheck scripts/pr-env-reap.sh scripts/pr-env-clear-stale-lock.sh scripts/pr-env-audit.sh
           scripts/pr-env-verify-ro.sh scripts/pr-env-policy-gate.sh scripts/prod-promotion-gate.sh
-          scripts/docs-test.sh
+          scripts/docs-test.sh scripts/edge-rule-permission.sh scripts/tests/edge-rule-permission.test.sh
           scripts/tests/pr-env-reap.test.sh scripts/tests/pr-env-ops.test.sh scripts/tests/prod-promotion-gate.test.sh
           scripts/tests/pr-env-verify-ro.test.sh scripts/spec-test-review.sh scripts/tests/spec-test-review.test.sh
       - name: pr-env-reap tests (stubbed providers, no network)
@@ -137,6 +137,8 @@ jobs:
         run: bash scripts/tests/pr-env-verify-ro.test.sh
       - name: Prod promotion gate tests (no network)
         run: bash scripts/tests/prod-promotion-gate.test.sh
+      - name: Edge rule permission tests (stubbed curl, no network)
+        run: bash scripts/tests/edge-rule-permission.test.sh
       - name: spec-test-review tests (stubbed gh, no network)
         run: bash scripts/tests/spec-test-review.test.sh
 

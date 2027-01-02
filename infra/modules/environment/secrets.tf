@@ -21,7 +21,7 @@ locals {
   # API reads as "not configured", so an environment never waits for an operator.
   optional_secret_names = ["anthropic-api-key"]
 
-  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names)
+  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names, ["edge-secret"])
 }
 
 resource "google_secret_manager_secret" "this" {
@@ -65,6 +65,21 @@ resource "google_secret_manager_secret_version" "optional" {
 
   lifecycle {
     ignore_changes = [secret_data]
+  }
+}
+
+# 014 FR-002: proves to the API that a request came through Cloudflare, which adds it to each request
+# (cloudflare.tf). Nobody has to supply it: it is made up once, and ignore_changes keeps that value. To
+# rotate it, see infra/README.md: a version added by hand would reach the API and not Cloudflare.
+resource "google_secret_manager_secret_version" "edge" {
+  secret      = google_secret_manager_secret.this["edge-secret"].id
+  secret_data = "${uuid()}-${uuid()}"
+
+  lifecycle {
+    ignore_changes = [secret_data]
+
+    # On rotation, an instance that starts in between still finds a version.
+    create_before_destroy = true
   }
 }
 

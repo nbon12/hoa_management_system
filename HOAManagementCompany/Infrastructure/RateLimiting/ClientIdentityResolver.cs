@@ -2,7 +2,7 @@
 // Resolves the rate-limit partition key for a request (014-post-deploy-hardening).
 //   * auth policy     → the true client IP, taken from Cloudflare's `CF-Connecting-IP` header but
 //                       ONLY when the request carries the configured edge-secret header (proving it
-//                       transited the trusted Cloudflare edge). A client-supplied `CF-Connecting-IP`
+//                       transited the trusted Cloudflare edge). IPv6 counts by /64 network. A client-supplied `CF-Connecting-IP`
 //                       on a request that did NOT come through the edge is ignored — it cannot forge
 //                       or redirect another client's limit (FR-002). Unresolved → "unknown".
 //   * payments policy → the authenticated user's subject claim (NameIdentifier, falling back to
@@ -13,6 +13,8 @@
 // throttles only itself (fail-safe).
 // <!-- REPOWISE:END -->
 
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using HOAManagementCompany.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Http;
@@ -37,7 +39,20 @@ public static class ClientIdentityResolver
             return UnknownPartition;
 
         var clientIp = context.Request.Headers[CloudflareClientIpHeader].ToString();
-        return string.IsNullOrWhiteSpace(clientIp) ? UnknownPartition : clientIp;
+        return IPAddress.TryParse(clientIp, out var address) ? ClientNetwork(address) : UnknownPartition;
+    }
+
+    /// <summary>
+    /// One connection has a single IPv4 address, but a whole /64 of IPv6 addresses to change between, so IPv6
+    /// clients are told apart by that part.
+    /// </summary>
+    private static string ClientNetwork(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (address.AddressFamily != AddressFamily.InterNetworkV6) return address.ToString();
+        var bytes = address.GetAddressBytes();
+        bytes.AsSpan(8).Clear();
+        return new IPAddress(bytes) + "/64";
     }
 
     /// <summary>
