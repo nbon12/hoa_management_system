@@ -11,7 +11,7 @@ API_DIR="${API_DIR:-$ROOT/HOAManagementCompany/bin/Release/net9.0}"
 TMP="$(mktemp -d)"
 BOX="rehearsal-$$" FILES="rehearsal-files-$$" API_PID=""
 # shellcheck disable=SC2329 # called by the trap
-cleanup() { [ -z "$API_PID" ] || kill "$API_PID" 2>/dev/null; docker rm -f "$BOX" "$FILES" >/dev/null 2>&1; rm -rf "$TMP"; }
+cleanup() { [ -z "$API_PID" ] || kill "$API_PID" 2>/dev/null; docker rm -fv "$BOX" "$FILES" >/dev/null 2>&1; rm -rf "$TMP"; }
 trap cleanup EXIT
 pass=0 fail=0 CASE=""
 ok() { pass=$((pass + 1)); }

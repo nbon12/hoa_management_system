@@ -14,7 +14,7 @@ name="$(date -u +%Y-%m-%dT%H%M%SZ)-${REASON:-daily}.dump"
 bucket="gs://${PROD_GCP_PROJECT_ID}-db-backups"
 box="prod-backup-$$"
 tmp="$(mktemp -d)"
-trap 'docker rm -f "$box" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+trap 'docker rm -fv "$box" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 
 DATABASE="$(gcloud secrets versions access latest --secret=prod-db-connection --project="$PROD_GCP_PROJECT_ID")"
 [ -n "$DATABASE" ] || { echo "::error::Production has no database connection." >&2; exit 1; }

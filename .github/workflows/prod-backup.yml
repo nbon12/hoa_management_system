@@ -33,7 +33,11 @@ jobs:
         env:
           PROD_BACKUPS: ${{ vars.PROD_BACKUPS }}
         run: |
-          if [ "$GITHUB_REF" = refs/heads/main ] && scripts/prod-promotion-gate.sh backups; then go=true; else go=false; fi
+          # Only exit 1 means "off". Anything else is a broken gate, which fails and is reported.
+          rc=0
+          scripts/prod-promotion-gate.sh backups || rc=$?
+          [ "$rc" -le 1 ] || exit "$rc"
+          if [ "$rc" = 0 ] && [ "$GITHUB_REF" = refs/heads/main ]; then go=true; else go=false; fi
           echo "go=$go" >>"$GITHUB_OUTPUT"
 
   backup:
@@ -46,7 +50,6 @@ jobs:
     permissions:
       contents: read
       id-token: write # WIF OIDC
-      issues: write # ops log
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,13 +67,26 @@ jobs:
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
         run: scripts/prod-backup.sh
+
+  # A job of its own, so that a gate that breaks is reported too, and a job that is cancelled or can't start.
+  report:
+    name: Report a failure
+    needs: [gate, backup]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # ops log
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The key has the date, so each day without a backup is reported.
-      - name: Report a failure on the ops log
-        if: failure() || cancelled()
+      - name: Say so on the ops log
         env:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           scripts/ops-log.sh backup "failed-$(date -u +%F)" \
-            <<<"**Production has no new backup today.** The backup failed, or couldn't be restored and compared: see the [run](${RUN_URL})."
+            <<<"**Production may have no new backup today.** The backup failed, or couldn't be restored and compared: see the [run](${RUN_URL})."
