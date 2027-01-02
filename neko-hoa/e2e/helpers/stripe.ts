@@ -7,7 +7,8 @@ const TEST_ZIP = '28210';
 
 /** The Payment Element mounts its inputs inside a Stripe iframe; resolve it once the form is ready. */
 export async function paymentElementFrame(page: Page): Promise<FrameLocator> {
-  const frame = page.frameLocator('iframe[title="Secure payment input frame"]');
+  // Stripe adds a second, hidden frame with the same title.
+  const frame = page.frameLocator('iframe[title="Secure payment input frame"]:not([aria-hidden="true"])');
   await expect(frame.locator('[name="number"], [placeholder*="1234"]').first())
     .toBeVisible({ timeout: 20_000 });
   return frame;
@@ -23,4 +24,7 @@ export async function fillCard(frame: FrameLocator) {
   if (await cvc.count()) await cvc.fill(TEST_CVC);
   const zip = frame.locator('[name="postalCode"], [placeholder*="ZIP"], [placeholder*="Postal"]').first();
   if (await zip.count().then(c => c > 0).catch(() => false)) await zip.fill(TEST_ZIP).catch(() => {});
+  // Stripe may offer to save the card for other shops. Checked, it asks for a phone number before it lets anyone pay.
+  const save = frame.getByRole('checkbox').first();
+  if (await save.isVisible() && await save.isChecked()) await save.uncheck({ force: true });
 }
