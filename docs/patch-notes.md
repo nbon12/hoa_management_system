@@ -6,6 +6,21 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Company and community settings, part 1: API for what is left to set up (030) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [030](../specs/030-company-administration/spec.md), FR-029a and FR-034. Part of [#441](https://github.com/nbon12/hoa_management_system/issues/441). Contracts: [community-settings.md](../specs/030-company-administration/contracts/community-settings.md), [company.md](../specs/030-company-administration/contracts/company.md).
+
+**Behavior and contract changes**
+
+- `GET /communities/{id}/settings` has `setup` while the community is Onboarding, and null otherwise: which set-up steps are done, which is next, and the numbers of homes, owners to invite and dues behind them. `sections` gained `residents`.
+- `GET /company/communities` gives each community `homes` (without retired ones) and `nextStep`. Nothing in the app shows either yet.
+
+**Shared pieces to reuse**
+
+- `CommunitySetup` in `HOAManagementCompany/Features/Company/CommunitySetup.cs` decides the steps. To add one, add it there.
+
+---
+
 ## 2027-01-01 · Board home, part 3: My communities (044) · [#499](https://github.com/nbon12/hoa_management_system/pull/499)
 
 Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440) and [#180](https://github.com/nbon12/hoa_management_system/issues/180).

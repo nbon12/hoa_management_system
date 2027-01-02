@@ -75,7 +75,7 @@ public class LifecycleArchiveTests(TestDatabaseFixture fixture) : CompanyTestBas
         Assert.Equal((community, name, "Archived"),
             (settings.GetProperty("id").GetGuid(), settings.GetProperty("communityName").GetString(),
              settings.GetProperty("status").GetString()));
-        Assert.Equal(["profile", "managers-and-memberships", "homes", "dues", "architectural-review"],
+        Assert.Equal(["profile", "managers-and-memberships", "homes", "residents", "dues", "architectural-review"],
             settings.GetProperty("sections").EnumerateArray().Select(s => s.GetString()).ToList());
         var memberships = MembershipRows(await ReadAsync(admin, community, "memberships"));
         Assert.Equal([(boardId, "BoardMember", "Active"), (managerId, "CommunityManager", "Active")],

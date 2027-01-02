@@ -1,6 +1,7 @@
 using FastEndpoints;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Company;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,7 +39,8 @@ public sealed record CommunitySettingsDto(
     bool? NoManager,
     IReadOnlyList<string> MissingRequiredFields,
     IReadOnlyList<string> Sections,
-    SettingsCan Can);
+    SettingsCan Can,
+    CommunitySetupDto? Setup);
 
 /// <summary>
 /// FR-006 and FR-017: the profile fields a community must have. A field still empty from the
@@ -63,11 +65,11 @@ public static class CommunityProfileFields
 /// FR-029): the header, the sections, and what the caller may do. <c>can.*</c> drives the UI
 /// only; every action re-checks on the server.
 /// </summary>
-public class CommunitySettingsEndpoint(ApplicationDbContext db, ICommunityScopeResolver scope)
+public class CommunitySettingsEndpoint(ApplicationDbContext db, ICommunityScopeResolver scope, TimeProvider clock)
     : Endpoint<CommunitySettingsRequest, CommunitySettingsDto>
 {
     // FR-029: Notifications is not shown until the Notification Settings spec lands.
-    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "dues", "architectural-review"];
+    private static readonly string[] Sections = ["profile", "managers-and-memberships", "homes", "residents", "dues", "architectural-review"];
 
     public override void Configure()
     {
@@ -125,6 +127,12 @@ public class CommunitySettingsEndpoint(ApplicationDbContext db, ICommunityScopeR
             EditArcSettings: await MayWrite(CommunityCapability.ManageArcSettings),
             EndMembershipsWhileArchived: lifecycle && archived);
 
+        // FR-029a: the set-up list, until the community goes live.
+        var setup = community.Status == CommunityStatus.Onboarding
+            ? CommunitySetup.For(ManagerRule.HasOpenEndedManager(managers),
+                (await db.SetupFiguresAsync([community.Id], clock.GetUtcNow(), ct)).GetValueOrDefault(community.Id, SetupFigures.None))
+            : null;
+
         await SendOkAsync(new CommunitySettingsDto(
             community.Id,
             community.CommunityName,
@@ -136,6 +144,7 @@ public class CommunitySettingsEndpoint(ApplicationDbContext db, ICommunityScopeR
             isCompanyAdministrator ? !ManagerRule.HasOpenEndedManager(managers) : null,
             CommunityProfileFields.MissingRequired(community),
             Sections,
-            can), ct);
+            can,
+            setup), ct);
     }
 }

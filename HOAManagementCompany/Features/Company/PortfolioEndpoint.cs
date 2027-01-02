@@ -26,7 +26,14 @@ public sealed record PendingManagerInvitation(string Email, DateTimeOffset? Expi
 public sealed record PortfolioItem(
     Guid Id, string CommunityName, string LegalName, string Status, ParentSummary? Parent,
     IReadOnlyList<PortfolioManager> Managers, IReadOnlyList<PendingManagerInvitation> PendingManagerInvitations,
-    bool NoManager, bool DiffersFromDefaults);
+    bool NoManager, bool DiffersFromDefaults)
+{
+    /// <summary>Without retired ones.</summary>
+    public int Homes { get; init; }
+
+    /// <summary>A step of <see cref="CommunitySetup"/>, or null when there is nothing to do.</summary>
+    public string? NextStep { get; init; }
+}
 
 public sealed record PortfolioCounts(int All, int Onboarding, int Active, int Archived, int NoManager);
 
@@ -37,7 +44,7 @@ public sealed record PortfolioResponse(
 /// GET /company/communities — the portfolio (030 US6; FR-034, FR-035). The caller's company only,
 /// paged, with each community's open-ended managers, pending manager invitations, the "No
 /// manager" and "differs from defaults" flags, the status, no-manager and search filters, and
-/// sorting by name, status or parent. One SQL projection (R17). Company Administrators only.
+/// sorting by name, status or parent. One SQL projection (R17), and one for the homes and next steps. Company Administrators only.
 /// </summary>
 public class PortfolioEndpoint(ApplicationDbContext db, ICommunityScopeResolver scope, ICompanyContext companyContext, TimeProvider clock)
     : Endpoint<PortfolioQuery, PortfolioResponse>
@@ -151,6 +158,13 @@ public class PortfolioEndpoint(ApplicationDbContext db, ICommunityScopeResolver 
                         || s.ReminderDays != d.ReminderDays || s.TimeZoneId != d.TimeZoneId
                         || s.FormalDisapprovalStatement != d.FormalDisapprovalStatement))))
             .ToListAsync(ct);
+
+        var figures = await db.SetupFiguresAsync(items.Select(i => i.Id).ToList(), now, ct);
+        items = items.Select(i =>
+        {
+            var f = figures.GetValueOrDefault(i.Id, SetupFigures.None);
+            return i with { Homes = f.Homes, NextStep = CommunitySetup.NextStep(Enum.Parse<CommunityStatus>(i.Status), !i.NoManager, f) };
+        }).ToList();
 
         await SendOkAsync(new PortfolioResponse(items, total, limit, offset, counts), ct);
     }

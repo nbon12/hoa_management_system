@@ -74,6 +74,30 @@ public class PortfolioEndpointTests(TestDatabaseFixture fixture) : CompanyTestBa
         Assert.Equal("Community 025", Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("communityName").GetString());
     }
 
+    // US6-S8: the homes, and the next step of a community that needs something.
+    [Fact]
+    public async Task EachCommunity_HasItsHomes_AndItsNextStep()
+    {
+        var companyId = await CreateCompanyAsync();
+        var noHomes = await CreateCommunityInAsync(companyId, CommunityStatus.Onboarding, name: "A, no homes yet");
+        await CreateManagerAsync(noHomes);
+        var noManager = await CreateCommunityInAsync(companyId, name: "B, no manager");
+        await CreatePropertyAsync(noManager);
+        await CreatePropertyAsync(noManager);
+        var retired = await CreatePropertyAsync(noManager);
+        await WithDbAsync(db => db.Properties.Where(p => p.Id == retired)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, Domain.Entities.PropertyStatuses.Retired)));
+        await CreateManagerAsync(await CreateCommunityInAsync(companyId, name: "C, running"));
+        await CreateCommunityInAsync(companyId, CommunityStatus.Archived, name: "D, archived");
+        var (_, email) = await CreateCompanyAdminAsync(companyId);
+        using var client = await ClientForAsync(email);
+
+        var items = (await JsonAsync(await client.GetAsync("/api/v1/company/communities"))).GetProperty("items").EnumerateArray();
+
+        Assert.Equal([(0, "add-homes"), (2, "appoint-manager"), (0, null), (0, null)],
+            items.Select(i => (i.GetProperty("homes").GetInt32(), i.GetProperty("nextStep").GetString())));
+    }
+
     // US6-S6, backend half: the portfolio is Company Administrators only.
     [Fact]
     public async Task CommunityManager_IsForbidden()
