@@ -35,7 +35,7 @@ dump_on_fail "$f0"
 
 t "switch: unset, off, or another case of 'on' refuses and says why"; f0=$fail
 gate switch
-exit_is 1; out_has "Prod gate switch refused: repo variable PROD_OPS_AUTOMATED is '<unset>', not 'on'"
+exit_is 1; out_has "::notice::Prod gate switch refused: repo variable PROD_OPS_AUTOMATED is '<unset>', not 'on'"
 for v in off ON On true 1 ""; do
   gate switch PROD_OPS_AUTOMATED="$v"
   exit_is 1; out_has "Prod gate switch refused"
@@ -46,6 +46,18 @@ t "switch: a refusal is recorded for the ops-log report"; f0=$fail
 gate switch PROD_OPS_AUTOMATED=off AUDIT_FILE="$TMP/audit"
 exit_is 1; grep -qF "**Prod gate switch refused:**" "$TMP/audit" && ok || bad "refusal not in AUDIT_FILE"
 rm -f "$TMP/audit"
+dump_on_fail "$f0"
+
+# ── backups: spec 046 US4-AS6, "the switch is off … still takes a backup"
+t "backups: only PROD_BACKUPS counts, whatever the kill switch says"; f0=$fail
+gate backups PROD_BACKUPS=on PROD_OPS_AUTOMATED=off
+exit_is 0; out_has "Prod gate backups passed"
+gate backups PROD_BACKUPS=on
+exit_is 0
+for v in off ON ""; do
+  gate backups PROD_BACKUPS="$v" PROD_OPS_AUTOMATED=on
+  exit_is 1; out_has "Prod gate backups refused"
+done
 dump_on_fail "$f0"
 
 # ── soak: "the candidate reached Staging ≥ 24 h ago and Staging has stayed green since"

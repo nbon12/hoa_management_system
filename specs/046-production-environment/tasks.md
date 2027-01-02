@@ -18,9 +18,9 @@
 
 ## Slice 3: backup and restore (US4)
 
-- [ ] T009 Backup, restore and compare scripts (FR-016, FR-019, FR-020)
-- [ ] T010 The rehearsal in CI on seeded data, up to a running API (FR-018)
-- [ ] T011 The daily backup with its own rehearsal, and the bucket's rules (FR-017, FR-018)
+- [x] T009 Backup, restore and compare scripts (FR-016, FR-019, FR-020)
+- [x] T010 The rehearsal in CI on seeded data, up to a running API (FR-018)
+- [x] T011 The daily backup with its own rehearsal, and the bucket's rules (FR-017, FR-018)
 
 ## Slice 4: promotion (US1, US2)
 
@@ -40,6 +40,9 @@ Filled in as each slice lands.
 | US3-AS2 | `ProductionStartTests.SettingsThatAskForDevelopmentTools_AreIgnored`, `StartupConfigTests.Production_ForcesSeedAndSwaggerOff_EvenIfConfigEnablesThem` |
 | US3-AS5 | `StripeOptionsValidatorTests.ALiveKeyOutsideProduction_Fails_WithoutShowingIt`, `StripeOptionsValidatorTests.KeysOfDifferentModes_Fail`, `StartupValidationTests.ALiveStripeKeyOutsideProduction_AbortsStartup` |
 | US3-AS6 | `neko-hoa/scripts/stripe-key.test.mjs` |
+| US4-AS1 to US4-AS4 | `scripts/tests/db-rehearsal.test.sh`, the cases that name them, run by `.github/workflows/db-restore-rehearsal.yml` |
+| US4-AS5 | `scripts/tests/prod-backup.test.sh`; `backups_are_private_and_kept` in `infra/environments/prod/tests/production.tftest.hcl` |
+| US4-AS6 | `scripts/tests/prod-promotion-gate.test.sh`, the case for `backups` |
 | US5-AS1 | `scripts/tests/edge-rule.test.sh`, the three cases named US5-AS1 |
 | US5-AS2 | `scripts/tests/edge-rule.test.sh`, the case named US5-AS2; `cloudflare_sends_the_secret_the_api_expects` in `infra/modules/environment/tests/trusted_edge.tftest.hcl` |
 | US5-AS3 | `scripts/tests/edge-rule.test.sh`, the case named US5-AS3 |

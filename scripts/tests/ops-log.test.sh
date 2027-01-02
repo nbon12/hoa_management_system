@@ -29,7 +29,7 @@ echo '[]' >"$TMP/comments"
 log() {
   local topic="$1" key="$2" text="$3"; shift 3
   env -i PATH="$TMP:$PATH" STUB_DIR="$TMP" REPO=o/r "$@" bash "$ROOT/scripts/ops-log.sh" "$topic" "$key" <<<"$text" >"$TMP/out" 2>&1
-  [ $? = 0 ] && ok || bad "failed"
+  rc=$?; [ "$rc" = 0 ] && ok || bad "failed"
 }
 count_is() { [ "$(jq length "$TMP/comments")" = "$1" ] && ok || bad "$(jq length "$TMP/comments") comments, expected $1"; }
 

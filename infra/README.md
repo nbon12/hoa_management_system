@@ -113,6 +113,25 @@ What the step printed is in the execution's logs; a non-zero exit code fails the
 run `dotnet run --project HOAManagementCompany -- --grant-company-admin owner@example.com` (see
 [030 quickstart](../specs/030-company-administration/quickstart.md#the-setup-step-first-company-administrator-fr-038)).
 
+## Production's database: backup and restore (spec 046)
+
+While the repository variable `PROD_BACKUPS` is `on`, `prod-backup.yml` backs up the database each day and before
+each promotion. Every backup is restored into a throwaway database and compared before it is stored in
+`gs://<project>-db-backups`, where it stays for 35 days and can't be deleted in its first 7.
+
+For a loss within Neon's history (6 hours on the smallest plan), restore in Neon itself: it loses less. Otherwise
+restore a backup into a **new, empty** database, because the script refuses any other, and then point the API at it:
+
+```bash
+gcloud storage cp "gs://<project>-db-backups/<name>.dump*" .
+# DATABASE is the connection string in the secret prod-db-connection, with the new database's name.
+docker run --rm -e DATABASE -v "$PWD:/work" -v "$PWD/scripts:/scripts:ro" postgres:17 \
+  bash /scripts/db-restore.sh /work/<name>.dump
+# Then add the new connection string as a version of prod-db-connection, and start a new revision of the API.
+```
+
+`db-restore-rehearsal.yml` runs the same scripts on seeded data, on pull requests that change the database.
+
 ## Layout
 
 | Path | Purpose |
@@ -138,6 +157,9 @@ Neither workflow plans or applies the per-PR root. `pr-env.yml` provisions it, `
 destroys it when the PR closes, `pr-env-sweep.yml` reclaims orphaned or inactive ones daily (see
 [013 contracts/workflows.md](../specs/013-ephemeral-pr-envs/contracts/workflows.md)), and
 `pr-env-repair.yml` is the manually dispatched repair path (issue #234).
+
+`prod-backup.yml` and `db-restore-rehearsal.yml` are described under
+[Production's database](#productions-database-backup-and-restore-spec-046).
 
 ### Required GitHub configuration
 

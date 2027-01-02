@@ -6,6 +6,26 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production environment, part 3: backup and restore (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [046](../specs/046-production-environment/spec.md), US4. Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444).
+
+**Behavior and contract changes**
+
+- `prod-backup.yml` backs up Production each day, and stores a backup only after it was restored and compared. It is off until the repository variable `PROD_BACKUPS` is `on`.
+- A pull request that changes migrations, entities or the seed gets the check **Restore rehearsal**: seeded data is backed up and restored, every row is compared, and the API starts as Production on the copy.
+
+**Shared pieces to reuse**
+
+- `scripts/ops-log.sh` comments on the ops log, and says the same thing twice in a row only once.
+- `scripts/db-backup.sh` and `scripts/db-restore.sh` work on any database of the application.
+
+**Open follow-ups**
+
+- Uploaded documents in Cloudflare R2 have no backup.
+
+---
+
 ## 2027-01-02 · Production environment, part 2: its infrastructure (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
 
 Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444). Nothing applies `infra/environments/prod` yet.
