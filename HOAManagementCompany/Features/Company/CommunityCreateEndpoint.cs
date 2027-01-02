@@ -3,7 +3,9 @@ using FastEndpoints;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Board;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Payments.Alerts;
+using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -32,6 +34,7 @@ public class CommunityCreateEndpoint(
     ICommunityScopeResolver scope,
     ICompanyContext companyContext,
     CompanyEmailRenderer emails,
+    NotificationPreferences preferences,
     OutboxDispatcher dispatcher,
     TimeProvider clock,
     ILogger<CommunityCreateEndpoint> logger) : Endpoint<CreateCommunityRequest, CreateCommunityResponse>
@@ -109,7 +112,7 @@ public class CommunityCreateEndpoint(
         if (!isAdministrator)
         {
             // FR-008: the manager who adds it is its first, open-ended manager, and every Company
-            // Administrator is told it is waiting to be marked Active. The notices commit with the
+            // Administrator who wants to know (043) is told it is waiting to be marked Active. The notices commit with the
             // community, so they can't be lost.
             membership = new CommunityMembership
             {
@@ -123,12 +126,12 @@ public class CommunityCreateEndpoint(
             db.CommunityMemberships.Add(membership);
             var managerName = await db.Users.Where(u => u.Id == actorId)
                 .Select(u => u.FirstName + " " + u.LastName).FirstAsync(ct);
-            var administrators = await db.CompanyAdministratorGrants.AsNoTracking()
-                .Where(g => g.CompanyId == companyId && g.RevokedAt == null)
-                .Select(g => new { g.UserId, g.User.Email })
-                .ToListAsync(ct);
-            foreach (var admin in administrators.Where(a => a.Email is not null).DistinctBy(a => a.UserId))
-                db.OutboxMessages.Add(emails.CommunityAdded(admin.UserId, admin.Email!, community.Id, name, managerName.Trim()));
+            var administrators = await preferences.WhoWant(
+                    db.Users.Where(u => u.Email != null && db.CompanyAdministratorGrants.Any(g => g.UserId == u.Id && g.CompanyId == companyId && g.RevokedAt == null)),
+                    NotificationCatalogue.CommunityAdded, companyId)
+                .Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+            foreach (var admin in administrators)
+                db.OutboxMessages.Add(emails.CommunityAdded(admin.Id, admin.Email!, companyId, community.Id, name, managerName.Trim()));
         }
 
         try

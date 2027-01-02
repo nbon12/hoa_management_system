@@ -1,6 +1,8 @@
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Payments.Alerts;
+using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,14 +14,14 @@ namespace HOAManagementCompany.Features.Board.Architectural;
 // (2) After the end of the due date in the application's snapshotted time zone: under the
 // votes-cast rule, decide from votes if quorum is met and a side leads; otherwise apply the
 // snapshotted lapse rule once (LapseProcessedAt) and email the board. (3) Drain the outbox.
-// Board emails go through IArcNotificationPreferences; outbox DedupKeys prevent duplicates.
+// Board emails go to the members who want them (043); outbox DedupKeys prevent duplicates.
 // <!-- REPOWISE:END -->
 
 public sealed class ArcSweepService(
     ApplicationDbContext db,
     ArcQueries queries,
     ArcEmailRenderer renderer,
-    IArcNotificationPreferences preferences,
+    NotificationPreferences preferences,
     OutboxDispatcher dispatcher,
     ILogger<ArcSweepService> logger)
 {
@@ -86,11 +88,11 @@ public sealed class ArcSweepService(
                 return null;
 
             var tally = (await queries.BuildItemAsync(app, string.Empty, ct)).Tally;
-            foreach (var (userId, email) in await BoardRecipientsAsync(app, ArcEmailKinds.BoardReminder, ct))
+            foreach (var (userId, email) in await BoardRecipientsAsync(app, NotificationCatalogue.ReviewDueSoon, ct))
             {
                 db.OutboxMessages.Add(ArcEmailRenderer.ToOutbox(
                     ArcEmailKinds.BoardReminder,
-                    renderer.BoardReminder(app, app.Property.Address, tally, email),
+                    renderer.BoardReminder(app, app.Property.Address, tally, email) with { Optional = new OptionalEmail(NotificationCatalogue.ReviewDueSoon, app.CommunityId) },
                     $"arc:{app.Id}:reminder:{userId}", ownerId: null, recipientUserId: userId));
                 queued++;
             }
@@ -144,10 +146,10 @@ public sealed class ArcSweepService(
                     break;
             }
 
-            foreach (var (userId, email) in await BoardRecipientsAsync(app, ArcEmailKinds.BoardLapsed, ct))
+            foreach (var (userId, email) in await BoardRecipientsAsync(app, NotificationCatalogue.ReviewEnded, ct))
                 db.OutboxMessages.Add(ArcEmailRenderer.ToOutbox(
                     ArcEmailKinds.BoardLapsed,
-                    renderer.BoardLapsed(app, app.Property.Address, app.LapseRule, email),
+                    renderer.BoardLapsed(app, app.Property.Address, app.LapseRule, email) with { Optional = new OptionalEmail(NotificationCatalogue.ReviewEnded, app.CommunityId) },
                     $"arc:{app.Id}:lapse:{userId}", ownerId: null, recipientUserId: userId));
 
             await db.SaveChangesAsync(ct);
@@ -188,17 +190,12 @@ public sealed class ArcSweepService(
     }
 
     private async Task<List<(string userId, string email)>> BoardRecipientsAsync(
-        ArchitecturalApplication app, string kind, CancellationToken ct)
+        ArchitecturalApplication app, string type, CancellationToken ct)
     {
-        var board = await queries.ActiveBoard(app.CommunityId)
-            .Select(m => new { m.UserId, m.User.Email })
-            .Distinct()
-            .ToListAsync(ct);
-
-        var recipients = new List<(string, string)>();
-        foreach (var m in board.Where(m => !string.IsNullOrWhiteSpace(m.Email)))
-            if (await preferences.WantsBoardEmailAsync(m.UserId, app.CommunityId, kind, ct))
-                recipients.Add((m.UserId, m.Email!));
-        return recipients;
+        var board = queries.ActiveBoard(app.CommunityId);
+        var people = await preferences.WhoWant(
+                db.Users.Where(u => u.Email != null && u.Email != "" && board.Any(m => m.UserId == u.Id)), type, app.CommunityId)
+            .Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        return people.Select(u => (u.Id, u.Email!)).ToList();
     }
 }
