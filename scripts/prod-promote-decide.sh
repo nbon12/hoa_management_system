@@ -76,25 +76,41 @@ while read -r id head _; do
   read -r conclusion ended <<<"$job"
   if [ "${conclusion:-}" = success ] && [[ ! "$ended" > "$cutoff" ]]; then sha="$head" applied="$ended" run="$id"; break; fi
 done <"$tmp/runs"
+# Nothing is old enough, for example after two quiet weeks: what is live stays live, and that isn't an error.
+if [ -z "$sha" ] && ! awk -v cutoff="$cutoff" '$3 <= cutoff { found = 1 } END { exit !found }' "$tmp/runs"; then
+  echo "There is nothing new to promote."
+  output "go=false"
+  output "reported=true"
+  exit 0
+fi
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "no-candidate-${soak}" "No commit reached ${soak^} between 24 hours and ${MAX_AGE_DAYS} days ago."
 
-# Everything that failed after that counts against it: deployments, also of a run that started earlier or ran again,
-# and changes of that environment's infrastructure.
-gh api "repos/${REPO}/actions/workflows/infra-apply.yml/runs?branch=main&created=%3E%3D${oldest}&per_page=100" >"$tmp/page"
+# Everything that failed after that counts against it: deployments, also of a run that started earlier or ran again...
 failures=0
-while read -r id name; do
-  job="$(job_of "$id" "$name")"
+while read -r id _; do
+  job="$(job_of "$id" "$deploy_job")"
   read -r conclusion ended <<<"$job"
   case "${conclusion:-}" in failure | timed_out) if [[ "$ended" > "$applied" ]]; then failures=$((failures + 1)); fi ;; esac
-done < <(
-  awk -v since="$applied" -v job="$deploy_job" '$3 > since { print $1, job }' "$tmp/runs"
-  jq -r --arg since "$applied" --arg job "Apply (${soak})" '.workflow_runs[] | select(.updated_at > $since) | "\(.id) \($job)"' "$tmp/page"
-)
+done < <(awk -v since="$applied" '$3 > since' "$tmp/runs")
+
+# ...and changes of that environment's infrastructure. The newest one before it counts too: it starts on the same
+# merge and ends long before the deployment, so if it failed, the commit ran on infrastructure that isn't its own.
+gh api "repos/${REPO}/actions/workflows/infra-apply.yml/runs?branch=main&created=%3E%3D${oldest}&per_page=100" >"$tmp/page"
+before="" before_ended=""
+while read -r id; do
+  job="$(job_of "$id" "Apply (${soak})")"
+  read -r conclusion ended <<<"$job"
+  case "${conclusion:-}" in success | failure | timed_out) ;; *) continue ;; esac
+  if [[ "$ended" > "$applied" ]]; then
+    [ "$conclusion" = success ] || failures=$((failures + 1))
+  elif [[ "$ended" > "$before_ended" ]]; then before="$conclusion" before_ended="$ended"; fi
+done < <(jq -r '.workflow_runs[].id' "$tmp/page")
+case "$before" in "" | success) ;; *) failures=$((failures + 1)) ;; esac
 
 SHA="$sha" STAGING_APPLIED_AT="$applied" STAGING_FAILURES_SINCE="$failures" "$here/prod-promotion-gate.sh" soak || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"
 if [ "$rc" = 1 ]; then
-  refuse "soak-${sha:0:12}" "Gate \`soak\`: a deployment to ${soak^}, or a change of its infrastructure, failed after ${sha:0:12} reached it."
+  refuse "soak-${sha:0:12}" "Gate \`soak\`: a deployment to ${soak^}, or a change of its infrastructure, failed after ${sha:0:12} reached it, or its own change of the infrastructure did."
 fi
 
 # The digest that the run recorded when it pushed the scanned image. A tag on Docker Hub can be overwritten; this can't.

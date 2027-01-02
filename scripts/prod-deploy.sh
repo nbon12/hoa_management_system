@@ -34,6 +34,10 @@ service() { run_gcloud services describe "$SERVICE" --format=json; }
 revision_of() { service | jq -r --arg t "$1" '[.status.traffic[]? | select(.tag == $t) | .revisionName][0] // empty'; }
 serving_revision() { service | jq -re '[.status.traffic[]? | select((.percent // 0) > 0)] | max_by(.percent) | .revisionName'; }
 image_of() { run_gcloud revisions describe "$1" --format='value(spec.containers[0].image)' | grep .; }
+# relation_to COMMIT: ahead, identical, behind or diverged, for SHA.
+relation_to() { gh api "repos/${REPO}/compare/$1...${SHA}" --jq .status; }
+# A call that the way back depends on gets three tries.
+insist() { local i; for i in 1 2 3; do if "$@"; then return 0; fi; [ "$i" = 3 ] || sleep "$POLL"; done; return 1; }
 image() { echo "${GCP_REGION}-docker.pkg.dev/${PROD_GCP_PROJECT_ID}/images-prod/nekohoa-api:${SHA}"; }
 
 case "$MODE" in
@@ -61,11 +65,20 @@ case "$MODE" in
     rejected="$(revision_of rejected)"
     serving="$(serving_revision)"
     serving_image="$(image_of "$serving")"
-    case "$serving_image" in */images-prod/nekohoa-api:*) output "first=false" ;; *) output "first=true" ;; esac
-    relation=ahead # of what is live
-    if [ -n "$live" ]; then
+    # What Production must not go back from: what is live, and what has the traffic. They differ if the last
+    # promotion stopped before its end, and then the newer one has already changed the tables.
+    relation=ahead
+    case "$serving_image" in
+      */images-prod/nekohoa-api:*)
+        output "first=false"
+        relation="$(relation_to "${serving_image##*:}")"
+        [ "$relation" != identical ] || relation=ahead # has the traffic, but isn't finished
+        ;;
+      *) output "first=true" ;;
+    esac
+    if [ -n "$live" ] && [ "$relation" = ahead ]; then
       live_image="$(image_of "$live")"
-      relation="$(gh api "repos/${REPO}/compare/${live_image##*:}...${SHA}" --jq .status)"
+      relation="$(relation_to "${live_image##*:}")"
     fi
     rejected_image=""
     if [ -n "$rejected" ]; then rejected_image="$(image_of "$rejected")"; fi
@@ -146,13 +159,18 @@ case "$MODE" in
 
   rollback)
     need GCP_REGION PROD_GCP_PROJECT_ID PREVIOUS
-    rejected="$(revision_of candidate)"
+    # The traffic first. Nothing that only matters for later may come before it.
     # shellcheck disable=SC2153 # from the environment
-    run_gcloud services update-traffic "$SERVICE" --to-revisions "${PREVIOUS}=100" >/dev/null
+    insist run_gcloud services update-traffic "$SERVICE" --to-revisions "${PREVIOUS}=100" >/dev/null \
+      || fail "The traffic couldn't be sent back."
     echo "The version before it has the traffic again."
-    if [ "${REJECT:-}" = true ] && [ -n "$rejected" ]; then
-      run_gcloud services update-traffic "$SERVICE" --update-tags "rejected=${rejected}" >/dev/null
-      echo "This commit won't be tried again."
+    if [ "${REJECT:-}" = true ]; then
+      if rejected="$(insist revision_of candidate)" && [ -n "$rejected" ] \
+        && insist run_gcloud services update-traffic "$SERVICE" --update-tags "rejected=${rejected}" >/dev/null; then
+        echo "This commit won't be tried again."
+      else
+        echo "::warning::This commit couldn't be marked as rejected, so the next promotion tries it again."
+      fi
     fi ;;
 
   admin)

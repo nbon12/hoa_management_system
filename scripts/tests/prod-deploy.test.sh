@@ -20,7 +20,7 @@ edit() { jq "$@" "$db" >"$db.new" && mv "$db.new" "$db"; }
 value() { local want="$1" last=""; shift; for a in "$@"; do [ "$last" = "$want" ] && { echo "$a"; return; }; last="$a"; done; }
 tag() { edit --arg t "$1" --arg r "$2" '.status.traffic = ([.status.traffic[] | select(.tag != $t)] + [{tag: $t, revisionName: $r, url: "https://\($t).invalid"}])'; }
 case "$*" in
-  "run services describe"*) jq 'del(.images)' "$db" ;;
+  "run services describe"*) [ -z "${NO_SERVICE:-}" ] || exit 1; jq 'del(.images)' "$db" ;;
   "run revisions describe"*) [ -z "${NO_REVISION:-}" ] || exit 1; jq -r --arg r "$4" '.images[$r]' "$db" ;;
   "run deploy"*) image="$(value --image "$@")"
     edit --arg i "$image" '.images["rev-new"] = $i | .spec.template.spec.containers[0].image = $i'
@@ -107,8 +107,12 @@ CASE="a commit that isn't live yet"
 deploy status; passes; gives state=go; gives first=false
 CASE="Production never goes back to an older commit"
 deploy status SHA="$(printf '0%.0s' {1..40})"; passes; gives state=older; changed && bad "changed something" || ok
+CASE="nor behind a version that has the traffic but wasn't finished"
+reset; deploy candidate SHA="$(printf 'd%.0s' {1..40})"; deploy traffic
+deploy status; passes; gives state=older; gives first=false
+deploy status SHA="$(printf 'd%.0s' {1..40})"; gives state=go
 CASE="the first promotion: a placeholder has the traffic"
-jq 'del(.status.traffic[1]) | .images["rev-old"] = "us-docker.pkg.dev/cloudrun/container/hello"' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
+reset; jq 'del(.status.traffic[1]) | .images["rev-old"] = "us-docker.pkg.dev/cloudrun/container/hello"' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
 deploy status; gives state=go; gives first=true
 CASE="FR-008: a promotion that stopped after people got in isn't the first one any more"
 reset; jq 'del(.status.traffic[1])' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
@@ -152,6 +156,9 @@ CASE="US2-AS8: traffic goes back, and that commit isn't tried again"
 deploy rollback PREVIOUS=rev-old REJECT=true; passes; serving rev-old
 deploy status; passes; gives state=rejected
 deploy status SHA="$(printf 'c%.0s' {1..40})"; gives state=go
+CASE="US2-AS8: the traffic goes back even if nothing else can be read"
+reset; deploy candidate; deploy traffic; deploy rollback PREVIOUS=rev-old REJECT=true NO_SERVICE=1
+passes; serving rev-old; grep -q "::warning::.*tries it again" "$TMP/out" && ok || bad "no warning"
 CASE="a promotion that was cancelled goes back too, and is tried again"
 reset; deploy candidate; deploy traffic; deploy rollback PREVIOUS=rev-old; serving rev-old; deploy status; gives state=go
 

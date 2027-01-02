@@ -93,8 +93,13 @@ reset; deployed 30 success 30; deployed 31 failure 5
 decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
 
 CASE="a failure before that commit, a cancelled or a skipped deployment doesn't count"
-reset; deployed 3 cancelled 3; deployed 4 skipped 4; deployed 30 success 30; deployed 40 failure 40; run_ applies 45 "Apply (dev)" failure 45
+reset; deployed 3 cancelled 3; deployed 4 skipped 4; deployed 30 success 30; deployed 40 failure 40
+run_ applies 44 "Apply (dev)" success 44; run_ applies 45 "Apply (dev)" failure 45
 decide "${ON[@]}"; exit_is 0; go_is true
+
+CASE="US2-AS2: a commit whose own change of the infrastructure failed isn't promoted"
+reset; deployed 30 success 30; run_ applies 31 "Apply (dev)" failure 31; run_ applies 50 "Apply (dev)" success 50
+decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
 
 CASE="another environment's infrastructure doesn't count"
 reset; deployed 30 success 30; run_ applies 5 "Apply (staging)" failure 5
@@ -108,8 +113,13 @@ run_ runs 31 "Deploy to Staging" success 31
 decide "${ON[@]}" PROD_SOAK_ENVIRONMENT=; exit_is 0; go_is true
 grep -qx "sha=$(sha_of 31)" "$TMP/output" && ok || bad "wrong commit"
 
-CASE="nothing old enough, an unknown environment, or another branch is a refusal"
-reset; deployed 2 success 2
+CASE="FR-003: nothing old enough isn't an error, and isn't worth a comment"
+reset; decide "${ON[@]}"; exit_is 0; go_is false; logged 0
+deployed 2 success 2; decide "${ON[@]}"; exit_is 0; go_is false; logged 0
+grep -qx reported=true "$TMP/output" && ok || bad "the report would call it broken"
+
+CASE="commits that never reached it, an unknown environment, or another branch is a refusal"
+reset; deployed 30 skipped 30
 decide "${ON[@]}"; exit_is 1; go_is false; log_says "No commit reached Dev"
 decide "${ON[@]}" PROD_SOAK_ENVIRONMENT=prod; exit_is 1; go_is false
 deployed 30 success 30
