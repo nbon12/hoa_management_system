@@ -200,4 +200,22 @@ describe('OneTimeComponent', () => {
     expect((svc.confirmPayment as jasmine.Spy).calls.allArgs()).toEqual([['pi_test_123'], ['pi_test_123']]);
     expect(screen.getByTestId('confirmation-number').textContent).toContain('NEKO-ABC123');
   });
+
+  it('nobody can go back while the payment is being sent, and its own intent is recorded', async () => {
+    const { fixture } = await renderComponent();
+    const comp = fixture.componentInstance;
+    const svc = fixture.debugElement.injector.get(PaymentsService);
+    comp.intent.set(INTENT);
+    comp.clientSecret.set(INTENT.clientSecret);
+    comp.currentStep.set(3);
+    stripeForm(comp, 'confirmPayment', { paymentIntent: { status: 'succeeded' } });
+
+    const sending = comp.next();
+    fixture.detectChanges();
+    expect((screen.getByRole('button', { name: /Back/ }) as HTMLButtonElement).disabled).toBeTrue();
+    comp.intent.set({ ...INTENT, paymentIntentId: 'pi_other' });
+    await sending;
+
+    expect(svc.confirmPayment).toHaveBeenCalledOnceWith('pi_test_123');
+  });
 });

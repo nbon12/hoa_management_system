@@ -170,7 +170,7 @@ type WizardStep = 1 | 2 | 3 | 4;
         @if (paid()) {
           <!-- No way back to a new payment: this one has the money already. -->
         } @else if (currentStep() > 1) {
-          <button class="btn btn--ghost" (click)="back()">← Back</button>
+          <button class="btn btn--ghost" (click)="back()" [disabled]="loading()">← Back</button>
         } @else {
           <a routerLink="/app/payments/statement" class="btn btn--ghost">← Cancel</a>
         }
@@ -219,8 +219,8 @@ export class OneTimeComponent implements OnInit {
   intent         = signal<PaymentIntentResult | null>(null);
   clientSecret   = signal<string | null>(null);
 
-  /** Stripe has taken the money for this intent, and our own record of it is still missing. */
-  readonly paid = signal(false);
+  /** The intent that Stripe has taken the money for, while our own record of it is still missing. */
+  readonly paid = signal<string | null>(null);
 
   customAmount = '';
 
@@ -317,13 +317,14 @@ export class OneTimeComponent implements OnInit {
     this.loading.set(true);
     try {
       // After a charge only the record is retried. The API answers with the same payment for the same intent.
+      const intentId = this.paid() ?? this.intent()!.paymentIntentId;
       if (!this.paid() && !(await this.chargeWithStripe())) return;
-      this.paid.set(true);
+      this.paid.set(intentId);
 
-      const confirmed = await this.paymentsSvc.confirmPayment(this.intent()!.paymentIntentId);
+      const confirmed = await this.paymentsSvc.confirmPayment(intentId);
       this.result.set(confirmed);
       this.currentStep.set(4);
-      this.paid.set(false);
+      this.paid.set(null);
     } catch (e: any) {
       console.error('The payment could not be confirmed:', e?.name, e?.message);
       this.error.set(this.paid()

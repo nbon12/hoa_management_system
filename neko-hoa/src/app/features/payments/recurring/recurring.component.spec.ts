@@ -217,13 +217,35 @@ describe('RecurringComponent', () => {
     (svc.saveRecurring as jasmine.Spy).and.returnValues(Promise.reject(new Error('offline')), Promise.resolve(ENROLLED));
 
     await comp.save();
+    fixture.detectChanges();
     expect(comp.error()).toBe('Save failed. Please try again.');
+    // No form that could be edited without effect.
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('ngx-stripe-payment')).toBeNull();
+    expect(page.querySelector('[data-testid="vaulted"]')?.textContent).toContain('Save again to turn auto-pay on');
     await comp.save();
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(svc.saveRecurring).toHaveBeenCalledTimes(2);
     expect(comp.error()).toBe('');
     expect(comp.saved()).toBeTrue();
+  });
+
+  it('after a failed save, a different card starts a new setup with Stripe', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    const confirm = stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
+    (svc.saveRecurring as jasmine.Spy).and.returnValues(Promise.reject(new Error('offline')), Promise.resolve(ENROLLED));
+    await comp.save();
+
+    (svc.createSetupIntent as jasmine.Spy).and.resolveTo({ ...SETUP, setupIntentId: 'seti_2' });
+    await comp.beginSetup();
+    await comp.save();
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect((svc.saveRecurring as jasmine.Spy).calls.mostRecent().args[0].setupIntentId).toBe('seti_2');
   });
 
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {

@@ -118,7 +118,11 @@ const MANDATE_TEXT =
               Your card or bank details are entered securely with Stripe and stored on file as a token —
               they never touch NekoHOA's servers.
             </p>
-            @if (clientSecret()) {
+            @if (vaulted()) {
+              <!-- A form here could be edited, and the new card would never be used. -->
+              <p role="status" style="margin-top:10px;" data-testid="vaulted">Stripe has your card or bank account. Save again to turn auto-pay on.</p>
+              <button class="btn" style="margin-top:8px;" (click)="beginSetup()" [disabled]="saving()">Use a different one</button>
+            } @else if (clientSecret()) {
               <div style="margin-top:10px;">
                 <ngx-stripe-payment [stripe]="stripe" [clientSecret]="clientSecret()!" />
               </div>
@@ -141,7 +145,7 @@ const MANDATE_TEXT =
         </div>
 
         <div style="display:flex;gap:8px;align-self:flex-end;">
-          <button class="btn btn--ghost" (click)="cancelSetup()">Cancel</button>
+          <button class="btn btn--ghost" (click)="cancelSetup()" [disabled]="saving()">Cancel</button>
           <button class="btn btn--primary" (click)="save()"
                   [disabled]="saving() || !clientSecret() || !mandateAccepted" data-testid="save">
             @if (saving()) { <span class="spinner" aria-hidden="true"></span> } @else { Save auto-pay }
@@ -216,8 +220,8 @@ export class RecurringComponent implements OnInit {
   draftDay = 1;
   mandateAccepted = false;
   private setupIntentId: string | null = null;
-  /** The setup intent that Stripe has already confirmed. */
-  private vaultedIntentId: string | null = null;
+  /** Stripe has the method, and our own save is still missing. */
+  readonly vaulted = signal(false);
 
   readonly amountOptions = [
     { id: 'assessment' as const, label: 'Just the assessment',           sub: 'the monthly dues' },
@@ -256,6 +260,7 @@ export class RecurringComponent implements OnInit {
     this.setupMode.set(true);
     this.clientSecret.set(null);
     this.setupIntentId = null;
+    this.vaulted.set(false);
     try {
       const setup = await this.svc.createSetupIntent();
       this.setupIntentId = setup.setupIntentId;
@@ -270,6 +275,7 @@ export class RecurringComponent implements OnInit {
     this.setupMode.set(false);
     this.clientSecret.set(null);
     this.setupIntentId = null;
+    this.vaulted.set(false);
     this.mandateAccepted = false;
   }
 
@@ -278,7 +284,7 @@ export class RecurringComponent implements OnInit {
     this.error.set('');
     const secret = this.clientSecret();
     const element = this.paymentElement?.elements;
-    if (!secret || !element || !this.setupIntentId) {
+    if (!this.setupIntentId || (!this.vaulted() && (!secret || !element))) {
       this.error.set('Payment form is not ready yet.'); return;
     }
     if (!this.mandateAccepted) {
@@ -291,18 +297,18 @@ export class RecurringComponent implements OnInit {
     this.saving.set(true);
     try {
       // Once Stripe has the method, only our own save is retried: Stripe refuses to confirm it twice.
-      if (this.vaultedIntentId !== this.setupIntentId) {
+      if (!this.vaulted()) {
         // Stripe refuses to confirm unless its form was submitted first. It also checks the fields.
-        const { error: incomplete } = await element.submit();
+        const { error: incomplete } = await element!.submit();
         if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return; }
         const { error, setupIntent } = await firstValueFrom(
-          this.stripe.confirmSetup({ elements: element, clientSecret: secret, redirect: 'if_required' })
+          this.stripe.confirmSetup({ elements: element!, clientSecret: secret!, redirect: 'if_required' })
         );
         if (error) { this.error.set(error.message ?? 'Your method could not be saved.'); return; }
         if (setupIntent?.status !== 'succeeded') {
           this.error.set('Your method could not be saved. Please try again.'); return;
         }
-        this.vaultedIntentId = this.setupIntentId;
+        this.vaulted.set(true);
       }
 
       const req: RecurringSaveRequest = {
@@ -318,6 +324,7 @@ export class RecurringComponent implements OnInit {
       this.drafts.set(await this.svc.getDrafts());
       this.setupMode.set(false);
       this.clientSecret.set(null);
+      this.vaulted.set(false);
       this.saved.set(true);
       setTimeout(() => this.saved.set(false), 3000);
     } catch (e: any) {
