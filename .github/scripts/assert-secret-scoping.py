@@ -28,6 +28,8 @@ GUARDED = [
     ".github/workflows/pr-env.yml",
     ".github/workflows/pr-env-teardown.yml",
     ".github/workflows/pr-env-sweep.yml",
+    ".github/workflows/prod-promote.yml",
+    ".github/workflows/prod-backup.yml",
 ]
 # Any use of the secrets context: secrets.NAME, secrets['NAME'], toJSON(secrets), ...
 SECRET_ANY = re.compile(r"\bsecrets\b(?:\s*\.\s*([A-Za-z0-9_]+)|\s*\[\s*['\"]([A-Za-z0-9_]+)['\"]\s*\])?")
