@@ -148,6 +148,13 @@ test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: 
     await company.goto(settings('homes/import'));
     await company.getByLabel('CSV file').setInputFiles({ name: 'homes.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     await expect(company.getByText('2 homes are ready to add. Nothing is saved yet.')).toBeVisible();
+    // The check saved nothing: the homes list, opened beside the preview, is still empty.
+    const homesList = await company.context().newPage();
+    await homesList.goto(settings('homes'));
+    await expect(homesList.getByText(`${COMMUNITY} has no homes yet.`)).toBeVisible();
+    await expect(homesList.getByRole('link', { name: PAYER.home, exact: true })).toHaveCount(0);
+    await expect(homesList.getByRole('link', { name: NEIGHBOR.home, exact: true })).toHaveCount(0);
+    await homesList.close();
     await company.getByRole('button', { name: 'Add 2 homes' }).click();
     await expect(company.getByRole('link', { name: PAYER.home, exact: true })).toBeVisible();
     await expect(company.getByRole('link', { name: NEIGHBOR.home, exact: true })).toBeVisible();
@@ -174,6 +181,7 @@ test.describe.serial('MVP: a new HOA from sign-up to its first payment', { tag: 
     await expect(neighbor.locator('.shell__strip')).toContainText(NEIGHBOR.home);
 
     await expectStatementBalance(payer, '$0.00');
+    await expectStatementBalance(neighbor, '$0.00');
   });
 
   test('US2-AS2: dues are charged once, and each owner sees their own', async ({ request }) => {
