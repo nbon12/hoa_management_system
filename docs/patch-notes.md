@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-01 · Board home, part 3: My communities (044) · [#PRNUM3](https://github.com/nbon12/hoa_management_system/pull/PRNUM3)
+## 2027-01-01 · Board home, part 3: My communities (044) · [#499](https://github.com/nbon12/hoa_management_system/pull/499)
 
 Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440) and [#180](https://github.com/nbon12/hoa_management_system/issues/180).
 
