@@ -52,12 +52,20 @@ public partial class MembershipInvitationAcceptanceTests(TestDatabaseFixture fix
         Assert.Equal("Board", body.GetProperty("user").GetProperty("landing").GetString());
         var user = await WithDbAsync(db => db.Users.AsNoTracking().SingleAsync(u => u.Email == patEmail));
         Assert.True(user.EmailConfirmed);
-        Assert.NotNull(await MembershipAsync(community, user.Id, CommunityRole.CommunityManager));
+        var membership = await MembershipAsync(community, user.Id, CommunityRole.CommunityManager);
+        Assert.NotNull(membership);
+        Assert.Equal((MembershipStatus.Active, DateOnly.FromDateTime(Clock.UtcNow.UtcDateTime), (DateOnly?)null),
+            (membership!.Status, membership.StartDate, membership.EndDate));
         Assert.False(await WithDbAsync(db => db.UserProperties.AnyAsync(up => up.UserId == user.Id)));
 
         using var pat = ClientWithToken(body.GetProperty("token").GetString()!);
         var mode = await pat.PostAsJsonAsync("/api/v1/auth/board-mode", new { mode = "Board" });
         Assert.Equal(HttpStatusCode.OK, mode.StatusCode);
+        // Board mode is for that community: it is the one community Pat serves in.
+        var mine = await JsonAsync(await pat.GetAsync("/api/v1/me/communities"));
+        var served = Assert.Single(mine.GetProperty("items").EnumerateArray());
+        Assert.Equal((community, "CommunityManager"),
+            (served.GetProperty("id").GetGuid(), served.GetProperty("role").GetString()));
     }
 
     // US2-S5
@@ -184,6 +192,8 @@ public partial class MembershipInvitationAcceptanceTests(TestDatabaseFixture fix
     [Fact]
     public async Task ABoardMemberInvitationWithATerm_IsActiveFromAcceptanceToItsEnd()
     {
+        // The term ends 12/31/2027; pin the clock before it so the test doesn't age out.
+        Clock.UtcNow = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
         var community = await CreateCommunityInAsync(await CreateCompanyAsync());
         var (_, managerEmail) = await CreateManagerAsync(community);
         using var manager = await ClientForAsync(managerEmail);
@@ -196,7 +206,7 @@ public partial class MembershipInvitationAcceptanceTests(TestDatabaseFixture fix
         Assert.Equal(HttpStatusCode.OK, (await invitee.PostAsJsonAsync("/api/v1/invitations/accept", new { token })).StatusCode);
 
         var membership = await MembershipAsync(community, inviteeId, CommunityRole.BoardMember);
-        Assert.Equal((MembershipStatus.Active, DateOnly.FromDateTime(Clock.UtcNow.UtcDateTime), (DateOnly?)new DateOnly(2027, 12, 31)),
+        Assert.Equal((MembershipStatus.Active, new DateOnly(2026, 12, 4), (DateOnly?)new DateOnly(2027, 12, 31)),
             (membership!.Status, membership.StartDate, membership.EndDate));
     }
 

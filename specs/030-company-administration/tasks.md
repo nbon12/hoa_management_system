@@ -1174,7 +1174,7 @@ US5-S3 is covered by T065 and T067, and US5-S8 by T081.
   - note that FR-A10's 15-minute token window no longer covers property access.
 - [X] T158 [P] Reconcile `specs/006-stripe-payments/spec.md` and `specs/006-stripe-payments/data-model.md`: recurring payments gain the enroller and the cancellation reason, and are cancelled on archive and on removal of the enrolling resident
 - [X] T159 [P] Reconcile `specs/029-resident-arc-requests/spec.md`. Its resident endpoints now re-check the resident link and the community's status on every request, through `ResidentAccess` (T040; 030 FR-024g, FR-012a). Onboarding homes get `COMMUNITY_NOT_ACTIVE`, Archived homes `COMMUNITY_ARCHIVED`, and an unlinked caller `PROPERTY_ACCESS_DENIED`, in place of trusting the token's `propertyId` claim.
-- [ ] T160 Design pass ([#441](https://github.com/nbon12/hoa_management_system/issues/441)). The session draws the designs itself instead of waiting for a handoff bundle. Phase 13 has its tasks; it is done when they are. The company name stays off the company sign-in page, so no runtime-config value is needed.
+- [X] T160 Design pass ([#441](https://github.com/nbon12/hoa_management_system/issues/441)). The session draws the designs itself instead of waiting for a handoff bundle. Phase 13 has its tasks; it is done when they are. The company name stays off the company sign-in page, so no runtime-config value is needed.
 - [X] T161 Run the full backend suite (`dotnet test`) and frontend (`cd neko-hoa && npm run test:ci && npm run build`). Confirm:
   - coverage on new files is at least 95%;
   - the payment, ARC and auth suites still pass after the access and sign-in changes;
@@ -1204,9 +1204,9 @@ US5-S3 is covered by T065 and T067, and US5-S8 by T081.
 - [X] T167 Portfolio on `app-list-table`, with homes, next step and one filter at a time. Tests: US6-S1 to S8.
 - [X] T168 Community settings: set-up list, Residents as its own section, Documents button, Profile layout. Tests: US5-S10 to S13, US8-S13 and S14.
 - [X] T169 Managers and memberships, and Residents, on `app-list-table`.
-- [ ] T170 Add community, Company defaults, Architectural review and Company administrators on the shared patterns.
-- [ ] T171 Dialogs, invitation page, company sign-in and no-home pages.
-- [ ] T172 Each changed screen has a `Screens/…` story for each state, which puts it in the accessibility and width checks of `npm run test:design`. Run T148 and T150 again.
+- [X] T170 Add community, Company defaults, Architectural review and Company administrators on the shared patterns.
+- [X] T171 Dialogs, invitation page, company sign-in and no-home pages.
+- [X] T172 Each changed screen has a `Screens/…` story for each state, which puts it in the accessibility and width checks of `npm run test:design`. Run T148 and T150 again.
 
 ---
 

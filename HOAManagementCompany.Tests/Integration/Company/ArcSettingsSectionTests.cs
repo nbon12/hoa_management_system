@@ -110,7 +110,8 @@ public class ArcSettingsSectionTests(TestDatabaseFixture fixture) : CompanyTestB
     [Fact]
     public async Task ResettingToTheDefaults_CopiesTheSixRulesOnly()
     {
-        var community = await CreateCommunityInAsync(await CreateCompanyAsync());
+        var companyId = await CreateCompanyAsync();
+        var community = await CreateCommunityInAsync(companyId);
         var (_, managerEmail) = await CreateManagerAsync(community);
         var home = await CreatePropertyAsync(community);
         using var manager = await ClientForAsync(managerEmail);
@@ -120,6 +121,20 @@ public class ArcSettingsSectionTests(TestDatabaseFixture fixture) : CompanyTestB
         Assert.Equal(30, before.GetProperty("companyDefaults").GetProperty("reviewPeriodDays").GetInt32());
         Assert.Equal(["reviewPeriodDays"], before.GetProperty("differsFromDefaults").EnumerateArray().Select(f => f.GetString()));
         var nextNumber = await NextNumberAsync(community);
+        // The company's own defaults differ from the built-in ones in every rule but the 30-day
+        // review period, so the reset has to copy the company's row, not a fresh default.
+        var defaults = await WithDbAsync(async db =>
+        {
+            var row = await db.CompanyDefaultSettings.SingleAsync(d => d.CompanyId == companyId);
+            row.LapseRule = ArcLapseRule.DeemedApproved;
+            row.DecisionRule = ArcDecisionRule.MajorityOfVotesCastWithQuorum;
+            row.ReminderDays = 3;
+            row.TimeZoneId = "America/Chicago";
+            row.FormalDisapprovalStatement = "The committee disapproves this application under the company's rules.";
+            await db.SaveChangesAsync();
+            return row;
+        });
+        Assert.NotEqual(new CompanyDefaultSettings().TimeZoneId, defaults.TimeZoneId);
 
         var res = await manager.PostAsync($"{Url(community)}/reset", null);
 
@@ -127,7 +142,10 @@ public class ArcSettingsSectionTests(TestDatabaseFixture fixture) : CompanyTestB
         var body = await JsonAsync(res);
         Assert.Empty(body.GetProperty("differsFromDefaults").EnumerateArray());
         var settings = await WithDbAsync(db => db.CommunityArcSettings.AsNoTracking().SingleAsync(s => s.CommunityId == community));
-        var defaults = new CompanyDefaultSettings();
+        Assert.Equal(
+            (30, ArcLapseRule.DeemedApproved, ArcDecisionRule.MajorityOfVotesCastWithQuorum, 3, "America/Chicago",
+                "The committee disapproves this application under the company's rules."),
+            (settings.ReviewPeriodDays, settings.LapseRule, settings.DecisionRule, settings.ReminderDays, settings.TimeZoneId, settings.FormalDisapprovalStatement));
         Assert.Equal(
             (defaults.ReviewPeriodDays, defaults.LapseRule, defaults.DecisionRule, defaults.ReminderDays, defaults.TimeZoneId, defaults.FormalDisapprovalStatement),
             (settings.ReviewPeriodDays, settings.LapseRule, settings.DecisionRule, settings.ReminderDays, settings.TimeZoneId, settings.FormalDisapprovalStatement));
@@ -136,13 +154,19 @@ public class ArcSettingsSectionTests(TestDatabaseFixture fixture) : CompanyTestB
         // The application already received keeps its 45-day snapshot; the next one gets the next number.
         var kept = await WithDbAsync(db => db.ArchitecturalApplications.AsNoTracking().SingleAsync(a => a.Id == received.Id));
         Assert.Equal(kept.ReceivedDate.AddDays(45), kept.DueDate);
+        Assert.Equal((ArcLapseRule.FlagOverdueOnly, ArcDecisionRule.MajorityOfMembers, "America/New_York"),
+            (kept.LapseRule, kept.DecisionRule, kept.TimeZoneId));
         var next = await CreateFromSettingsAsync(home);
         Assert.Equal((nextNumber, next.ReceivedDate.AddDays(30)), (next.ApplicationNumber, next.DueDate));
+        Assert.Equal((ArcLapseRule.DeemedApproved, ArcDecisionRule.MajorityOfVotesCastWithQuorum, "America/Chicago"),
+            (next.LapseRule, next.DecisionRule, next.TimeZoneId));
 
         var logged = Assert.Single(LogSink.Events, e => e.MessageTemplate.Text.StartsWith("ArcSettingsChanged")
                                                         && e.Properties["Cause"].ToString() == "\"reset\"");
         Assert.Contains("\"ReviewPeriodDays\":45", Raw(logged, "OldSettings"));
         Assert.Contains("\"ReviewPeriodDays\":30", Raw(logged, "NewSettings"));
+        Assert.Contains("America/New_York", Raw(logged, "OldSettings"));
+        Assert.Contains("America/Chicago", Raw(logged, "NewSettings"));
     }
 
     // US5-S7

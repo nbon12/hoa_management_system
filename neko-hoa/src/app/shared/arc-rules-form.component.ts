@@ -43,7 +43,7 @@ type Errors = Partial<Record<ArcRuleField, string>>;
                                 [options]="timeZones" [value]="draft().timeZoneId || null" (valueChange)="set(f, $event ?? '')"
                                 [error]="errors()[f] ?? null" [disabled]="busy" [noMatchMessage]="noTimeZoneMatch" />
             } @else {
-              <label class="field-label" [for]="fieldId(f)">{{ labels[f] }}</label>
+              <label class="form-field__label" [for]="fieldId(f)">{{ labels[f] }}</label>
               @if (helper(f); as h) { <p class="field-help" [id]="fieldId(f) + '-help'">{{ h }}</p> }
               @switch (f) {
                 @case ('lapseRule') {

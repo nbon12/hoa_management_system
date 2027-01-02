@@ -70,7 +70,7 @@ export interface ResidentChangeDone {
         @if (refusal()) {
           <button type="button" class="btn btn--primary" (click)="closeAfterRefusal.emit()">Close</button>
         } @else {
-          <button type="button" class="btn btn--primary" [disabled]="busy() || (change.kind === 'remove' && previewState() !== 'ready')"
+          <button type="button" class="btn btn--danger" [disabled]="busy() || (change.kind === 'remove' && previewState() !== 'ready')"
                   (click)="confirm()">{{ primaryLabel() }}</button>
           <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Cancel</button>
           @if (rateLimited()) { <span class="field-error" role="alert">{{ rateLimitedMessage }}</span> }

@@ -100,6 +100,8 @@ Decided by the session that did the design pass. They are **not** owner decision
 - Q: May status and "No manager" still be combined as portfolio filters? → A: No. One filter at a time, as in every list (037). The server still accepts both.
 - Q: Where does a Company Administrator open a community's documents? → A: From a **Documents** button at the top of its settings. It was a second link in each portfolio row.
 - Q: Do the emails get a layout? → A: No. They stay plain text, and the artboard shows their wording.
+- Q: Does each row of the Residents list show emails, "resident since" and who sent each invitation? → A: No. The row shows names and invitation counts, and the home's drawer shows the rest (US8-S13).
+- Q: Is a refused appointment, end, resend or revoke logged as a sensitive event? → A: No. FR-023 asks for that only for refused acceptances, and US2-S19 now says so.
 
 ### Decisions made in spec review (2026-10-11)
 
@@ -180,7 +182,7 @@ As a Company Administrator, I appoint a Community Manager for any community, inc
 16. **Given** I am a Community Manager of A, **When** I invite new@example.com as a Board Member with a term ending 12/31/2027 and they accept within 72 hours, **Then** they hold an active Board Member membership in A from the acceptance date to 12/31/2027.
 17. **Given** I am a Community Manager of A, **When** I try to appoint myself a Board Member of A, or send an invitation to my own email, **Then** it is refused with `SELF_GRANT_NOT_ALLOWED` and nothing changes.
 18. **Given** I am a Board Member, an Accountant or a Resident (and not a Community Manager there or a Company Administrator), **When** I try to create or end a Community Manager membership, **Then** I am refused with 403 `FORBIDDEN`.
-19. **Given** any appointment, change, end, invitation, resend, revoke, or acceptance (successful or not), **When** it happens, **Then** one sensitive event is logged per change, with actor, community, the target user ID (or invitation ID when there is no account yet), the change and UTC time, and the event contains no email address, name or token.
+19. **Given** any appointment, change, end, invitation, resend or revoke that is carried out, or any acceptance attempt (successful or refused), **When** it happens, **Then** one sensitive event is logged per change, with actor, community, the target user ID (or invitation ID when there is no account yet), the change and UTC time, and the event contains no email address, name or token.
 
 ---
 
@@ -370,7 +372,8 @@ As a Community Manager, or a Company Administrator, I open the **Residents** are
 11. **Given** I am a Community Manager of A only, **When** I try to invite or remove a resident of a property in community B, **Then** I am refused with 403 `FORBIDDEN`, and the response is the same as for a property or community that does not exist.
 12. **Given** I am a Board Member, an Accountant or a Resident (and not a Community Manager there or a Company Administrator), **When** I try to invite or remove a resident, **Then** I am refused with 403 `FORBIDDEN`.
 13. **Given** community A has 120 properties, 7 of which have no resident, **When** I open the Residents area:
-    - **Then** the first page shows 25 of 120 properties, each with its address, its residents (name, email, resident since), and its scheduled, pending or expired invitations with who sent them.
+    - **Then** the first page shows 25 of 120 properties, each with its address, its residents' names and how many scheduled, pending and expired invitations it has.
+    - **When** I open a property, **Then** its drawer shows each resident (name, email, resident since) and each scheduled, pending or expired invitation with who sent it.
     - **When** I search "keystone park dr #29", **Then** exactly that property is listed.
     - **When** I filter "No resident", **Then** exactly the 7 properties with no resident are listed.
 14. **Given** a community with no properties loaded, **When** I open the Residents area, **Then** it says that the community has no homes yet, links to the Homes section (spec 038) and offers no invite action.
@@ -632,8 +635,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - if the property's active autopay was enrolled by the removed resident, or has no recorded enroller (enrolled before this spec), it is cancelled in the same action with the reason "resident removed", and logged. Autopay enrolled by another resident is unchanged. A charge already submitted settles normally;
   - the removed resident is emailed that they were removed from the property, and, where autopay was cancelled, that it ended. Every other resident of the property is emailed that its autopay ended;
   - the property's owner of record and balance are unchanged.
-- **FR-024d**: The **Residents** area MUST list every property in the community, except homes retired by spec 038, with these details:
-  - its address;
+- **FR-024d**: The **Residents** area MUST list every property in the community, except homes retired by spec 038, with its address, its residents' names and how many scheduled, pending and expired invitations it has. The property's drawer MUST show:
   - its residents (name, email, resident since);
   - its scheduled, pending, expired and revoked invitations, with who sent them.
 

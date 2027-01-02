@@ -38,24 +38,19 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
   standalone: true,
   imports: [FormsModule, RouterLink, NgTemplateOutlet],
   template: `
-    <div class="inv">
-      <header class="inv__bar">
-        <span class="logo-mark"></span>
-        <span class="hand inv__brand">NekoHOA</span>
-        <span class="inv__bar-label">Invitation</span>
-      </header>
-
-      <main class="inv__main">
+    <div class="auth-page inv">
+      <main class="card inv__main">
+        <div class="inv__bar"><span class="logo-mark"></span><span class="hand inv__brand">NekoHOA</span></div>
         @switch (view()) {
           @case ('loading') {
-            <p class="muted inv__center" role="status">Checking your invitation link…</p>
+            <p class="muted" role="status">Checking your invitation link…</p>
           }
 
           @case ('landing') {
             <div class="inv__landing">
               <div class="inv__lead">
                 <h1 class="page-title" id="inv-heading" tabindex="-1">You're invited</h1>
-                <p class="muted">Accept to get access. Invitation links work for 72 hours.</p>
+                <p class="muted">Create an account or sign in to accept.</p>
               </div>
               <ng-container *ngTemplateOutlet="card" />
               <div class="inv__actions">
@@ -91,26 +86,26 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
               }
               <form class="inv__form" (ngSubmit)="createAccount()" novalidate>
                 <div>
-                  <span class="field-label">Email</span>
+                  <span class="form-field__label">Email</span>
                   <p class="inv__email" aria-describedby="inv-email-help">{{ p()!.invitedEmail }}</p>
                   <p class="inv__help" id="inv-email-help">Your invitation link confirms this email address. It can't be changed.</p>
                 </div>
                 <div>
-                  <label class="field-label" for="inv-first-name">First name</label>
+                  <label class="form-field__label" for="inv-first-name">First name</label>
                   <input class="field" id="inv-first-name" name="firstName" autocomplete="given-name" [(ngModel)]="firstName"
                          [attr.aria-invalid]="errors().firstName ? 'true' : null"
                          [attr.aria-describedby]="errors().firstName ? 'inv-first-name-error' : null" />
                   @if (errors().firstName; as m) { <p class="inv__error" id="inv-first-name-error">{{ m }}</p> }
                 </div>
                 <div>
-                  <label class="field-label" for="inv-last-name">Last name</label>
+                  <label class="form-field__label" for="inv-last-name">Last name</label>
                   <input class="field" id="inv-last-name" name="lastName" autocomplete="family-name" [(ngModel)]="lastName"
                          [attr.aria-invalid]="errors().lastName ? 'true' : null"
                          [attr.aria-describedby]="errors().lastName ? 'inv-last-name-error' : null" />
                   @if (errors().lastName; as m) { <p class="inv__error" id="inv-last-name-error">{{ m }}</p> }
                 </div>
                 <div>
-                  <label class="field-label" for="inv-password">Password</label>
+                  <label class="form-field__label" for="inv-password">Password</label>
                   <div class="inv__pw">
                     <input class="field" id="inv-password" name="password" autocomplete="new-password" [(ngModel)]="password"
                            [type]="showPassword() ? 'text' : 'password'"
@@ -141,7 +136,7 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
                 <ng-container *ngTemplateOutlet="card" />
               </div>
               <section class="inv__form" aria-labelledby="inv-signin-label">
-                <div class="field-label" id="inv-signin-label">Sign in</div>
+                <div class="form-field__label" id="inv-signin-label">Sign in</div>
                 <ol class="stepper inv__steps" aria-label="Steps">
                   <li class="pill pill--ok">1 invitation ✓</li>
                   <li class="pill pill--rose" aria-current="step">2 sign in</li>
@@ -150,7 +145,7 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
                 <ng-container *ngTemplateOutlet="bannerTpl" />
                 <form class="inv__form" (ngSubmit)="signIn()" novalidate>
                   <div>
-                    <label class="field-label" for="inv-signin-email">Email</label>
+                    <label class="form-field__label" for="inv-signin-email">Email</label>
                     <input class="field" id="inv-signin-email" name="signInEmail" type="email" inputmode="email" autocomplete="email"
                            [(ngModel)]="signInEmail" [attr.aria-describedby]="p()!.invitedEmail ? 'inv-signin-email-help' : null" />
                     @if (p()!.invitedEmail) {
@@ -158,7 +153,7 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
                     }
                   </div>
                   <div>
-                    <label class="field-label" for="inv-signin-password">Password</label>
+                    <label class="form-field__label" for="inv-signin-password">Password</label>
                     <input class="field" id="inv-signin-password" name="signInPassword" type="password" autocomplete="current-password"
                            [(ngModel)]="signInPassword" />
                   </div>
@@ -197,7 +192,7 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
 
           @default {
             <!-- Refusal and error pages: nothing about the invitation is shown (FR-022a). -->
-            <section class="card inv__refusal" aria-labelledby="inv-heading">
+            <section class="inv__refusal" aria-labelledby="inv-heading">
               <h1 class="page-title" id="inv-heading" tabindex="-1">{{ pageText().title }}</h1>
               @if (pageText().message) { <p>{{ pageText().message }}</p> }
               @switch (view()) {
@@ -214,7 +209,6 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
 
     <ng-template #card>
       <section class="card card--lav inv__card" aria-label="Your invitation">
-        <span class="pill pill--ok">Valid invitation</span>
         @if (p()!.kind === 'Residency') {
           <h2 class="section-title inv__card-title"><span aria-hidden="true">🏠 </span>{{ p()!.offer.propertyAddress }}</h2>
           <div class="inv__chips"><span class="pill">{{ p()!.communityName }}</span><span class="pill">Resident</span></div>
@@ -242,17 +236,11 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
     </ng-template>
   `,
   styles: [`
-    .inv { min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); }
-    .inv__bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1.5px dashed var(--line); }
+    .inv { align-items: center; justify-content: center; padding: 24px 16px; }
+    .inv__main { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 14px; padding: 28px 24px; overflow-wrap: anywhere; }
+    .inv__bar { display: flex; align-items: center; gap: 8px; }
     .inv__brand { font-size: 22px; font-weight: 700; }
-    .inv__bar-label { margin-left: auto; font-size: 12px; color: var(--ink-soft); }
-    .inv__main { flex: 1; width: 100%; max-width: 1000px; margin: 0 auto; padding: 24px 16px 40px; overflow-wrap: anywhere; }
-    .inv__landing, .inv__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; align-items: start; }
-    .inv__landing { grid-template-areas: "lead card" "acts card"; }
-    .inv__lead { grid-area: lead; display: flex; flex-direction: column; gap: 12px; }
-    .inv__landing > .inv__card { grid-area: card; }
-    .inv__landing > .inv__actions { grid-area: acts; }
-    .inv__narrow { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .inv__landing, .inv__cols, .inv__lead, .inv__narrow { display: flex; flex-direction: column; gap: 14px; }
     .inv__form { display: flex; flex-direction: column; gap: 12px; }
     .inv__steps { list-style: none; flex-wrap: wrap; }
     .inv__actions, .inv__links { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -261,21 +249,15 @@ const PASSWORD_RULE = 'Password must be at least 8 characters, with an uppercase
     .inv__card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
     .inv__chips { display: flex; gap: 6px; flex-wrap: wrap; }
     .inv__rows { display: grid; gap: 6px; width: 100%; }
-    .inv__rows dt { font-size: 11px; color: var(--ink-soft); }
+    .inv__rows dt { font-size: 12px; color: var(--ink-soft); }
     .inv__rows dd { font-weight: 500; }
     .inv__pw { display: flex; gap: 8px; }
     .inv__email { font-weight: 600; }
-    .inv__help { font-size: 11px; color: var(--ink-soft); margin-top: 4px; }
+    .inv__help { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
     .inv__error { font-size: 12px; color: var(--ink); border-left: 3px solid var(--rose); padding-left: 6px; margin-top: 4px; }
     .inv__errors ul { margin: 6px 0 0 18px; }
     .inv__banner { flex-direction: column; }
-    .inv__refusal { max-width: 520px; margin: 32px auto; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-    .inv__center { text-align: center; margin-top: 40px; }
-    @media (max-width: 719.98px) {
-      .inv__landing, .inv__cols { grid-template-columns: 1fr; }
-      .inv__landing { grid-template-areas: "lead" "card" "acts"; }
-      .inv__actions .btn { width: 100%; }
-    }
+    .inv__refusal { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
   `],
 })
 export class InvitationPageComponent implements OnInit, AfterViewChecked, OnDestroy {

@@ -74,11 +74,11 @@ describe('AddCommunityComponent (030 T073)', () => {
   }
 
   function fillValid() {
-    type('Legal name (required)', 'Keystone Park HOA, Inc.');
-    type('Community name (required)', 'Keystone Park');
-    type('County (required)', 'Hamilton');
-    type('Formation date (required)', '2004-03-14');
-    type('Management start date (required)', '2026-11-01');
+    type('Legal name', 'Keystone Park HOA, Inc.');
+    type('Community name', 'Keystone Park');
+    type('County', 'Hamilton');
+    type('Formation date', '2004-03-14');
+    type('Management start date', '2026-11-01');
   }
 
   function submit() {
@@ -90,15 +90,15 @@ describe('AddCommunityComponent (030 T073)', () => {
   describe('the form', () => {
     it('labels every field with (required) or (optional), with its helper text tied to it', async () => {
       await setup('company');
-      for (const label of ['Legal name (required)', 'Community name (required)', 'County (required)', 'Formation date (required)',
-        'Management start date (required)', 'Description (optional)']) {
+      for (const label of ['Legal name', 'Community name', 'County', 'Formation date',
+        'Management start date', 'Description (optional)']) {
         expect(screen.getByLabelText(label)).withContext(label).toBeTruthy();
       }
       expect(screen.getByRole('combobox', { name: 'Parent association (optional)' })).toBeTruthy();
-      const legal = screen.getByLabelText('Legal name (required)');
-      const help = document.getElementById(legal.getAttribute('aria-describedby')!.split(' ')[0])!;
-      expect(help.textContent!.trim()).toBe('Up to 200 characters.');
-      expect(screen.getByText('Architectural review settings are copied from the company defaults when you add the community. Later changes to the company defaults don\'t change them.')).toBeTruthy();
+      const name = screen.getByLabelText('Community name');
+      const help = document.getElementById(name.getAttribute('aria-describedby')!.split(' ')[0])!;
+      expect(help.textContent!.trim()).toBe('The name people see in the app. No other community of your company can have it.');
+      expect(screen.getByText('It starts with the company defaults for architectural review. You can change them later.')).toBeTruthy();
     });
 
     it('shows the company breadcrumb and intro, and no manager callout, for a Company Administrator', async () => {
@@ -106,14 +106,14 @@ describe('AddCommunityComponent (030 T073)', () => {
       const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
       expect(within(crumbs).getByRole('link', { name: 'Portfolio' }).getAttribute('href')).toBe('/app/company/portfolio');
       expect(screen.getByRole('heading', { level: 1 }).textContent!.trim()).toBe('Add community');
-      expect(screen.getByText(/It starts as Onboarding: residents can't see it until a Company Administrator marks it Active\. It has no Community Manager until one is appointed\./)).toBeTruthy();
-      expect(screen.queryByText(/You'll be its first Community Manager/)).toBeNull();
+      expect(screen.getByText('It starts as Onboarding: residents see nothing until it is marked Active. Next, you appoint its manager and add its homes.')).toBeTruthy();
+      expect(screen.queryByText(/You'll be its Community Manager/)).toBeNull();
     });
 
     it('tells a Community Manager they will be its first manager, with no breadcrumb', async () => {
       await setup('board');
       expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
-      expect(screen.getByText(/You'll be its first Community Manager, with no end date\./)).toBeTruthy();
+      expect(screen.getByText(/You'll be its Community Manager, with no end date\./)).toBeTruthy();
     });
 
     it('lists every required error in a summary that takes focus, and under each field (US1-S9)', async () => {
@@ -129,7 +129,7 @@ describe('AddCommunityComponent (030 T073)', () => {
         'Management start date: Enter the management start date.',
       ]);
       await until(() => document.activeElement === summary);
-      const county = screen.getByLabelText('County (required)');
+      const county = screen.getByLabelText('County');
       expect(county.getAttribute('aria-invalid')).toBe('true');
       const error = screen.getByText('Enter the county.', { selector: '.field-error' });
       expect(county.getAttribute('aria-describedby')).toContain(error.id);
@@ -141,9 +141,9 @@ describe('AddCommunityComponent (030 T073)', () => {
     it('checks lengths and a formation date in the future', async () => {
       const r = await setup('company');
       fillValid();
-      type('Legal name (required)', 'x'.repeat(201));
-      type('Community name (required)', 'K');
-      type('Formation date (required)', '2999-01-01');
+      type('Legal name', 'x'.repeat(201));
+      type('Community name', 'K');
+      type('Formation date', '2999-01-01');
       type('Description (optional)', 'd'.repeat(2001));
       submit();
       r.fixture.detectChanges();
@@ -281,11 +281,11 @@ describe('AddCommunityComponent (030 T073)', () => {
       submit();
       await until(() => !!document.querySelector('.field-error'));
       r.fixture.detectChanges();
-      const field = screen.getByLabelText('Community name (required)');
+      const field = screen.getByLabelText('Community name');
       expect(field.getAttribute('aria-invalid')).toBe('true');
       expect(screen.getByText('Keystone Park is already the name of another community. Choose a different community name.', { selector: '.field-error' })).toBeTruthy();
       expect(screen.getByRole('alert', { name: "The community wasn't added" })).toBeTruthy();
-      expect((screen.getByLabelText('Legal name (required)') as HTMLInputElement).value).toBe('Keystone Park HOA, Inc.');
+      expect((screen.getByLabelText('Legal name') as HTMLInputElement).value).toBe('Keystone Park HOA, Inc.');
     });
 
     it('says only "That community name is unavailable." to a Community Manager (US1-S3)', async () => {
@@ -326,7 +326,7 @@ describe('AddCommunityComponent (030 T073)', () => {
       submit();
       await until(() => !!screen.queryByText("Couldn't save. Check your connection and try again."));
       r.fixture.detectChanges();
-      expect((screen.getByLabelText('County (required)') as HTMLInputElement).value).toBe('Hamilton');
+      expect((screen.getByLabelText('County') as HTMLInputElement).value).toBe('Hamilton');
     });
 
     it('Cancel goes back to the portfolio, or to board mode, without saving', async () => {

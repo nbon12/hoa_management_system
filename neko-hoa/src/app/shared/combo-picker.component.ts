@@ -33,7 +33,7 @@ let nextId = 1;
   standalone: true,
   template: `
     <div class="cbp">
-      <label class="field-label" [for]="inputId">{{ label }}</label>
+      <label class="form-field__label" [for]="inputId">{{ label }}</label>
       @if (helper && helperFirst) { <p class="field-help" [id]="helpId">{{ helper }}</p> }
       <div class="cbp__control" [class.cbp__control--dropdown]="dropdown">
         <input #input class="field" [id]="inputId" role="combobox" aria-autocomplete="list" autocomplete="off" [placeholder]="placeholder"

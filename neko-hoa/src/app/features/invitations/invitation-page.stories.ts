@@ -5,14 +5,12 @@ import { InvitationPreview, InvitationService } from '../../core/services/invita
 import { SessionRefreshService } from '../../core/services/session-refresh';
 import { CurrentUser } from '../../core/models';
 import { JORDAN, refused, withServices } from '../../../storybook/company-fixtures';
-import { storyAt } from '../../../storybook/variants';
 
 // 030 T149 — brief 10: the invitation page's states. The link's token is in the address bar's
 // fragment (`#t=…`), so each story puts one there before the page reads it.
-const meta: Meta<InvitationPageComponent> = { title: 'Invitations/InvitationPage', component: InvitationPageComponent };
+const meta: Meta<InvitationPageComponent> = { title: 'Screens/Invitation', component: InvitationPageComponent };
 export default meta;
 type Story = StoryObj<InvitationPageComponent>;
-const at = storyAt<InvitationPageComponent>();
 
 const MANAGER_OFFER: InvitationPreview = {
   kind: 'Membership', communityName: 'Keystone Park', offer: { role: 'CommunityManager', termEndDate: null, propertyAddress: null },
@@ -42,16 +40,14 @@ function withLink(preview: () => Promise<InvitationPreview>, user: CurrentUser |
 
 const base: Story = { decorators: withLink(() => Promise.resolve(MANAGER_OFFER)) };
 
-export const Desktop: Story = at('desktop', base);
-export const DesktopDark: Story = at('desktop', base, true);
-export const Tablet: Story = at('tablet', base);
-export const Phone: Story = at('phone', base);
-export const PhoneDark: Story = at('phone', base, true);
-export const ResidentInvitation: Story = at('phone', { decorators: withLink(() => Promise.resolve(RESIDENT_OFFER)) });
-export const HasAnAccount: Story = at('desktop', { decorators: withLink(() => Promise.resolve({ ...MANAGER_OFFER, hasAccount: true })) });
-export const SignedInConfirm: Story = at('desktop', {
+export const Default: Story = base;
+export const ResidentInvitation: Story = { decorators: withLink(() => Promise.resolve(RESIDENT_OFFER)) };
+export const HasAnAccount: Story = { decorators: withLink(() => Promise.resolve({ ...MANAGER_OFFER, hasAccount: true })) };
+export const SignedInConfirm: Story = {
   decorators: withLink(() => Promise.resolve({ ...MANAGER_OFFER, invitedEmail: null, hasAccount: null }), JORDAN),
-});
-export const Expired: Story = at('phone', { decorators: withLink(() => Promise.reject(refused(410, 'INVITATION_EXPIRED'))) });
-export const NoLongerValid: Story = at('phone', { decorators: withLink(() => Promise.reject(refused(410, 'INVITATION_INVALID'))) });
-export const NoToken: Story = at('phone', { decorators: withLink(() => Promise.reject(new HttpErrorResponse({ status: 0 })), null, '') });
+};
+export const Expired: Story = { decorators: withLink(() => Promise.reject(refused(410, 'INVITATION_EXPIRED'))) };
+export const NoLongerValid: Story = { decorators: withLink(() => Promise.reject(refused(410, 'INVITATION_INVALID'))) };
+export const NoToken: Story = { decorators: withLink(() => Promise.reject(new HttpErrorResponse({ status: 0 })), null, '') };
+export const CouldntLoad: Story = { decorators: withLink(() => Promise.reject(new HttpErrorResponse({ status: 0 }))) };
+export const Loading: Story = { decorators: withLink(() => new Promise(() => undefined)) };

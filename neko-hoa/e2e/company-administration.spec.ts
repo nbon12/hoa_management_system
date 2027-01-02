@@ -147,11 +147,11 @@ test.describe('Company administration journeys @company', () => {
 
     // Add the community (brief 03).
     await page.goto('/app/company/communities/new');
-    await page.getByLabel('Legal name (required)').fill(`${name} Association, Inc.`);
-    await page.getByLabel('Community name (required)').fill(name);
-    await page.getByLabel('County (required)').fill('Wake County, NC');
-    await page.getByLabel('Formation date (required)').fill('2010-01-15');
-    await page.getByLabel('Management start date (required)').fill('2027-01-01');
+    await page.getByLabel('Legal name').fill(`${name} Association, Inc.`);
+    await page.getByLabel('Community name').fill(name);
+    await page.getByLabel('County').fill('Wake County, NC');
+    await page.getByLabel('Formation date').fill('2010-01-15');
+    await page.getByLabel('Management start date').fill('2027-01-01');
     await page.getByRole('button', { name: 'Add community' }).click();
     await page.waitForURL(/\/app\/company\/communities\/[^/]+\/settings\/profile$/);
     await expect(page.getByText(`${name} was added as Onboarding.`, { exact: false })).toBeVisible();
@@ -165,7 +165,7 @@ test.describe('Company administration journeys @company', () => {
     await page.getByRole('button', { name: 'Appoint a manager' }).click();
     const appoint = page.getByRole('dialog', { name: 'Appoint a Community Manager' });
     await appoint.getByRole('radio', { name: 'Invite someone by email' }).check();
-    await appoint.getByLabel('Email address (required)').fill(managerEmail);
+    await appoint.getByLabel('Email address').fill(managerEmail);
     await appoint.getByRole('button', { name: 'Send invitation' }).click();
     await expect(appoint).toBeHidden();
 
@@ -208,7 +208,7 @@ test.describe('Company administration journeys @company', () => {
     const drawer = page.getByRole('dialog', { name: address });
     await drawer.getByRole('button', { name: `Invite a resident to ${address}` }).click();
     const invite = page.getByRole('dialog', { name: 'Invite a resident' });
-    await invite.getByLabel('Email address (required)').fill(residentEmail);
+    await invite.getByLabel('Email address').fill(residentEmail);
     await invite.getByRole('button', { name: 'Send invitation' }).click();
     await expect(page.getByText(`Invitation sent to ${residentEmail}.`)).toBeVisible();
 
@@ -272,7 +272,7 @@ test.describe('Company administration accessibility @company', () => {
     await page.getByRole('button', { name: 'Add community' }).click();
     const summary = page.getByRole('alert').filter({ hasText: "The community wasn't added" });
     await expect(summary).toBeFocused();
-    const county = page.getByLabel('County (required)');
+    const county = page.getByLabel('County');
     await expect(county).toHaveAttribute('aria-invalid', 'true');
     const describedBy = (await county.getAttribute('aria-describedby')) ?? '';
     const tied = await page.evaluate(ids => ids.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' '), describedBy);
@@ -324,14 +324,14 @@ test.describe('Company administration accessibility @company', () => {
     await expect(address).toBeFocused();
   });
 
-  test('company administrators: captions, named buttons and the role note', async ({ page }) => {
+  test('company administrators: table names, named buttons and the role note', async ({ page }) => {
     await signInAsCompanyAdmin(page);
     await page.goto('/app/company/administrators');
     await expect(page.getByRole('heading', { level: 1, name: 'Company administrators' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'What this role is' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Current Company Administrators' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Company Administrator role$/ }).first()).toBeVisible();
-    const invite = page.getByRole('button', { name: 'Invite a Company Administrator' });
+    await expect(page.getByText('The role gives no vote in any community', { exact: false })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Administrators', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Revoke role, / }).first()).toBeVisible();
+    const invite = page.getByRole('button', { name: 'Invite an administrator' });
     await tabTo(page, invite);
     await expectVisibleFocus(invite);
   });

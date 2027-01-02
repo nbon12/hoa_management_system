@@ -42,7 +42,7 @@ export function todayIso(): string {
       <form class="dlg-form" (ngSubmit)="submit()" novalidate>
         @if (kind === 'board') {
           <fieldset class="dlg-fieldset">
-            <legend>Role (required)</legend>
+            <legend>Role</legend>
             <label class="dlg-radio"><input type="radio" name="role" [checked]="role() === 'BoardMember'" (change)="role.set('BoardMember')" /> Board Member</label>
             <label class="dlg-radio"><input type="radio" name="role" [checked]="role() === 'Accountant'" (change)="role.set('Accountant')" /> Accountant</label>
           </fieldset>
@@ -64,13 +64,13 @@ export function todayIso(): string {
         </fieldset>
 
         @if (path() === 'direct') {
-          <app-combo-picker label="Person (required)" placeholder="Search by name" [noun]="['person', 'people']"
+          <app-combo-picker label="Person" placeholder="Search by name" [noun]="['person', 'people']"
                             [options]="personOptions()" [value]="personId()" (valueChange)="choosePerson($event)" (queryChange)="search($event)"
                             [helper]="personNote()"
                             [error]="errors()['person'] ?? null" [noMatchMessage]="noPersonMatch" />
         } @else {
           <div>
-            <label class="field-label" for="ap-email">Email address (required)</label>
+            <label class="form-field__label" for="ap-email">Email address</label>
             <input class="field" id="ap-email" name="email" type="email" inputmode="email" autocomplete="off" [(ngModel)]="email"
                    [attr.aria-invalid]="errors()['email'] ? 'true' : null"
                    [attr.aria-describedby]="errors()['email'] ? 'ap-email-help ap-email-error' : 'ap-email-help'" />
@@ -86,7 +86,7 @@ export function todayIso(): string {
 
         @if (endDateAllowed()) {
           <div>
-            <label class="field-label" for="ap-end">{{ kind === 'manager' ? 'End date (optional)' : 'Term end date (optional)' }}</label>
+            <label class="form-field__label" for="ap-end">{{ kind === 'manager' ? 'End date (optional)' : 'Term end date (optional)' }}</label>
             <input class="field" id="ap-end" name="endDate" type="date" [(ngModel)]="endDate"
                    [attr.aria-invalid]="errors()['endDate'] ? 'true' : null"
                    [attr.aria-describedby]="errors()['endDate'] ? 'ap-end-help ap-end-error' : 'ap-end-help'" />
