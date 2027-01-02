@@ -105,7 +105,7 @@ As a manager, I write to the owner, change the date, close the violation when it
 - **FR-007**: A photo MUST be a JPG or PNG by its content, at most 10 MB, and all photos of one request at most 25 MB. The app MUST make photos smaller before it sends them, which also removes the location a phone stores in them.
 - **FR-008**: Emails MUST go through the existing outbox, be recorded in the same transaction as the entry that causes them, and be sent at most once per entry and recipient.
 - **FR-009**: The owner MUST be emailed at the owner's email when a violation is recorded, a manager writes, the date changes, and it is closed or reopened. These emails can't be turned off.
-- **FR-010**: A reply MUST be emailed to every effective Community Manager of the community.
+- **FR-010**: A reply MUST be emailed to every effective Community Manager of the community, except those who turned this email off ([spec 043](../043-notification-settings/spec.md)).
 - **FR-011**: Managers and Board Members MUST see, for each entry that emails the owner, whether the email was sent, is waiting, failed, or had no address. Residents don't.
 - **FR-012**: Changing the date, closing and reopening MUST be refused when the violation changed after it was opened.
 - **FR-013**: Overdue, and every date here, MUST be decided in the community's time zone.
