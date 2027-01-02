@@ -62,16 +62,24 @@ public class SentryTracingTests(TestDatabaseFixture fixture) : SentryTracingTest
         Assert.DoesNotContain("edge-secret-test", transaction);
     }
 
-    // Some of these go to hosts that an outside caller names, such as a client's metadata document.
+    // Some calls go to hosts that an outside caller names, such as a client's metadata document.
     [Fact]
-    public async Task OutgoingCalls_CarryNoSentryHeaders()
+    public async Task OutgoingCall_CarriesNoSentryHeaders_AndIsReportedOnceWithoutItsQuery()
     {
         var client = Services.GetRequiredService<IHttpClientFactory>().CreateClient("outgoing");
+        var hub = Services.GetRequiredService<IHub>();
+        var work = hub.StartTransaction("work", "test");
+        hub.ConfigureScope(scope => scope.Transaction = work);
 
-        var headers = (await client.GetStringAsync("https://elsewhere.example.com/")).Split(' ');
+        var headers = (await client.GetStringAsync("https://elsewhere.example.com/?t=link-token-test")).Split(' ');
+        work.Finish();
+        hub.CaptureMessage("after the call");   // Carries the breadcrumbs.
+        await hub.FlushAsync(TimeSpan.FromSeconds(5));
 
         Assert.DoesNotContain("sentry-trace", headers);
         Assert.DoesNotContain("baggage", headers);
+        Assert.Contains(Sent.Envelopes, e => e.Contains("after the call"));
+        Assert.All(Sent.Envelopes, e => Assert.DoesNotContain("link-token-test", e));
     }
 
     [Fact]

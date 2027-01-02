@@ -92,6 +92,11 @@ builder.Host.UseSerilog((ctx, services, cfg) =>
 
 // ── Sentry (consumes the OpenTelemetry pipeline — Sentry-on-OTel, FR-023) ────
 builder.WebHost.UseSentry();
+// The SDK also puts a handler of its own on every HttpClient. Next to OpenTelemetry's it would report each call
+// twice, the second time with its query, and send Sentry's trace headers to every service this API calls.
+foreach (var filter in builder.Services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Http.IHttpMessageHandlerBuilderFilter)
+             && d.ImplementationType?.Namespace?.StartsWith("Sentry", StringComparison.Ordinal) == true).ToList())
+    builder.Services.Remove(filter);
 builder.Services.Configure<Sentry.AspNetCore.SentryAspNetCoreOptions>(o =>
 {
     o.Dsn = builder.Configuration["Sentry:Dsn"] ?? "";
@@ -103,8 +108,6 @@ builder.Services.Configure<Sentry.AspNetCore.SentryAspNetCoreOptions>(o =>
     var sentryTraceSampleRate = builder.Configuration.GetValue<double?>("Observability:SentryTraceSampleRatio") ?? 0.2;
     o.TracesSampler = _ => sentryTraceSampleRate;
     o.UseOpenTelemetry();
-    // The SDK also adds its own trace headers to every HttpClient call. No service that this API calls needs them.
-    o.TracePropagationTargets = [];
     // Broaden the before-send scrub to the FR-009 field set (adds emails, names, etc.).
     var scrubKeys = new[]
     {
