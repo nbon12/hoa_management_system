@@ -6,6 +6,27 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · The MVP's proof: a new HOA from sign-up to its first payment (045) · [#515](https://github.com/nbon12/hoa_management_system/pull/515)
+
+Spec: [045](../specs/045-mvp-acceptance/spec.md). Part of [#443](https://github.com/nbon12/hoa_management_system/issues/443).
+
+**Behavior and contract changes**
+
+- **Paying by card and setting up auto-pay work.** Both stopped with "Please try again", because Stripe now refuses to confirm before `elements.submit()` was called. Call it first wherever you confirm with Stripe's form. The unit tests' fake form now refuses too. If our API fails after Stripe has charged or saved a card, the page says so and retries only our part, so nobody pays twice.
+- `neko-hoa/e2e/mvp-journey.spec.ts` sets up a new community, charges dues, pays by test card and runs the community, with no seeded community, home or person. It runs in every PR environment, and on Dev as `npm run e2e:mvp` **before a version is promoted**. If you change a label or a step it uses, change the journey in the same PR.
+- `DELETE /e2e/cleanup` leaves test users who wrote in a history that is kept, such as a violation's. It failed on the first one, and then removed nobody.
+
+**Shared pieces to reuse**
+
+- `TEST_CARD`, `paymentElementFrame`, `fillCard` and `clickBelowCardForm` in `neko-hoa/e2e/helpers/stripe.ts` type a card into Stripe's form, and `postDues` in `helpers/accounts.ts` runs the dues job.
+- A new table whose user can't be deleted needs a line in `E2ECleanupEndpoint`, or a test fails.
+
+**Assumptions that no longer hold**
+
+- The Dev deployment doesn't only read: each run leaves one archived "E2E Maple Row …" community.
+
+---
+
 ## 2027-01-02 · Production safety, part 1: stored Stripe events without personal data (006) · [#514](https://github.com/nbon12/hoa_management_system/pull/514)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), FR-026 and FR-032a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).

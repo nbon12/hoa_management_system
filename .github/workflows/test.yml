@@ -458,6 +458,17 @@ jobs:
           npx playwright install --with-deps chromium
           npm run e2e:playwright-smoke
 
+      # ── MVP gate (045): a new HOA from sign-up to its first card payment, on the live candidate, with no
+      #    seeded community or home. Unlike the smoke subset it writes: each run adds a community of its own
+      #    and archives it at the end, so the dues job leaves it alone. Failure blocks promotion. ──
+      - name: MVP journey (vs Dev preview)
+        working-directory: neko-hoa
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ steps.pages.outputs.deployment-url }}
+          PLAYWRIGHT_API_URL: ${{ steps.candidate.outputs.url }}
+          PLAYWRIGHT_SCHEDULER_SECRET: ${{ steps.sched.outputs.value }}
+        run: npm run e2e:mvp
+
       # ── Promote (reached only when health + E2E + Playwright passed) ──
       - name: Promote backend traffic to candidate
         run: gcloud run services update-traffic "$DEV_SERVICE" --region "$GCP_REGION" --to-tags candidate=100 --quiet

@@ -38,10 +38,11 @@ The Playwright suite (`neko-hoa/e2e/`) was already written to cover these real-s
 2. Frontend build + Cloudflare Pages preview deploy
 3. **Cypress gate** — hermetic, fast, catches UI regressions
 4. **Playwright smoke gate** — real stack, curated read-only `@smoke` checks (CSP, portal/login render, auth guard, authenticated dashboard/statement/payment pages); see specs/014-post-deploy-hardening
-5. Promote backend candidate to 100% traffic
-6. Promote frontend preview to main
+5. **MVP journey**: `npm run e2e:mvp`, a new community from sign-up to its first payment; see specs/045-mvp-acceptance
+6. Promote backend candidate to 100% traffic
+7. Promote frontend preview to main
 
-Steps 3 and 4 must both pass before any promotion happens. A failure at either step leaves the prior healthy release serving 100% of traffic.
+Steps 3 to 5 must all pass before any promotion happens. A failure at any of them leaves the prior healthy release serving 100% of traffic.
 
 ### Environment Variables (injected by the workflow)
 
