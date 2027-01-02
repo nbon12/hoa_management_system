@@ -26,6 +26,9 @@ public partial class UnsubscribeTests(TestDatabaseFixture fixture) : ViolationsT
         services.PostConfigure<AiConnectionOptions>(o => o.PublicBaseUrl = "https://api.example.com");
     }
 
+    protected override IEnumerable<KeyValuePair<string, string?>> ExtraConfiguration() =>
+        new Dictionary<string, string?> { ["DevTools:E2ECleanupEnabled"] = "true" };
+
     [GeneratedRegex(@"/unsubscribe#t=(\S+)")]
     private static partial Regex PageLink();
 
@@ -167,7 +170,8 @@ public partial class UnsubscribeTests(TestDatabaseFixture fixture) : ViolationsT
         var token = TokenIn(Assert.Single(Email.Sent, m => m.Target == OwnerEmail(s.HomeId)));
         var address = await WithDbAsync(db => db.Properties.Where(p => p.Id == s.HomeId).Select(p => p.Address).SingleAsync());
         Assert.Equal(new UnsubscribeDto("payment_failed", "Failed payments", address, false), await (await SendAsync("", token)).Content.ReadFromJsonAsync<UnsubscribeDto>());
-        Assert.Equal((false, true), await WithDbAsync(db => db.Owners.Where(o => o.PropertyId == s.HomeId).Select(o => ValueTuple.Create(o.AlertEmailOptIn, o.AlertSmsOptIn)).SingleAsync()));
+        var owner = await WithDbAsync(db => db.Owners.SingleAsync(o => o.PropertyId == s.HomeId));
+        Assert.Equal((false, true), (owner.AlertEmailOptIn, owner.AlertSmsOptIn));
         Assert.Equal(["email opt_out"], await WithDbAsync(db => db.AlertConsents.Where(c => c.Owner.PropertyId == s.HomeId).Select(c => c.Channel + " " + c.Action).ToArrayAsync()));
 
         using var links = Services.CreateScope();

@@ -93,15 +93,14 @@ public class UnsubscribeEndpoint(NotificationSettingsService settings) : Endpoin
 }
 
 /// <summary>
-/// The address in the List-Unsubscribe header. Mail apps post to it when a person presses their own "Unsubscribe"
-/// (RFC 8058). Older ones open it, which leads to the page and changes nothing.
+/// POST /notifications/unsubscribe/one-click — the address in the List-Unsubscribe header. Mail apps post to it when a
+/// person presses their own "Unsubscribe" (RFC 8058).
 /// </summary>
-public class OneClickUnsubscribeEndpoint(NotificationSettingsService settings, NotificationLinks links) : EndpointWithoutRequest
+public class OneClickUnsubscribeEndpoint(NotificationSettingsService settings) : EndpointWithoutRequest
 {
     public override void Configure()
     {
-        Verbs(Http.GET, Http.POST);
-        Routes("/notifications/unsubscribe/one-click");
+        Post("/notifications/unsubscribe/one-click");
         AllowAnonymous();
         Description(x => x.WithName("OneClickUnsubscribe").WithTags("Notifications"));
     }
@@ -109,16 +108,27 @@ public class OneClickUnsubscribeEndpoint(NotificationSettingsService settings, N
     public override async Task HandleAsync(CancellationToken ct)
     {
         BoardHttp.NoStore(HttpContext);
-        var token = Query<string>("t", isRequired: false) ?? string.Empty;
-        if (HttpMethods.IsGet(HttpContext.Request.Method))
-        {
-            // Only a link we signed is passed on.
-            await settings.CheckLinkAsync(token, ct);
-            await SendRedirectAsync(links.PageLink(token), allowRemoteRedirects: true);
-            return;
-        }
-        await settings.TurnOffAsync(token, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        await settings.TurnOffAsync(Query<string>("t", isRequired: false) ?? "", HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         await SendOkAsync(ct);
+    }
+}
+
+/// <summary>GET of the same address: older mail apps open it. It leads to the page and changes nothing.</summary>
+public class OpenUnsubscribeEndpoint(NotificationSettingsService settings, NotificationLinks links) : EndpointWithoutRequest
+{
+    public override void Configure()
+    {
+        Get("/notifications/unsubscribe/one-click");
+        AllowAnonymous();
+        Description(x => x.WithName("OpenUnsubscribe").WithTags("Notifications"));
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        BoardHttp.NoStore(HttpContext);
+        var token = Query<string>("t", isRequired: false) ?? "";
+        await settings.CheckLinkAsync(token, ct);   // Only a link we signed is passed on.
+        await SendRedirectAsync(links.PageLink(token), allowRemoteRedirects: true);
     }
 }
 
