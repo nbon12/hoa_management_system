@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Production safety, part 4: error reports from the browser (005) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+## 2027-01-02 · Production safety, part 4: error reports from the browser (005) · [#521](https://github.com/nbon12/hoa_management_system/pull/521)
 
 Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-032. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442), finishes [#226](https://github.com/nbon12/hoa_management_system/issues/226).
 
