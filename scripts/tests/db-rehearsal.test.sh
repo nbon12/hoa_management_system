@@ -22,7 +22,8 @@ die() { CASE="set-up"; bad "$*"; exit 1; }
 image="$(grep -o 'postgres:17@sha256:[0-9a-f]*' "$ROOT/docker-compose.yaml")"
 storage="$(grep -o 'pgsty/minio:[^ ]*' "$ROOT/docker-compose.yaml")"
 : >"$TMP/out"
-docker run -d --name "$BOX" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust -v "$ROOT/scripts:/scripts:ro" "$image" >/dev/null || die "no PostgreSQL"
+# --init: without it PostgreSQL is process 1, takes over what a failed script leaves behind, and restarts.
+docker run -d --init --name "$BOX" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust -v "$ROOT/scripts:/scripts:ro" "$image" >/dev/null || die "no PostgreSQL"
 docker run -d --name "$FILES" -p 127.0.0.1::9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin "$storage" server /data >/dev/null || die "no MinIO"
 port="$(docker port "$BOX" 5432 | head -1 | cut -d: -f2)"
 files="$(docker port "$FILES" 9000 | head -1 | cut -d: -f2)"
@@ -133,6 +134,11 @@ CASE="US4-AS4: a database that holds data is refused and stays as it is"
 dump source --data-only >"$TMP/before.sql"
 tool source db-restore.sh /tmp/one.dump; [ "$rc" = 2 ] && grep -q "isn't empty" "$TMP/out" && ok || bad "exit $rc"
 dump source --data-only | cmp -s "$TMP/before.sql" - && ok || bad "the database changed"
+
+CASE="FR-020: a refused connection doesn't put the server's name in the log"
+docker exec -e "DATABASE=Host=127.0.0.1;Database=secretname;Username=secretrole" "$BOX" bash /scripts/db-backup.sh /tmp/none.dump >"$TMP/out" 2>&1
+[ $? = 1 ] && grep -q '::error::' "$TMP/out" && ok || bad "no error"
+grep -qE '127\.0\.0\.1|secretname|secretrole' "$TMP/out" && bad "the log names it" || ok
 
 CASE="a database that isn't the application's isn't accepted as a backup"
 new_database blank

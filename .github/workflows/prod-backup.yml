@@ -58,13 +58,15 @@ jobs:
           service_account: ${{ secrets.PROD_GCP_DEPLOY_SERVICE_ACCOUNT }}
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # Shorter than the job's limit, so that a backup that hangs fails here and is reported.
       - name: Back up, restore, compare, store
+        timeout-minutes: 45
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
         run: scripts/prod-backup.sh
       # The key has the date, so each day without a backup is reported.
       - name: Report a failure on the ops log
-        if: failure()
+        if: failure() || cancelled()
         env:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
