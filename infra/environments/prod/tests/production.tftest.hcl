@@ -99,8 +99,8 @@ run "backups_are_private_and_kept" {
   }
 
   assert {
-    condition     = google_storage_bucket.db_backups.retention_policy[0].retention_period == 7 * 24 * 3600
-    error_message = "A backup must not be deletable for 7 days."
+    condition     = google_storage_bucket.db_backups.retention_policy[0].retention_period == 7 * 24 * 3600 && google_storage_bucket.db_backups.retention_policy[0].is_locked
+    error_message = "A backup must not be deletable for 7 days, and nobody may remove that rule."
   }
 
   assert {
