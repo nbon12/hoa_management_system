@@ -244,6 +244,15 @@ Add a version instead. The next version of the API that starts reads it:
 printf '%s' "$NEW_VALUE" | gcloud secrets versions add prod-<name> --data-file=- --project <project>
 ```
 
+**Not `scheduler-secret`:** the scheduled jobs send the value that OpenTofu knows, so a version added by hand would
+stop all of them, dues and automatic payments included. Change it in `terraform.tfvars` and in
+`PROD_TF_VAR_OPERATOR_SECRETS`, and then run this in `infra/environments/prod`, as for the first apply. Afterwards
+start the running version again as in step 3 below, without the line for the Stripe key, and give it the traffic.
+
+```bash
+tofu apply -replace='module.environment.google_secret_manager_secret_version.operator["scheduler-secret"]'
+```
+
 **From Stripe's test keys to the live ones.** Do this before anyone has paid, because test customers don't exist in
 live mode, and only while the newest comment on the ops log says that Production is on a commit. The API refuses to
 start with a live and a test key together, so until step 3 has finished, new instances of the running version can't
