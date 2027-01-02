@@ -72,7 +72,8 @@ done
 # The candidate: the newest commit whose deployment succeeded before the cutoff.
 sha="" applied="" run=""
 while read -r id head _; do
-  read -r conclusion ended <<<"$(job_of "$id" "$deploy_job")" || true
+  job="$(job_of "$id" "$deploy_job")" # an assignment of its own, so that no answer stops this script
+  read -r conclusion ended <<<"$job"
   if [ "${conclusion:-}" = success ] && [[ ! "$ended" > "$cutoff" ]]; then sha="$head" applied="$ended" run="$id"; break; fi
 done <"$tmp/runs"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "no-candidate-${soak}" "No commit reached ${soak^} between 24 hours and ${MAX_AGE_DAYS} days ago."
@@ -81,8 +82,9 @@ done <"$tmp/runs"
 # and changes of that environment's infrastructure.
 gh api "repos/${REPO}/actions/workflows/infra-apply.yml/runs?branch=main&created=%3E%3D${oldest}&per_page=100" >"$tmp/page"
 failures=0
-while read -r id job; do
-  read -r conclusion ended <<<"$(job_of "$id" "$job")" || true
+while read -r id name; do
+  job="$(job_of "$id" "$name")"
+  read -r conclusion ended <<<"$job"
   case "${conclusion:-}" in failure | timed_out) if [[ "$ended" > "$applied" ]]; then failures=$((failures + 1)); fi ;; esac
 done < <(
   awk -v since="$applied" -v job="$deploy_job" '$3 > since { print $1, job }' "$tmp/runs"

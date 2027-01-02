@@ -118,6 +118,14 @@ decide "${ON[@]}" GITHUB_REF=refs/heads/other; exit_is 1; go_is false
 CASE="US2-AS6: a missing variable is named before anything is built"
 decide "${ON[@]}" PROD_STRIPE_PUBLISHABLE_KEY=; exit_is 1; go_is false; log_says 'PROD_STRIPE_PUBLISHABLE_KEY'
 
+CASE="no answer about one run isn't read as no failure"
+for id in 10 30; do
+  reset; deployed 10 failure 10; deployed 30 success 30; rm "$TMP/jobs-$id"
+  decide "${ON[@]}"; [ "$rc" != 0 ] && ok || bad "exit 0"; grep -q 'go=true' "$TMP/output" && bad "went on" || ok
+done
+reset; deployed 30 success 30; run_ applies 5 "Apply (dev)" failure 5; rm "$TMP/jobs-5"
+decide "${ON[@]}"; [ "$rc" != 0 ] && ok || bad "exit 0"; grep -q 'go=true' "$TMP/output" && bad "went on" || ok
+
 CASE="a broken gate is a failure, and not the same as off"
 mkdir -p "$TMP/broken"; cp "$ROOT"/scripts/{prod-promote-decide,ops-log}.sh "$TMP/broken/"
 printf '#!/bin/sh\nexit 2\n' >"$TMP/broken/prod-promotion-gate.sh"; chmod +x "$TMP/broken/"*.sh
