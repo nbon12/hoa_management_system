@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using HOAManagementCompany.Domain.Enums;
 using HOAManagementCompany.Features.Board.Architectural;
 using HOAManagementCompany.Features.Notifications;
@@ -234,5 +235,45 @@ public class ArcSweepPreferencesTests(TestDatabaseFixture fixture) : ArcTestBase
             .Where(m => m.Kind == kind && m.DedupKey!.StartsWith($"arc:{appId}:"))
             .Select(m => m.RecipientUserId).ToListAsync());
         Assert.Equal(new[] { s.Board[1].UserId, s.Board[2].UserId }.Order(), recipients.Order());
+    }
+
+    // US1-AS6: on two boards, turning a type off for one keeps it on for the other.
+    [Theory]
+    [InlineData(NotificationCatalogue.ReviewEnded, ArcEmailKinds.BoardLapsed, 2)]
+    [InlineData(NotificationCatalogue.ReviewDueSoon, ArcEmailKinds.BoardReminder, -2)]
+    public async Task OnTwoBoards_TurningATypeOffForOne_KeepsItForTheOther(string type, string kind, int daysAfterDue)
+    {
+        var due = new DateOnly(2026, 5, 31);
+        var s = await CreateScenarioAsync(2);
+        var member = s.Board[1];
+        var otherBoard = await WithDbAsync(async db =>
+        {
+            var id = await CreateCommunityAsync(db);
+            await AddMembershipAsync(db, member.UserId, id, CommunityRole.BoardMember);
+            return id;
+        });
+        await LoginAsAsync(member);
+
+        var res = await Client.PutAsJsonAsync("/api/v1/account/notifications", new { type, placeId = otherBoard, on = false });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var settings = (await Client.GetFromJsonAsync<NotificationSettingsDto>("/api/v1/account/notifications", Json))!;
+        bool On(Guid place) => settings.Groups.Where(g => g.Audience == "board" && g.PlaceId == place)
+            .SelectMany(g => g.Items).Single(i => i.Type == type).On;
+        Assert.False(On(otherBoard));
+        Assert.True(On(s.CommunityId));
+        var stored = await WithDbAsync(db => db.NotificationChoices.Where(c => c.UserId == member.UserId).ToListAsync());
+        Assert.Equal([(type, otherBoard, false)], stored.Select(c => (c.Type, c.PlaceId, c.On)));
+
+        Clock.UtcNow = new DateTimeOffset(2026, 5, 2, 12, 0, 0, TimeSpan.Zero);
+        var appId = await CreateApplicationAsync(s, new AppSpec { Received = new DateOnly(2026, 5, 1), Due = due });
+        Clock.UtcNow = new DateTimeOffset(due.AddDays(daysAfterDue), new TimeOnly(12, 0), TimeSpan.Zero);
+        using (var scope = NewScope())
+            await scope.ServiceProvider.GetRequiredService<ArcSweepService>().RunAsync(default);
+
+        var recipients = await WithDbAsync(db => db.OutboxMessages
+            .Where(m => m.Kind == kind && m.DedupKey!.StartsWith($"arc:{appId}:"))
+            .Select(m => m.RecipientUserId).ToListAsync());
+        Assert.Equal(new[] { s.Board[0].UserId, member.UserId }.Order(), recipients.Order());
     }
 }
