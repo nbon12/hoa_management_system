@@ -6,7 +6,7 @@ mock_provider "google" {
   # The provider checks the form of this name where it is used.
   mock_resource "google_service_account" {
     defaults = {
-      name = "projects/test-project/serviceAccounts/test@test-project.iam.gserviceaccount.com"
+      name = "projects/test-project/serviceAccounts/nekohoa-test@test-project.iam.gserviceaccount.com"
     }
   }
 }
