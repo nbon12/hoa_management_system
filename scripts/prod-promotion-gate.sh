@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Automated gates for promoting a commit to Prod (spec 010 FR-026 as amended 2026-11-02, decision D2;
-# docs/handoffs/2026-11-02-zero-touch-operations.md §5). Nothing calls this yet: Prod doesn't exist. The
-# Prod promotion workflow runs it once infra/environments/prod is added (see the sketch at the bottom of
-# .github/workflows/infra-apply.yml). No person approves a Prod promotion; these checks do.
+# docs/handoffs/2026-11-02-zero-touch-operations.md §5). The Prod
+# workflows run it: see specs/046-production-environment/spec.md. No person approves a Prod promotion; these checks do.
 #
 # Modes (each exits 0 to pass, 1 to refuse, 2 on bad or missing input; a refusal names its gate):
 #   switch  The Prod kill switch. Passes only when PROD_OPS_AUTOMATED is exactly "on" (case-sensitive,
 #           unlike an Actions `==` expression). Unset or any other value refuses.
+#   backups The same for the daily backup: PROD_BACKUPS is exactly "on". It doesn't look at the kill switch.
 #   soak    The candidate commit SHA reached Staging at STAGING_APPLIED_AT (RFC 3339 UTC), at least
 #           SOAK_HOURS (24) ago, and STAGING_FAILURES_SINCE (the caller's count of failed Staging apply,
 #           smoke or E2E runs since then) is 0. Staging may have moved on to newer commits; those must
@@ -32,7 +32,8 @@ record() {
     if [ -n "$f" ]; then echo "- $*" >>"$f"; fi
   done
 }
-refuse() { echo "::error::Prod gate $1 refused: $2"; record "**Prod gate $1 refused:** $2"; exit 1; }
+# Off is a normal state, so a closed switch is a notice and not an error.
+refuse() { local as=error; [ "$1" != switch ] && [ "$1" != backups ] || as=notice; echo "::${as}::Prod gate $1 refused: $2"; record "**Prod gate $1 refused:** $2"; exit 1; }
 pass() { echo "$*"; record "$*"; }
 # need VAR...: exit 2 (bad input, not a refusal) when a required variable is unset or empty.
 need() { local v; for v in "$@"; do [ -n "${!v:-}" ] || { echo "::error::${v} is required for '${MODE}'." >&2; exit 2; }; done; }
@@ -42,6 +43,12 @@ case "$MODE" in
     [ "${PROD_OPS_AUTOMATED:-}" = on ] \
       || refuse switch "repo variable PROD_OPS_AUTOMATED is '${PROD_OPS_AUTOMATED:-<unset>}', not 'on'; Prod promotion is off."
     pass "Prod gate switch passed: PROD_OPS_AUTOMATED=on." ;;
+
+  backups)
+    # Separate from the switch, so that turning promotions off doesn't stop the backups (spec 046 FR-017).
+    [ "${PROD_BACKUPS:-}" = on ] \
+      || refuse backups "repo variable PROD_BACKUPS is '${PROD_BACKUPS:-<unset>}', not 'on'; there are no Production backups."
+    pass "Prod gate backups passed: PROD_BACKUPS=on." ;;
 
   soak)
     need SHA STAGING_APPLIED_AT STAGING_FAILURES_SINCE
@@ -73,5 +80,5 @@ case "$MODE" in
     fi
     pass "Prod gate plan passed: ${total} change(s), none deletes or replaces a stateful resource." ;;
 
-  *) echo "::error::usage: $0 switch|soak|plan" >&2; exit 2 ;;
+  *) echo "::error::usage: $0 switch|backups|soak|plan" >&2; exit 2 ;;
 esac

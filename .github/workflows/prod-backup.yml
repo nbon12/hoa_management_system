@@ -1,0 +1,92 @@
+# Production's daily database backup (spec 046 US4). Each one is restored into a throwaway database and compared
+# before it is stored. It changes nothing in Production.
+#
+# Off until the repository variable PROD_BACKUPS is exactly "on". It doesn't look at PROD_OPS_AUTOMATED, so turning
+# promotions off doesn't stop the backups.
+name: prod-backup
+
+on:
+  schedule:
+    - cron: "23 9 * * *" # 04:23 in New York
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-backup
+  cancel-in-progress: false
+
+jobs:
+  # Holds no Production credential. The job "backup" runs only if this one lets it.
+  gate:
+    name: Gate
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Are backups on?
+        id: gate
+        env:
+          PROD_BACKUPS: ${{ vars.PROD_BACKUPS }}
+        run: |
+          # Only exit 1 means "off". Anything else is a broken gate, which fails and is reported.
+          rc=0
+          scripts/prod-promotion-gate.sh backups || rc=$?
+          [ "$rc" -le 1 ] || exit "$rc"
+          if [ "$rc" = 0 ] && [ "$GITHUB_REF" = refs/heads/main ]; then go=true; else go=false; fi
+          echo "go=$go" >>"$GITHUB_OUTPUT"
+
+  backup:
+    name: Back up, restore and compare
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    environment: prod
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # WIF OIDC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.PROD_GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.PROD_GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # Shorter than the job's limit, so that a backup that hangs fails here and is reported.
+      - name: Back up, restore, compare, store
+        timeout-minutes: 45
+        env:
+          PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
+        run: scripts/prod-backup.sh
+
+  # A job of its own, so that a gate that breaks is reported too, and a job that is cancelled or can't start.
+  report:
+    name: Report a failure
+    needs: [gate, backup]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # ops log
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The key has the date, so each day without a backup is reported.
+      - name: Say so on the ops log
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          scripts/ops-log.sh backup "failed-$(date -u +%F)" \
+            <<<"**Production may have no new backup today.** The backup failed, or couldn't be restored and compared: see the [run](${RUN_URL})."

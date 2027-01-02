@@ -1,0 +1,43 @@
+# The restore rehearsal on seeded data (spec 046 US4): the application fills a database, the backup is restored into
+# an empty one and compared, and the API starts as Production on the result. Each Production backup gets its own
+# rehearsal in prod-backup.yml.
+name: db-restore-rehearsal
+
+on:
+  pull_request:
+    paths:
+      - "HOAManagementCompany/Infrastructure/Persistence/**"
+      - "HOAManagementCompany/Domain/**"
+      - "HOAManagementCompany/Seed/**"
+      - "HOAManagementCompany/appsettings.Production.json"
+      - "scripts/db-*.sh"
+      - "scripts/tests/db-rehearsal.test.sh"
+      - "docker-compose.yaml"
+      - ".github/workflows/db-restore-rehearsal.yml"
+  schedule:
+    - cron: "41 8 * * 1" # Mondays, so that it also runs in weeks without such a change
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-restore-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearsal:
+    name: Restore rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '9.0.x'
+      - name: Build the API
+        run: dotnet build HOAManagementCompany --configuration Release
+      - name: Back up, restore, compare, and start the API on the copy
+        run: bash scripts/tests/db-rehearsal.test.sh
