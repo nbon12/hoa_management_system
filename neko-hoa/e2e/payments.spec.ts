@@ -156,7 +156,7 @@ test.describe.serial('Recurring payment CRUD', () => {
     );
     // The payment method is a cross-origin Stripe iframe — there is no Angular-owned routing/account input.
     await expect(page.locator('app-recurring').locator('input.mono')).toHaveCount(0);
-    await expect(page.locator('iframe[title="Secure payment input frame"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('iframe[title="Secure payment input frame"]:not([aria-hidden="true"])')).toBeVisible({ timeout: 20_000 });
   });
 
   test('DELETE: Turn off cancels auto-pay when enrolled', async ({ page }) => {

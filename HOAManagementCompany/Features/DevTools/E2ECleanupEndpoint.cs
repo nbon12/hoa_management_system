@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace HOAManagementCompany.Features.DevTools;
 
 // <!-- REPOWISE:START domain=devtools -->
-// DELETE /e2e/cleanup — removes e2e+*@test.dev users; 404 unless DevTools:E2ECleanupEnabled.
+// DELETE /e2e/cleanup — removes e2e+*@test.dev users, except those a kept record names; 404 unless DevTools:E2ECleanupEnabled.
 // <!-- REPOWISE:END -->
 
 /// <summary>
@@ -19,6 +19,8 @@ namespace HOAManagementCompany.Features.DevTools;
 /// environment name) so it works in the deployed <c>Dev</c> environment where the post-deploy
 /// Playwright smoke gate runs — the older <c>IsDevelopment()</c> check 404'd there. Disabled
 /// (returns 404) wherever the flag is unset, e.g. Production.
+/// Users who wrote in a history that is never removed (045 FR-006) stay, because the database
+/// refuses to delete them, and one of them would keep every other test user from being deleted.
 /// </summary>
 public class E2ECleanupEndpoint(
     ApplicationDbContext db, IConfiguration config, IOptions<JobsOptions> jobs, IHostEnvironment env)
@@ -58,7 +60,12 @@ public class E2ECleanupEndpoint(
         }
 
         var deleted = await db.Users
-            .Where(u => u.Email != null && EF.Functions.Like(u.Email, "e2e+%@test.dev"))
+            .Where(u => u.Email != null && EF.Functions.Like(u.Email, "e2e+%@test.dev")
+                && !db.ViolationEvents.Any(e => e.AuthorUserId == u.Id)
+                && !db.Invitations.Any(i => i.SenderUserId == u.Id)
+                && !db.ArchitecturalVotes.Any(v => v.VoterUserId == u.Id)
+                && !db.ArchitecturalInfoRequests.Any(r => r.RequestedByUserId == u.Id)
+                && !db.ArchitecturalOwnerComments.Any(c => c.AuthorUserId == u.Id))
             .ExecuteDeleteAsync(ct);
 
         await SendAsync(new { deleted }, 200, ct);

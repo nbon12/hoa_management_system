@@ -34,6 +34,16 @@ function mockPaymentsService(recurring: RecurringInfo | null = null): Partial<Pa
   };
 }
 
+/** Stripe's form as Stripe.js has it: confirming throws unless the form was submitted first. */
+function stripeForm(comp: any, confirm: 'confirmSetup', answer: unknown, incomplete?: string) {
+  let submitted = false;
+  comp.paymentElement = { elements: { submit: async () => { submitted = true; return incomplete ? { error: { message: incomplete } } : {}; } } };
+  return spyOn(comp.stripe, confirm).and.callFake(() => {
+    if (!submitted) throw new Error('elements.submit() must be called before ' + confirm);
+    return of(answer) as any;
+  });
+}
+
 async function renderComponent(recurring: RecurringInfo | null = null) {
   const svc = mockPaymentsService(recurring);
   const view = await render(RecurringComponent, {
@@ -128,8 +138,7 @@ describe('RecurringComponent', () => {
     comp.fixedAmount = '150';
     comp.draftDay = 5;
     comp.mandateAccepted = true;
-    spyOn(comp.stripe, 'confirmSetup').and.returnValue(
-      of({ setupIntent: { status: 'succeeded' } }) as any);
+    stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
 
     await comp.save();
 
@@ -177,14 +186,107 @@ describe('RecurringComponent', () => {
     await comp.beginSetup();
     (comp as any).paymentElement = { elements: {} };
     comp.mandateAccepted = true;
-    spyOn(comp.stripe, 'confirmSetup').and.returnValue(
-      of({ error: { message: 'Your card was declined.' } }) as any);
+    stripeForm(comp, 'confirmSetup', { error: { message: 'Your card was declined.', setup_intent: { status: 'requires_payment_method' } } });
 
     await comp.save();
 
     expect(svc.saveRecurring).not.toHaveBeenCalled();
     expect(comp.error()).toContain('declined');
   });
+
+  it('says what is missing in the card form, and saves nothing', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    const confirm = stripeForm(comp, 'confirmSetup', {}, 'Your card number is incomplete.');
+
+    await comp.save();
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(svc.saveRecurring).not.toHaveBeenCalled();
+    expect(comp.error()).toBe('Your card number is incomplete.');
+  });
+
+  it('after Stripe has the card, a failed save is retried without asking Stripe again', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    const confirm = stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
+    (svc.saveRecurring as jasmine.Spy).and.returnValues(Promise.reject(new Error('offline')), Promise.resolve(ENROLLED));
+
+    await comp.save();
+    fixture.detectChanges();
+    expect(comp.error()).toBe('Save failed. Please try again.');
+    // No form that could be edited without effect.
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('ngx-stripe-payment')).toBeNull();
+    expect(page.querySelector('[data-testid="vaulted"]')?.textContent).toContain('Save again to turn auto-pay on');
+    await comp.save();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(svc.saveRecurring).toHaveBeenCalledTimes(2);
+    expect(comp.error()).toBe('');
+    expect(comp.saved()).toBeTrue();
+  });
+
+  it('after a failed save, a different card starts a new setup with Stripe', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    const confirm = stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
+    (svc.saveRecurring as jasmine.Spy).and.returnValues(Promise.reject(new Error('offline')), Promise.resolve(ENROLLED));
+    await comp.save();
+
+    (svc.createSetupIntent as jasmine.Spy).and.resolveTo({ ...SETUP, setupIntentId: 'seti_2' });
+    await comp.beginSetup();
+    await comp.save();
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect((svc.saveRecurring as jasmine.Spy).calls.mostRecent().args[0].setupIntentId).toBe('seti_2');
+  });
+
+  it('auto-pay that was saved counts as saved, also when its history cannot be loaded', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
+    (svc.getDrafts as jasmine.Spy).and.rejectWith(new Error('offline'));
+
+    await comp.save();
+
+    expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
+    expect(comp.saved()).toBeTrue();
+    expect(comp.vaulted()).toBeFalse();
+    expect(comp.error()).toBe('');
+  });
+
+  for (const [how, error] of [
+    ['in its error', { message: 'Already confirmed', setup_intent: { status: 'succeeded' } }],
+    ['when asked after a lost answer', { type: 'api_connection_error', message: 'Network error' }],
+  ] as const) {
+    it(`a card that Stripe reports ${how} is never saved without asking`, async () => {
+      const { fixture, svc } = await renderComponent(null);
+      const comp = fixture.componentInstance;
+      await comp.beginSetup();
+      comp.mandateAccepted = true;
+      stripeForm(comp, 'confirmSetup', { error });
+      spyOn(comp.stripe, 'retrieveSetupIntent').and.returnValue(of({ setupIntent: { status: 'succeeded' } }) as any);
+
+      await comp.save();
+
+      expect(svc.saveRecurring).not.toHaveBeenCalled();
+      expect(comp.saved()).toBeFalse();
+      expect(comp.vaulted()).toBeTrue();
+      expect(comp.error()).toContain('Stripe already has a card or bank account from you.');
+
+      await comp.save();
+      expect(svc.saveRecurring).toHaveBeenCalledTimes(1);
+    });
+  }
 
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {
     const { fixture, svc } = await renderComponent(ENROLLED);

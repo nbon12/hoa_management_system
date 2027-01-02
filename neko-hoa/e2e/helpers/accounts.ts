@@ -21,6 +21,12 @@ export async function emailedToken(request: APIRequestContext, email: string, ki
   throw new Error(`No ${kind} in the dev vault for ${email}`);
 }
 
+/** Runs the job that charges dues, which Cloud Scheduler calls three times a day. It charges only what is due and not charged yet. */
+export async function postDues(request: APIRequestContext): Promise<void> {
+  const res = await request.post(`${API}/api/v1/payments/jobs/post-dues`, { headers: { 'X-Scheduler-Secret': SECRET } });
+  expect(res.status(), 'post the dues').toBe(200);
+}
+
 /**
  * A new resident of a seeded home, for a test that changes the account: the company administrator
  * invites them and they sign up from the link. The global setup's cleanup removes them on the next run.

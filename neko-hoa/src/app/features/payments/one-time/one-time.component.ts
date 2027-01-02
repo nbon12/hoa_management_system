@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CurrencyPipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
+import type { StripeError } from '@stripe/stripe-js';
 import { injectStripe, StripePaymentElementComponent } from 'ngx-stripe';
 import { formatPlainDate } from '../../../shared/date-format';
 import { environment } from '../../../../environments/environment';
@@ -167,14 +168,17 @@ type WizardStep = 1 | 2 | 3 | 4;
     <!-- Navigation buttons -->
     @if (currentStep() < 4) {
       <div style="display:flex;gap:8px;margin-top:auto;">
-        @if (currentStep() > 1) {
-          <button class="btn btn--ghost" (click)="back()">← Back</button>
+        @if (paid() || unsure()) {
+          <!-- No way back to a new payment: this one has the money already, or may have it. -->
+        } @else if (currentStep() > 1) {
+          <button class="btn btn--ghost" (click)="back()" [disabled]="loading()">← Back</button>
         } @else {
           <a routerLink="/app/payments/statement" class="btn btn--ghost">← Cancel</a>
         }
         <button class="btn btn--primary" style="margin-left:auto;"
                 (click)="next()" [disabled]="loading() || (currentStep() === 2 && !clientSecret())">
           @if (loading()) { <span class="spinner" aria-hidden="true"></span> }
+          @else if (paid()) { Get the receipt }
           @else if (currentStep() === 3) { Submit payment }
           @else { Continue → }
         </button>
@@ -215,6 +219,11 @@ export class OneTimeComponent implements OnInit {
   options        = signal<PaymentOptions | null>(null);
   intent         = signal<PaymentIntentResult | null>(null);
   clientSecret   = signal<string | null>(null);
+
+  /** The intent that Stripe has taken the money for, while our own record of it is still missing. */
+  readonly paid = signal<string | null>(null);
+  /** Stripe's answer was lost, so the money may have been taken. */
+  readonly unsure = signal(false);
 
   customAmount = '';
 
@@ -308,33 +317,62 @@ export class OneTimeComponent implements OnInit {
 
   /** Confirms the intent in-browser via Stripe.js, then records it on the backend → receipt. */
   private async submit() {
-    const secret = this.clientSecret();
-    const element = this.paymentElement?.elements;
-    if (!secret || !element) { this.error.set('Payment form is not ready yet.'); return; }
-
     this.loading.set(true);
     try {
-      const { error, paymentIntent } = await firstValueFrom(
-        this.stripe.confirmPayment({
-          elements: element,
-          clientSecret: secret,
-          redirect: 'if_required',
-        }),
-      );
+      // After a charge only the record is retried. The API answers with the same payment for the same intent.
+      const intentId = this.paid() ?? this.intent()!.paymentIntentId;
+      if (!this.paid() && !(await this.chargeWithStripe())) return;
+      this.paid.set(intentId);
 
-      if (error) { this.error.set(error.message ?? 'Your payment could not be processed.'); return; }
-      if (paymentIntent?.status !== 'succeeded' && paymentIntent?.status !== 'processing') {
-        this.error.set('Your payment could not be processed.');
-        return;
-      }
-
-      const confirmed = await this.paymentsSvc.confirmPayment(this.intent()!.paymentIntentId);
+      const confirmed = await this.paymentsSvc.confirmPayment(intentId);
       this.result.set(confirmed);
       this.currentStep.set(4);
+      this.paid.set(null);
     } catch (e: any) {
-      this.error.set(e?.error?.message ?? 'Payment failed. Please try again.');
+      console.error('The payment could not be confirmed:', e?.name, e?.message);
+      this.error.set(this.paid()
+        ? "Your payment was sent, but we couldn't get your receipt. Choose “Get the receipt” to try again. You won't be charged twice."
+        : e?.error?.message ?? 'Payment failed. Please try again.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** False, with the reason shown, when nothing was charged. */
+  private async chargeWithStripe(): Promise<boolean> {
+    const secret = this.clientSecret();
+    const element = this.paymentElement?.elements;
+    if (!secret || !element) { this.error.set('Payment form is not ready yet.'); return false; }
+
+    // Stripe refuses to confirm unless its form was submitted first. It also checks the fields.
+    const { error: incomplete } = await element.submit();
+    if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return false; }
+    const { error, paymentIntent } = await firstValueFrom(
+      this.stripe.confirmPayment({
+        elements: element,
+        clientSecret: secret,
+        redirect: 'if_required',
+      }),
+    ).catch((thrown: Error) => {
+      console.error('Stripe could not confirm the payment:', thrown?.name, thrown?.message);
+      return { error: {} as Partial<StripeError>, paymentIntent: undefined };
+    });
+
+    // An error doesn't mean that nothing was charged: the connection can drop after the charge.
+    const status = paymentIntent?.status ?? error?.payment_intent?.status ?? await this.statusAtStripe(secret);
+    this.unsure.set(!status);
+    if (status === 'succeeded' || status === 'processing') return true;
+    this.error.set(status
+      ? error?.message ?? 'Your payment could not be processed.'
+      : "We can't tell whether your payment was sent. Check your connection, then choose “Submit payment” again. You won't be charged twice.");
+    return false;
+  }
+
+  private async statusAtStripe(clientSecret: string): Promise<string | undefined> {
+    try {
+      return (await firstValueFrom(this.stripe.retrievePaymentIntent(clientSecret))).paymentIntent?.status;
+    } catch {
+      return undefined;
     }
   }
 

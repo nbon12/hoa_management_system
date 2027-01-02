@@ -48,6 +48,8 @@ As an engineer relying on the post-deploy gate, I need it to run a small, fast, 
 
 **Independent Test**: Can be fully tested by running the curated smoke gate against a shared environment, confirming it executes only the designated deployment-health checks, leaves no persistent mutations afterward, returns deterministic results across repeated runs, and still fails when a genuine deployment break is injected — while the full regression suite remains separately runnable.
 
+**Since 045:** after the smoke gate, the deployment also runs the MVP journey (`npm run e2e:mvp`, [specs/045](../045-mvp-acceptance/spec.md)). It is a gate of its own. It does write: each run adds a community with its own people, and archives it. What this story says holds for the smoke gate.
+
 **Acceptance Scenarios**:
 
 1. **Given** the smoke gate runs, **When** it executes, **Then** it runs only checks designated as smoke (deployment-health) checks, not the full local regression suite.
