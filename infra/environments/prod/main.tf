@@ -70,8 +70,10 @@ resource "google_storage_bucket" "db_backups" {
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
 
-  # Nobody can delete or replace a backup in its first 7 days, this repository's own identity included.
+  # Nobody can delete or replace a backup in its first 7 days. Locked, because this repository's own identity owns
+  # the project and could otherwise remove the rule first. The lock can't be undone, and the 7 days can only grow.
   retention_policy {
+    is_locked        = true
     retention_period = 604800
   }
 
