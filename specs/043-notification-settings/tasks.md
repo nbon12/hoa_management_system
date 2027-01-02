@@ -38,7 +38,7 @@ Each slice fills in its rows. `Settings` is `HOAManagementCompany.Tests/Integrat
 | US1-AS1, US1-AS2 | `Settings.EachPersonSeesTheTypesOfTheirRoles_AsTheCatalogueStartsThem` |
 | US1-AS3 to US1-AS5, and the Independent Test | `Settings.TurningPostsOff_StopsThemAtTheOutbox_ForThisPersonOnly_UntilTheyAreOnAgain` |
 | US1-AS4 and SC-001 for the other types | `Sweep`; `Settings.AManagerWhoTurnedRepliesOff_GetsNone_AndTheOtherManagerDoes`; `Settings.AnAdministratorWhoTurnedAddedCommunitiesOff_GetsNone_AndTheOtherDoes`; `FileRequestTests.Submit_SendsNoConfirmation_ToAResidentWhoTurnedItOff`; US3-AS2 |
-| US1-AS6 | `Sweep` |
+| US1-AS6 | `ArcSweepPreferencesTests.OnTwoBoards_TurningATypeOffForOne_KeepsItForTheOther`, in the file of `Sweep` |
 | US1-AS7 | `Settings.AnEmailThatWaits_IsDropped_WhenItsTypeIsTurnedOff`, `Settings.AnEditedPost_KeepsItsEmailsOptional`, `Settings.AFailedPaymentEmailThatWaits_IsDropped_WhenItIsTurnedOff` |
 | US1-AS8, US1-AS9 | Slice 3 |
 | US1-AS10 | `Settings.SomebodyWithoutOptionalEmails_SeesOnlyWhatIsAlwaysOn` |

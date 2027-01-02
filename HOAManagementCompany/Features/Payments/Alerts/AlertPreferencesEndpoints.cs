@@ -81,7 +81,7 @@ public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDb
         var email = req.EmailOptIn ?? owner.AlertEmailOptIn;
         if (sms && string.IsNullOrWhiteSpace(phone))
         {
-            AddError(r => r.AlertPhone, "A phone number is required to enable SMS alerts.");
+            AddError(new ValidationFailure("alertPhone", "A phone number is required to enable SMS alerts."));   // named as the validator does
             await SendErrorsAsync(422, ct);   // matches the global validation status (Program.cs Errors.StatusCode).
             return;
         }

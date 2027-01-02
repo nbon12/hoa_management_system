@@ -441,7 +441,7 @@ public class NotificationSettingsTests(TestDatabaseFixture fixture) : Violations
         await LinkResidentAsync(s.ResidentId, second);
         var url = $"/api/v1/payments/alert-preferences?homeId={second}";
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Resident.PutAsJsonAsync(url, new { smsOptIn = true })).StatusCode);
+        await InvalidAsync(await s.Resident.PutAsJsonAsync(url, new { smsOptIn = true }), "alertPhone");
         await InvalidAsync(await s.Resident.PutAsJsonAsync(url, new { smsOptIn = true, alertPhone = "919 555 1234" }), "alertPhone");
         Assert.False((await HomeAsync(s.Resident, second)).TextOn);
         foreach (var wrong in new[] { "", "abc" })   // not the selected home instead
