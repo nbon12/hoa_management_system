@@ -17,6 +17,23 @@ Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 and 3. P
 
 ---
 
+## 2027-01-02 · Company and community settings, part 1: what a community still needs, and a new portfolio (030) · [#506](https://github.com/nbon12/hoa_management_system/pull/506)
+
+Spec: [030](../specs/030-company-administration/spec.md), FR-029a and FR-034. Part of [#441](https://github.com/nbon12/hoa_management_system/issues/441). Contracts: [community-settings.md](../specs/030-company-administration/contracts/community-settings.md), [company.md](../specs/030-company-administration/contracts/company.md).
+
+**Behavior and contract changes**
+
+- `GET /communities/{id}/settings` has `setup` while the community is Onboarding, and null otherwise: which set-up steps are done, which is next, and the numbers of homes, owners to invite and dues behind them. `sections` gained `residents`.
+- `GET /company/communities` gives each community `homes` (without retired ones) and `nextStep`.
+- The portfolio shows each community's homes and its next step, which opens the page where it is done. It has one filter at a time, and "No manager" is one of them. The community's name opens its settings.
+- A community's documents open from a **Documents** button at the top of its settings in the company area. The link in the portfolio row is gone.
+
+**Shared pieces to reuse**
+
+- `CommunitySetup` in `HOAManagementCompany/Features/Company/CommunitySetup.cs` decides the steps. To add one, add it there. `SETUP_STEPS` in `neko-hoa/src/app/features/community-settings/setup-steps.ts` names them in the app.
+
+---
+
 ## 2027-01-02 · Notification settings, part 1: API, and every sender follows it (043) · [#503](https://github.com/nbon12/hoa_management_system/pull/503)
 
 Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 to 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439). Contract: [notification-settings.md](../specs/043-notification-settings/contracts/notification-settings.md).

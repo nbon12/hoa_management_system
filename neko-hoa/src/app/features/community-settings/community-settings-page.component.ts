@@ -82,8 +82,9 @@ interface StatusAction {
                 @if (s.noManager === true) {<span class="sr-only">, </span>
                   <span class="pill pill--warn csp__chip">No manager</span>}
               </h1>
-              @if (statusActions().length) {
+              @if (statusActions().length || documentsLink()) {
                 <div class="csp__actions">
+                  @if (documentsLink(); as to) { <a class="btn" [routerLink]="to">Documents</a> }
                   @for (a of statusActions(); track a.action) {
                     <button type="button" class="btn" [class.btn--primary]="a.primary" [attr.aria-label]="a.name"
                             [appDisabledReason]="a.reason" (click)="requestLifecycle(a.action)">{{ a.label }}</button>
@@ -185,6 +186,12 @@ export class CommunitySettingsPageComponent implements AfterViewChecked {
       actions.push({ action: 'restore', label: 'Restore', name: `Restore ${name}`, primary: true, reason: reason(s.can.restore) });
     }
     return actions;
+  });
+
+  /** In the company area, which has no menu entry for one community's documents. */
+  readonly documentsLink = computed(() => {
+    const s = this.settings();
+    return s && this.mode === 'company' && s.status !== 'Archived' ? ['/app/company/communities', s.id, 'documents'] : null;
   });
 
   readonly archivedBanner = computed(() => {

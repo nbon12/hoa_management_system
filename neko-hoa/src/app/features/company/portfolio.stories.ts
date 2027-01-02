@@ -1,24 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/angular';
-import { PortfolioComponent } from './portfolio.component';
 import { PORTFOLIO, refused, withServices } from '../../../storybook/company-fixtures';
-import { storyAt } from '../../../storybook/variants';
+import { PortfolioComponent } from './portfolio.component';
 
-// 030 T149 — brief 02: the portfolio, with its flags, filters, search and sortable columns.
-const meta: Meta<PortfolioComponent> = { title: 'Company/Portfolio', component: PortfolioComponent };
+// 030 US6: every community of the company. The design checks open every one.
+const meta: Meta<PortfolioComponent> = { title: 'Screens/Portfolio', component: PortfolioComponent };
 export default meta;
 type Story = StoryObj<PortfolioComponent>;
-const at = storyAt<PortfolioComponent>();
 
-const base: Story = { decorators: [withServices()] };
+const list = (getCommunities: () => Promise<unknown>): Story => ({ decorators: [withServices({ company: { getCommunities } })] });
 
-export const Desktop: Story = at('desktop', base);
-export const DesktopDark: Story = at('desktop', base, true);
-export const Tablet: Story = at('tablet', base);
-export const Phone: Story = at('phone', base);
-export const PhoneDark: Story = at('phone', base, true);
-export const NoCommunitiesYet: Story = at('desktop', {
-  decorators: [withServices({ company: { getCommunities: () => Promise.resolve({ ...PORTFOLIO, items: [], total: 0, counts: { all: 0, onboarding: 0, active: 0, archived: 0, noManager: 0 } }) } })],
-});
-export const LoadError: Story = at('desktop', {
-  decorators: [withServices({ company: { getCommunities: () => Promise.reject(refused(0, '')) } })],
-});
+export const Default: Story = { decorators: [withServices()] };
+export const NothingYet: Story = list(() => Promise.resolve({ ...PORTFOLIO, items: [], total: 0, counts: { all: 0, onboarding: 0, active: 0, archived: 0, noManager: 0 } }));
+export const NothingMatches: Story = list(() => Promise.resolve({ ...PORTFOLIO, items: [], total: 0 }));
+export const Loading: Story = list(() => new Promise(() => undefined));
+export const CouldntLoad: Story = list(() => Promise.reject(refused(0, '')));

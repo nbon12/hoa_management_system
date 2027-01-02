@@ -16,7 +16,7 @@ import { CurrentUser } from '../../core/models';
 function portfolioRow(over: Partial<PortfolioItem> & { id: string; communityName: string }): PortfolioItem {
   return {
     legalName: `${over.communityName} HOA, Inc.`, status: 'Active', parent: null, managers: [],
-    pendingManagerInvitations: [], noManager: false, differsFromDefaults: false, ...over,
+    pendingManagerInvitations: [], noManager: false, differsFromDefaults: false, homes: 12, nextStep: null, ...over,
   };
 }
 
@@ -67,24 +67,13 @@ describe('PortfolioComponent (030 T073, minimal)', () => {
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.length).toBe(3);
     const first = rows[0];
-    expect(within(first).getByRole('rowheader').textContent!.trim()).toBe('Keystone Park');
     expect(within(first).getByText('Onboarding')).toBeTruthy();
-    const link = within(first).getByRole('link', { name: 'Community settings for Keystone Park' });
-    expect(link.textContent!.trim()).toBe('Community settings');
+    const link = within(within(first).getByRole('rowheader')).getByRole('link', { name: 'Keystone Park' });
     expect(link.getAttribute('href')).toBe('/app/company/communities/c-kp/settings/profile');
     expect(within(rows[1]).getByText('Archived')).toBeTruthy();
-    // Empty values read as "—", with words for screen readers.
     expect(within(rows[1]).getByText('No legal name')).toBeTruthy();
     expect(within(rows[2]).getByText('Keystone Crossing Master')).toBeTruthy();
     expect(company.getCommunities).toHaveBeenCalledWith(jasmine.objectContaining({ limit: 25, offset: 0 }));
-  });
-
-  it('has real column headers', async () => {
-    await setup(portfolioPage([KEYSTONE_PARK]));
-    const headers = screen.getAllByRole('columnheader').map(h => h.textContent!.trim());
-    expect(headers[0]).toContain('Community');
-    expect(headers).toContain('Status');
-    expect(headers[headers.length - 1]).toBe('Settings');
   });
 
   it('offers Add community', async () => {
@@ -107,8 +96,9 @@ describe('PortfolioComponent (030 T073, minimal)', () => {
 
   it('says when the company has no communities yet, with Add community', async () => {
     await setup(portfolioPage([], { counts: { all: 0, onboarding: 0, active: 0, archived: 0, noManager: 0 } }));
-    expect(screen.getByText('The company has no communities yet.')).toBeTruthy();
+    expect(screen.getByText('Your company has no communities yet.')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Add community' }).length).toBe(1);
   });
 
   it('says when the list could not load, and tries again', async () => {
@@ -180,21 +170,26 @@ describe('PortfolioComponent (030 T143, US6)', () => {
     return company.getCommunities.calls.mostRecent().args[0] as PortfolioQuery;
   }
 
+  /** A sortable header holds its label twice: the button, and the text shown on a phone. */
+  function label(header: HTMLElement): string {
+    return (header.querySelector('button') ?? header).textContent!.trim();
+  }
+
   function rowOf(name: string): HTMLElement {
-    return within(screen.getByRole('table', { name: 'Communities' })).getAllByRole('row').find(r => r.querySelector('th[scope="row"]')?.textContent!.trim() === name)!;
+    return within(screen.getByRole('table', { name: 'Communities' })).getAllByRole('row').find(r => r.querySelector('th[scope="row"] a')?.textContent!.trim() === name)!;
   }
 
   function cell(row: HTMLElement, column: string): HTMLElement {
-    const headers = within(screen.getByRole('table', { name: 'Communities' })).getAllByRole('columnheader').map(h => h.textContent!.trim());
+    const headers = within(screen.getByRole('table', { name: 'Communities' })).getAllByRole('columnheader').map(label);
     return Array.from(row.children)[headers.indexOf(column)] as HTMLElement;
   }
 
   afterEach(() => TestBed.inject(ToastService).clear());
 
-  it('has the columns of brief 02, in order', async () => {
+  it('has its columns in order', async () => {
     await setup();
-    expect(screen.getAllByRole('columnheader').map(h => h.textContent!.trim()))
-      .toEqual(['Community', 'Legal name', 'Status', 'Parent', 'Managers', 'Architectural review', 'Settings']);
+    expect(screen.getAllByRole('columnheader').map(label))
+      .toEqual(['Community', 'Status', 'Parent', 'Managers', 'Homes', 'Architectural review', 'Next step']);
   });
 
   it('shows "No manager" and "Differs from defaults" as text labels, with managers and pending manager invitations (US6-S1, US6-S2, US6-S3)', async () => {
@@ -204,22 +199,21 @@ describe('PortfolioComponent (030 T143, US6)', () => {
     expect(within(cell(rowOf('Keystone Crossing Master'), 'Managers')).queryByText('No manager')).toBeNull();
     const kp = cell(rowOf('Keystone Park'), 'Managers');
     expect(within(kp).getByText('No manager')).toBeTruthy();
-    expect(kp.textContent!.replace(/\s+/g, ' ')).toContain('pat@example.com · invitation pending');
-    expect(within(kp).getByText('pat@example.com, invitation pending').classList).toContain('sr-only');
+    expect(within(kp).getByText('pat@example.com, invitation pending')).toBeTruthy();
     expect(within(cell(rowOf('Keystone Crossing SF'), 'Architectural review')).getByText('Differs from defaults')).toBeTruthy();
-    expect(within(cell(rowOf('Keystone Crossing Master'), 'Architectural review')).getByText('Same as company defaults')).toBeTruthy();
+    expect(within(cell(rowOf('Keystone Crossing Master'), 'Architectural review')).getByText('Company defaults')).toBeTruthy();
   });
 
   it('filters by status, with counts, one at a time, back on page 1 (US6-S4, US6-S7)', async () => {
     const r = await setup();
-    const group = screen.getByRole('group', { name: 'Filter by status' });
+    const group = screen.getByRole('group', { name: 'Filter communities' });
     expect(within(group).getAllByRole('button').map(b => b.textContent!.replace(/\s+/g, ' ').trim()))
-      .toEqual(['All · 31', 'Onboarding · 3', 'Active · 26', 'Archived · 2']);
-    const all = within(group).getByRole('button', { name: 'All, 31 communities' });
+      .toEqual(['All · 31', 'Onboarding · 3', 'Active · 26', 'Archived · 2', 'No manager · 2']);
+    const all = within(group).getByRole('button', { name: 'All · 31' });
     expect(all.getAttribute('aria-pressed')).toBe('true');
 
     company.getCommunities.and.resolveTo(portfolioPage([portfolioRow({ id: 'c-om', communityName: 'Old Mill Commons', status: 'Archived' })], { total: 1, counts: COUNTS }));
-    const archived = within(group).getByRole('button', { name: 'Archived, 2 communities' });
+    const archived = within(group).getByRole('button', { name: 'Archived · 2' });
     archived.focus();
     fireEvent.click(archived);
     await settle(r);
@@ -230,28 +224,38 @@ describe('PortfolioComponent (030 T143, US6)', () => {
     expect(screen.getByText(/Showing 1–1 of 1/)).toBeTruthy();
   });
 
-  it('narrows to communities with no manager, together with the status (US6-S7)', async () => {
+  it('lists only the communities without a manager, instead of a status (US6-S7)', async () => {
     const r = await setup();
-    const toggle = screen.getByRole('button', { name: 'No manager, 2 communities' });
-    expect(toggle.textContent!.replace(/\s+/g, ' ').trim()).toBe('No manager · 2');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
     company.getCommunities.and.resolveTo(portfolioPage([BRIAR, KP], { total: 2, counts: COUNTS }));
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Onboarding · 3' }));
     await settle(r);
-    expect(lastQuery()).toEqual(jasmine.objectContaining({ noManager: true, offset: 0 }));
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Onboarding, 3 communities' }));
+    const noManager = screen.getByRole('button', { name: 'No manager · 2' });
+    expect(noManager.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(noManager);
     await settle(r);
-    expect(lastQuery()).toEqual(jasmine.objectContaining({ noManager: true, status: 'onboarding' }));
-    fireEvent.click(toggle);
-    await settle(r);
-    expect(lastQuery().noManager).toBeUndefined();
+    expect(lastQuery()).toEqual(jasmine.objectContaining({ noManager: true, status: undefined, offset: 0 }));
+    expect(noManager.getAttribute('aria-pressed')).toBe('true');
+    expect(rowOf('Briar Hollow')).toBeTruthy();
+    expect(rowOf('Keystone Crossing SF')).toBeUndefined();
+  });
+
+  it('shows the homes and the next step, which opens the page where it is done (US6-S8)', async () => {
+    await setup(portfolioPage([
+      { ...BRIAR, homes: 0, noManager: false, nextStep: 'add-homes' }, { ...KCM, homes: 2, noManager: true, nextStep: 'appoint-manager' }, SF,
+    ], { total: 3, counts: COUNTS }));
+    expect(cell(rowOf('Briar Hollow'), 'Homes').querySelector('span:last-child')!.textContent).toBe('0');
+    const add = within(cell(rowOf('Briar Hollow'), 'Next step')).getByRole('link', { name: 'Add homes, Briar Hollow' });
+    expect(add.getAttribute('href')).toBe('/app/company/communities/c-bh/settings/homes');
+    expect(cell(rowOf('Keystone Crossing Master'), 'Homes').querySelector('span:last-child')!.textContent).toBe('2');
+    const appoint = within(cell(rowOf('Keystone Crossing Master'), 'Next step')).getByRole('link', { name: 'Appoint a manager, Keystone Crossing Master' });
+    expect(appoint.getAttribute('href')).toBe('/app/company/communities/c-kcm/settings/managers-and-memberships');
+    expect(within(cell(rowOf('Keystone Crossing SF'), 'Next step')).queryByRole('link')).toBeNull();
   });
 
   it('searches community and legal names as the person types (US6-S5)', async () => {
     const r = await setup();
     const search = screen.getByRole('searchbox', { name: 'Search communities' }) as HTMLInputElement;
-    expect(search.placeholder).toBe('Search by community or legal name');
+    expect(search.placeholder).toBe('Community or legal name');
     company.getCommunities.and.resolveTo(portfolioPage([KCM, SF, KP], { total: 3, counts: COUNTS }));
     fireEvent.input(search, { target: { value: '  keystone ' } });
     await until(() => company.getCommunities.calls.count() === 2);
@@ -260,42 +264,32 @@ describe('PortfolioComponent (030 T143, US6)', () => {
     expect(screen.getByText(/Showing 1–3 of 3/)).toBeTruthy();
   });
 
-  it('says when nothing matches, and "Clear search" restores the list and focuses the field', async () => {
+  it('says when nothing matches, and "Clear search and filters" restores the list and focuses the field', async () => {
     const r = await setup();
     const search = screen.getByRole('searchbox', { name: 'Search communities' }) as HTMLInputElement;
     company.getCommunities.and.resolveTo(portfolioPage([], { total: 0, counts: COUNTS }));
     fireEvent.input(search, { target: { value: 'Keystone Pk' } });
     await until(() => company.getCommunities.calls.count() === 2);
     await settle(r);
-    expect(screen.getByText('No communities match “Keystone Pk”.')).toBeTruthy();
+    expect(screen.getByText('No communities match your search and filters.')).toBeTruthy();
     expect(screen.queryByText(/has no communities yet/)).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Archived, 2 communities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archived · 2' }));
     await settle(r);
-    expect(screen.getByText('No Archived communities match “Keystone Pk”.')).toBeTruthy();
 
     company.getCommunities.and.resolveTo(portfolioPage([BRIAR], { total: 1, counts: COUNTS }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }));
     await settle(r);
     expect(search.value).toBe('');
-    expect(lastQuery().search).toBeUndefined();
+    expect(lastQuery()).toEqual(jasmine.objectContaining({ search: undefined, status: undefined }));
     expect(document.activeElement).toBe(search);
-  });
-
-  it('says "No Archived communities." for a filter with no rows', async () => {
-    const r = await setup();
-    company.getCommunities.and.resolveTo(portfolioPage([], { total: 0, counts: { ...COUNTS, archived: 0 } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Archived, 2 communities' }));
-    await settle(r);
-    expect(screen.getByText('No Archived communities.')).toBeTruthy();
   });
 
   it('sorts by the Community, Status and Parent headers, with aria-sort (US6-S7)', async () => {
     const r = await setup();
-    const header = (name: string) => screen.getAllByRole('columnheader').find(h => h.textContent!.trim() === name)!;
+    const header = (name: string) => screen.getAllByRole('columnheader').find(h => label(h) === name)!;
     expect(header('Community').getAttribute('aria-sort')).toBe('ascending');
     expect(header('Status').getAttribute('aria-sort')).toBe('none');
-    expect(header('Legal name').hasAttribute('aria-sort')).toBeFalse();
+    expect(header('Managers').hasAttribute('aria-sort')).toBeFalse();
     expect(lastQuery()).toEqual(jasmine.objectContaining({ sort: 'name', dir: 'asc' }));
 
     fireEvent.click(within(header('Status')).getByRole('button', { name: 'Status' }));

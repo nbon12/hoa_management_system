@@ -90,6 +90,17 @@ Verified against `main` at commit `21e2491` (spec 027 merged):
 - Q: Should the Residents area put actions in the rows or in a property drawer? → A: (2026-10-17, recommended default while the owner considers it) A **property drawer**: short rows with no buttons; clicking a property opens a side panel with its residents, invitations and actions (FR-024d).
 - Q: What does "resident" mean? → A: A user account linked to a property; see Terms. Owners and tenants are not told apart in this spec.
 
+### Session 2027-01-02 (design pass, #441)
+
+Decided by the session that did the design pass. They are **not** owner decisions, and the owner may override any of them.
+
+- Q: How does a person know what is left before a community can go live? → A: A **set-up list** at the top of Profile while the community is Onboarding, and a **Next step** in the portfolio (FR-029a, FR-034).
+- Q: Homes (spec 038) and the Residents area both list homes. Merge them? → A: No, but separate them. Homes holds the property record, its owner and its dues. **Residents becomes a section of its own**, next to Homes, and holds who can sign in for each home. It was the last of four lists on one page (FR-029).
+- Q: Should the company sign-in page show the company's name? → A: No. The page is public, and the name would tell a stranger which company runs the deployment.
+- Q: May status and "No manager" still be combined as portfolio filters? → A: No. One filter at a time, as in every list (037). The server still accepts both.
+- Q: Where does a Company Administrator open a community's documents? → A: From a **Documents** button at the top of its settings. It was a second link in each portfolio row.
+- Q: Do the emails get a layout? → A: No. They stay plain text, and the artboard shows their wording.
+
 ### Decisions made in spec review (2026-10-11)
 
 An adversarial review of this spec against the code and the merged specs forced the decisions below. They are **not** owner decisions. Each is the safest default that makes the owner's decisions work. The owner may override any of them.
@@ -258,11 +269,12 @@ The Architectural review section is spec 027's ARC settings, moved under this pa
 
 **Acceptance Scenarios**:
 
-1. **Given** I am a Company Administrator with no membership in community A, **When** I open A's settings from the portfolio, **Then** exactly Profile, Managers and memberships, and Architectural review are shown, every section is editable, and the status actions for A's status and "Reset architectural review to company defaults" are offered.
+1. **Given** I am a Company Administrator with no membership in community A, **When** I open A's settings from the portfolio, **Then** exactly Profile, Managers and memberships, Homes, Residents, Dues and late fees, and Architectural review are shown, every section is editable, and the status actions for A's status and "Reset architectural review to company defaults" are offered.
 2. **Given** I am A's Community Manager, **When** I open A's settings, **Then**:
    - Profile is editable except status and parent;
    - Architectural review is editable as in spec 027;
-   - Managers and memberships lets me grant and end Board Member and Accountant memberships, appoint and remove co-managers (never the last manager), and invite and remove residents (US8).
+   - Managers and memberships lets me grant and end Board Member and Accountant memberships, and appoint and remove co-managers (never the last manager);
+   - Residents lets me invite and remove residents (US8).
 3. **Given** I am a Board Member, an Accountant or a Resident of A (and not its manager or a Company Administrator), **When** I open A's settings, **Then** the request is refused with 403 `FORBIDDEN` and the app takes me to my landing page (spec 025 FR-028).
 4. **Given** I change any setting, **When** I save, **Then** one sensitive event is logged with the old and new values (spec 027 FR-030 pattern).
 5. **Given** a community whose ARC review period is 45 days while the company default is 30, **When** I choose "Reset architectural review to company defaults" and confirm, **Then** every ARC rule setting equals the current company defaults, applications already received keep their copied rules, the next ARC application number is unchanged, and the reset is logged with old and new values.
@@ -270,6 +282,10 @@ The Architectural review section is spec 027's ARC settings, moved under this pa
 7. **Given** an archived community, **When** I (a Company Administrator) open its settings, **Then** every section is shown read-only, including Residents. Invitations revoked by the archive are labelled "Revoked — community archived". The only actions offered are Restore and ending memberships (FR-012).
 8. **Given** A has a pending Board Member invitation and an expired Community Manager invitation, **When** I (A's manager) open Managers and memberships, **Then** both are listed with email, role, sent by, sent at and expires at, each with Resend and Revoke.
 9. **Given** I open A's settings, **When** I type "review" in the side list's search box, **Then** the list shows the matching settings (for example "Architectural review › Review period"), and choosing one opens that section with focus on that setting.
+10. **Given** an Onboarding community with a manager, 3 homes that are charged dues and 2 owners with an email address and no invitation, **When** I open its settings, **Then** the set-up list shows Appoint a manager, Add homes and Check dues and late fees as done, and Invite residents as next, saying that 2 owners can be invited.
+11. **Given** a new community with no manager and no homes, **When** a Company Administrator opens its settings, **Then** Appoint a manager is next, and "Mark Active" is disabled with the reason.
+12. **Given** an Onboarding community, **When** its Community Manager opens its settings, **Then** the set-up list has no "Mark Active" button and says that a Company Administrator marks it Active.
+13. **Given** an Active or Archived community, **When** I open its settings, **Then** there is no set-up list.
 
 ---
 
@@ -290,6 +306,7 @@ As a Company Administrator, I see every community the company manages in one lis
 5. **Given** I type "Keystone", **When** the list filters, **Then** only communities whose community name or legal name contains "Keystone" (any case) are listed.
 6. **Given** I am a Community Manager, **When** I use the app, **Then** the portfolio is never offered to me. **When** I request it directly, **Then** I am refused with 403 `FORBIDDEN`. My own communities stay in my existing switcher.
 7. **Given** 31 communities, **When** I open the portfolio, **Then** they are sorted A–Z by community name. **When** I click the Status column header, **Then** they are sorted by status, then by name. **When** I press the "No manager" filter, **Then** only communities with no open-ended manager are listed.
+8. **Given** an Onboarding community with a manager and no homes, and an Active community with 2 homes and no manager, **When** I open the portfolio, **Then** the first shows 0 homes and the next step "Add homes", the second shows 2 homes and the next step "Appoint a manager", and each next step opens the page where it is done.
 
 ---
 
@@ -324,7 +341,7 @@ As a Company Administrator, I grant the role to another person by email and revo
 
 *(Numbered 8 so US1–US7 keep the issue's numbering; it is P1.)*
 
-As a Community Manager, or a Company Administrator, I open the **Residents** area of a community's Managers and memberships section. I see every property in the community (except retired homes, spec 038) with its residents and any invitations. I invite a resident to a property by email. The person accepts and can then see that home in resident mode. I can remove a resident from a property, for example after a sale or a move-out.
+As a Community Manager, or a Company Administrator, I open the **Residents** area of a community's settings. I see every property in the community (except retired homes, spec 038) with its residents and any invitations. I invite a resident to a property by email. The person accepts and can then see that home in resident mode. I can remove a resident from a property, for example after a sale or a move-out.
 
 **Why this priority**: A new HOA isn't useful until its residents are on it. Today residents can only join with a claim code mailed to the owner's contact on file. That needs owner records the company may not have yet, and it stops working once a home has any resident. Inviting by email is how a manager brings a community's residents on board.
 
@@ -414,7 +431,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
 ## Requirements *(mandatory)*
 
-> **Design references.** No wireframes exist for this feature yet; every UI requirement is `[no WFb]`. The briefs for Claude Design are in [`design/`](./design/README.md). There is one brief per screen or flow, written to add a section "8 · Company administration" to the existing "HOA Management CRM" Claude Design project, the same canvas as the spec 025 board wireframes (`WFb`). When the designs come back as a handoff bundle, they are saved under `design/` and the `[no WFb]` tags are replaced with design citations. Until then, the requirements below describe behavior and copy only. The board side keeps spec 025's visual language (025 FR-037).
+> **Design references.** Each screen has an artboard in `specs/030-company-administration/design/artboards/`, with its other states below it. A requirement with a screen links to it. Issue [#441](https://github.com/nbon12/hoa_management_system/issues/441) drew them, after the screens were first built from the briefs in [`design/`](./design/README.md). The requirements decide behavior; the artboards decide layout and wording.
 
 ### Permissions at a glance
 
@@ -487,16 +504,16 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - description (optional, up to 2,000 characters);
   - parent (optional).
 
-  `[no WFb]`
+  *Design: [add-community](./design/artboards/add-community.html).*
 - **FR-007**: Community name MUST be unique within the management company, compared without regard to case or leading and trailing spaces. This includes Archived communities, which keep their names reserved. A conflict on create or rename MUST be refused with `COMMUNITY_NAME_TAKEN`. The message names the existing community only for a Company Administrator; anyone else is told "That community name is unavailable".
 - **FR-008**: A new community MUST start as **Onboarding**.
-  - **Added by a Community Manager**: in the same action, that manager MUST receive an active Community Manager membership in it with no end date, and every Company Administrator MUST be emailed that the community was added and is waiting to be marked Active, with a link to its Community settings page. `[no WFb]`
+  - **Added by a Community Manager**: in the same action, that manager MUST receive an active Community Manager membership in it with no end date, and every Company Administrator MUST be emailed that the community was added and is waiting to be marked Active, with a link to its Community settings page. *Design: [add-community](./design/artboards/add-community.html), [emails](./design/artboards/emails.html).*
   - **Added by a Company Administrator**: it has no manager until one is appointed (US2).
 
   While a community has no manager, the company's Company Administrators are its management administrators for constitution §3. FR-037 guarantees at least one always exists.
 - **FR-009**: At creation, the new community's ARC settings MUST be copied from the company defaults in effect at that moment (FR-025). After that the copies are independent: later default changes never alter them.
 - **FR-010**: A community's status MUST be one of **Onboarding**, **Active** or **Archived**. The allowed changes, all by a Company Administrator only, are:
-  - **Onboarding → Active.** Refused with `NO_ACTIVE_MANAGER` unless the community has at least one open-ended Community Manager membership (active, no end date). Activation emails the scheduled resident invitations (FR-024b). While activation is not allowed, the "Mark Active" control MUST be shown disabled, with the reason shown on hover and on keyboard focus and given to screen readers (Clarifications 2026-10-14). `[no WFb]`
+  - **Onboarding → Active.** Refused with `NO_ACTIVE_MANAGER` unless the community has at least one open-ended Community Manager membership (active, no end date). Activation emails the scheduled resident invitations (FR-024b). While activation is not allowed, the "Mark Active" control MUST be shown disabled, with the reason shown on hover and on keyboard focus and given to screen readers (Clarifications 2026-10-14). *Design: [community-setup](./design/artboards/community-setup.html).*
   - **Onboarding or Active → Archived.** Subject to FR-014.
   - **Restore.** The community returns to Active only if it had been Active before it was archived and it has an open-ended Community Manager at the moment of restore. Otherwise it returns to Onboarding, and the activation rule above applies from there. Restore is never refused for lack of a manager. Restoring a sub-association whose parent is Archived is refused with `PARENT_ARCHIVED`, naming the parent. Restoring a master does not restore its sub-associations.
 
@@ -526,7 +543,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **FR-013**: Archiving MUST cancel every active autopay schedule for properties in the community in the same action:
   - each schedule's status becomes cancelled with the reason "community archived", and each cancellation is logged;
   - no automatic charge may start afterwards; a charge already submitted settles normally;
-  - every resident linked to the community's properties MUST be emailed once that the company no longer manages the community, saying that autopay has ended where that applies, and that payment history stays readable. `[no WFb]`
+  - every resident linked to the community's properties MUST be emailed once that the company no longer manages the community, saying that autopay has ended where that applies, and that payment history stays readable. *Design: [emails](./design/artboards/emails.html), [community-profile](./design/artboards/community-profile.html).*
 
   This applies equally to communities migrated from `Inactive` (see Database/runtime).
 - **FR-014**: Archiving MUST be refused with `OPEN_WORK` while the community has open work, and the refusal MUST list each item. In this spec, open work is:
@@ -537,14 +554,14 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **FR-015**: Restoring MUST return the community to the status FR-010 gives, with its memberships (including their end dates) and settings unchanged.
   - Autopay cancelled by the archive MUST NOT restart. Residents enroll again themselves.
   - Invitations revoked by the archive are not reinstated.
-  - Before restoring, the Company Administrator MUST be shown which memberships will confer access again, and can end any of them first. `[no WFb]`
+  - Before restoring, the Company Administrator MUST be shown which memberships will confer access again, and can end any of them first. *Design: [community-profile](./design/artboards/community-profile.html).*
 - **FR-016**: A parent MAY be set when a community is added. A Company Administrator may choose any non-archived community; a Community Manager only one they manage. Changing the parent later is Company Administrator only.
   - A community MUST NOT become its own ancestor (`PARENT_CYCLE`).
   - An archived community cannot be chosen as a parent (`PARENT_ARCHIVED`).
   - The parent link MUST NOT change anyone's access (spec 025). *(Amended 2026-12-23 by PRs #390 and #393, one exception: with an Active parent, people with rights in the sub-association can also read the parent's Owner documents, and its accepted responsibility rows that are open to owners. See 025 FR-012.)*
 - **FR-017**: A Community Manager MUST be able to edit their own community's legal name, community name, county, formation date, management start date and description, but not its status or parent. A Company Administrator may edit all of them. The FR-006 rules apply on edit, with one difference: a required field that has a value cannot be cleared, but a field left empty by the spec 025 backfill may stay empty until filled. The Profile section flags any missing required fields.
 
-  Profile fields save **one at a time** (Clarifications 2026-10-14). When the person finishes a field, that field alone is validated and saved, and a short "Saved" text with a checkmark appears next to it. A field that fails validation shows its message under it, is not saved and keeps what was typed. Each field save is logged with old and new values (FR-033). `[no WFb]`
+  Profile fields save **one at a time** (Clarifications 2026-10-14). When the person finishes a field, that field alone is validated and saved, and a short "Saved" text with a checkmark appears next to it. A field that fails validation shows its message under it, is not saved and keeps what was typed. Each field save is logged with old and new values (FR-033). *Design: [community-profile](./design/artboards/community-profile.html).*
 
 ### Managers and memberships
 
@@ -595,8 +612,8 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - A membership or Company Administrator invitation links no property.
   - A resident invitation links only the invited property, even when that property already has a resident. The claim-code "property already claimed" refusal does not apply.
   - Invitation-state failures use FR-022's codes. Account-creation failures stay generic (spec 017 FR-A5) and tell the person to sign in and accept instead.
-  - The acceptance page shows the community name, what is offered (the role, or the property address for a resident invitation) and the sender's name, only to the holder of a valid link. It shows nothing for an invalid link. The invited email is shown only to a visitor who is not signed in, so a different signed-in account never sees it (plan, contracts/invitations-and-auth.md). `[no WFb]`
-- **FR-022b**: The Managers and memberships section MUST list, next to active and ended memberships, every scheduled, pending, expired and revoked invitation for the Community Manager, Board Member and Accountant roles. Each shows email, role, sent by, sent at and expires at, with Resend and Revoke for anyone who could send it. `[no WFb]`
+  - The acceptance page shows the community name, what is offered (the role, or the property address for a resident invitation) and the sender's name, only to the holder of a valid link. It shows nothing for an invalid link. The invited email is shown only to a visitor who is not signed in, so a different signed-in account never sees it (plan, contracts/invitations-and-auth.md). *Design: [invitation](./design/artboards/invitation.html).*
+- **FR-022b**: The Managers and memberships section MUST list, next to active and ended memberships, every scheduled, pending, expired and revoked invitation for the Community Manager, Board Member and Accountant roles. Each shows email, role, sent by, sent at and expires at, with Resend and Revoke for anyone who could send it. *Design: [managers-and-memberships](./design/artboards/managers-and-memberships.html).*
 - **FR-023**: Every appointment, change, end, invitation, resend, revoke and acceptance MUST be logged as a sensitive event per change. The event carries actor, community, the target user ID (or the invitation ID when the invitee has no account) and UTC time. Failed acceptance attempts MUST also be logged, with the refusal reason, the community, the signed-in user if any, and UTC time, matching spec 017's auditing of failed claim attempts. Event content follows FR-040.
 
 ### Residents
@@ -606,7 +623,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - A home that was retired (spec 038) MUST be refused with `HOME_RETIRED`.
   - A property outside the community MUST be refused with 403 `FORBIDDEN`, without revealing whether it exists.
 
-  `[no WFb]`
+  *Design: [residents](./design/artboards/residents.html).*
 - **FR-024a**: If the invited email already has an account, the invitation asks them to sign in and accept. Nothing is linked until they accept.
 - **FR-024b**: A resident invitation made while the community is Onboarding MUST be saved as **scheduled** and not emailed. When the community is marked Active, every scheduled invitation whose sender still has authority (FR-022) MUST be emailed, and its 72 hours start then. If the community is archived instead, scheduled invitations are revoked without being sent.
 - **FR-024c**: A Community Manager of the community, or a Company Administrator, MUST be able to remove a resident from a property. On removal:
@@ -627,7 +644,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 
   Each property's residents, invitations and actions open in a **property drawer** beside the list (Clarifications 2026-10-14).
 
-  A community with no properties MUST say that it has no homes yet, link to Homes (spec 038) and offer no invite action. Each load and search MUST log the spec 025 FR-017 association-data access event. `[no WFb]`
+  A community with no properties MUST say that it has no homes yet, link to Homes (spec 038) and offer no invite action. Each load and search MUST log the spec 025 FR-017 association-data access event. *Design: [residents](./design/artboards/residents.html).*
 - **FR-024e**: Every resident invitation, resend, revoke, acceptance (successful or not) and removal MUST be logged as a sensitive event per change. The event carries actor, community, property ID, the target user ID (or invitation ID), the change and UTC time. Event content follows FR-040.
 - **FR-024f**: Restricting resident rights, such as suspending a resident's poll voting, is NOT built (Clarifications 2026-10-10). Claim codes (spec 016/017) keep working unchanged:
   - A code is redeemed only while registering a new account, and only for a property with no linked resident.
@@ -645,20 +662,28 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - time zone;
   - formal disapproval statement (required, up to 1,000 characters, as in spec 027).
 
-  Their initial values MUST be spec 027's defaults: 30 days, flag overdue only, majority of members, 7 days, America/New_York, and 027's standard statement. `[no WFb]`
+  Their initial values MUST be spec 027's defaults: 30 days, flag overdue only, majority of members, 7 days, America/New_York, and 027's standard statement. *Design: [company-defaults](./design/artboards/company-defaults.html).*
 - **FR-026**: Changing a default MUST affect only communities created afterwards. It MUST NOT change any existing community's settings, nor the rules already copied onto applications already received (spec 027 FR-030). A community whose ARC settings were never saved counts as having spec 027's built-in defaults, and those do not change when a company default changes. The product MUST NOT offer to push a changed default to existing communities.
 - **FR-027**: Community Managers MUST be able to read the company defaults, read-only, through a "Company defaults" link in their community's Architectural review section. Board Members, Accountants and Residents MUST NOT.
 - **FR-028**: The company defaults page MUST show exactly one section, Architectural review.
 
 ### Community settings page
 
-- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Dues and late fees (spec 039) and Architectural review. Notifications are each person's own choice ([spec 043](../043-notification-settings/spec.md)).
+- **FR-029**: Each community MUST have one **Community settings** page with the sections Profile, Managers and memberships, Homes (added by spec 038), Residents, Dues and late fees (spec 039) and Architectural review. Notifications are each person's own choice ([spec 043](../043-notification-settings/spec.md)).
   - The page's API is addressed by community ID, not by the board-mode active community. In the company area the page address also carries the community ID (`/app/company/communities/{id}/settings/…`), so it works for Onboarding and Archived communities that appear in no switcher. In board mode, a Community Manager opens it for the active community (`/app/board/settings/…`).
   - Company Administrators reach it from the portfolio. Community Managers reach it from board mode in the active community.
   - A Community Manager of an Onboarding community sees on the Profile section that a Company Administrator must mark it Active, and that resident invitations are sent then.
   - The sections are listed in a **side list** with a **search box** (Clarifications 2026-10-14). Searching filters to matching sections and setting names, for example "Architectural review › Review period". Choosing a result opens that section and moves focus to that setting. Search covers setting names on this page only, never people or values.
 
-  `[no WFb]`
+  *Design: [community-profile](./design/artboards/community-profile.html), [architectural-review](./design/artboards/architectural-review.html).*
+- **FR-029a**: While a community is Onboarding, its Profile section MUST start with a **set-up list** for everyone who may open the page. It has five steps, always in this order, each Done or to do, and the first one that isn't done is marked as next:
+  1. **Appoint a manager**: done when there is a Community Manager with no end date.
+  2. **Add homes**: done when there is at least one home that isn't retired.
+  3. **Invite residents**: done when at least one home has a resident or an open invitation, and no home without either has an owner with an email address.
+  4. **Check dues and late fees**: done when at least one home is charged dues.
+  5. **Mark it Active**: a Company Administrator has the button here; a Community Manager is told that a Company Administrator does it.
+
+  Only step 1 is required to mark the community Active (FR-010). The server decides the steps, so that the portfolio and this list always agree. *Design: [community-setup](./design/artboards/community-setup.html).*
 - **FR-030**: The spec 027 ARC settings MUST be shown as the page's Architectural review section, not rebuilt.
   - Who may edit them widens from "that community's Community Manager" (spec 027 FR-030) to "a Company Administrator or that community's Community Manager". Board Members keep read access.
   - A Company Administrator reaches these settings through a check from FR-004 that never unlocks recording or resending outcomes, or reading applications and attachments (FR-003).
@@ -674,24 +699,26 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
   - community name, legal name, status and parent;
   - open-ended managers and pending manager invitations;
   - a "No manager" flag when there is no open-ended manager;
-  - a flag when its ARC settings differ from the company defaults.
+  - a flag when its ARC settings differ from the company defaults;
+  - its number of homes, without retired ones;
+  - its **next step**: the next step of the set-up list while it is Onboarding (FR-029a), "Appoint a manager" when it is Active without an open-ended manager, and otherwise none. It links to where the step is done.
 
-  It MUST sort A–Z by community name by default, let the community name, status and parent columns be sorted, filter by status and by "No manager", search by community name or legal name (case-insensitive partial match), and paginate with a default of 25 and a maximum of 100 (Clarifications 2026-10-14). `[no WFb]`
+  It MUST sort A–Z by community name by default, let the community name, status and parent columns be sorted, filter by status or by "No manager", one at a time, search by community name or legal name (case-insensitive partial match), and paginate with a default of 25 and a maximum of 100 (Clarifications 2026-10-14). *Design: [portfolio](./design/artboards/portfolio.html).*
 - **FR-035**: The portfolio MUST NOT be offered to anyone but a Company Administrator, and a direct request from anyone else MUST be refused with 403 `FORBIDDEN`.
-- **FR-036**: A Company Administrator MUST be able to open the **company area** from the top-bar account controls (spec 025 FR-019) without holding any community membership. The company area holds the portfolio, Add community, Company defaults, Company administrators, and each community's Community settings page. *(Extended by 033 to 036: also each community's Documents, Who's responsible and Ask your documents pages, and Connect your AI.)* Holding the grant alone does not show the spec 025 board-mode control and unlocks no other board page (FR-003). A Community Manager reaches Add community from board mode. `[no WFb]`
+- **FR-036**: A Company Administrator MUST be able to open the **company area** from the top-bar account controls (spec 025 FR-019) without holding any community membership. The company area holds the portfolio, Add community, Company defaults, Company administrators, and each community's Community settings page. *(Extended by 033 to 036: also each community's Documents, Who's responsible and Ask your documents pages, and Connect your AI.)* Holding the grant alone does not show the spec 025 board-mode control and unlocks no other board page (FR-003). A Community Manager reaches Add community from board mode. *Design: [portfolio](./design/artboards/portfolio.html).*
 - **FR-036a**: Sign-in, token refresh, mode switch and the current-user endpoint MUST succeed for a user with no linked home. Their tokens carry no property, and every resident endpoint refuses them (FR-024g). After sign-in, a user with no usable home lands, in this order:
   1. in board mode, if they hold an effective non-resident membership in an Onboarding or Active community;
   2. otherwise in the company area, if they are a Company Administrator;
   3. otherwise on a "Your community isn't live yet" page, if their only homes are in Onboarding communities;
   4. otherwise on a "No home linked to this account" page.
 
-  Removing a user's last home MUST NOT stop them signing in. `[no WFb]`
+  Removing a user's last home MUST NOT stop them signing in. *Design: [no-home](./design/artboards/no-home.html).*
 - **FR-036b**: Spec 025's board eligibility (the board-mode control, "My Communities", landing and route guard) MUST count memberships in Onboarding communities as well as Active ones. Only Archived communities are excluded.
-- **FR-036c**: There MUST be a **company sign-in page** at a stable address that Company Administrators can bookmark (Clarifications 2026-10-14). It uses the same accounts, credentials, lockout and rate limits as the usual sign-in, and grants nothing by itself. After signing in there, a Company Administrator lands on the portfolio. Anyone else lands on their usual FR-036a landing with a short notice that the account isn't a Company Administrator. Sign-in failures stay as generic as on the usual page (spec 017). `[no WFb]`
+- **FR-036c**: There MUST be a **company sign-in page** at a stable address that Company Administrators can bookmark (Clarifications 2026-10-14). It uses the same accounts, credentials, lockout and rate limits as the usual sign-in, and grants nothing by itself. After signing in there, a Company Administrator lands on the portfolio. Anyone else lands on their usual FR-036a landing with a short notice that the account isn't a Company Administrator. Sign-in failures stay as generic as on the usual page (spec 017). *Design: [company-sign-in](./design/artboards/company-sign-in.html).*
 
 ### Company Administrators
 
-- **FR-037**: A Company Administrator MUST be able to grant the role by email, always as an invitation (FR-022), and revoke it from any Company Administrator. Revoking the last one, including oneself, MUST be refused with `LAST_COMPANY_ADMIN`, also under concurrent requests. Changes take effect on the user's next request. `[no WFb]`
+- **FR-037**: A Company Administrator MUST be able to grant the role by email, always as an invitation (FR-022), and revoke it from any Company Administrator. Revoking the last one, including oneself, MUST be refused with `LAST_COMPANY_ADMIN`, also under concurrent requests. Changes take effect on the user's next request. *Design: [company-administrators](./design/artboards/company-administrators.html).*
 - **FR-038**: The first Company Administrator MUST be created by a one-time setup step that the deployer runs from the command line. It never runs through an HTTP endpoint, and never implicitly from seed data outside Development, Dev and PR environments.
   - The step targets an email. If that email has an account, it is granted the role; otherwise a Company Administrator invitation is emailed.
   - If a Company Administrator already exists, the step exits successfully, prints "A Company Administrator already exists; nothing changed", and writes nothing.
@@ -844,7 +871,7 @@ As a Company Administrator, Community Manager, Board Member or Accountant who do
 - **Archived history**: "Readable for history and audit" means the archived community's Community settings sections, read-only, plus residents' own payment history and their home's submitted architectural requests (FR-012a). Other features' records (applications, payments, ledger) are kept unchanged but are not shown through new staff surfaces here. A reporting or audit spec can add that later.
 - **Invitation resend**: Not answered by the owner. This spec lets anyone who could send the invitation resend or revoke it.
 - **Invitations survive only while their sender has authority** (FR-022). The alternative, "invitations belong to the community and outlive their sender", was rejected as less safe. The owner may choose it instead.
-- **Properties for a new community**: this spec adds none, so a new community starts with no properties and its Residents area says so (FR-024d). Spec 038 lets managers add and import them.
+- **Properties for a new community**: this spec adds none, so a new community starts with no properties and its Residents section says so (FR-024d). Spec 038 lets managers add and import them.
 - **"Resident"** means any person linked to a property, as today (see Terms). This spec does not tell owners and tenants apart, and it does not use the owner of record's `VotingRights` flag.
 - **Emails**: these use the existing transactional email and are plain text until Claude Design delivers templates (briefs in `design/`):
   - manager, board, accountant, resident and Company Administrator invitations;

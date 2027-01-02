@@ -26,7 +26,7 @@ The page shell: the header, which sections to show, and what the caller may do (
   "parent": null,
   "noManager": true,
   "missingRequiredFields": [],
-  "sections": ["profile", "managers-and-memberships", "homes", "architectural-review"],
+  "sections": ["profile", "managers-and-memberships", "homes", "residents", "dues", "architectural-review"],
   "can": {
     "editProfile": true, "changeParent": true,
     "activate": { "allowed": false, "reasonCode": "NO_ACTIVE_MANAGER" },
@@ -41,6 +41,7 @@ The page shell: the header, which sections to show, and what the caller may do (
   - `sections` never contains `notifications` (FR-028, FR-029).
   - `can.*` drives the UI only: the disabled Mark Active button and its reason (FR-010), and hidden controls. The server re-checks every action.
   - `noManager` is shown only to Company Administrators; it is `null` for others.
+  - `setup` is `null` unless the community is Onboarding. Then it is the set-up list (FR-029a): `{ "next": "invite-residents", "done": ["appoint-manager", "add-homes", "check-dues"], "homes": 3, "ownersToInvite": 2, "homesWithPeople": 1, "homesCharged": 3, "monthlyTotal": 555.00 }`. The steps are `appoint-manager`, `add-homes`, `invite-residents`, `check-dues` and `mark-active`, in that order.
 
 ## Profile (FR-017, saved per field)
 

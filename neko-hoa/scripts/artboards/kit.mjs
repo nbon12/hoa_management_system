@@ -114,7 +114,7 @@ export const loading = noun => `<div class="state-panel" role="status"><span cla
 export const loadError = noun => panel('error', 'alert', `Couldn't load ${noun}.`, 'Check your connection and try again.', [button('Try again')]);
 export const empty = (title, detail = '', actions = []) => panel('empty', '', title, detail, actions);
 export const noMatch = noun => panel('no-match', 'status', `No ${noun} match your search and filters.`, '', [button('Clear search and filters')]);
-export const denied = () => panel('denied', 'alert', "You don't have access to this.", 'If you think you should, ask the person who manages your community.', [`<a class="btn" href="#">Go to my start page</a>`]);
+export const denied = (detail = 'If you think you should, ask the person who manages your community.') => panel('denied', 'alert', "You don't have access to this.", detail, [`<a class="btn" href="#">Go to my start page</a>`]);
 
 // ── form (app-edit-form, app-form-field) ─────────────────────────────────────
 
@@ -185,9 +185,9 @@ const strip = (area, place) => area === 'board'
 const PLACES = { resident: '12 Lantern Way · Willow Bend', board: 'Willow Bend', company: 'Company area' };
 
 /** The settings page's own side list, inside the content (030). */
-export const settings = (current, body, { title = 'Willow Bend', status = 'Active', crumbs = null } = {}) => `${header(title, { crumbs })}
+export const settings = (current, body, { title = 'Willow Bend', status = 'Active', crumbs = null, actions = [], intro = '' } = {}) => `${header(title, { crumbs, actions, intro })}
   <p>${pill(status, status === 'Active' ? 'ok' : '')}</p>
-  <div class="ab-settings"><nav aria-label="Settings sections"><ul>${['Profile', 'Managers and memberships', 'Homes', 'Dues and late fees', 'Architectural review'].map(s =>
+  <div class="ab-settings"><nav aria-label="Settings sections"><ul>${['Profile', 'Managers and memberships', 'Homes', 'Residents', 'Dues and late fees', 'Architectural review'].map(s =>
     `<li><a class="shell__side-item${s === current ? ' shell__side-item--active' : ''}" href="#"${s === current ? ' aria-current="page"' : ''}>${s}</a></li>`).join('')}</ul></nav><div class="ab-settings__body">${body}</div></div>`;
 
 const ARTBOARD_CSS = `
@@ -206,7 +206,7 @@ html,body{height:auto}
 .ab-state>.btn,.ab-auth .card>.btn{align-self:flex-start;justify-self:start}.ab-steps .muted{display:block}.ab-history .btn{margin-top:6px}.ab-pages li{align-self:center}
 .ab-dialog{border:1.5px solid var(--ink);border-radius:16px;padding:20px;max-width:560px;background:var(--paper)}
 .ab-settings{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}.ab-settings ul{list-style:none}.ab-settings__body{display:grid;gap:14px;min-width:0}
-.ab-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.ab-tiles b{display:block;font-size:24px}
+.ab-auth .card p,.ab-facts dd{overflow-wrap:anywhere;min-width:0}.ab-auth .card,.ab-state>*{min-width:0}.ab-settings__body .edit-form__actions{margin-top:14px}.ab-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.ab-tiles b{display:block;font-size:24px}
 .ab-auth{min-height:0;padding:40px 16px;align-items:center}.ab-auth .card{width:min(420px,100%);display:grid;gap:14px;padding:24px}
 @media(max-width:767.98px){.ab-settings{grid-template-columns:minmax(0,1fr)}.ab-states{padding:14px}}
 `;

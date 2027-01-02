@@ -1174,12 +1174,7 @@ US5-S3 is covered by T065 and T067, and US5-S8 by T081.
   - note that FR-A10's 15-minute token window no longer covers property access.
 - [X] T158 [P] Reconcile `specs/006-stripe-payments/spec.md` and `specs/006-stripe-payments/data-model.md`: recurring payments gain the enroller and the cancellation reason, and are cancelled on archive and on removal of the enrolling resident
 - [X] T159 [P] Reconcile `specs/029-resident-arc-requests/spec.md`. Its resident endpoints now re-check the resident link and the community's status on every request, through `ResidentAccess` (T040; 030 FR-024g, FR-012a). Onboarding homes get `COMMUNITY_NOT_ACTIVE`, Archived homes `COMMUNITY_ARCHIVED`, and an unlinked caller `PROPERTY_ACCESS_DENIED`, in place of trusting the token's `propertyId` claim.
-- [ ] T160 When `specs/030-company-administration/design/handoff/` arrives:
-  - apply it to the components built here;
-  - replace the `[no WFb]` tags in `spec.md` with design citations;
-  - refresh the Storybook stories;
-  - if brief 01 keeps the company name on the company sign-in page, add it as a runtime-config value, with its rule in `neko-hoa/src/app/core/config/runtime-config.validator.ts` (constitution §8);
-  - re-run T148 and T150.
+- [ ] T160 Design pass ([#441](https://github.com/nbon12/hoa_management_system/issues/441)). The session draws the designs itself instead of waiting for a handoff bundle. Phase 13 has its tasks; it is done when they are. The company name stays off the company sign-in page, so no runtime-config value is needed.
 - [X] T161 Run the full backend suite (`dotnet test`) and frontend (`cd neko-hoa && npm run test:ci && npm run build`). Confirm:
   - coverage on new files is at least 95%;
   - the payment, ARC and auth suites still pass after the access and sign-in changes;
@@ -1199,6 +1194,19 @@ US5-S3 is covered by T065 and T067, and US5-S8 by T081.
   - update `spec.md`, `plan.md` and the contracts for any change made during implementation;
   - mark this file's tasks done;
   - refresh the Repowise marker regions listed in `plan.md`.
+
+---
+
+## Phase 13: Design pass (#441)
+
+- [X] T165 Draw the artboards in `design/screens.mjs`, have a fresh reviewer check them, and fix what it found. Cite them in `spec.md`, and update 037's design map and inventory.
+- [X] T166 API: `CommunitySetup` (`HOAManagementCompany/Features/Company/CommunitySetup.cs`) works out the set-up steps for `GET /communities/{id}/settings` (`setup`) and `GET /company/communities` (`homes`, `nextStep`); `residents` is a section. Tests: US5-S10 to S13, US6-S8.
+- [X] T167 Portfolio on `app-list-table`, with homes, next step and one filter at a time. Tests: US6-S1 to S8.
+- [ ] T168 Community settings: set-up list, Residents as its own section, Documents button, Profile layout. Tests: US5-S10 to S13, US8-S13 and S14.
+- [ ] T169 Managers and memberships, and Residents, on `app-list-table`.
+- [ ] T170 Add community, Company defaults, Architectural review and Company administrators on the shared patterns.
+- [ ] T171 Dialogs, invitation page, company sign-in and no-home pages.
+- [ ] T172 Each changed screen has a `Screens/…` story for each state, which puts it in the accessibility and width checks of `npm run test:design`. Run T148 and T150 again.
 
 ---
 
@@ -1269,7 +1277,7 @@ T110, T111, T112, T113, T114, T115, T116
 3. **Increment 3**: US6 (the portfolio flags, filters and sorting).
 4. **Polish**:
    - T151, T152, T153, T150 and the NLT audit (T163) before the PR goes to review;
-   - T160 whenever the Claude Design handoff arrives (it doesn't block merging behavior).
+   - T160, the design pass, in Phase 13.
 
 ## NLT mapping (T163)
 

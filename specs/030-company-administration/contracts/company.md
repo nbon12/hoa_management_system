@@ -92,7 +92,9 @@ The portfolio (US6, FR-034, FR-035).
     "managers": [],
     "pendingManagerInvitations": [{ "email": "pat@example.com", "expiresAt": "2026-10-14T13:15:00Z" }],
     "noManager": true,
-    "differsFromDefaults": false
+    "differsFromDefaults": false,
+    "homes": 0,
+    "nextStep": "appoint-manager"
   }],
   "total": 31, "limit": 25, "offset": 0,
   "counts": { "all": 31, "onboarding": 3, "active": 26, "archived": 2, "noManager": 2 }
@@ -103,6 +105,8 @@ The portfolio (US6, FR-034, FR-035).
   - `counts` ignores `search` and paging.
   - `noManager` means there is no open-ended Community Manager membership.
   - `differsFromDefaults` compares the six ARC rule fields (R13).
+  - `homes` leaves out retired homes.
+  - `nextStep` is the next step of the set-up list while the community is Onboarding (FR-029a, see [community-settings.md](./community-settings.md)), `appoint-manager` when it is Active with no open-ended manager, and otherwise `null`.
 - **Errors**: 403 `FORBIDDEN`; 422 `VALIDATION_ERROR`.
 
 ## Lifecycle: preview and act
