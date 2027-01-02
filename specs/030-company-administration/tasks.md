@@ -1353,6 +1353,10 @@ Every acceptance scenario and Independent Test in `spec.md`, mapped to the autom
 | US5-S7 | `ArcSettingsSectionTests::InAnArchivedCommunity_TheAdministratorReadsEverySection_AndCanOnlyRestoreOrEnd`; community-settings-page spec (US5-S7); residents-section spec (8.06.v) |
 | US5-S8 | `Integration/Company/MembershipInvitationsListTests.cs::APendingBoardMemberAndAnExpiredManagerInvitation_AreBothListed_WithResendAndRevoke`; `features/community-settings/managers-memberships.component.spec.ts` |
 | US5-S9 | `features/community-settings/settings-side-nav.component.spec.ts` (US5-S9); community-settings-page spec (focus) |
+| US5-S10 | `CommunitySettingsShellTests::AHalfSetUpCommunity_ListsWhatIsDone_AndInvitesResidentsNext`; `features/community-settings/setup-list.component.spec.ts` (US5-S10) |
+| US5-S11 | `CommunitySettingsShellTests::ANewCommunity_StartsWithAppointingAManager`; setup-list spec (US5-S11) |
+| US5-S12 | `CommunitySettingsShellTests::WhenEverythingIsDone_MarkingItActiveIsNext_AndTheManagerMayNot`; setup-list spec (US5-S12) |
+| US5-S13 | `CommunitySettingsShellTests::ALiveOrArchivedCommunity_HasNoSetUpList`; setup-list spec (US5-S13) |
 | US5-IT | Union of US5-S1–S3 |
 | US6-S1 | `Integration/Company/PortfolioEndpointTests.cs::ACommunityWithNoOpenEndedManager_IsFlaggedNoManager`; `features/company/portfolio.component.spec.ts` |
 | US6-S2 | `PortfolioEndpointTests::OnlyAPendingManagerInvitation_IsStillNoManager_AndIsListed` |
@@ -1361,6 +1365,7 @@ Every acceptance scenario and Independent Test in `spec.md`, mapped to the autom
 | US6-S5 | `PortfolioEndpointTests::TheStatusFilterAndSearch_NarrowTheList`; portfolio spec (US6-S5) |
 | US6-S6 † | `PortfolioEndpointTests::CommunityManager_IsForbidden` (now also asserts the manager's switcher still lists their community); `core/guards/company-admin.guard.spec.ts`; `shell/shell.component.spec.ts`; `core/services/board-navigation.service.spec.ts` |
 | US6-S7 | `PortfolioEndpointTests::With31Communities_TheListSortsFiltersAndCounts`; portfolio spec (US6-S7) |
+| US6-S8 | `PortfolioEndpointTests::EachCommunity_HasItsHomes_AndItsNextStep`; portfolio spec (US6-S8) |
 | US6-IT | Union of US6-S1, S3–S6 |
 | US7-S1 | `Integration/Company/CompanyAdministratorsTests.cs::AnAdministratorInvitesOps_WhoRegistersAndCanOpenTheCompanyArea`; `Integration/Invitations/InvitationLifecycleTests.cs::Accept_GrantsTheRole_AndMarksTheInvitationAccepted`, `::Accept_UnknownAcceptedOrRevoked_IsInvalid_EvenWhenOld` (single use), `::Accept_ByADifferentAccount_IsAnEmailMismatch_AndTheInvitationStaysPending` (bound to the email) |
 | US7-S2 | `CompanyAdministratorsTests::RevokingAnotherAdministrator_EndsTheirCompanyAccess_AndTheInvitationsOnlyTheyCouldSend` |
