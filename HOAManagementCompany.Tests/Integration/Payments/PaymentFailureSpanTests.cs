@@ -155,4 +155,17 @@ public class PaymentFailureSpanTests(TestDatabaseFixture fixture) : AlertTestBas
         var span = await RequestSpanAsync("/jobs/reconcile");
         Assert.Equal((ActivityStatusCode.Error, "alert not sent: email"), (span.Status, span.StatusDescription));
     }
+
+    [Fact]
+    public async Task FailedPaymentWhoseAlertFailsToo_ShowsThePayment_AndRecordsBoth()
+    {
+        var txn = await SeedAsync(TransactionStatus.Pending, PaymentMethod.Card, optedIn: true);
+        Email.RejectSends = true;
+
+        await PostWebhookAsync(StripeEventJson.Decline($"evt_{Guid.NewGuid():N}", txn.StripePaymentIntentId!, txn.StripeChargeId!));
+
+        var span = await RequestSpanAsync("/webhooks/stripe");
+        Assert.Equal("payment failed: card_declined", span.StatusDescription);
+        Assert.Equal(["payment failed: card_declined", "alert not sent: email"], span.Events.Select(e => e.Name));
+    }
 }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace HOAManagementCompany.Features.Payments.Webhooks;
@@ -25,9 +26,12 @@ public static class StripePayloadScrubber
         "metadata", "propertyId", "recurringId", "period", "grossAmount", "feeAmount", "method",
     };
 
+    /// <summary>Changes nothing the second time. What isn't JSON can't be processed either, so nothing of it stays.</summary>
     public static string Scrub(string json)
     {
-        var root = JsonNode.Parse(json);
+        JsonNode? root;
+        try { root = JsonNode.Parse(json); }
+        catch (JsonException) { return "{}"; }
         Scrub(root);
         return root?.ToJsonString() ?? "{}";
     }
@@ -38,6 +42,8 @@ public static class StripePayloadScrubber
         {
             case JsonObject obj:
                 foreach (var key in obj.Select(p => p.Key).Where(k => !Kept.Contains(k)).ToList()) obj.Remove(key);
+                // A customer's own events, which nothing here processes, have the customer id as their "id".
+                if (obj["object"] is JsonValue kind && kind.TryGetValue(out string? name) && name == "customer") obj.Remove("id");
                 foreach (var (_, value) in obj) Scrub(value);
                 break;
             case JsonArray array:

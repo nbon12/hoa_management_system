@@ -181,4 +181,36 @@ public class WebhookEndpointTests(TestDatabaseFixture fixture) : PaymentTestBase
         Assert.Equal(stamped.OrderBy(m => m.Key),
             JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(scrubbed)!["metadata"].OrderBy(m => m.Key));
     }
+
+    // FR-032a: what the previous version stored while this one was being rolled out.
+    [Fact]
+    public async Task Reconcile_ScrubsEventsStoredDuringADeploy()
+    {
+        var eventId = $"evt_{Guid.NewGuid():N}";
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.WebhookEventInbox.Add(new WebhookEventInbox
+        {
+            StripeEventId = eventId, EventType = "payment_intent.payment_failed", Status = WebhookProcessingStatus.Processed,
+            Payload = StripeEventJson.Decline(eventId, "pi_rollout", "ch_rollout"),
+        });
+        await db.SaveChangesAsync();
+
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/payments/jobs/reconcile");
+        req.Headers.Add("X-Scheduler-Secret", "test-scheduler-secret");
+        Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(req)).StatusCode);
+
+        var stored = (await db.WebhookEventInbox.AsNoTracking().SingleAsync(w => w.StripeEventId == eventId)).Payload;
+        Assert.All(StripeEventJson.PersonalData, personal => Assert.DoesNotContain(personal, stored));
+        Assert.Contains("pi_rollout", stored);
+    }
+
+    [Fact]
+    public void CustomerEvent_KeepsNothingAboutTheCustomer()
+    {
+        var scrubbed = StripePayloadScrubber.Scrub(
+            """{"id":"evt_1","object":"event","type":"customer.updated","data":{"object":{"id":"cus_dana","object":"customer","email":"dana.payer@example.com"}}}""");
+
+        Assert.Equal("""{"id":"evt_1","object":"event","type":"customer.updated","data":{"object":{"object":"customer"}}}""", scrubbed);
+    }
 }

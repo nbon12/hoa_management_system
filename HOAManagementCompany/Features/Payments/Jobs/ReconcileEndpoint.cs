@@ -37,6 +37,8 @@ public class ReconcileEndpoint(
 
         var capturedPayouts = await reconciliation.CapturePayoutsAsync(ct);   // Last: only bookkeeping.
 
+        await reconciliation.ScrubRecentPayloadsAsync(ct);
+
         await SendOkAsync(new ReconcileResponse(resolvedAch, retriedWebhooks, dispatchedAlerts, capturedPayouts), ct);
     }
 }

@@ -24,7 +24,8 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                             'charge', 'latest_charge', 'payment_intent',
                             'last_payment_error', 'code', 'decline_code', 'message', 'payment_method',
                             'card', 'brand', 'funding', 'last4', 'us_bank_account', 'bank_name',
-                            'metadata', 'propertyId', 'recurringId', 'period', 'grossAmount', 'feeAmount', 'method'])), '{}')
+                            'metadata', 'propertyId', 'recurringId', 'period', 'grossAmount', 'feeAmount', 'method'])
+                          AND NOT (f.key = 'id' AND node ->> 'object' = 'customer')), '{}')
                     WHEN 'array' THEN COALESCE((
                         SELECT jsonb_agg(scrub_stripe_payload(i.value) ORDER BY i.ordinality)
                         FROM jsonb_array_elements(node) WITH ORDINALITY AS i), '[]')
