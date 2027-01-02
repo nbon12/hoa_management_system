@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production safety, part 3: Sentry traces, and scrubbed browser telemetry (005) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+
+Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-023 and FR-031. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
+
+**Behavior and contract changes**
+
+- Sentry now gets the API's OpenTelemetry spans, which it never did before. Every environment with a Sentry DSN sends 20% of its requests (`Observability:SentryTraceSampleRatio`), without health checks. Set it to 0 to stop that.
+- Nothing sent to Sentry has a query string.
+- `POST /telemetry` redacts sensitive attributes, and cuts the query and fragment off addresses, before it passes browser spans on. It drops a payload it can't read, and still answers 202.
+
+**Shared pieces to reuse**
+
+- `OtlpTraceScrubber` applies the `ScrubbingPolicy` to an OTLP trace payload. In tests, `Otlp` builds one.
+
+---
+
 ## 2027-01-02 · Production safety, part 2: rate limits per client behind Cloudflare (014) · [#518](https://github.com/nbon12/hoa_management_system/pull/518)
 
 Spec: [014](../specs/014-post-deploy-hardening/spec.md), FR-002a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
