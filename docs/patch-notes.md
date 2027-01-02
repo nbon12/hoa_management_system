@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Notification settings, part 1: API, and every sender follows it (043) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-02 · Notification settings, part 1: API, and every sender follows it (043) · [#503](https://github.com/nbon12/hoa_management_system/pull/503)
 
 Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 to 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439). Contract: [notification-settings.md](../specs/043-notification-settings/contracts/notification-settings.md).
 
