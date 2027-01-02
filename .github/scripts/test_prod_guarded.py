@@ -68,6 +68,7 @@ def mutate(change):
     lambda d, g, p: p.pop("needs"),
     lambda d, g, p: p.pop("if"),
     lambda d, g, p: p.update({"if": "always() || needs.gate.outputs.go == 'true'"}),
+    lambda d, g, p: p.update({"if": "needs.gate.outputs.go == 'true' || needs.x.outputs.y == 'z'"}),
     lambda d, g, p: p.pop("environment"),
     lambda d, g, p: p.update(environment="Prod"),
     lambda d, g, p: p.update(environment={"name": "${{ inputs.where }}"}),
@@ -116,9 +117,28 @@ def test_the_steps_are_in_order():
     order = [position(steps, n) for n in (
         "prod-deploy.sh config", "google-github-actions/auth@", "prod-deploy.sh status", "prod-deploy.sh reset", "tofu apply",
         "prod-deploy.sh image", "prod-backup.sh", "prod-deploy.sh candidate", "prod-deploy.sh traffic",
-        "prod-deploy.sh watch", "prod-deploy.sh rollback", "cloudflare/wrangler-action@", "prod-deploy.sh admin",
-        "prod-deploy.sh finish")]
+        "prod-deploy.sh watch", "prod-deploy.sh rollback")]
     assert order == sorted(order)
+    finish = promotion()["finish"]["steps"]
+    assert position(finish, "prod-deploy.sh admin") < position(finish, "prod-deploy.sh finish")
+
+
+def test_the_web_app_waits_for_the_api_and_the_mark_for_both():
+    jobs = promotion()
+    assert "promote" in jobs["web"]["needs"] and "web" in jobs["finish"]["needs"]
+    for name in ("web", "finish"):
+        assert jobs[name]["if"] == "needs.gate.outputs.go == 'true' && needs.promote.outputs.state == 'go'"
+    assert position(jobs["web"]["steps"], "cloudflare/wrangler-action@")
+
+
+def test_every_production_job_first_asks_whether_it_is_still_allowed():
+    jobs = promotion()
+    for name in ("promote", "web", "finish"):
+        steps = jobs[name]["steps"]
+        asks = position(steps, "prod-deploy.sh allowed")
+        assert all("actions/checkout@" in s.get("uses", "") for s in steps[:asks])
+        assert steps[asks]["env"] == {"PROD_OPS_AUTOMATED": "${{ vars.PROD_OPS_AUTOMATED }}",
+                                      "GATE_ATTEMPT": "${{ needs.gate.outputs.attempt }}"}
 
 
 def test_the_plan_passes_the_gate_before_exactly_that_plan_is_applied():
@@ -151,7 +171,7 @@ def test_the_web_app_is_the_same_commit_and_built_without_credentials():
 
 
 @pytest.mark.parametrize("workflow, needs", [
-    ("prod-promote.yml", {"gate", "build-web", "promote"}), ("prod-backup.yml", {"gate", "backup"})])
+    ("prod-promote.yml", {"gate", "build-web", "promote", "web", "finish"}), ("prod-backup.yml", {"gate", "backup"})])
 def test_the_report_runs_however_the_other_jobs_end(workflow, needs):
     report = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"]["report"]
     assert set(report["needs"]) == needs and report["if"].startswith("always()")

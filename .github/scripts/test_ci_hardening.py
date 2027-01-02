@@ -316,3 +316,12 @@ def test_guard_as_and_term_passes(tmp_path):
         "on:\n  pull_request: {}\npermissions: {}\njobs:\n"
         f"  p:\n    if: \"failure() && {GUARD}\"\n    permissions:\n      id-token: write\n    steps:\n      - run: tofu destroy\n"))
     assert scoping.main([f]) == 0
+
+
+# 046: wrangler-action installs npm packages, so its job holds no cloud identity.
+def test_package_action_with_cloud_identity_fails(tmp_path):
+    step = f"      - uses: cloudflare/wrangler-action@{SHA}\n"
+    bad = write(tmp_path, "a.yml", "jobs:\n  w:\n    permissions:\n      id-token: write\n    steps:\n" + step)
+    signs_in = write(tmp_path, "b.yml", f"jobs:\n  w:\n    steps:\n      - uses: google-github-actions/auth@{SHA}\n" + step)
+    good = write(tmp_path, "c.yml", "jobs:\n  w:\n    permissions:\n      contents: read\n    steps:\n" + step)
+    assert scoping.main([bad]) == 1 and scoping.main([signs_in]) == 1 and scoping.main([good]) == 0

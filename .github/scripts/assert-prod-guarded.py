@@ -5,7 +5,7 @@ A job counts as a Production job if it runs in the GitHub Environment `prod` (or
 time), or mentions a PROD_* secret, or applies infra/environments/prod. In every workflow:
   * a Production job is in the Environment `prod`, by that literal name: the cloud account accepts nothing else;
   * its workflow starts only on a schedule or by hand, so no push, merge, pull request or other workflow starts it;
-  * it needs the job `gate`, and runs only on the exact condition that the gate said go;
+  * it needs the job `gate`, and runs only if the gate said go;
   * the gate asks scripts/prod-promote-decide.sh or scripts/prod-promotion-gate.sh, and has no Environment, no PROD_*
     secret and no cloud sign-in of its own;
   * no workflow-level env holds a PROD_* secret, and nothing that a merge starts dispatches these workflows.
@@ -22,6 +22,8 @@ ALL_SECRETS = re.compile(r"toJSON\(\s*secrets\s*\)|\bsecrets\s*\[\s*[^'\"\s]", r
 GATES = re.compile(r"scripts/prod-promote-decide\.sh|scripts/prod-promotion-gate\.sh (switch|backups)\b")
 APPLY = re.compile(r"\btofu\s+(?:-\S+\s+)*(apply|destroy|import|state)\b")
 CONDITION = "needs.gate.outputs.go == 'true'"
+# More conditions may be added with &&, which can only make it stricter.
+CONDITION_RE = re.compile(re.escape(CONDITION) + r"(?: && needs\.[\w-]+\.outputs\.\w+ == '\w+')*")
 ALLOWED_TRIGGERS = {"schedule", "workflow_dispatch"}
 DISPATCH = re.compile(r"workflow run\b.*\bprod-|workflows/prod-[\w-]+\.ya?ml/dispatches")
 
@@ -77,8 +79,8 @@ def check(path):
         needs = job.get("needs") or []
         if "gate" not in ([needs] if isinstance(needs, str) else needs):
             errs.append(f"job '{name}' doesn't need the gate")
-        if str(job.get("if", "")).strip() != CONDITION:
-            errs.append(f"job '{name}' must have exactly this condition: {CONDITION}")
+        if not CONDITION_RE.fullmatch(str(job.get("if", "")).strip()):
+            errs.append(f"job '{name}' must have this condition, and at most more of them with &&: {CONDITION}")
     if prod:
         if extra := on - ALLOWED_TRIGGERS:
             errs.append(f"a workflow with a Production job starts on {', '.join(sorted(map(str, extra)))}")

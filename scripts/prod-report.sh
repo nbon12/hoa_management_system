@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Says on the ops log how a promotion ended (spec 046 FR-003). The last job of prod-promote.yml.
-# Env: REPO, RUN_URL, GH_TOKEN, and from the jobs before it: GATE and PROMOTE (their results), REPORTED ("true" if the
+# Env: REPO, RUN_URL, GH_TOKEN, and from the jobs before it: GATE, PROMOTE and FINISH (their results), REPORTED ("true" if the
 # gate already said why there is no promotion), SHA, STATE (see prod-deploy.sh status), REFUSAL (why the plan was
 # refused), ROLLBACK (that step's outcome) and ADMIN ("skipped" if nobody could be invited).
 set -euo pipefail
@@ -14,8 +14,12 @@ elif [ "${PROMOTE:-}" = success ]; then
   case "${STATE:-}" in
     live | older | rejected) echo "Nothing new to promote."; exit 0 ;;
   esac
-  key="live-$short" text="**Production is on ${short}** ([commit](https://github.com/${REPO}/commit/${SHA}))."
-  [ "${ADMIN:-}" != skipped ] || text+=" Nobody was invited as the first Company Administrator: that takes the secret \`PROD_FIRST_ADMIN_EMAIL\` and the variable \`PROD_SES_FROM_EMAIL\`."
+  if [ "${FINISH:-}" != success ]; then
+    key="unfinished-$short" text="**The promotion of ${short} isn't finished.** The API is on it, but the web app or the first administrator isn't done. The next promotion does it again."
+  else
+    key="live-$short" text="**Production is on ${short}** ([commit](https://github.com/${REPO}/commit/${SHA}))."
+    [ "${ADMIN:-}" != skipped ] || text+=" Nobody was invited as the first Company Administrator: that takes the secret \`PROD_FIRST_ADMIN_EMAIL\` and the variable \`PROD_SES_FROM_EMAIL\`."
+  fi
 elif [ "${ROLLBACK:-}" = success ]; then
   key="rolled-back-$short" text="**${short} was rolled back.** It went wrong after it got traffic, so Production is on the version before it."
 elif [ -n "${ROLLBACK:-}" ] && [ "$ROLLBACK" != skipped ]; then

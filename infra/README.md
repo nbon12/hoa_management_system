@@ -202,6 +202,7 @@ without traffic, checks it, gives it the traffic, watches it for 15 minutes, dep
 ops log. If the watch goes wrong, the traffic goes back and that commit isn't tried again. A newer one is.
 
 - **Stop it:** set `PROD_OPS_AUTOMATED` to anything else. Production stays as it is, and the daily backups go on.
+  A promotion that is running stops at its next job; cancel the run to stop it at once. Traffic then goes back.
 - **Try a commit again** that was rolled back: remove the tag `rejected` from the service `nekohoa-api-prod`.
 - **Nobody approves anything.** `.github/scripts/assert-prod-guarded.py` checks on each pull request that these
   workflows stay the only ways into Production, and its cloud account accepts nothing but a job on `main` in the

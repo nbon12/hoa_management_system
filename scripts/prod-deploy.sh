@@ -2,6 +2,7 @@
 # The steps of a promotion on Cloud Run (spec 046 FR-007 to FR-010, FR-013). The workflow prod-promote.yml calls
 # them in this order:
 #
+#   allowed    the switch is still on, and the gate ran in this attempt; the first step of each job
 #   config     every setting is there; names the ones that aren't, and never shows a value
 #   status     state=go|live|older|rejected for SHA, and first=true while the placeholder has the traffic
 #   reset      makes the version with the traffic the service's newest again, if the last promotion left another one
@@ -36,6 +37,12 @@ image_of() { run_gcloud revisions describe "$1" --format='value(spec.containers[
 image() { echo "${GCP_REGION}-docker.pkg.dev/${PROD_GCP_PROJECT_ID}/images-prod/nekohoa-api:${SHA}"; }
 
 case "$MODE" in
+  allowed)
+    # "Re-run failed jobs" keeps the gate's old answer, so a run from before the switch was turned off would go on.
+    need GATE_ATTEMPT GITHUB_RUN_ATTEMPT
+    [ "$GATE_ATTEMPT" = "$GITHUB_RUN_ATTEMPT" ] || fail "The gate didn't run again. Use \"Re-run all jobs\"."
+    "$here/prod-promotion-gate.sh" switch ;;
+
   config)
     missing=()
     for v in PROD_GCP_PROJECT_ID PROD_GCP_WIF_PROVIDER PROD_GCP_DEPLOY_SERVICE_ACCOUNT PROD_NEON_API_KEY \
@@ -169,5 +176,5 @@ case "$MODE" in
     run_gcloud services update-traffic "$SERVICE" --update-tags "live=${revision}" >/dev/null
     echo "${SHA:0:12} is live." ;;
 
-  *) echo "::error::usage: $0 config|status|reset|image|candidate|traffic|watch|rollback|admin|finish" >&2; exit 2 ;;
+  *) echo "::error::usage: $0 allowed|config|status|reset|image|candidate|traffic|watch|rollback|admin|finish" >&2; exit 2 ;;
 esac

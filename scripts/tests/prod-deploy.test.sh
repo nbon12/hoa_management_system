@@ -86,6 +86,11 @@ gives() { grep -qx "$1" "$TMP/output" && ok || bad "no output $1: $(cat "$TMP/ou
 serving() { [ "$(jq -r '.status.traffic[] | select(.percent == 100) | .revisionName' "$TMP/service")" = "$1" ] && ok || bad "$1 doesn't have the traffic: $(jq -c .status.traffic "$TMP/service")"; }
 changed() { grep -qE 'update-traffic|run deploy|jobs' "$TMP/calls"; }
 
+CASE="US1-AS2: a job stops if the switch was turned off, or if the gate's answer is from an earlier attempt"
+deploy allowed PROD_OPS_AUTOMATED=on GATE_ATTEMPT=2 GITHUB_RUN_ATTEMPT=2; passes
+deploy allowed PROD_OPS_AUTOMATED=off GATE_ATTEMPT=2 GITHUB_RUN_ATTEMPT=2; [ "$rc" = 1 ] && ok || bad "exit $rc"
+deploy allowed PROD_OPS_AUTOMATED=on GATE_ATTEMPT=1 GITHUB_RUN_ATTEMPT=2; fails "Re-run all jobs"
+
 CASE="US2-AS6: what is missing is named, before anything is called"
 ALL=(PROD_GCP_WIF_PROVIDER=x PROD_GCP_DEPLOY_SERVICE_ACCOUNT=x PROD_NEON_API_KEY=x PROD_CLOUDFLARE_API_TOKEN=x
   PROD_CLOUDFLARE_ACCOUNT_ID=x PROD_CLOUDFLARE_ZONE_ID=x PROD_STRIPE_PUBLISHABLE_KEY=pk_live_x)

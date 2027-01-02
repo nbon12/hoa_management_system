@@ -34,8 +34,9 @@ silent() {
   report "$@"
   if [ "$rc" = 0 ] && [ ! -e "$TMP/comment" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "not ok - $name: $(cat "$TMP/out")"; fi
 }
-says "US2-AS9: success names the commit" "Production is on bbbbbbbbbbbb" PROMOTE=success STATE=go ROLLBACK=skipped ADMIN=done
-says "nobody invited" "Nobody was invited" PROMOTE=success STATE=go ADMIN=skipped
+says "US2-AS9: success names the commit" "Production is on bbbbbbbbbbbb" PROMOTE=success STATE=go ROLLBACK=skipped FINISH=success ADMIN=done
+says "nobody invited" "Nobody was invited" PROMOTE=success STATE=go FINISH=success ADMIN=skipped
+says "a web app that failed" "isn't finished" PROMOTE=success STATE=go FINISH=skipped
 says "US2-AS8: a rollback" "was rolled back" PROMOTE=failure STATE=go ROLLBACK=success
 says "a rollback that failed" "needs attention" PROMOTE=failure STATE=go ROLLBACK=failure
 says "a rollback that was cut off" "needs attention" PROMOTE=cancelled STATE=go ROLLBACK=cancelled
