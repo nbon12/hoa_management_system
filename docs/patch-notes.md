@@ -24,7 +24,7 @@ Spec: [030](../specs/030-company-administration/spec.md), FR-029 and FR-029a. Pa
 
 ---
 
-## 2027-01-02 · Notification settings, part 3: turn emails off from the email (043) · [#PR3](https://github.com/nbon12/hoa_management_system/pull/PR3)
+## 2027-01-02 · Notification settings, part 3: turn emails off from the email (043) · [#512](https://github.com/nbon12/hoa_management_system/pull/512)
 
 Spec: [043](../specs/043-notification-settings/spec.md), user story 4. Finishes [#439](https://github.com/nbon12/hoa_management_system/issues/439).
 
