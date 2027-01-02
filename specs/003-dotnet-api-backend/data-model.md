@@ -76,7 +76,8 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | TokenHash | `varchar(64)` | NOT NULL | SHA-256 hex of plaintext token |
 | ExpiresAt | `timestamptz` | NOT NULL |  |
 | CreatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
-| RevokedAt | `timestamptz` | NULL | Set on logout; never deleted until TTL cleanup |
+| RevokedAt | `timestamptz` | NULL | Set on logout, property or mode switch, and password change or reset (042); never deleted until TTL cleanup |
+| SessionStamp | `varchar(64)` | NULL | Ties the token to the password it was made under (042, PR #492). Null on tokens from before 042 |
 
 **Index**: `TokenHash` (for lookup on each refresh request), `UserId`
 
@@ -100,13 +101,14 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | Block | `varchar(20)` | NULL |  |
 | FiscalYear | `int` | NOT NULL |  |
 | YearBuilt | `int` | NOT NULL |  |
-| Status | `varchar(20)` | NOT NULL | `active` \| `inactive` |
+| Status | `varchar(20)` | NOT NULL | `active` \| `retired` (038 FR-010, PR #477) |
 | MonthlyAssessment | `decimal(10,2)` | NOT NULL |  |
 | AnnualAssessment | `decimal(10,2)` | NOT NULL |  |
-| AssessmentDueDay | `int` | NOT NULL, CHECK (1–31) | Used to derive `balanceDueDate` in the dashboard response: next occurrence of this day — current month if the day has not yet passed, otherwise next month |
-| LateFeeAmount | `decimal(10,2)` | NOT NULL |  |
-| LateFeeGraceDays | `int` | NOT NULL |  |
-| FinanceChargeRate | `decimal(5,4)` | NOT NULL | e.g., 0.0150 = 1.5% |
+| AssessmentDueDay | `int` | NOT NULL, CHECK (1–31) | The day of the month the dues job charges the home's dues (the last day in a shorter month). `balanceDueDate` in the dashboard response is the date of the oldest unpaid charge while something is owed, and otherwise the next due day. It is null for a retired home, and when nothing is owed and no dues are coming *(amended by 039, PR #481, and 038 FR-010)* |
+| DuesFrom | `date` | NOT NULL, DEFAULT CURRENT_DATE | Dues that fall due before this day are never charged (039 FR-002, PR #481) |
+| LateFeeAmount | `decimal(10,2)` | NOT NULL | Decides nothing since 039 (PR #485): the rule is in `CommunityDuesSettings`, one per community |
+| LateFeeGraceDays | `int` | NOT NULL | As `LateFeeAmount` |
+| FinanceChargeRate | `decimal(5,4)` | NOT NULL | e.g., 0.0150 = 1.5%. No finance charge is ever made from it (039 Assumptions, PR #480) |
 | CreatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
 
 **Index**: `CommunityId`, `AccountNumber`
@@ -184,9 +186,15 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | Sequence | `bigint` | NOT NULL | Monotonic per-property order key; the authoritative order for `RunningBalance` (006 FR-007d) |
 | TransactionId | `uuid` | NULL | FK → PaymentTransactions.Id (006 FR-007e) |
 | FundCode | `varchar(50)` | NULL | Optional GL hook (006 FR-038) |
+| DuesMonth | `date` | NULL | First day of the month of dues this entry charges, or is the late fee for (039 FR-001) |
+| EnteredByUserId | `text` | NULL | Who entered it by hand. No foreign key, because the record outlives the account (039 FR-010) |
+| EnteredByName | `text` | NULL | That person's name at the time (039 FR-010) |
+| Reason | `text` | NULL | Why it was entered. Never sent to residents (039 FR-013) |
+| UndoesEntryId | `uuid` | NULL, UNIQUE | FK → LedgerEntries.Id: the entry this one undoes (039 FR-011) |
 | CreatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
 
 **Index**: `PropertyId`, `EntryDate DESC`  
+**Unique index**: `(PropertyId, EntryType, DuesMonth)` where `DuesMonth` is set, so a month's dues, and its late fee, are each charged once (039 FR-001, FR-006)  
 **`currentBalance`**: `RunningBalance` of the entry with the highest `Sequence` for the property (006 FR-007d). This is not necessarily the entry with the latest `EntryDate`, because entries can arrive out of date order.
 
 ---
@@ -209,6 +217,10 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | MethodLast4 | `varchar(4)` | NULL | Last 4, display only |
 | MethodFunding | `text` | NULL | Card funding type (006 FR-004b) |
 | CurrentAuthorizationId | `uuid` | NULL | FK → PaymentAuthorizations.Id (006 FR-011b) |
+| NoticePeriod | `varchar(7)` | NULL | Month (`yyyy-MM`) of the coming draft (039 FR-015a, PR #485) |
+| NoticeGross | `decimal(10,2)` | NULL | The most that draft may take, before fees (039 FR-015a) |
+| LimitedOn | `date` | NULL | Day of the last draft, if that limit made it smaller than what was owed (039) |
+| LimitedTo | `decimal(10,2)` | NULL | What that draft was limited to, before fees (039) |
 | UpdatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
 
 **Sensitive data rule**: No card or bank numbers are stored, raw or masked. Only the Stripe vaulted-method reference and the display brand and last 4 are kept. *(Superseded by specs/006-stripe-payments/data-model.md "RecurringPayment (modified)", PR #19: the masked ACH and card columns were dropped by migration `RecurringVaultedMethod`.)*
@@ -240,16 +252,17 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | CommunityId | `uuid` | FK → Communities.Id, NOT NULL | HOA tenant boundary (025 FR-006) |
 | Title | `varchar(300)` | NOT NULL |  |
 | Body | `text` | NOT NULL |  |
-| PublishedAt | `timestamptz` | NOT NULL |  |
+| PublishedAt | `timestamptz` | NULL | Null for a draft, in the future for a scheduled post. Residents see only posts whose time has come (040 FR-004) |
 | Category | `varchar(20)` | NOT NULL | `Board` \| `Maintenance` \| `Events` \| `Emergencies` |
 | Pinned | `bool` | NOT NULL, DEFAULT FALSE |  |
-| LikeCount | `int` | NOT NULL, DEFAULT 0 |  |
-| CommentCount | `int` | NOT NULL, DEFAULT 0 |  |
+| LikeCount | `int` | NOT NULL, DEFAULT 0 | Not shown since 040 (FR-015) |
+| CommentCount | `int` | NOT NULL, DEFAULT 0 | Not shown since 040 (FR-015) |
 | AuthorName | `varchar(200)` | NOT NULL |  |
 | AuthorRole | `varchar(100)` | NULL |  |
 | ImageUrl | `varchar(500)` | NULL |  |
 
-**Index**: `CommunityId`, `PublishedAt DESC`
+**Index**: `CommunityId`, `PublishedAt DESC`  
+**Extended by 040** (2027-01-01): `Version`, who created it (`CreatedByUserId`), who last changed or removed it and when (`UpdatedByUserId`, `UpdatedAt`, `RemovedByUserId`, `RemovedAt`), and the email columns `EmailResidents`, `EmailedAt` and `EmailedCount`. See `HOAManagementCompany/Domain/Entities/Announcement.cs` and [spec 040](../040-community-publishing/spec.md).
 
 ---
 
@@ -312,9 +325,12 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | DueDate | `date` | NULL |  |
 | FineAmount | `decimal(10,2)` | NULL |  |
 | ImageUrl | `varchar(500)` | NULL |  |
+| RuleCited | `varchar(300)` | NULL | Null for violations from before 041 |
+| Version | `int` | NOT NULL | The number of history entries; every change adds one (041 FR-003) |
 | CreatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
 
-**Index**: `PropertyId`, `IssuedDate DESC`
+**Index**: `PropertyId`, `IssuedDate DESC`  
+**Extended by 041** (2027-01-01, PR #479): the history is in `ViolationEvents` and the photos in `ViolationPhotos`. See [spec 041](../041-violations-management/spec.md).
 
 ---
 
@@ -331,10 +347,11 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | Location | `varchar(300)` | NULL |  |
 | Category | `varchar(20)` | NOT NULL | `Board` \| `Amenity` \| `Social` \| `Maintenance` |
 | RsvpEnabled | `bool` | NOT NULL, DEFAULT FALSE |  |
-| RsvpCount | `int` | NOT NULL, DEFAULT 0 |  |
+| RsvpCount | `int` | NOT NULL, DEFAULT 0 | Unused since 040 (FR-014, PR #471): `rsvpCount` in the API is counted from the answers of current residents |
 | CreatedAt | `timestamptz` | NOT NULL, DEFAULT NOW() |  |
 
-**Index**: `CommunityId`, `EventDate ASC`
+**Index**: `CommunityId`, `EventDate ASC`  
+**Extended by 040** (2027-01-01): `AuthorName`, `PublishedAt` (as on announcements), and the same version, creator, change, removal and email columns. See `HOAManagementCompany/Domain/Entities/CalendarEvent.cs`.
 
 ### EventRsvp
 **Table**: `EventRsvps`
@@ -417,4 +434,4 @@ Community (Communities table; CommunityId is a uuid FK since 025)
 | Ledger `pageSize` | Min 1, max 200, default 50 |
 | Announcements, violations, events and documents `limit` / `offset` | `limit` 1–100, default 50; `offset` ≥ 0. Clamped, never rejected. `page`/`pageSize` are deprecated aliases (019 FR-C2, PR #102) |
 | `PATCH /property/directory-fields/{key}` | `key` must match a known `DirectoryField.FieldKey` for the property |
-| `PATCH /property/owner` email | Valid email format if supplied; applied only after `POST /property/owner/email/confirm` (019 FR-C6, PR #102) |
+| `PATCH /property/owner` email | Valid email format if supplied; applied only after `POST /property/owner/email/confirm` with the code and the current password (019 FR-C6, PR #102; 042 FR-015, PR #492) |

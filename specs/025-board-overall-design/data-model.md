@@ -107,15 +107,16 @@ public sealed record MetricDescriptor(
     string DefinitionText,            // glossary content — same source as the row (FR-034)
     Func<MetricContext, Task<MetricValue>> Resolve, // computes Value/Detail/Status per request
     MetricEmphasis Emphasis,
-    CommunityCapability RequiredCapability  // FR-035: not rendered if the caller lacks this capability
+    CommunityCapability RequiredCapability, // FR-035: not rendered if the caller lacks this capability
+    MetricLink? Link                  // added by 044 (PR #495): where the records behind the number are
 );
 ```
 
-Concrete `MetricDescriptor` instances (the actual metrics — delinquency %, ACH registration %,
-etc.) are **spec 2's** responsibility (Community Overview & Metrics); this spec ships the
+Concrete `MetricDescriptor` instances (the actual metrics) came with
+[spec 044](../044-board-overview/spec.md) (PR #495), in `HomeMetrics.All`. This spec shipped the
 `MetricDescriptor` type, the registry/DI registration mechanism (`IEnumerable<MetricDescriptor>`
 resolved from DI, per FR-030), and the endpoint that serves it (see `contracts/`), with zero
-concrete descriptors registered yet — an empty registry is a valid state per the spec's Edge
+concrete descriptors registered — an empty registry is a valid state per the spec's Edge
 Cases ("a community has no metrics configured → explicit empty state").
 
 ## Modified entities
