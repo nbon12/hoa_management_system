@@ -224,6 +224,8 @@ public partial class ManagerAppointmentTests(TestDatabaseFixture fixture) : Comp
     [Fact]
     public async Task CommunityManager_InvitesABoardMemberWithATermEnd()
     {
+        // The term ends 12/31/2027; pin the clock before it so the test doesn't age out.
+        Clock.UtcNow = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
         var companyId = await CreateCompanyAsync();
         var community = await CreateCommunityInAsync(companyId);
         var (_, managerEmail) = await CreateManagerAsync(community);
