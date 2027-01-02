@@ -65,14 +65,17 @@ public class StartupConfigTests
         Assert.True(options.EnableSwagger); // untouched key keeps the env default
     }
 
+    // 046 US3-AS2
     [Fact]
-    public void Production_ForcesSwaggerOff_EvenIfConfigEnablesIt()
+    public void Production_ForcesSeedAndSwaggerOff_EvenIfConfigEnablesThem()
     {
         var options = StartupOptions.Resolve(
-            Config(("Startup:EnableSwagger", "true")),
+            Config(("Startup:EnableSwagger", "true"), ("Startup:SeedData", "true"), ("Startup:ApplyMigrations", "true")),
             new FakeEnv { EnvironmentName = "Production" });
 
         Assert.False(options.EnableSwagger);
+        Assert.False(options.SeedData);
+        Assert.True(options.ApplyMigrations);
     }
 
     [Fact]

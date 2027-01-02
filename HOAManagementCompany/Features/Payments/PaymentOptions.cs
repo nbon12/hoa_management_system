@@ -21,6 +21,14 @@ public sealed class StripeOptions
 
     /// <summary>Allowed clock skew (seconds) for webhook timestamp/replay tolerance (FR-030).</summary>
     public long WebhookToleranceSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// 046 FR-014: live keys move real money, so only Production may have them. Resolved from the host
+    /// environment at startup, over anything that configuration says.
+    /// </summary>
+    public bool LiveKeysAllowed { get; set; }
+
+    public void ApplyEnvironment(IHostEnvironment environment) => LiveKeysAllowed = environment.IsProduction();
 }
 
 /// <summary>Per-deployment payment policy defaults seeded into <c>HoaPaymentConfig</c> (FR-004b).</summary>

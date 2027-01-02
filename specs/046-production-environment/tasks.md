@@ -1,0 +1,41 @@
+# Tasks: Production environment, ready but switched off
+
+**Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md)
+
+## Slice 1: spec, and the application in Production (US3)
+
+- [x] T001 Spec, plan and tasks
+- [x] T002 Seeding and test tools are off in Production whatever the settings say, and migrations are on (FR-012)
+- [x] T003 Refuse a live Stripe key outside Production, and mixed keys (FR-014)
+- [x] T004 The Production build of the web app takes the Stripe publishable key and fails without it (US3-AS6)
+
+## Slice 2: infrastructure (US1, US3, US5)
+
+- [ ] T005 `infra/environments/prod`, with a sign-in rule for `main` and the `prod` Environment (FR-002)
+- [ ] T006 Module inputs for database history, email settings and the setup job (FR-013, FR-015)
+- [ ] T007 The edge rule by reference, in place of the zone's ruleset (FR-021)
+- [ ] T008 Validate and test the Production root on pull requests, without credentials
+
+## Slice 3: backup and restore (US4)
+
+- [ ] T009 Backup, restore and compare scripts (FR-016, FR-019, FR-020)
+- [ ] T010 The rehearsal in CI on seeded data, up to a running API (FR-018)
+- [ ] T011 The daily backup with its own rehearsal, and the bucket's rules (FR-017, FR-018)
+
+## Slice 4: promotion (US1, US2)
+
+- [ ] T012 Choose the commit, and report once (FR-003 to FR-005)
+- [ ] T013 Deploy, check, watch and go back (FR-007 to FR-011)
+- [ ] T014 The workflow, and the check that no other way into Production exists (FR-001, FR-006)
+- [ ] T015 Runbook, and spec 010's sketch replaced by what was built
+
+## Tests per scenario
+
+Filled in as each slice lands.
+
+| Scenario | Test |
+|---|---|
+| US3-AS1 | `ProductionStartTests.AnEmptyDatabase_GetsItsTables_AndNothingElse` |
+| US3-AS2 | `ProductionStartTests.SettingsThatAskForDevelopmentTools_AreIgnored`, `StartupConfigTests.Production_ForcesSeedAndSwaggerOff_EvenIfConfigEnablesThem` |
+| US3-AS5 | `StripeOptionsValidatorTests.ALiveKeyOutsideProduction_Fails_WithoutShowingIt`, `StripeOptionsValidatorTests.KeysOfDifferentModes_Fail`, `StartupValidationTests.ALiveStripeKeyOutsideProduction_AbortsStartup` |
+| US3-AS6 | `neko-hoa/scripts/stripe-key.test.mjs` |
