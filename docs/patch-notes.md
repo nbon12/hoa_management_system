@@ -18,6 +18,22 @@ Spec: [044](../specs/044-board-overview/spec.md), user story 4. Part of [#440](h
 
 ---
 
+## 2027-01-01 · Account recovery, part 3: the account menu and the Password page (042) · [#498](https://github.com/nbon12/hoa_management_system/pull/498)
+
+Spec: [042](../specs/042-account-recovery/spec.md), user stories 2 and 3. Finishes [#438](https://github.com/nbon12/hoa_management_system/issues/438).
+
+**Behavior and contract changes**
+
+- The initials in the top bar open a menu with **Password** and **Sign out**. It replaces the "🔔 3" button, which signed people out, and the separate "Sign out".
+- New page to change the password, at `/app/account/password` and, for the company area, `/app/company/account/password`.
+
+**Shared pieces to reuse**
+
+- **M09:** add "Notification settings" to `pages` in `neko-hoa/src/app/shell/account-menu.component.ts`, with a route under both `account/` and `company/account/`.
+- End-to-end tests: `signOut(page)` in `neko-hoa/e2e/helpers/auth.ts`, and `provisionResident` and `emailedToken` in `neko-hoa/e2e/helpers/accounts.ts`, for a test that needs an account of its own.
+
+---
+
 ## 2027-01-01 · Board home, part 2: the Community Home screen (044) · [#497](https://github.com/nbon12/hoa_management_system/pull/497)
 
 Spec: [044](../specs/044-board-overview/spec.md), user stories 1 to 3. Part of [#440](https://github.com/nbon12/hoa_management_system/issues/440). Design: [screens.mjs](../specs/044-board-overview/design/screens.mjs).

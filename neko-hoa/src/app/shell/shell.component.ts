@@ -12,6 +12,7 @@ import { PageNoticeComponent } from '../shared/page-notice.component';
 import { ArchivedNoticeComponent } from '../shared/archived-notice.component';
 import { HomeSwitcherComponent } from './home-switcher.component';
 import { Property } from '../core/models';
+import { AccountMenuComponent } from './account-menu.component';
 import { ModeToggleComponent } from '../features/board/mode-toggle/mode-toggle.component';
 import { BoardBannerComponent } from '../features/board/board-banner/board-banner.component';
 
@@ -23,7 +24,7 @@ interface NavGroup {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ModeToggleComponent, BoardBannerComponent, CompanyMenuComponent, PageNoticeComponent, ArchivedNoticeComponent, HomeSwitcherComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ModeToggleComponent, BoardBannerComponent, CompanyMenuComponent, AccountMenuComponent, PageNoticeComponent, ArchivedNoticeComponent, HomeSwitcherComponent],
   template: `
     <div class="shell">
       <!-- Top bar -->
@@ -37,14 +38,10 @@ interface NavGroup {
           @if (isCompanyAdministrator()) {
             <app-company-menu [current]="companyArea()" />
           }
-          <!-- 025 FR-019: mode control sits to the LEFT of alerts + avatar. In the company area the
+          <!-- 025 FR-019: mode control sits to the LEFT of the account menu. In the company area the
                person is outside board mode, so it offers "Enter board mode" (brief 01 8.01.e). -->
           <app-mode-toggle [outsideBoard]="companyArea()" />
-          <button class="pill" style="cursor:pointer;background:var(--pink-2);" (click)="logout()">
-            🔔 3
-          </button>
-          <div class="avatar">{{ user()?.initials }}</div>
-          <button class="btn btn--ghost" (click)="logout()" style="font-size:11px;">Sign out</button>
+          @if (user(); as person) { <app-account-menu [user]="person" [companyArea]="companyArea()" (signOut)="logout()" /> }
         </div>
       </header>
 
