@@ -6,6 +6,22 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production environment, part 2: its infrastructure (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444). Nothing applies `infra/environments/prod` yet.
+
+**Behavior and contract changes**
+
+- `infra/environments/prod` defines Production. Its cloud account accepts GitHub Actions only from a job on `main` in the GitHub Environment `prod`. Dev's still accepts every job of the repository.
+- **The edge rule is no longer in OpenTofu.** `scripts/edge-rule.sh` sets each environment's own rule after an apply, so Dev and Production can share a Cloudflare zone. `enable_edge_auth_rule` and `scripts/edge-rule-permission.sh` are gone. The token still needs the two permissions of [#269](https://github.com/nbon12/hoa_management_system/issues/269).
+
+**Shared pieces to reuse**
+
+- The module can set up email: `ses_from_email`, with `ses-access-key-id` and `ses-secret-access-key` in `operator_secrets`. Only Production uses it. Dev's tests write to made-up addresses, so turning it on there would harm the sender's reputation ([#463](https://github.com/nbon12/hoa_management_system/issues/463)).
+- A new plain setting of the API goes at the end of `local.plain_env` in `cloud_run.tf`. The setup job gets it too.
+
+---
+
 ## 2027-01-02 · Production environment, part 1: the app in Production (046) · [#523](https://github.com/nbon12/hoa_management_system/pull/523)
 
 Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444). Production still doesn't exist.

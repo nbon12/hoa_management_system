@@ -43,3 +43,8 @@ output "image_repository" {
 output "next_steps" {
   value = module.environment.next_steps
 }
+
+output "edge_rule" {
+  value     = module.environment.edge_rule
+  sensitive = true
+}

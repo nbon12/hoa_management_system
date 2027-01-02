@@ -45,30 +45,6 @@ resource "cloudflare_record" "api" {
   depends_on = [google_cloud_run_domain_mapping.api]
 }
 
-# 014 FR-002: adds the edge secret to every request Cloudflare passes on to the API, replacing whatever a
-# client sent under that name. The API then limits each client by its own address.
-resource "cloudflare_ruleset" "edge_auth" {
-  count = var.enable_edge_auth_rule && var.enable_api_domain ? 1 : 0
-
-  zone_id     = var.cloudflare_zone_id
-  name        = "nekohoa-${var.env_name}-edge-auth"
-  description = "Marks requests that came through Cloudflare (014 FR-002)"
-  kind        = "zone"
-  phase       = "http_request_late_transform"
-
-  rules {
-    ref         = "edge_auth_${var.env_name}"
-    description = "Edge secret for ${var.api_domain}"
-    expression  = "(http.host eq \"${var.api_domain}\")"
-    action      = "rewrite"
-    enabled     = true
-
-    action_parameters {
-      headers {
-        name      = local.edge_header
-        operation = "set"
-        value     = google_secret_manager_secret_version.edge.secret_data
-      }
-    }
-  }
-}
+# 014 FR-002a: the rule that adds the edge secret to requests for the API isn't here. A zone has one ruleset
+# for such rules, so two environments that each declared it would overwrite each other. scripts/edge-rule.sh
+# sets this environment's own rule after an apply (046 FR-021).

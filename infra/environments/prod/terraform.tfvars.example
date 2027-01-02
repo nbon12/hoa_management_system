@@ -1,0 +1,34 @@
+# For the first apply only: copy to terraform.tfvars (gitignored). After it, the promotion passes these values from
+# the GitHub Environment "prod". PLACEHOLDERS ONLY here. Every value is Production's own, never Dev's.
+
+gcp_project_id = "your-production-gcp-project-id"
+
+# Google issues the certificate only while Cloudflare doesn't proxy the record. Leave false for the first apply.
+# The first promotion turns the proxy on.
+api_dns_proxied = false
+
+stripe_publishable_key = "pk_live_REPLACE"
+
+neon_api_key = "REPLACE_WITH_NEON_API_KEY"
+
+cloudflare_api_token  = "REPLACE_WITH_CLOUDFLARE_API_TOKEN"
+cloudflare_account_id = "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID"
+cloudflare_zone_id    = "REPLACE_WITH_CLOUDFLARE_ZONE_ID_FOR_nekohoa.com"
+
+# The sender of Production's email, on a domain that Amazon SES has verified.
+ses_from_email = "REPLACE_WITH_SENDER_ADDRESS"
+
+operator_secrets = {
+  "jwt-secret"            = "REPLACE_WITH_A_NEW_RANDOM_KEY"
+  "sentry-dsn"            = "REPLACE_WITH_SENTRY_DSN"
+  "stripe-secret-key"     = "sk_live_REPLACE"
+  "stripe-webhook-secret" = "whsec_REPLACE"
+  "storage-service-url"   = "https://<account>.r2.cloudflarestorage.com"
+  "storage-access-key"    = "REPLACE_WITH_R2_ACCESS_KEY_ID"
+  "storage-secret-key"    = "REPLACE_WITH_R2_SECRET_ACCESS_KEY"
+  "scheduler-secret"      = "REPLACE_WITH_A_NEW_RANDOM_KEY"
+  "ses-access-key-id"     = "REPLACE_WITH_SES_ACCESS_KEY_ID"
+  "ses-secret-access-key" = "REPLACE_WITH_SES_SECRET_ACCESS_KEY"
+}
+
+deploy_alert_webhook_url = "REPLACE_WITH_DEPLOY_ALERT_WEBHOOK_URL"

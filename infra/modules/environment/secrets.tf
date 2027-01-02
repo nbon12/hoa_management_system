@@ -21,7 +21,10 @@ locals {
   # API reads as "not configured", so an environment never waits for an operator.
   optional_secret_names = ["anthropic-api-key"]
 
-  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names, ["edge-secret"])
+  # 046 FR-015: Amazon SES keys, only where email is set up. An "unset" key would fail on each send.
+  email_secret_names = local.email_enabled ? ["ses-access-key-id", "ses-secret-access-key"] : []
+
+  all_secret_names = concat(["db-connection"], local.operator_secret_names, local.optional_secret_names, ["edge-secret"], local.email_secret_names)
 }
 
 resource "google_secret_manager_secret" "this" {
@@ -68,8 +71,24 @@ resource "google_secret_manager_secret_version" "optional" {
   }
 }
 
+resource "google_secret_manager_secret_version" "email" {
+  for_each = toset(local.email_secret_names)
+
+  secret      = google_secret_manager_secret.this[each.key].id
+  secret_data = lookup(var.operator_secrets, each.key, "")
+
+  lifecycle {
+    ignore_changes = [secret_data]
+
+    precondition {
+      condition     = lookup(var.operator_secrets, each.key, "") != ""
+      error_message = "ses_from_email is set, so operator_secrets needs ses-access-key-id and ses-secret-access-key."
+    }
+  }
+}
+
 # 014 FR-002: proves to the API that a request came through Cloudflare, which adds it to each request
-# (cloudflare.tf). Nobody has to supply it: it is made up once, and ignore_changes keeps that value. To
+# (scripts/edge-rule.sh). Nobody has to supply it: it is made up once, and ignore_changes keeps that value. To
 # rotate it, see infra/README.md: a version added by hand would reach the API and not Cloudflare.
 resource "google_secret_manager_secret_version" "edge" {
   secret      = google_secret_manager_secret.this["edge-secret"].id

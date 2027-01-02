@@ -11,10 +11,10 @@
 
 ## Slice 2: infrastructure (US1, US3, US5)
 
-- [ ] T005 `infra/environments/prod`, with a sign-in rule for `main` and the `prod` Environment (FR-002)
-- [ ] T006 Module inputs for database history, email settings and the setup job (FR-013, FR-015)
-- [ ] T007 The edge rule by reference, in place of the zone's ruleset (FR-021)
-- [ ] T008 Validate and test the Production root on pull requests, without credentials
+- [x] T005 `infra/environments/prod`, with a sign-in rule for `main` and the `prod` Environment (FR-002)
+- [x] T006 Module inputs for database history, email settings and the setup job (FR-013, FR-015)
+- [x] T007 The edge rule by reference, in place of the zone's ruleset (FR-021)
+- [x] T008 Validate and test the Production root on pull requests, without credentials
 
 ## Slice 3: backup and restore (US4)
 
@@ -35,7 +35,11 @@ Filled in as each slice lands.
 
 | Scenario | Test |
 |---|---|
+| US1-AS4 | `only_main_in_the_prod_environment_can_sign_in` in `infra/environments/prod/tests/production.tftest.hcl` |
 | US3-AS1 | `ProductionStartTests.AnEmptyDatabase_GetsItsTables_AndNothingElse` |
 | US3-AS2 | `ProductionStartTests.SettingsThatAskForDevelopmentTools_AreIgnored`, `StartupConfigTests.Production_ForcesSeedAndSwaggerOff_EvenIfConfigEnablesThem` |
 | US3-AS5 | `StripeOptionsValidatorTests.ALiveKeyOutsideProduction_Fails_WithoutShowingIt`, `StripeOptionsValidatorTests.KeysOfDifferentModes_Fail`, `StartupValidationTests.ALiveStripeKeyOutsideProduction_AbortsStartup` |
 | US3-AS6 | `neko-hoa/scripts/stripe-key.test.mjs` |
+| US5-AS1 | `scripts/tests/edge-rule.test.sh`, the three cases named US5-AS1 |
+| US5-AS2 | `scripts/tests/edge-rule.test.sh`, the case named US5-AS2; `cloudflare_sends_the_secret_the_api_expects` in `infra/modules/environment/tests/trusted_edge.tftest.hcl` |
+| US5-AS3 | `scripts/tests/edge-rule.test.sh`, the case named US5-AS3 |

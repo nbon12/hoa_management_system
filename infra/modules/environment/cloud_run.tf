@@ -6,7 +6,7 @@
 locals {
   # .NET env key → unprefixed secret name (the nine refs, matrix rows 8-16). The literal-name fidelity
   # lives in secrets.tf; here we just wire each container env var to its secret's latest version.
-  secret_env = {
+  secret_env = merge({
     "ConnectionStrings__DefaultConnection" = "db-connection"
     "Jwt__Secret"                          = "jwt-secret"
     "Sentry__Dsn"                          = "sentry-dsn"
@@ -19,10 +19,44 @@ locals {
     "Anthropic__ApiKey"                    = "anthropic-api-key"
 
     "RateLimiting__TrustedEdge__SecretHeaderValue" = "edge-secret"
-  }
+    }, local.email_enabled ? {
+    "Ses__AccessKeyId"     = "ses-access-key-id"
+    "Ses__SecretAccessKey" = "ses-secret-access-key"
+  } : {})
+
+  # The plain settings. A list, because Cloud Run keeps their order: a new one goes at the end, so that an
+  # existing environment doesn't get a new revision for nothing.
+  plain_env = concat([
+    # Literal runtime environment selector (matrix row 4). Dev → "Dev".
+    { name = "ASPNETCORE_ENVIRONMENT", value = var.aspnet_environment },
+    # Stripe publishable key — non-secret (browser-safe), so a plain env var rather than a Secret
+    # Manager ref. Required by StripeOptionsValidator at startup; deployed envs supply it here.
+    { name = "Stripe__PublishableKey", value = var.stripe_publishable_key },
+    # Document storage (Cloudflare R2). Non-secret config: the bucket is the one this module
+    # provisions (app default "hoa-documents" is the local-MinIO name and would 404 on R2), and R2
+    # requires PATH-STYLE addressing (the app default false yields virtual-host URLs R2 rejects).
+    # The R2 access key / secret / endpoint come from Secret Manager (storage-* secrets).
+    { name = "Storage__BucketName", value = cloudflare_r2_bucket.documents.name },
+    { name = "Storage__ForcePathStyle", value = "true" },
+    # 027: absolute frontend origin for links in architectural review emails.
+    { name = "ArchitecturalReview__AppBaseUrl", value = "https://${var.frontend_domain}" },
+    # 034: this API's own public origin. AI connections are bound to "<origin>/mcp".
+    { name = "AiConnections__Enabled", value = tostring(var.enable_api_domain) },
+    { name = "AiConnections__PublicBaseUrl", value = "https://${var.api_domain}" },
+    # 014 FR-002: the API believes CF-Connecting-IP only on requests that carry this header with the edge
+    # secret (secret_env above). Without the rule of scripts/edge-rule.sh none does, and every signed-out
+    # caller shares one limit.
+    { name = "RateLimiting__TrustedEdge__SecretHeaderName", value = local.edge_header },
+    ], local.email_enabled ? [
+    # 046 FR-015: email through Amazon SES. Without these the API runs and sends none.
+    { name = "Ses__Region", value = var.ses_region },
+    { name = "Ses__FromEmail", value = var.ses_from_email },
+  ] : [])
 
   # The request header that carries the edge secret from Cloudflare to the API.
   edge_header = "X-Edge-Auth"
+
+  email_enabled = var.ses_from_email != ""
 }
 
 resource "google_cloud_run_v2_service" "api" {
@@ -56,52 +90,13 @@ resource "google_cloud_run_v2_service" "api" {
         cpu_idle = true
       }
 
-      # Literal runtime environment selector (matrix row 4). Dev → "Dev".
-      env {
-        name  = "ASPNETCORE_ENVIRONMENT"
-        value = var.aspnet_environment
-      }
-
-      # Stripe publishable key — non-secret (browser-safe), so a plain env var rather than a Secret
-      # Manager ref. Required by StripeOptionsValidator at startup; deployed envs supply it here.
-      env {
-        name  = "Stripe__PublishableKey"
-        value = var.stripe_publishable_key
-      }
-
-      # Document storage (Cloudflare R2). Non-secret config: the bucket is the one this module
-      # provisions (app default "hoa-documents" is the local-MinIO name and would 404 on R2), and R2
-      # requires PATH-STYLE addressing (the app default false yields virtual-host URLs R2 rejects).
-      # The R2 access key / secret / endpoint come from Secret Manager (storage-* secrets).
-      env {
-        name  = "Storage__BucketName"
-        value = cloudflare_r2_bucket.documents.name
-      }
-      env {
-        name  = "Storage__ForcePathStyle"
-        value = "true"
-      }
-      # 027: absolute frontend origin for links in architectural review emails.
-      env {
-        name  = "ArchitecturalReview__AppBaseUrl"
-        value = "https://${var.frontend_domain}"
-      }
-      # 034: this API's own public origin. AI connections are bound to "<origin>/mcp".
-      env {
-        name  = "AiConnections__Enabled"
-        value = tostring(var.enable_api_domain)
-      }
-      env {
-        name  = "AiConnections__PublicBaseUrl"
-        value = "https://${var.api_domain}"
-      }
-
-      # 014 FR-002: the API believes CF-Connecting-IP only on requests that carry this header with the edge
-      # secret (secret_env above). Without cloudflare_ruleset.edge_auth none does, and every signed-out
-      # caller shares one limit.
-      env {
-        name  = "RateLimiting__TrustedEdge__SecretHeaderName"
-        value = local.edge_header
+      # Plain settings, then the secret-backed ones. The setup job (admin_setup.tf) gets the same two lists.
+      dynamic "env" {
+        for_each = local.plain_env
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
       }
 
       # The secret-backed env vars, each pointing at its Secret Manager secret's latest version.
@@ -173,6 +168,7 @@ resource "google_cloud_run_v2_service" "api" {
     google_secret_manager_secret_version.operator,
     google_secret_manager_secret_version.optional,
     google_secret_manager_secret_version.edge,
+    google_secret_manager_secret_version.email,
     google_secret_manager_secret_iam_member.runtime_accessor,
   ]
 }

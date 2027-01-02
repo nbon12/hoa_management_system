@@ -87,3 +87,38 @@ output "next_steps" {
       DEV_DEPLOY_ENABLED = true        ← set this LAST; it is the switch that lets 009 deploy on merge.
   EOT
 }
+
+output "edge_rule" {
+  description = "What scripts/edge-rule.sh needs to set this environment's edge rule (014 FR-002a). host is empty while the API has no domain of its own."
+  value = {
+    env    = var.env_name
+    host   = var.enable_api_domain ? var.api_domain : ""
+    header = local.edge_header
+    secret = google_secret_manager_secret_version.edge.secret_data
+  }
+  sensitive = true
+}
+
+# For the tests: a test of a root can't look at a module's resources.
+output "wif_condition" {
+  description = "Who may sign in to this environment from GitHub Actions."
+  value       = google_iam_workload_identity_pool_provider.github.attribute_condition
+}
+
+output "api_env" {
+  description = "The API's settings. A secret shows as secret:<id>, never its value."
+  value = {
+    for e in google_cloud_run_v2_service.api.template[0].containers[0].env :
+    e.name => length(e.value_source) > 0 ? "secret:${e.value_source[0].secret_key_ref[0].secret}" : e.value
+  }
+}
+
+output "admin_setup_env" {
+  description = "The setup job's settings, in the same form as api_env. null without the job."
+  value = one([
+    for job in google_cloud_run_v2_job.admin_setup : {
+      for e in job.template[0].template[0].containers[0].env :
+      e.name => length(e.value_source) > 0 ? "secret:${e.value_source[0].secret_key_ref[0].secret}" : e.value
+    }
+  ])
+}
