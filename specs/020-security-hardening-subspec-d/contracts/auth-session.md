@@ -15,9 +15,9 @@ Supersedes `specs/016-security-hardening/contracts/auth-session.md` (SameSite an
 - **Errors**: `401 INVALID_REFRESH_TOKEN` **with cookie cleared** (`Max-Age=0`) on invalid/expired/rotated-away token or Origin mismatch.
 
 ## POST /api/v1/auth/logout
-- **Auth**: authenticated (bearer).
-- **Effect**: revoke the refresh token server-side (existing behavior) **and** clear the cookie.
-- **Response 204**.
+- **Auth**: anonymous; uses the bearer token when it is live (*changed by 042, PR #492*; it was bearer only).
+- **Effect**: with a live access token, revoke the user's refresh tokens server-side **and** clear the cookie. Without one, revoke only the session of the `neko_refresh` cookie and clear the cookie, when the request passes the same Origin check as refresh. If it doesn't pass, nothing changes.
+- **Response 204** in every case.
 
 ## Cookie / environment matrix
 | Environment | Frontend origin | API origin | SameSite |
