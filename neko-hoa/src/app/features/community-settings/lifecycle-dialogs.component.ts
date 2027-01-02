@@ -117,6 +117,7 @@ function isOpenEndedManager(m: MembershipKeptPreview): boolean {
                         }
                       </li>
                       @if (c.scheduledInvitationsRevoked?.length) { <li>{{ scheduledRevokedLine(c) }}</li> }
+                      @if (duesLine(); as line) { <li>{{ line }}</li> }
                     </ul>
                   }
                   @case ('archive') {
@@ -148,7 +149,7 @@ function isOpenEndedManager(m: MembershipKeptPreview): boolean {
                           @for (m of c.membershipsRegainingAccess ?? []; track m.membershipId) {
                             <li class="lc__row">
                               <span class="lc__row-text">{{ memberLine(m) }}</span>
-                              <button type="button" class="btn" [attr.aria-label]="'End ' + m.name + '\\'s ' + role(m.role) + ' membership before restoring'"
+                              <button type="button" class="btn" [attr.aria-label]="'End membership, ' + m.name + ', ' + role(m.role)"
                                       (click)="startEnd(m)">End membership</button>
                             </li>
                           }
@@ -249,6 +250,12 @@ export class LifecycleDialogsComponent {
       case 'archive': return busy ? 'Archiving…' : 'Archive community';
       default: return busy ? 'Restoring…' : 'Restore community';
     }
+  });
+
+  /** 039: dues start by themselves once the community is Active. */
+  readonly duesLine = computed(() => {
+    const homes = this.ctx.settings()?.setup?.homesCharged ?? 0;
+    return !homes ? null : homes === 1 ? "1 home is charged dues from its next due day." : `${homes} homes are charged dues, each from its next due day.`;
   });
 
   /** Ending this membership leaves no Community Manager with no end date. */

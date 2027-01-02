@@ -1202,8 +1202,8 @@ US5-S3 is covered by T065 and T067, and US5-S8 by T081.
 - [X] T165 Draw the artboards in `design/screens.mjs`, have a fresh reviewer check them, and fix what it found. Cite them in `spec.md`, and update 037's design map and inventory.
 - [X] T166 API: `CommunitySetup` (`HOAManagementCompany/Features/Company/CommunitySetup.cs`) works out the set-up steps for `GET /communities/{id}/settings` (`setup`) and `GET /company/communities` (`homes`, `nextStep`); `residents` is a section. Tests: US5-S10 to S13, US6-S8.
 - [X] T167 Portfolio on `app-list-table`, with homes, next step and one filter at a time. Tests: US6-S1 to S8.
-- [ ] T168 Community settings: set-up list, Residents as its own section, Documents button, Profile layout. Tests: US5-S10 to S13, US8-S13 and S14.
-- [ ] T169 Managers and memberships, and Residents, on `app-list-table`.
+- [X] T168 Community settings: set-up list, Residents as its own section, Documents button, Profile layout. Tests: US5-S10 to S13, US8-S13 and S14.
+- [X] T169 Managers and memberships, and Residents, on `app-list-table`.
 - [ ] T170 Add community, Company defaults, Architectural review and Company administrators on the shared patterns.
 - [ ] T171 Dialogs, invitation page, company sign-in and no-home pages.
 - [ ] T172 Each changed screen has a `Screens/…` story for each state, which puts it in the accessibility and width checks of `npm run test:design`. Run T148 and T150 again.

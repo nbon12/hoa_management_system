@@ -355,8 +355,8 @@ describe('LifecycleDialogsComponent (030 T102)', () => {
         'Morgan Ellis · Community Manager · no end date', 'Rowan Hayes · Board Member', 'Jesse Lin · Board Member',
         'Skyler Diaz · Board Member', 'Avery Quinn · Accountant',
       ]);
-      expect(within(list).getAllByRole('button', { name: /^End .* membership before restoring$/ }).length).toBe(5);
-      expect(within(list).getByRole('button', { name: "End Morgan Ellis's Community Manager membership before restoring" })).toBeTruthy();
+      expect(within(list).getAllByRole('button', { name: /^End membership, / }).length).toBe(5);
+      expect(within(list).getByRole('button', { name: 'End membership, Morgan Ellis, Community Manager' })).toBeTruthy();
       const text = dlg.textContent!.replace(/\s+/g, ' ');
       expect(text).toContain('It appears again in the community switchers and My Communities of the people above.');
       expect(text).toContain('Autopay cancelled by the archive doesn\'t restart. Residents enroll again themselves.');
@@ -394,7 +394,7 @@ describe('LifecycleDialogsComponent (030 T102)', () => {
     it('ends a membership first, inside the dialog, then shows the refreshed restore view (US3-S15, D5, 8.04.u)', async () => {
       const r = await setup({ settings: ARCHIVED, preview: RETURNS_ACTIVE });
       await request(r, 'restore');
-      fireEvent.click(screen.getByRole('button', { name: "End Morgan Ellis's Community Manager membership before restoring" }));
+      fireEvent.click(screen.getByRole('button', { name: 'End membership, Morgan Ellis, Community Manager' }));
       await settle(r);
 
       const step = dialog("End Morgan Ellis's Community Manager membership first?");
@@ -416,7 +416,7 @@ describe('LifecycleDialogsComponent (030 T102)', () => {
       const dlg = dialog('Restore Old Mill Commons?');
       expect(within(dlg).getByRole('status').textContent!.trim()).toBe("Morgan Ellis's Community Manager membership ended.");
       expect(within(dlg).getByText('Old Mill Commons returns to Onboarding, because it has no Community Manager with no end date. It can be marked Active once it has one.')).toBeTruthy();
-      expect(within(dlg).getAllByRole('button', { name: /before restoring$/ }).length).toBe(4);
+      expect(within(dlg).getAllByRole('button', { name: /^End membership, / }).length).toBe(4);
       expect(lines(within(dlg).getByRole('list', { name: 'These memberships have ended and stay ended:' })))
         .toEqual([`Morgan Ellis · Community Manager · Ended ${today}`]);
     });
@@ -424,7 +424,7 @@ describe('LifecycleDialogsComponent (030 T102)', () => {
     it('"Back" returns to the restore view without ending anything; a Board Member has no last-manager line', async () => {
       const r = await setup({ settings: ARCHIVED, preview: RETURNS_ACTIVE });
       await request(r, 'restore');
-      fireEvent.click(screen.getByRole('button', { name: "End Rowan Hayes's Board Member membership before restoring" }));
+      fireEvent.click(screen.getByRole('button', { name: 'End membership, Rowan Hayes, Board Member' }));
       await settle(r);
       const step = dialog("End Rowan Hayes's Board Member membership first?");
       expect(step.textContent).not.toContain('returns to Onboarding when restored');
@@ -437,7 +437,7 @@ describe('LifecycleDialogsComponent (030 T102)', () => {
     it('says when ending the membership failed', async () => {
       const r = await setup({ settings: ARCHIVED, preview: RETURNS_ACTIVE });
       await request(r, 'restore');
-      fireEvent.click(screen.getByRole('button', { name: "End Rowan Hayes's Board Member membership before restoring" }));
+      fireEvent.click(screen.getByRole('button', { name: 'End membership, Rowan Hayes, Board Member' }));
       await settle(r);
       svc.updateMembership.and.rejectWith(httpError(0));
       fireEvent.click(screen.getByRole('button', { name: 'End membership' }));

@@ -175,7 +175,7 @@ describe('CommunitySettingsContext', () => {
 
 describe('settings registry', () => {
   it('lists Profile, Managers and memberships, Homes, Dues and late fees, and Architectural review, in that order, and no Notifications', () => {
-    expect(SETTINGS_REGISTRY.map(s => s.label)).toEqual(['Profile', 'Managers and memberships', 'Homes', 'Dues and late fees', 'Architectural review']);
+    expect(SETTINGS_REGISTRY.map(s => s.label)).toEqual(['Profile', 'Managers and memberships', 'Homes', 'Residents', 'Dues and late fees', 'Architectural review']);
   });
 
   it('keeps the server order and drops ids it does not know', () => {

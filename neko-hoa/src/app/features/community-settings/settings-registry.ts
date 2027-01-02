@@ -40,12 +40,12 @@ export const SETTINGS_REGISTRY: readonly SectionDef[] = [
     settings: [
       { id: 'managers', label: 'Managers' },
       { id: 'board-members-and-accountants', label: 'Board members and accountants' },
-      { id: 'residents', label: 'Residents' },
       { id: 'invitations', label: 'Invitations' },
     ],
   },
   // 038: a list, so it has no single settings to search for.
   { id: 'homes', label: 'Homes', settings: [] },
+  { id: 'residents', label: 'Residents', settings: [] },
   // 039
   { id: 'dues', label: 'Dues and late fees', settings: [{ id: 'late-fee', label: 'Late fee' }, { id: 'monthly-dues', label: 'Monthly dues' }] },
   {

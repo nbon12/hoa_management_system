@@ -1,40 +1,72 @@
 import type { Meta, StoryObj } from '@storybook/angular';
 import { of } from 'rxjs';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { CommunitySettings, CommunitySetup } from '../../core/services/community-settings.service';
+import {
+  DEFAULTS, HALF_SET_UP, JORDAN, KEYSTONE_PARK, MANAGER_CAN, NOT_SET_UP, OLD_MILL, PROFILE, RESIDENTS, SAKURA, refused, settings, withServices,
+} from '../../../storybook/company-fixtures';
 import { CommunitySettingsPageComponent } from './community-settings-page.component';
-import { CommunitySettings } from '../../core/services/community-settings.service';
-import { JORDAN, KEYSTONE_PARK, MANAGER_CAN, OLD_MILL, SAKURA, settings, withServices } from '../../../storybook/company-fixtures';
-import { storyAt } from '../../../storybook/variants';
 
-// 030 T149 — briefs 04–07: one community's Community settings page, at each section.
-const meta: Meta<CommunitySettingsPageComponent> = { title: 'CommunitySettings/Page', component: CommunitySettingsPageComponent };
+// 030 US3, US5, US8: one community's settings, at each section. The design checks open every one.
+const meta: Meta<CommunitySettingsPageComponent> = { title: 'Screens/Community settings', component: CommunitySettingsPageComponent };
 export default meta;
 type Story = StoryObj<CommunitySettingsPageComponent>;
-const at = storyAt<CommunitySettingsPageComponent>();
 
-function page(s: CommunitySettings, section: string, mode: 'company' | 'board' = 'company') {
+function page(s: CommunitySettings, section: string, over: Record<string, unknown> = {}, mode: 'company' | 'board' = 'company'): Story {
   const params = convertToParamMap({ communityId: s.id, section });
-  return [withServices({
+  return { decorators: [withServices({
     // Board mode opens the sole community this manager manages.
     user: mode === 'board' ? { ...JORDAN, memberships: [JORDAN.memberships[0]] } : undefined,
-    settings: { getSettings: () => Promise.resolve(s) },
+    settings: { getSettings: () => Promise.resolve(s), getProfile: () => Promise.resolve({ ...PROFILE, communityName: s.communityName, legalName: s.legalName }), ...over },
     extra: [{ provide: ActivatedRoute, useValue: { paramMap: of(params), snapshot: { paramMap: params, data: { settingsMode: mode } } } }],
-  })];
+  })] };
 }
 
-const base: Story = { decorators: page(SAKURA, 'profile') };
+const settingUp = (setup: CommunitySetup, can: Partial<CommunitySettings['can']> = { activate: { allowed: true, reasonCode: null } }) =>
+  settings({ id: 'c-kr', communityName: 'Keystone Ridge', legalName: 'Keystone Ridge Association, Inc.', status: 'Onboarding', setup }, can);
+const waiting = () => new Promise(() => undefined);
+const offline = () => Promise.reject(refused(0, ''));
+const MANAGERS = 'managers-and-memberships';
 
-export const Desktop: Story = at('desktop', base);
-export const DesktopDark: Story = at('desktop', base, true);
-export const Tablet: Story = at('tablet', base);
-export const Phone: Story = at('phone', base);
-export const PhoneDark: Story = at('phone', base, true);
-export const ManagersAndMemberships: Story = at('desktop', { decorators: page(SAKURA, 'managers-and-memberships') });
-export const ManagersAndMembershipsOnAPhone: Story = at('phone', { decorators: page(SAKURA, 'managers-and-memberships') });
-export const ArchitecturalReview: Story = at('desktop', { decorators: page(SAKURA, 'architectural-review') });
-/** 8.04.l: Mark Active is disabled with its reason; "No manager" shows in the header. */
-export const OnboardingWithNoManager: Story = at('desktop', { decorators: page(KEYSTONE_PARK, 'profile') });
-/** 8.04.p: an Archived community opens read-only, with only Restore. */
-export const Archived: Story = at('desktop', { decorators: page(OLD_MILL, 'profile') });
-/** 8.04.c: a Community Manager in board mode. */
-export const CommunityManager: Story = at('desktop', { decorators: page(settings({}, MANAGER_CAN), 'profile', 'board') });
+export const Profile: Story = page(SAKURA, 'profile');
+export const ProfileAsACommunityManager: Story = page(settings({}, MANAGER_CAN), 'profile', {}, 'board');
+export const ProfileWithSomethingMissing: Story = page(settings({ legalName: null }), 'profile', {
+  getProfile: () => Promise.resolve({ ...PROFILE, legalName: null, county: null, missingRequiredFields: ['legalName', 'county'] }),
+});
+export const ProfileArchived: Story = page(OLD_MILL, 'profile');
+export const ProfileLoading: Story = page(SAKURA, 'profile', { getProfile: waiting });
+export const ProfileCouldntLoad: Story = page(SAKURA, 'profile', { getProfile: offline });
+
+export const SettingUpJustAdded: Story = page(KEYSTONE_PARK, 'profile');
+export const SettingUpHalfway: Story = page(settingUp(HALF_SET_UP), 'profile');
+export const SettingUpAsACommunityManager: Story = page(settingUp(HALF_SET_UP, MANAGER_CAN), 'profile', {}, 'board');
+export const SettingUpReady: Story = page(settingUp({
+  ...HALF_SET_UP, next: 'mark-active', done: ['appoint-manager', 'add-homes', 'invite-residents', 'check-dues'], ownersToInvite: 0, homesWithPeople: 88,
+}), 'profile');
+
+export const ManagersAndMemberships: Story = page(SAKURA, MANAGERS);
+export const ManagersNoneYet: Story = page(KEYSTONE_PARK, MANAGERS, {
+  getMemberships: () => Promise.resolve({ items: [], total: 0, limit: 100, offset: 0 }),
+  getInvitations: () => Promise.resolve({ items: [], total: 0, limit: 100, offset: 0, timeZoneId: 'America/New_York' }),
+});
+export const ManagersArchived: Story = page(OLD_MILL, MANAGERS);
+export const ManagersLoading: Story = page(SAKURA, MANAGERS, { getMemberships: waiting, getInvitations: waiting });
+export const ManagersCouldntLoad: Story = page(SAKURA, MANAGERS, { getMemberships: offline, getInvitations: offline });
+
+const residents = (over: object) => ({ getResidents: () => Promise.resolve({ ...RESIDENTS, ...over }) });
+export const Residents: Story = page(SAKURA, 'residents');
+export const ResidentsDuringSetUp: Story = page(settingUp(HALF_SET_UP), 'residents');
+export const ResidentsNoHomesYet: Story = page(settingUp(NOT_SET_UP), 'residents', residents({ items: [], total: 0, propertiesLoaded: false }));
+export const ResidentsNothingMatches: Story = page(SAKURA, 'residents', residents({ items: [], total: 0 }));
+export const ResidentsArchived: Story = page(OLD_MILL, 'residents');
+export const ResidentsLoading: Story = page(SAKURA, 'residents', { getResidents: waiting });
+export const ResidentsCouldntLoad: Story = page(SAKURA, 'residents', { getResidents: offline });
+
+const rules = (over: object) => ({ getArcSettings: () => Promise.resolve({ ...DEFAULTS, updatedAt: null, companyDefaults: DEFAULTS, differsFromDefaults: [], canEdit: true, ...over }) });
+export const ArchitecturalReview: Story = page(SAKURA, 'architectural-review');
+export const ArchitecturalReviewMatchesTheDefaults: Story = page(SAKURA, 'architectural-review', rules({}));
+export const ArchitecturalReviewArchived: Story = page(OLD_MILL, 'architectural-review', rules({ canEdit: false }));
+export const ArchitecturalReviewCouldntLoad: Story = page(SAKURA, 'architectural-review', { getArcSettings: offline });
+
+export const Loading: Story = page(SAKURA, 'profile', { getSettings: waiting });
+export const CouldntLoad: Story = page(SAKURA, 'profile', { getSettings: offline });

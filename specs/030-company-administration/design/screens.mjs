@@ -57,12 +57,12 @@ export default kit => {
     columns: [{ label: 'Name' }, { label: 'Term' }, { label: 'Actions' }], rows });
   const invitations = list({ title: 'Invitations', noun: 'invitations', columns: [{ label: 'Email' }, { label: 'Role' }, { label: 'Sent' }, { label: 'Status' }, { label: 'Actions' }],
     rows: [['lee@example.com', 'Board Member', `Jan 1, 2027${small('by Rosa Valdez')}`, `${pill('Pending')}${small('until Jan 4, 2027, 10:30 AM EST')}`, `${button('Resend', { name: 'Resend invitation to lee@example.com' })} ${button('Revoke', { name: 'Revoke invitation to lee@example.com' })}`]] });
-  const team = managers([['Rosa Valdez', 'No end date', more('Rosa Valdez')], ['Lena Brandt', `Ends Mar 31, 2027${small("It also needs one with no end date")}`, more('Lena Brandt')]])
+  const team = managers([['Rosa Valdez', 'No end date', more('Rosa Valdez')], ['Lena Brandt', `Ends Mar 31, 2027`, more('Lena Brandt')]])
     + people('Board members and accountants', 'board members and accountants', [['Maya Okafor', 'Board Member', 'Ends Dec 31, 2027', more('Maya Okafor')], ['Sam Ortiz', 'Accountant', 'No end date', more('Sam Ortiz')], ['Dana Fox', 'Board Member', `${pill('Ended')} Jun 30, 2026`, '<span class="muted">No actions</span>']], button('Appoint a board member or accountant'))
     + invitations;
 
   // ── residents ───────────────────────────────────────────────────────────────
-  const residents = (over = {}) => list({ title: 'Residents', noun: 'residents', search: 'Address, name or email', total: 142, actions: [primary('Invite a resident')],
+  const residents = (over = {}) => list({ title: 'Homes and their residents', noun: 'residents', search: 'Address, name or email', total: 142, actions: [primary('Invite a resident')],
     filters: [['All', 142, true], ['No resident', 7], ['Invitation pending', 2], ['Invitation expired', 1]],
     columns: [{ label: 'Home' }, { label: 'Residents' }, { label: 'Invitations' }],
     rows: [[link('12 Lantern Way'), 'Maya Okafor, Ben Okafor', 'None'], [link('14 Lantern Way'), pill('No resident', 'warn'), pill('1 expired', 'warn')], [link('16 Lantern Way'), 'Priya Shah', pill('1 pending')], [link('18 Lantern Way'), 'Jane Alvarez', 'None']], ...over });
