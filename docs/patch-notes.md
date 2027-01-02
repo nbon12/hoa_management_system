@@ -6,6 +6,25 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Production safety, part 1: stored Stripe events without personal data (006) · [#514](https://github.com/nbon12/hoa_management_system/pull/514)
+
+Spec: [006](../specs/006-stripe-payments/spec.md), FR-026 and FR-032a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
+
+**Behavior and contract changes**
+
+- `WebhookEventInbox.Payload` holds only the fields that processing reads. **A handler that reads another field of an event, or a charge stamped with another metadata key, needs that name in `StripePayloadScrubber` too.** Without it the first try works, and the sweep's retry doesn't see the field.
+- A declined or returned payment, a lost dispute, a failed auto-pay draft and an alert that couldn't be sent mark their request's trace as errored, with a code and no message. The answer is still 200.
+
+**Shared pieces to reuse**
+
+- `FailureSpans` marks the current trace as errored. In tests, `RequestSpanAsync(path)` waits for a request's span.
+
+**Migration**
+
+- `ScrubWebhookPayloads` cuts down the events stored so far, which can't be undone, and adds `WebhookEventInbox.PayloadScrubbed`. The reconcile job scrubs events that an older version stores during a deploy.
+
+---
+
 ## 2027-01-02 · Company and community settings, part 3: the remaining company screens (030) · [#511](https://github.com/nbon12/hoa_management_system/pull/511)
 
 Spec: [030](../specs/030-company-administration/spec.md). Finishes [#441](https://github.com/nbon12/hoa_management_system/issues/441) and [#251](https://github.com/nbon12/hoa_management_system/issues/251). Design: [screens.mjs](../specs/030-company-administration/design/screens.mjs).

@@ -447,7 +447,9 @@ masked content; confirm no alert is sent when the resident has not opted in.
   no card numbers, bank accounts, names, emails, or phone numbers. Payment amounts are
   permitted.
 - **FR-026**: On payment failures, the corresponding trace MUST be marked as errored with
-  a PII-scrubbed exception/record.
+  a PII-scrubbed exception/record. *(Detailed 2027-01-02: this covers a declined or returned payment, a
+  lost dispute, a failed auto-pay draft, and an alert that couldn't be sent. The record is an outcome and
+  a reason code, never a message. Each failure of a request is recorded, not only the last.)*
 
 **Migration & data**
 
@@ -480,6 +482,11 @@ masked content; confirm no alert is sent when the resident has not opted in.
   returned only after durable capture. If downstream processing fails it MUST be retried from
   the durable store and moved to a dead-letter on repeated failure, so no verified event is
   lost.
+- **FR-032a** *(added 2027-01-02)*: The stored payload MUST hold only the fields that processing reads, by
+  a list of what stays: ids, amounts, status, reason codes, the masked method of a declined payment, and
+  the metadata the system itself stamps on a charge. A payer's name, email, phone, address, IP address and
+  customer id MUST NOT be stored, for any event type. Events stored before this requirement, and events
+  that an older version stores during a deploy, MUST be cut down in the same way.
 - **FR-033**: A periodic reconciliation sweep MUST poll the processor for charge/event status
   and reconcile any local transaction left non-terminal (e.g. ACH Pending) beyond a configured
   window, catching missed or dropped webhooks. The processor is the external system-of-record

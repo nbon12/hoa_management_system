@@ -631,6 +631,7 @@ public class RecurringDraftOutcomeTests(TestDatabaseFixture fixture) : AlertTest
 
         var run = await RunJobAsync($"run-drafts?date={DraftDate}");
         Assert.Equal(1, run.GetProperty("failed").GetInt32());
+        Assert.Equal("payment failed: card_declined", (await RequestSpanAsync("/jobs/run-drafts")).StatusDescription);   // FR-026
 
         var failed = await ReadAsync();
         Assert.Equal(TransactionStatus.Failed, failed.Transaction.Status);

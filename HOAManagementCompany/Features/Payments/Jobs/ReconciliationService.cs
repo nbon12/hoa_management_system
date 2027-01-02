@@ -173,4 +173,21 @@ public sealed class ReconciliationService(
         }
         return processed;
     }
+
+    /// <summary>
+    /// Scrubs the events that were stored unscrubbed (FR-032a). During a deploy the previous version still
+    /// takes webhooks after the migration has cleaned the table, and a rollback brings that version back.
+    /// </summary>
+    public async Task ScrubStoredPayloadsAsync(CancellationToken ct = default)
+    {
+        var unscrubbed = await db.WebhookEventInbox.Where(w => !w.PayloadScrubbed)
+            .Select(w => new { w.Id, w.Payload }).ToListAsync(ct);
+        foreach (var stored in unscrubbed)
+        {
+            var scrubbed = StripePayloadScrubber.Scrub(stored.Payload);
+            await db.WebhookEventInbox.Where(w => w.Id == stored.Id).ExecuteUpdateAsync(u => u
+                .SetProperty(w => w.Payload, scrubbed)
+                .SetProperty(w => w.PayloadScrubbed, true), ct);
+        }
+    }
 }

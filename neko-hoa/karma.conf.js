@@ -30,7 +30,9 @@ module.exports = function (config) {
     customLaunchers: {
       ChromeHeadlessCI: {
         base: 'ChromeHeadless',
-        flags: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+        // Without the flooding flag, Chrome ignores history.replaceState after 200 calls in 10 seconds. The suite
+        // makes that many in some orders, and then specs that read the address fail at random.
+        flags: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-ipc-flooding-protection'],
       },
     },
   });

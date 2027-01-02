@@ -31,7 +31,7 @@ Processing order on every webhook POST:
    replayed/stale events, FR-030). On failure → `400`, **no data mutation**.
 2. **Durable capture**: upsert `WebhookEventInbox` by `StripeEventId` (unique). If it already
    exists and is `Processed` → ack `200` immediately (duplicate); a `Received` row is processed again. Otherwise insert with status `Received` and the
-   PII-scrubbed payload. **Ack `200` after capture** — before heavy processing — so no verified
+   payload cut down to the fields processing reads (FR-032a); the signature is checked against the raw body. **Ack `200` after capture** — before heavy processing — so no verified
    event is lost if the instance is reaped (Cloud Run scale-to-zero).
 3. **Process** (after ack, or in the same handler then mark): route by `event.Type`; apply the
    **terminal-state guard** — skip status transitions on transactions already terminal
