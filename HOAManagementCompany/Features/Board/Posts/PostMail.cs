@@ -69,8 +69,11 @@ public sealed class PostMail(ApplicationDbContext db, NotificationPreferences pr
     /// </summary>
     public async Task RefreshAsync(IPost post, CommunityTime time, CancellationToken ct)
     {
-        var waiting = await db.OutboxMessages.Where(m => m.PostId == post.Id && m.Status == OutboxStatus.Pending
-            && (m.Kind == PostMailKinds.Announcement || m.Kind == PostMailKinds.Event)).ToListAsync(ct);
+        // Locked, because the outbox deletes a row whose recipient turned these emails off, and saving one that is gone fails.
+        var waiting = await db.OutboxMessages.FromSqlInterpolated($"""
+            SELECT * FROM "OutboxMessages" WHERE "PostId" = {post.Id} AND "Status" = {nameof(OutboxStatus.Pending)}
+                AND "Kind" IN ({PostMailKinds.Announcement}, {PostMailKinds.Event}) ORDER BY "Id" FOR UPDATE
+            """).ToListAsync(ct);
         if (waiting.Count == 0)
             return;
         var (subject, body) = Render(post, await CommunityNameAsync(post.CommunityId, ct), time);

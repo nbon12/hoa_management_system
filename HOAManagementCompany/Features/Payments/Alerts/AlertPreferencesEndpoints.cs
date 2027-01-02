@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using FastEndpoints;
 using FluentValidation;
+using FluentValidation.Results;
 using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Residents;
 using HOAManagementCompany.Infrastructure.Persistence;
@@ -60,7 +61,15 @@ public class UpdateAlertPreferencesEndpoint(ResidentAccess access, ApplicationDb
     {
         // 030 FR-024g: re-check the resident link and the community status on every request.
         // 043 FR-005: for the home that is named, which needn't be the selected one.
-        var home = Query<Guid?>("homeId", isRequired: false) is { } homeId
+        var named = HttpContext.Request.Query.TryGetValue("homeId", out var value);
+        if (!Guid.TryParse(value, out var homeId) && named)
+        {
+            // Never the selected home instead: this would change the alerts of the wrong one.
+            AddError(new ValidationFailure("homeId", "homeId must be the id of a home."));
+            await SendErrorsAsync(422, ct);
+            return;
+        }
+        var home = named
             ? await access.RequireForHomeAsync(User, homeId, ResidentOperation.Write, ct)
             : await access.RequireAsync(User, ResidentOperation.Write, ct);
         var propertyId = home.PropertyId;

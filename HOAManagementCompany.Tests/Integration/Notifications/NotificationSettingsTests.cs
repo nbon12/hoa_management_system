@@ -184,6 +184,34 @@ public class NotificationSettingsTests(TestDatabaseFixture fixture) : Violations
         Assert.Empty(await QueuedForAsync(post));
     }
 
+    // FR-007: an edit at the moment an email is dropped
+    [Fact]
+    public async Task EditingAPost_WhileOneOfItsEmailsIsDropped_StillSaves()
+    {
+        var s = await SetupAsync();
+        var neighbor = await ResidentOfAsync(s.CommunityId);
+        var post = await PublishAsync(s, "announcements");
+        var edited = Announcement("Pool opens Sunday", version: 1);
+        edited["emailResidents"] = true;
+
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HOAManagementCompany.Infrastructure.Persistence.ApplicationDbContext>();
+        var editing = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.OutboxMessages.Where(m => m.PostId == post && m.RecipientUserId == s.ResidentId).ExecuteDeleteAsync();
+            var edit = PutAsync(s.Manager, s.CommunityId, "announcements", post, edited);
+            await Task.Delay(1500);   // The edit has read the emails by now, or waits for this one.
+            await tx.CommitAsync();
+            return edit;
+        });
+
+        Assert.Equal(HttpStatusCode.OK, (await editing).StatusCode);
+        var left = await WithDbAsync(d => d.OutboxMessages.SingleAsync(m => m.PostId == post));
+        Assert.Equal(neighbor.UserId, left.RecipientUserId);
+        Assert.Contains("Pool opens Sunday", left.PayloadJson);
+    }
+
     // US1-AS10
     [Fact]
     public async Task SomebodyWithoutOptionalEmails_SeesOnlyWhatIsAlwaysOn()
@@ -416,6 +444,9 @@ public class NotificationSettingsTests(TestDatabaseFixture fixture) : Violations
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Resident.PutAsJsonAsync(url, new { smsOptIn = true })).StatusCode);
         await InvalidAsync(await s.Resident.PutAsJsonAsync(url, new { smsOptIn = true, alertPhone = "919 555 1234" }), "alertPhone");
         Assert.False((await HomeAsync(s.Resident, second)).TextOn);
+        foreach (var wrong in new[] { "", "abc" })   // not the selected home instead
+            await InvalidAsync(await s.Resident.PutAsJsonAsync($"/api/v1/payments/alert-preferences?homeId={wrong}", new { smsOptIn = true, alertPhone = "+19195550144" }), "homeId");
+        Assert.False((await HomeAsync(s.Resident, s.HomeId)).TextOn);
 
         (await s.Resident.PutAsJsonAsync(url, new { smsOptIn = true, alertPhone = "+19195550144" })).EnsureSuccessStatusCode();
 
