@@ -6,6 +6,8 @@ describe('scrubText', () => {
     ['an email address', 'No account for dana.payer@example.com.', 'No account for [email]'],
     ['a phone number', 'Texts go to +1 (408) 555-0199 now', 'Texts go to [phone] now'],
     ['the details of an address', 'GET https://api/homes?q=dana failed', 'GET https://api/homes failed'],
+    ['a query with a quote in it', "https://api/homes?search=O'Brien&page=1: 500", 'https://api/homes 500'],
+    ['a query with brackets in it', 'GET /homes?search=(408)%20555-0199 failed', 'GET /homes failed'],
     ['a link’s token', 'token Qm9iIG9uIGEgc2hhcmVkIGxhcHRvcC1f is used', 'token [token] is used'],
     ['a sign-in token', 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl', 'Bearer [token]'],
     ['nothing else', "Cannot read properties of undefined (reading 'dueOn')", "Cannot read properties of undefined (reading 'dueOn')"],

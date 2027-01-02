@@ -31,6 +31,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     environment: event.environment,
     release: event.release,
     sdk: event.sdk,
+    fingerprint: event.fingerprint,
     contexts: { ...(trace && { trace }), ...(browser && { browser }), ...(os && { os }), ...(device && { device }) },
     message: event.message === undefined ? undefined : scrubText(event.message),
     transaction: event.transaction === undefined ? undefined : bareAddress(event.transaction),

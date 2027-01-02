@@ -5,13 +5,14 @@ import * as Sentry from '@sentry/angular';
 import { BasicTracerProvider } from '@opentelemetry/sdk-trace-web';
 import { appConfig } from '../../app.config';
 import { RequestTraceProcessor, resetObservabilityForTesting } from '../observability/otel.bootstrap';
-import { ReportingErrorHandler, reportError, resetErrorReportingForTesting, startErrorReporting } from './error-reporting';
+import { ReportingErrorHandler, reportError, reportMissingConfig, resetErrorReportingForTesting, startErrorReporting } from './error-reporting';
 import { sentryOptions } from './sentry';
 
 // 005 FR-032: what goes wrong in the browser is reported, without personal data.
 describe('error reporting', () => {
   const config = { dsn: 'https://abc123@o1.ingest.sentry.test/42', environment: 'dev', release: 'a1b2c3d' };
   const TOKEN = 'Qm9iIG9uIGEgc2hhcmVkIGxhcHRvcC1fXy0tLS0tLS0';
+  const started = Promise.resolve();
   let sent: string[];
 
   /** The real SDK, with a transport that keeps what would be sent. */
@@ -47,7 +48,7 @@ describe('error reporting', () => {
   });
 
   it('reports an error with the environment, the release and where it happened', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(new TypeError('x is not a function'));
 
     const event = await report();
@@ -58,7 +59,7 @@ describe('error reporting', () => {
   });
 
   it('reports /invite#t=… without the token, in the page address and in what came before', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(null);   // Loaded, so that it sees the navigation.
     await Sentry.flush(1000);
     sent = [];
@@ -75,7 +76,7 @@ describe('error reporting', () => {
   });
 
   it('asks Sentry not to keep the address of the person', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(new Error('boom'));
 
     const event = await report();
@@ -87,7 +88,7 @@ describe('error reporting', () => {
     const url = 'https://api.example.com/homes?search=dana@example.com';
     const span = new BasicTracerProvider({ spanProcessors: [new RequestTraceProcessor()] })
       .getTracer('test').startSpan('HTTP GET', { attributes: { 'http.url': url } }).spanContext();
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(new HttpErrorResponse({ status: 500, url, error: { fullName: 'Dana Payer' } }));
 
     const event = await report();
@@ -97,15 +98,59 @@ describe('error reporting', () => {
     expect(sent[0]).not.toContain('dana@example.com');
   });
 
+  it('tells failed requests apart by status and endpoint, not by the record', async () => {
+    const fingerprintOf = async (status: number, url: string) => {
+      sent = [];
+      await reportError(new HttpErrorResponse({ status, url }));
+      return (await report()).fingerprint;
+    };
+    startErrorReporting(config, started, load);
+
+    const first = await fingerprintOf(500, 'https://api/homes/1b4e28ba-2fa1-11d2-883f-123456789012/charges?page=1');
+    expect(first).toEqual(['RequestFailedError', '500', 'https://api/homes/:id/charges']);
+    expect(await fingerprintOf(500, 'https://api/homes/6fa459ea-ee8a-3ca4-894e-db77e160355e/charges')).toEqual(first);
+    expect(await fingerprintOf(404, 'https://api/homes/1b4e28ba-2fa1-11d2-883f-123456789012/charges')).not.toEqual(first);
+  });
+
+  it('loads Sentry only once the app has started, and then reports what went wrong before', async () => {
+    let start!: () => void;
+    const loaded = jasmine.createSpy('load').and.callFake(load);
+    startErrorReporting(config, new Promise<void>(resolve => start = resolve), loaded);
+    const reported = reportError(new Error('while starting'));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(loaded).not.toHaveBeenCalled();
+
+    start();
+    await reported;
+    expect((await report()).exception.values[0].value).toBe('while starting');
+  });
+
+  it('reports a start that failed', async () => {
+    const failed = Promise.reject(new Error('no start'));
+    startErrorReporting(config, failed, load);
+    await failed.catch(reportError);
+
+    expect((await report()).exception.values[0].value).toBe('no start');
+  });
+
+  it('reports missing configuration, unless Sentry’s own is wrong', async () => {
+    await reportMissingConfig(config, ['sentry.dsn', 'apiBaseUrl'], load);
+    await Sentry.flush(1000);
+    expect(sent).toEqual([]);
+
+    await reportMissingConfig(config, ['apiBaseUrl', 'stripePublishableKey'], load);
+    expect((await report()).exception.values[0].value).toBe('Missing or invalid configuration: apiBaseUrl, stripePublishableKey');
+  });
+
   it('reports what a promise failed with', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(Object.assign(new Error('Uncaught (in promise)'), { rejection: new RangeError('too far') }));
 
     expect((await report()).exception.values[0].type).toBe('RangeError');
   });
 
   it('sends nothing when the device is offline', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(new HttpErrorResponse({ status: 0, url: 'https://api.example.com/homes' }));
     await Sentry.flush(1000);
 
@@ -113,7 +158,7 @@ describe('error reporting', () => {
   });
 
   it('does not watch clicks: that would keep Angular busy for a second after each one', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     await reportError(null);
     const timer = spyOn(window, 'setTimeout').and.callThrough();
     document.body.click();
@@ -129,7 +174,7 @@ describe('error reporting', () => {
 
   it('loads nothing without a DSN', async () => {
     const neverLoaded = jasmine.createSpy('load');
-    startErrorReporting({ ...config, dsn: '' }, neverLoaded);
+    startErrorReporting({ ...config, dsn: '' }, started, neverLoaded);
     await expectAsync(reportError(new Error('boom'))).toBeResolved();
 
     expect(neverLoaded).not.toHaveBeenCalled();
@@ -137,14 +182,14 @@ describe('error reporting', () => {
 
   it('leaves the app alone when Sentry cannot be loaded', async () => {
     const warn = spyOn(console, 'warn');
-    startErrorReporting(config, () => Promise.reject(new Error('blocked')));
+    startErrorReporting(config, started, () => Promise.reject(new Error('blocked')));
 
     await expectAsync(reportError(new Error('boom'))).toBeResolved();
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('the app’s error handler logs the error and reports it', async () => {
-    startErrorReporting(config, load);
+    startErrorReporting(config, started, load);
     TestBed.configureTestingModule({
       providers: appConfig.providers.filter(p => 'provide' in p && p.provide === ErrorHandler),
     });

@@ -33,9 +33,11 @@ export function sentryOptions(config: ErrorReportingConfig): BrowserOptions {
     beforeSend: (event, hint) => {
       const error = hint.originalException;
       const trace = error instanceof RequestFailedError ? traceOfRequest(error.response.url ?? '') : undefined;
-      return scrubEvent(trace
-        ? { ...event, contexts: { ...event.contexts, trace: { trace_id: trace.traceId, span_id: trace.spanId } } }
-        : event);
+      return scrubEvent({
+        ...event,
+        ...(error instanceof RequestFailedError && { fingerprint: error.fingerprint }),
+        ...(trace && { contexts: { ...event.contexts, trace: { trace_id: trace.traceId, span_id: trace.spanId } } }),
+      });
     },
   };
 }

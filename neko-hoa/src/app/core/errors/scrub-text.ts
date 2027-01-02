@@ -6,7 +6,8 @@ export function bareAddress(address: string): string {
   return address.split(/[?#]/, 1)[0];
 }
 
-const ADDRESS = /(?:https?:\/\/|\/)[^\s"'<>()]*[?#][^\s"'<>()]*/g;
+// A query may have quotes and brackets in it, so this takes a few characters too many rather than too few.
+const ADDRESS = /(?:https?:\/\/|\/)[^\s"'<>()]*[?#][^\s"<>]*/g;
 const EMAIL = /[^\s@"'<>()=,;:]+@[^\s@"'<>()=,;]+\.[^\s@"'<>()=,;]+/g;
 const PHONE = /(?<![\w-])\+?(?:1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/g;
 /** Sign-in and link tokens: a long run of base64url characters that has a digit, and JWTs. */

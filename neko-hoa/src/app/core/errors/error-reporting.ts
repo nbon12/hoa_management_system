@@ -24,14 +24,25 @@ export class RequestFailedError extends Error {
   constructor(readonly response: HttpErrorResponse) {
     super(`${response.status} from ${bareAddress(response.url ?? '')}`);
   }
+
+  /**
+   * What makes two failures the same problem: the status and the endpoint, whichever record it was about. By
+   * itself Sentry goes by the stack, which is the same for all of them.
+   */
+  get fingerprint(): string[] {
+    const endpoint = bareAddress(this.response.url ?? '').replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b\d+\b(?=\/|$)/gi, ':id');
+    return [this.name, `${this.response.status}`, endpoint];
+  }
 }
 
 let sentry: Promise<Sentry> | undefined;
 
-/** Loads Sentry, if there is a DSN. Never throws and never holds up the start of the app. */
-export function startErrorReporting(config: ErrorReportingConfig, load: () => Promise<Sentry> = () => import('./sentry')): void {
+/** Loads Sentry, if there is a DSN, once the app has started or failed to. Never throws. */
+export function startErrorReporting(
+  config: ErrorReportingConfig, appStarted: Promise<unknown>, load: () => Promise<Sentry> = () => import('./sentry'),
+): void {
   if (!config.dsn.trim() || sentry) return;
-  sentry = load().then(sdk => {
+  sentry = appStarted.catch(() => undefined).then(load).then(sdk => {
     sdk.init(sdk.sentryOptions(config));
     return sdk;
   });
@@ -47,6 +58,13 @@ export async function reportError(error: unknown): Promise<void> {
   try {
     (await sentry)?.captureException(failedRequest ? new RequestFailedError(cause) : cause);
   } catch { /* A report that fails must not become an error of its own. */ }
+}
+
+/** Reports that the app can't start because configuration is missing, unless that is the configuration to report with. */
+export async function reportMissingConfig(config: ErrorReportingConfig, missing: string[], load?: () => Promise<Sentry>): Promise<void> {
+  if (missing.some(key => key.startsWith('sentry.'))) return;
+  startErrorReporting(config, Promise.resolve(), load);
+  await reportError(new Error(`Missing or invalid configuration: ${missing.join(', ')}`));
 }
 
 /** Test hook. */

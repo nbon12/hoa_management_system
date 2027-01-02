@@ -2,7 +2,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
 import { environment } from './environments/environment';
-import { reportError, startErrorReporting } from './app/core/errors/error-reporting';
+import { reportError, reportMissingConfig, startErrorReporting } from './app/core/errors/error-reporting';
 import { findMissingRequiredConfig } from './app/core/config/runtime-config.validator';
 import { renderConfigError } from './app/core/config/config-error.render';
 
@@ -12,11 +12,12 @@ import { renderConfigError } from './app/core/config/config-error.render';
 const missingConfig = findMissingRequiredConfig(environment);
 if (missingConfig.length > 0) {
   renderConfigError(missingConfig);
+  void reportMissingConfig(environment.sentry, missingConfig);
 } else {
-  startErrorReporting(environment.sentry);
-  bootstrapApplication(AppComponent, appConfig)
-    .catch((err) => {
-      console.error(err);
-      void reportError(err);
-    });
+  const started = bootstrapApplication(AppComponent, appConfig);
+  startErrorReporting(environment.sentry, started);
+  started.catch((err) => {
+    console.error(err);
+    void reportError(err);
+  });
 }
