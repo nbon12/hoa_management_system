@@ -10,13 +10,13 @@
 
 ## Slice 2: API (US1 to US3)
 
-- [ ] T004 Migration: `NotificationChoices` (FR-003)
-- [ ] T005 The catalogue, and who wants a type (FR-001, FR-004)
-- [ ] T006 Read and change the settings (FR-002, FR-005, FR-008, FR-009)
-- [ ] T007 Senders ask when they queue: posts, architectural review, violation replies, added communities (FR-006)
-- [ ] T008 The outbox asks again when it sends (FR-007)
-- [ ] T009 Payment alerts for any of the caller's homes (FR-005)
-- [ ] T010 Integration tests for US1 to US3
+- [x] T004 Migration: `NotificationChoices` (FR-003)
+- [x] T005 The catalogue, and who wants a type (FR-001, FR-004)
+- [x] T006 Read and change the settings (FR-002, FR-005, FR-008, FR-009)
+- [x] T007 Senders ask when they queue: posts, architectural review, violation replies, added communities (FR-006)
+- [x] T008 The outbox asks again when it sends (FR-007)
+- [x] T009 Payment alerts for any of the caller's homes (FR-005)
+- [x] T010 Integration tests for US1 to US3
 
 ## Slice 3: the page (US1, US3)
 
@@ -31,11 +31,27 @@
 
 ## Tests per scenario
 
-Each slice fills in its rows.
+Each slice fills in its rows. `Settings` is `HOAManagementCompany.Tests/Integration/Notifications/NotificationSettingsTests.cs`. `Sweep` is `ArcSweepPreferencesTests.OptedOutBoardMember_GetsNoBoardEmail_OthersDo` in `HOAManagementCompany.Tests/Integration/Board/Architectural/ArcSweepTests.cs`.
 
 | Scenario | Test |
 |---|---|
-| US1-AS1 to AS10 | Slices 2 and 3 |
-| US2-AS1 to AS7 | Slice 2 |
-| US3-AS1 to AS5 | Slices 2 and 3 |
-| US4-AS1 to AS6 | Slice 4 |
+| US1-AS1, US1-AS2 | `Settings.EachPersonSeesTheTypesOfTheirRoles_AsTheCatalogueStartsThem` |
+| US1-AS3 to US1-AS5, and the Independent Test | `Settings.TurningPostsOff_StopsThemAtTheOutbox_ForThisPersonOnly_UntilTheyAreOnAgain` |
+| US1-AS4 and SC-001 for the other types | `Sweep`; `Settings.AManagerWhoTurnedRepliesOff_GetsNone_AndTheOtherManagerDoes`; `Settings.AnAdministratorWhoTurnedAddedCommunitiesOff_GetsNone_AndTheOtherDoes`; `FileRequestTests.Submit_SendsNoConfirmation_ToAResidentWhoTurnedItOff`; US3-AS2 |
+| US1-AS6 | `ArcSweepPreferencesTests.OnTwoBoards_TurningATypeOffForOne_KeepsItForTheOther`, in the file of `Sweep` |
+| US1-AS7 | `Settings.AnEmailThatWaits_IsDropped_WhenItsTypeIsTurnedOff`, `Settings.AnEditedPost_KeepsItsEmailsOptional`, `Settings.AFailedPaymentEmailThatWaits_IsDropped_WhenItIsTurnedOff` |
+| US1-AS8, US1-AS9 | Slice 3 |
+| US1-AS10 | `Settings.SomebodyWithoutOptionalEmails_SeesOnlyWhatIsAlwaysOn` |
+| US2-AS1 | `Settings.AnAlwaysOnType_CantBeTurnedOff_AndStillGoesOut` |
+| US2-AS2, and the Independent Test with US2-AS1 | `Settings.APlaceWithoutTheRole_IsRefused_AndNothingIsStored` |
+| US2-AS3 | `Settings.AnEndedRole_IsGoneFromThePage_AndItsChangeIsRefused` |
+| US2-AS4 | `Settings.WithoutASession_ItIsRefused` |
+| US2-AS5 | `Settings.TurningPostsOff_StopsThemAtTheOutbox_ForThisPersonOnly_UntilTheyAreOnAgain` |
+| US2-AS6 | `Settings.AnUnknownType_OrAMissingField_IsRefused` |
+| US2-AS7 | `Settings.AChange_IsLogged_WithoutAnAddress` |
+| US3-AS1, and the Independent Test | `Settings.ExistingPaymentAlertChoices_AreShown_AndStillFollowed` |
+| US3-AS2, US3-AS3 | `Settings.FailedPaymentEmails_FollowTheSwitchOfTheirHome_WithTheConsentRecorded` |
+| US3-AS4 | `Settings.Texts_AreTurnedOnPerHome_WithANumberAndConsent` |
+| US3-AS5 | Slice 3 |
+| US4-AS1 to US4-AS6 | Slice 4 |
+| FR-001 | `Settings.EveryKindOfOutboxEmail_IsInTheCatalogueOnce` |

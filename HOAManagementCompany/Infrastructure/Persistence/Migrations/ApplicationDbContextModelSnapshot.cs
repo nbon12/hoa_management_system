@@ -1940,6 +1940,29 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.ToTable("ManagementCompanies", (string)null);
                 });
 
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.NotificationChoice", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("PlaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("On")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "Type", "PlaceId");
+
+                    b.ToTable("NotificationChoices");
+                });
+
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3788,6 +3811,17 @@ namespace HOAManagementCompany.Infrastructure.Persistence.Migrations
                     b.Navigation("Property");
 
                     b.Navigation("Transaction");
+                });
+
+            modelBuilder.Entity("HOAManagementCompany.Domain.Entities.NotificationChoice", b =>
+                {
+                    b.HasOne("HOAManagementCompany.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("HOAManagementCompany.Domain.Entities.OutboxMessage", b =>

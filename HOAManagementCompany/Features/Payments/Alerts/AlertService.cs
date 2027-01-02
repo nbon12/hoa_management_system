@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Features.Payments.Services;
 using HOAManagementCompany.Infrastructure.Configuration;
 using HOAManagementCompany.Infrastructure.Payments.Alerts;
@@ -43,7 +44,8 @@ public sealed class AlertService(ApplicationDbContext db, AppLinks links)
         if (owner.AlertEmailOptIn && !string.IsNullOrWhiteSpace(owner.Email))
         {
             db.OutboxMessages.Add(Build(owner, txn, "email_alert",
-                new AlertMessage(owner.Email, copy.EmailSubject, copy.EmailBody)));
+                new AlertMessage(owner.Email, copy.EmailSubject, copy.EmailBody)
+                    { Optional = new OptionalEmail(NotificationCatalogue.PaymentFailed, txn.PropertyId) }));
             enqueued++;
         }
 

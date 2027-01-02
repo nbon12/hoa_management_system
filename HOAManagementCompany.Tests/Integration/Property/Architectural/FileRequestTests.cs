@@ -208,6 +208,19 @@ public class FileRequestTests(TestDatabaseFixture fixture) : ResidentArcTestBase
         Assert.DoesNotContain("vote", body, StringComparison.OrdinalIgnoreCase);
     }
 
+    // 043 US1-AS4
+    [Fact]
+    public async Task Submit_SendsNoConfirmation_ToAResidentWhoTurnedItOff()
+    {
+        var r = await CreateResidentAsync();
+        await SetArcSettingsAsync(r.CommunityId, nextNumber: 3001);
+        (await r.Http.PutAsJsonAsync("/api/v1/account/notifications", new { type = "request_received", placeId = r.CommunityId, on = false })).EnsureSuccessStatusCode();
+
+        var detail = await SubmitNewAsync(r);
+
+        Assert.False(await WithDbAsync(db => db.OutboxMessages.AnyAsync(m => m.DedupKey == ResidentArcSubmitService.SubmittedDedupKey(detail.Id))));
+    }
+
     // US1 AS8 / FR-009: Given a request was just submitted, When the board's Open list (027) is queried, Then
     // it is present. SC-007: it is also in the resident's own list right away (well under 5 seconds).
     [Fact]

@@ -1,5 +1,8 @@
 namespace HOAManagementCompany.Infrastructure.Payments.Alerts;
 
+/// <summary>Marks an email that its recipient can turn off (043): a type from <c>NotificationCatalogue</c>, and its place.</summary>
+public sealed record OptionalEmail(string Type, Guid PlaceId);
+
 /// <summary>
 /// A rendered alert ready to deliver. <see cref="Target"/> is the only PII permitted to leave the
 /// process (the phone/email the owner opted in with); <see cref="Body"/> is masked and PII-free
@@ -7,6 +10,9 @@ namespace HOAManagementCompany.Infrastructure.Payments.Alerts;
 /// </summary>
 public sealed record AlertMessage(string Target, string? Subject, string Body)
 {
+    /// <summary>Set when it can be turned off. The outbox then asks again before it sends it.</summary>
+    public OptionalEmail? Optional { get; init; }
+
     /// <summary>
     /// One call makes one attempt, so that <see cref="AlertSendResult.NotAccepted"/> covers everything the provider was sent
     /// and the outbox can safely try again later (040 SC-004). Otherwise the provider's SDK retries by itself. Not stored.

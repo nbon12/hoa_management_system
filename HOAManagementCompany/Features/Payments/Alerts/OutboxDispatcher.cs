@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HOAManagementCompany.Domain.Entities;
 using HOAManagementCompany.Domain.Enums;
+using HOAManagementCompany.Features.Notifications;
 using HOAManagementCompany.Infrastructure.Observability;
 using HOAManagementCompany.Infrastructure.Payments.Alerts;
 using HOAManagementCompany.Infrastructure.Persistence;
@@ -20,6 +21,7 @@ public sealed class OutboxDispatcher(
     IEnumerable<IAlertProvider> providers,
     PaymentMetrics metrics,
     SmsOptOutService optOuts,
+    NotificationPreferences preferences,
     ILogger<OutboxDispatcher> logger)
 {
     private const int BatchSize = 100;
@@ -124,7 +126,7 @@ public sealed class OutboxDispatcher(
     /// skipped. Not cancellable, so a caller that gives up can't undo the record of a sent
     /// message. If this process dies mid-send the lock goes with it, and the row is sent next time.
     /// </summary>
-    /// <returns>Null when the row was skipped.</returns>
+    /// <returns>Null when the row was skipped, or dropped because its recipient turned it off.</returns>
     private async Task<AlertSendResult?> DispatchOneAsync(Guid id)
     {
         var ct = CancellationToken.None;
@@ -138,10 +140,22 @@ public sealed class OutboxDispatcher(
                 .FirstOrDefaultAsync(ct);
             if (msg is null) return;
             await db.Entry(msg).ReloadAsync(ct);   // A copy this context already tracked can be stale.
-            result = await SendAsync(msg, result, ct);
+            // 043 FR-007: turned off since it was queued. Deleted, because nothing failed.
+            if (result is null && OptionalOf(msg) is { } optional && !await preferences.StillWantedAsync(msg, optional, ct))
+            {
+                db.OutboxMessages.Remove(msg);
+                await db.SaveChangesAsync(ct);
+            }
+            else result = await SendAsync(msg, result, ct);
             await tx.CommitAsync(ct);
         });
         return result;
+    }
+
+    private static OptionalEmail? OptionalOf(OutboxMessage msg)
+    {
+        try { return JsonSerializer.Deserialize<AlertMessage>(msg.PayloadJson)?.Optional; }
+        catch (JsonException) { return null; }   // AttemptAsync reports it.
     }
 
     private async Task<AlertSendResult> SendAsync(OutboxMessage msg, AlertSendResult? earlier, CancellationToken ct)
