@@ -176,4 +176,28 @@ describe('OneTimeComponent', () => {
     expect(comp.error()).toBe('Your card number is incomplete.');
     expect(comp.loading()).toBeFalse();
   });
+
+  it('after a charge, a failed record is retried without charging again', async () => {
+    const { fixture } = await renderComponent();
+    const comp = fixture.componentInstance;
+    const svc = fixture.debugElement.injector.get(PaymentsService);
+    comp.intent.set(INTENT);
+    comp.clientSecret.set(INTENT.clientSecret);
+    comp.currentStep.set(3);
+    const charge = stripeForm(comp, 'confirmPayment', { paymentIntent: { status: 'succeeded' } });
+    (svc.confirmPayment as jasmine.Spy).and.returnValues(Promise.reject(new Error('offline')), Promise.resolve(CONFIRMED));
+
+    await comp.next();
+    fixture.detectChanges();
+
+    expect(screen.getByRole('alert').textContent).toContain("Your payment was sent, but we couldn't get your receipt.");
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
+    screen.getByRole('button', { name: 'Get the receipt' }).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect((svc.confirmPayment as jasmine.Spy).calls.allArgs()).toEqual([['pi_test_123'], ['pi_test_123']]);
+    expect(screen.getByTestId('confirmation-number').textContent).toContain('NEKO-ABC123');
+  });
 });

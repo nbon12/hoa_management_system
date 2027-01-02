@@ -216,6 +216,8 @@ export class RecurringComponent implements OnInit {
   draftDay = 1;
   mandateAccepted = false;
   private setupIntentId: string | null = null;
+  /** The setup intent that Stripe has already confirmed. */
+  private vaultedIntentId: string | null = null;
 
   readonly amountOptions = [
     { id: 'assessment' as const, label: 'Just the assessment',           sub: 'the monthly dues' },
@@ -288,15 +290,19 @@ export class RecurringComponent implements OnInit {
 
     this.saving.set(true);
     try {
-      // Stripe refuses to confirm unless its form was submitted first. It also checks the fields.
-      const { error: incomplete } = await element.submit();
-      if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return; }
-      const { error, setupIntent } = await firstValueFrom(
-        this.stripe.confirmSetup({ elements: element, clientSecret: secret, redirect: 'if_required' })
-      );
-      if (error) { this.error.set(error.message ?? 'Your method could not be saved.'); return; }
-      if (setupIntent?.status !== 'succeeded') {
-        this.error.set('Your method could not be saved. Please try again.'); return;
+      // Once Stripe has the method, only our own save is retried: Stripe refuses to confirm it twice.
+      if (this.vaultedIntentId !== this.setupIntentId) {
+        // Stripe refuses to confirm unless its form was submitted first. It also checks the fields.
+        const { error: incomplete } = await element.submit();
+        if (incomplete) { this.error.set(incomplete.message ?? 'Check your card or bank details.'); return; }
+        const { error, setupIntent } = await firstValueFrom(
+          this.stripe.confirmSetup({ elements: element, clientSecret: secret, redirect: 'if_required' })
+        );
+        if (error) { this.error.set(error.message ?? 'Your method could not be saved.'); return; }
+        if (setupIntent?.status !== 'succeeded') {
+          this.error.set('Your method could not be saved. Please try again.'); return;
+        }
+        this.vaultedIntentId = this.setupIntentId;
       }
 
       const req: RecurringSaveRequest = {

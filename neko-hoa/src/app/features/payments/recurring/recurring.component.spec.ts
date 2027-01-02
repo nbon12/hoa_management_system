@@ -208,6 +208,24 @@ describe('RecurringComponent', () => {
     expect(comp.error()).toBe('Your card number is incomplete.');
   });
 
+  it('after Stripe has the card, a failed save is retried without asking Stripe again', async () => {
+    const { fixture, svc } = await renderComponent(null);
+    const comp = fixture.componentInstance;
+    await comp.beginSetup();
+    comp.mandateAccepted = true;
+    const confirm = stripeForm(comp, 'confirmSetup', { setupIntent: { status: 'succeeded' } });
+    (svc.saveRecurring as jasmine.Spy).and.returnValues(Promise.reject(new Error('offline')), Promise.resolve(ENROLLED));
+
+    await comp.save();
+    expect(comp.error()).toBe('Save failed. Please try again.');
+    await comp.save();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(svc.saveRecurring).toHaveBeenCalledTimes(2);
+    expect(comp.error()).toBe('');
+    expect(comp.saved()).toBeTrue();
+  });
+
   it('cancels auto-pay after confirmation and reloads the (now empty) enrollment', async () => {
     const { fixture, svc } = await renderComponent(ENROLLED);
     const comp = fixture.componentInstance;
