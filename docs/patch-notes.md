@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Notification settings, part 2: the page (043) · [#PR2](https://github.com/nbon12/hoa_management_system/pull/PR2)
+## 2027-01-02 · Notification settings, part 2: the page (043) · [#507](https://github.com/nbon12/hoa_management_system/pull/507)
 
 Spec: [043](../specs/043-notification-settings/spec.md), user stories 1 and 3. Part of [#439](https://github.com/nbon12/hoa_management_system/issues/439).
 
