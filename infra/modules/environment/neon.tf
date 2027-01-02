@@ -10,9 +10,12 @@ resource "neon_project" "this" {
   name      = "nekohoa-${var.env_name}"
   region_id = var.neon_region_id
 
+  # null leaves the version to Neon, which is what Dev has. Changing it replaces the project.
+  pg_version = var.neon_pg_version
+
   # Point-in-time restore window. The Neon free/launch plan caps this at 6h (21600s); the provider
-  # default (604800 = 7d) is rejected on those plans. 6h is plenty for a Dev environment.
-  history_retention_seconds = 21600
+  # default (604800 = 7d) is rejected on those plans.
+  history_retention_seconds = var.neon_history_retention_seconds
 
   # org_id is assigned by the API from the key's account and is immutable; it is not set in config,
   # so without this the provider reads it back and plans `org_id -> null`, which FORCES REPLACEMENT on

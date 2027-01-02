@@ -49,10 +49,6 @@ variables {
 run "cloudflare_sends_the_secret_the_api_expects" {
   command = apply
 
-  variables {
-    enable_edge_auth_rule = true
-  }
-
   assert {
     condition = one([
       for e in google_cloud_run_v2_service.api.template[0].containers[0].env : e.value
@@ -69,21 +65,15 @@ run "cloudflare_sends_the_secret_the_api_expects" {
     error_message = "The API doesn't get the edge secret from Secret Manager."
   }
 
+  # What scripts/edge-rule.sh turns into the rule. Its own tests cover the rest.
   assert {
-    condition = one(flatten([
-      for r in cloudflare_ruleset.edge_auth[0].rules : [
-        for p in r.action_parameters : [
-          for h in p.headers : h.name == "X-Edge-Auth" && h.operation == "set"
-          && nonsensitive(h.value == google_secret_manager_secret_version.edge.secret_data)
-        ]
-      ]
-    ]))
-    error_message = "Cloudflare doesn't send the secret that the API expects."
-  }
-
-  assert {
-    condition     = one([for r in cloudflare_ruleset.edge_auth[0].rules : r.expression]) == "(http.host eq \"api-test.example.com\")"
-    error_message = "The secret must go to this environment's API and nowhere else."
+    condition = nonsensitive(output.edge_rule == {
+      env    = "test"
+      host   = "api-test.example.com"
+      header = "X-Edge-Auth"
+      secret = google_secret_manager_secret_version.edge.secret_data
+    })
+    error_message = "Cloudflare wouldn't send the secret that the API expects."
   }
 
   assert {
@@ -92,11 +82,40 @@ run "cloudflare_sends_the_secret_the_api_expects" {
   }
 }
 
-run "without_the_permission_there_is_no_rule" {
-  command = plan
+run "without_a_domain_there_is_no_host_for_the_rule" {
+  command = apply
+
+  variables {
+    enable_api_domain = false
+  }
 
   assert {
-    condition     = length(cloudflare_ruleset.edge_auth) == 0
-    error_message = "The rule needs a token permission, so it must be off by default."
+    condition     = nonsensitive(output.edge_rule.host) == ""
+    error_message = "Requests to *.run.app don't pass Cloudflare, so there must be no rule."
   }
+}
+
+# 046 FR-002 and FR-015 are Production's. An environment that doesn't ask for them stays as it was.
+run "the_defaults_are_devs" {
+  command = apply
+
+  assert {
+    condition     = output.wif_condition == "assertion.repository == \"example/example\""
+    error_message = "Dev's sign-in also serves pull requests."
+  }
+
+  assert {
+    condition     = output.admin_setup_env == null && length([for name in keys(output.api_env) : name if startswith(name, "Ses__")]) == 0
+    error_message = "No setup job and no email by default."
+  }
+}
+
+run "a_sender_without_keys_is_refused" {
+  command = plan
+
+  variables {
+    ses_from_email = "no-reply@example.com"
+  }
+
+  expect_failures = [google_secret_manager_secret_version.email]
 }

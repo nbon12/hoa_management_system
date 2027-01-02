@@ -41,8 +41,6 @@ module "environment" {
   api_dns_proxied   = var.api_dns_proxied
   container_image   = var.container_image
 
-  enable_edge_auth_rule = var.enable_edge_auth_rule
-
   stripe_publishable_key = var.stripe_publishable_key
 
   neon_region_id = var.neon_region_id

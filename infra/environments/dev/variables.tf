@@ -27,11 +27,6 @@ variable "api_dns_proxied" {
   default     = true
 }
 
-variable "enable_edge_auth_rule" {
-  description = "Create the Cloudflare rule that marks requests for the API as coming through the edge. See the module variable. No default: an apply by hand that left it out would delete the rule."
-  type        = bool
-}
-
 variable "container_image" {
   description = "Placeholder image for the first create only; ignored thereafter (FR-007). See the module variable."
   type        = string

@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "infra/**"
+      - "scripts/edge-rule.sh"
       - ".github/workflows/infra-apply.yml"
 
 permissions:
@@ -50,21 +51,24 @@ jobs:
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: "1.8.0"
+          tofu_wrapper: false # it would add its own lines to `tofu output -json`
 
       - name: tofu init
         run: tofu init -input=false
 
-      # 014 FR-002: the edge rule needs a permission that the token may not have yet. Ask Cloudflare, so the
-      # rule appears by itself once the token has it, and its absence never fails this run.
-      - name: May the token manage the edge rule?
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-        run: bash "$GITHUB_WORKSPACE/scripts/edge-rule-permission.sh" >> "$GITHUB_ENV"
-
       # Wait for a lock held by a live run (e.g. an operator's local plan) instead of failing at once (#236).
       - name: tofu apply
         run: tofu apply -input=false -auto-approve -lock-timeout=10m
+
+      # 014 FR-002a, 046 FR-021: this environment's own rule in the zone. A token that may not manage it gives a
+      # warning, so the rule appears by itself once the token may.
+      - name: Edge rule
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          set -o pipefail
+          tofu output -json edge_rule | bash "$GITHUB_WORKSPACE/scripts/edge-rule.sh"
 
   # --- Prod promotion (BUILD WHEN infra/environments/prod EXISTS) -----------------------------------
   # Not a job here. A push-triggered job can't meet FR-026's 24 h Staging soak, so Prod gets its own

@@ -156,13 +156,41 @@ variable "deploy_alert_webhook_url" {
   sensitive   = true
 }
 
-variable "enable_edge_auth_rule" {
+variable "neon_history_retention_seconds" {
+  description = "How far back Neon can restore the database, in seconds. The account's plan limits it: 21600 (6 hours) works on every plan."
+  type        = number
+  default     = 21600
+}
+
+variable "neon_pg_version" {
+  description = "Major PostgreSQL version. null leaves it to Neon. Changing it on an existing environment replaces the database."
+  type        = number
+  default     = null
+}
+
+variable "wif_github_environment" {
+  description = "Name of the GitHub Environment that a job must run in, on main, to sign in to this environment (046 FR-002). null lets any job of the repository sign in."
+  type        = string
+  default     = null
+}
+
+variable "ses_region" {
+  description = "Amazon SES region. Used only with ses_from_email."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "ses_from_email" {
   description = <<-EOT
-    Create the Cloudflare rule that adds the edge secret to requests for the API (014 FR-002). Needs an API
-    token with Zone > Transform Rules > Edit and Account > Account Rulesets > Read. CI sets it from what the
-    token may do (scripts/edge-rule-permission.sh). A zone has one ruleset for this phase, so only one
-    environment per zone can turn this on.
+    Sender address for email through Amazon SES (046 FR-015). Empty: the API sends no email. Set: operator_secrets
+    also needs ses-access-key-id and ses-secret-access-key.
   EOT
+  type        = string
+  default     = ""
+}
+
+variable "enable_admin_setup_job" {
+  description = "Create the Cloud Run job that runs spec 030's setup step, which creates the first Company Administrator (046 FR-013)."
   type        = bool
   default     = false
 }

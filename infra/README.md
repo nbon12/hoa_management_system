@@ -4,8 +4,8 @@
 This tree provisions, declaratively with **OpenTofu (≥ 1.8)**, the entire cloud environment that the
 [`009-dev-auto-deploy`](../specs/009-dev-auto-deploy/) pipeline deploys into. Nothing it depends on is
 created by hand. A single reusable module, [`modules/environment`](./modules/environment), defines one
-environment; per-environment directories ([`environments/dev`](./environments/dev), and a
-[`staging`](./environments/staging) skeleton) instantiate it with their own inputs and an isolated GCS
+environment; per-environment directories ([`environments/dev`](./environments/dev),
+[`prod`](./environments/prod), and a [`staging`](./environments/staging) skeleton) instantiate it with their own inputs and an isolated GCS
 state prefix.
 
 Per environment the module provisions:
@@ -121,6 +121,7 @@ run `dotnet run --project HOAManagementCompany -- --grant-company-admin owner@ex
 | `modules/environment/` | The single reusable environment definition (Neon + Cloud Run + Artifact Registry + IAM/WIF + Secrets + Cloudflare + the Cloud Scheduler jobs). |
 | `environments/dev/` | Dev instantiation: backend prefix `state/dev`, tfvars, module block, and the account-level PR-environment billing budget (`budget.tf`, 013 SC-008). |
 | `environments/staging/` | Reuse skeleton (not applied) proving Staging/Prod need no module edits. |
+| `environments/prod/` | Production (spec 046), not applied yet: its own state bucket, a sign-in rule for `main` and the GitHub Environment `prod`, the setup job, email, and the database backup bucket. Pull requests validate and test it without credentials. |
 | `modules/pr-environment/` | One PR's environment (013): Neon branch `pr-<n>` forked from `pr-base`, R2 bucket `nekohoa-pr-<n>-documents`, Cloud Run `nekohoa-api-pr-<n>`, and the `pr-<n>-db-connection` / `pr-<n>-stripe-webhook` / `pr-<n>-scheduler-secret` secrets. Reuses Dev's GCP project, Neon project, runtime service account and the other six operator secrets. |
 | `environments/pr/` | Per-PR root (013): one root serves every PR, with state prefix `state/pr/<n>` supplied at `tofu init -backend-config`. |
 
@@ -130,7 +131,7 @@ run `dotnet run --project HOAManagementCompany -- --grant-company-admin owner@ex
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
-| `infra-plan.yml` | PR touching `infra/**` | WIF auth → `fmt -check` / `init` / `validate` / `plan` for `environments/dev`, posts the plan to the PR. **No live changes** (SC-007). |
+| `infra-plan.yml` | PR touching `infra/**` | WIF auth → `fmt -check` / `init` / `validate` / `plan` for `environments/dev`, posts the plan to the PR. **No live changes** (SC-007). Validates and tests `environments/prod` without credentials. |
 | `infra-apply.yml` | push to `main` touching `infra/**` | WIF auth → `apply` for `environments/dev` **automatically**. A comment at the bottom sketches the scheduled Prod promotion workflow to build when `environments/prod` exists (FR-026, amended 2026-11-02). |
 
 Neither workflow plans or applies the per-PR root. `pr-env.yml` provisions it, `pr-env-teardown.yml`
@@ -155,12 +156,14 @@ straight from `tofu output` (`wif_provider`, `deployer_service_account`).
 `pk_test_…` key. It is passed as `TF_VAR_stripe_publishable_key` and set on Cloud Run as
 `Stripe__PublishableKey`; the API refuses to start without it.
 
-**The edge rule.** Both workflows ask Cloudflare whether the token may manage Transform Rules
-(`scripts/edge-rule-permission.sh`) and turn `enable_edge_auth_rule` on if it may. Without that permission
-everything else still applies, and the run has a warning. For an apply by hand, set the variable to what the
-script prints, because `false` deletes the rule. To rotate the secret, apply once with
-`-replace='module.environment.google_secret_manager_secret_version.edge'` and deploy a new API revision
-right after: until then the API doesn't know the new value, and signed-out callers share one limit.
+**The edge rule.** After each apply, `scripts/edge-rule.sh` sets this environment's own rule in the Cloudflare
+zone, and leaves the rules of other environments alone. A token without the Transform Rules permission gives a
+warning, and everything else still applies. After an apply by hand, run
+`tofu output -json edge_rule | ../../../scripts/edge-rule.sh` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID`
+set. To rotate the secret, apply once with
+`-replace='module.environment.google_secret_manager_secret_version.edge'`, run the script if you applied by hand,
+and deploy a new API revision right after: until then the API doesn't know the new value, and signed-out callers
+share one limit.
 
 > These wire the **infra workflows** (which run OpenTofu). They are separate from the **009 deploy**
 > secrets/variables an operator sets from `tofu output` (see

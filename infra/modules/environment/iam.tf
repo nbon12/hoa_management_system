@@ -73,9 +73,18 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository" = "assertion.repository"
   }
 
-  # Repo-scoped (NOT ref-scoped) so both PR plans and merge applies authenticate (FR-012, research §5).
+  # Dev: repo-scoped (NOT ref-scoped) so both PR plans and merge applies authenticate (FR-012, research §5).
   # Pinned to the full owner/repo — a broader assertion.repository_owner would let any org repo in.
-  attribute_condition = "assertion.repository == \"${var.github_repository}\""
+  #
+  # Production (046 FR-002) also needs a job on main in its GitHub Environment. Without that, any branch could
+  # add a workflow that signs in as this environment's owner.
+  attribute_condition = join(" && ", concat(
+    ["assertion.repository == \"${var.github_repository}\""],
+    var.wif_github_environment == null ? [] : [
+      "assertion.environment == \"${var.wif_github_environment}\"",
+      "assertion.ref == \"refs/heads/main\"",
+    ],
+  ))
 }
 
 # Bind workloadIdentityUser for the specific repo's federated principals onto the deployer SA.
