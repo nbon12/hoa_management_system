@@ -5,12 +5,22 @@ const TEST_EXP = '12 / 34';
 const TEST_CVC = '123';
 const TEST_ZIP = '28210';
 
-/** The Payment Element mounts its inputs inside a Stripe iframe; resolve it once the form is ready. */
+/** Stripe's form, with its card fields open. Where it offers several methods it can start as a closed list, and then this chooses Card. */
 export async function paymentElementFrame(page: Page): Promise<FrameLocator> {
   // Stripe adds a second, hidden frame with the same title.
-  const frame = page.frameLocator('iframe[title="Secure payment input frame"]:not([aria-hidden="true"])');
-  await expect(frame.locator('[name="number"], [placeholder*="1234"]').first())
-    .toBeVisible({ timeout: 20_000 });
+  const frames = page.locator('iframe[title="Secure payment input frame"]:not([aria-hidden="true"])');
+  const frame = frames.contentFrame();
+  const number = frame.locator('[name="number"], [placeholder*="1234"]').first();
+  const card = frame.locator('button, [role="tab"], [role="radio"], input[type="radio"], label').filter({ hasText: /^\s*(Credit or debit )?Card\b/i }).first();
+  try {
+    await expect.poll(async () => await number.isVisible() || await card.isVisible(), { timeout: 20_000 }).toBe(true);
+    if (!await number.isVisible()) await card.click();
+    await expect(number).toBeVisible();
+  } catch (error) {
+    // CI's log is often all there is to go by, and nothing was typed yet.
+    const inside = await frames.count() ? await frame.locator('body').innerText({ timeout: 2_000 }).catch(String) : 'no such frame';
+    throw new Error(`Stripe's card form didn't open. Page: ${JSON.stringify(await page.getByRole('main').innerText())}. Form: ${JSON.stringify(inside)}`, { cause: error });
+  }
   return frame;
 }
 
