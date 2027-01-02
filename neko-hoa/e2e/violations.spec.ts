@@ -20,7 +20,9 @@ test('a violation goes from recorded to answered to closed', async ({ browser })
   // Choosing a community first, because this manager has several.
   await manager.goto('/app/board/communities');
   await manager.getByRole('row', { name: /Sakura Heights/ }).getByRole('link').or(manager.getByRole('button', { name: /Sakura Heights/ })).first().click();
-  await manager.getByRole('link', { name: 'Violations' }).click();
+  // Before this, the menu still leads to the community that was open until now.
+  await expect(manager.getByRole('heading', { level: 1, name: /Sakura Heights/ })).toBeVisible();
+  await manager.getByRole('link', { name: 'Violations', exact: true }).click();
   await manager.getByRole('link', { name: 'Record a violation' }).click();
   await manager.getByRole('combobox', { name: 'Home' }).fill('1 Sakura Drive');
   await manager.getByRole('option', { name: /^1 Sakura Drive/ }).click();
