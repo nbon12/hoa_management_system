@@ -17,7 +17,6 @@ export default kit => {
   ];
 
   // ── M09 notification settings ──────────────────────────────────────────────
-  const toggles = (legend, items) => card(legend, `<div class="dlg-form">${choices(`Email me about`, items, { type: 'checkbox' })}</div>`);
 
   /** Only a Company Administrator may change the status (030 FR-010). */
   const setupSteps = (canActivate = true) => `<ol class="ab-history ab-steps">
@@ -37,14 +36,7 @@ export default kit => {
     // M07: drawn in specs/041-violations-management/design/screens.mjs
     // M08: drawn in specs/042-account-recovery/design/screens.mjs
 
-    // M09
-    () => ({ file: 'notification-settings', title: 'Notification settings', area: 'resident', nav: '', role: 'Everyone who is signed in; each person sees the groups for their roles',
-      main: `${header('Notification settings', { intro: 'Emails go to maya@example.com. Changes save as you make them.' })}
-        ${toggles('Your home', [['Payment receipts and failed payments', true], ['Announcements', true], ['New events', false]])}
-        ${card('Always on', '<p>You always get emails about violations at your home and decisions on your architectural requests, because they need you to act or are official notices.</p>')}
-        ${toggles('Willow Bend board', [['New applications to vote on', true], ['Review period ended without a decision', true], ['Owner replied to a question', false]])}
-        ${card('Text messages', `<p>Payment alerts can also be sent by text.</p>${form({ submit: 'Turn on texts', cancel: '', fields: [field('Mobile number', { type: 'tel', help: 'I agree to receive SMS payment alerts from NekoHOA. Msg & data rates may apply. Reply STOP to opt out.' })] })}`)}`,
-      states: [['saved', 'Saved', '<p role="status">✓ Announcements turned off. You won’t get the next one.</p>'], ['refused', "Couldn't save", alert("Couldn't save. New events is still off. Try again.")], ...loads('your settings')] }),
+    // M09: drawn in specs/043-notification-settings/design/screens.mjs
 
     // M10: drawn in specs/044-board-overview/design/screens.mjs
 

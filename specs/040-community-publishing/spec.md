@@ -126,7 +126,7 @@ As an editor, I ask residents if they're coming, and I see how many and who. As 
 - **FR-010**: Emails for a scheduled post MUST go out within 30 minutes of its time, and within a minute when that time is on the hour or half hour. Emails for a post published now MUST start at once, without making the editor wait for all of them.
 - **FR-011**: Sending posts to many residents MUST NOT delay receipts, alerts and other single emails.
 - **FR-012**: At most 10 posts of a community may be emailed to all its residents in any 24 hours.
-- **FR-013**: Who gets a post by email MUST be asked in one place, so that M09's setting applies to every post email. Emails about a change or cancellation to people who are going are always sent.
+- **FR-013**: Who gets a post by email MUST be asked in one place, which follows each person's choice ([spec 043](../043-notification-settings/spec.md)). Emails about a change or cancellation to people who are going are always sent.
 - **FR-014**: The number going MUST be counted from the answers of people who are still residents.
 - **FR-015**: The resident pages MUST NOT show controls that do nothing (subscribe, read more, likes and comments).
 
