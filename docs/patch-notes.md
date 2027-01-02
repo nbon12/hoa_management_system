@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Production environment, part 1: the app in Production (046) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-02 · Production environment, part 1: the app in Production (046) · [#523](https://github.com/nbon12/hoa_management_system/pull/523)
 
 Spec: [046](../specs/046-production-environment/spec.md). Part of [#444](https://github.com/nbon12/hoa_management_system/issues/444). Production still doesn't exist.
 
