@@ -28,6 +28,7 @@ jobs:
     outputs:
       go: ${{ steps.decide.outputs.go }}
       sha: ${{ steps.decide.outputs.sha }}
+      digest: ${{ steps.decide.outputs.digest }}
       reported: ${{ steps.decide.outputs.reported }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -133,6 +134,8 @@ jobs:
       - name: What is live now?
         id: status
         env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
         run: scripts/prod-deploy.sh status
 
@@ -142,6 +145,11 @@ jobs:
         with:
           tofu_version: "1.8.0"
           tofu_wrapper: false
+      - name: Put aside what a failed promotion left
+        if: steps.status.outputs.state == 'go'
+        env:
+          PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
+        run: scripts/prod-deploy.sh reset
       - name: Plan, check the plan, apply it
         id: infra
         if: steps.status.outputs.state == 'go'
@@ -186,8 +194,9 @@ jobs:
         if: steps.status.outputs.state == 'go'
         env:
           PROD_GCP_PROJECT_ID: ${{ secrets.PROD_GCP_PROJECT_ID }}
+          DIGEST: ${{ needs.gate.outputs.digest }}
         run: scripts/prod-deploy.sh image
-      # Before the first promotion has finished there is nothing to lose, and maybe no table.
+      # While the placeholder has the traffic there is nothing to lose, and maybe no table.
       - name: Back up the database
         if: steps.status.outputs.state == 'go' && steps.status.outputs.first == 'false'
         env:

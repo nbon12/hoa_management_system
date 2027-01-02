@@ -46,6 +46,7 @@ SHOWS_COMMIT=no says "a gate that broke" "is broken" GATE=failure SHA= PROMOTE=s
 silent "US1-AS3: the gate already said why not" REPORTED=true PROMOTE=skipped
 silent "US1-AS3: also if it refused" GATE=failure REPORTED=true PROMOTE=skipped
 silent "US2-AS5: the commit is already live" PROMOTE=success STATE=live ROLLBACK=skipped
+silent "a commit that is older than what is live" PROMOTE=success STATE=older
 silent "a commit that was rejected before" PROMOTE=success STATE=rejected ROLLBACK=skipped
 
 echo "promotion report tests: ${pass} passed, ${fail} failed"

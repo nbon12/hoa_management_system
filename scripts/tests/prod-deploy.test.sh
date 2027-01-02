@@ -21,9 +21,10 @@ value() { local want="$1" last=""; shift; for a in "$@"; do [ "$last" = "$want" 
 tag() { edit --arg t "$1" --arg r "$2" '.status.traffic = ([.status.traffic[] | select(.tag != $t)] + [{tag: $t, revisionName: $r, url: "https://\($t).invalid"}])'; }
 case "$*" in
   "run services describe"*) jq 'del(.images)' "$db" ;;
-  "run revisions describe"*) jq -r --arg r "$4" '.images[$r]' "$db" ;;
+  "run revisions describe"*) [ -z "${NO_REVISION:-}" ] || exit 1; jq -r --arg r "$4" '.images[$r]' "$db" ;;
   "run deploy"*) image="$(value --image "$@")"
-    edit --arg i "$image" '.images["rev-new"] = $i'; tag candidate rev-new ;;
+    edit --arg i "$image" '.images["rev-new"] = $i | .spec.template.spec.containers[0].image = $i'
+    case "$*" in *"--tag candidate"*) tag candidate rev-new ;; esac ;;
   "run services update-traffic"*)
     case "$*" in
       *"--to-tags candidate=100"*) edit '(.status.traffic[] | select(.tag == "candidate") | .revisionName) as $r
@@ -49,28 +50,33 @@ case "$url" in
   *) printf 404 ;;
 esac
 STUB
+# The commits in order: OLDER, OLD, NEW.
+cat >"$TMP/gh" <<'STUB'
+#!/usr/bin/env bash
+range="${2##*/compare/}"; live="${range%%...*}" sha="${range##*...}"
+if [ "$live" = "$sha" ]; then echo identical; elif [[ "$sha" > "$live" ]]; then echo ahead; else echo behind; fi
+STUB
 cat >"$TMP/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >>"$STUB_DIR/calls"
 case "$*" in
   login*) cat >/dev/null ;;
-  *inspect*docker.io*) echo '{"digest":"sha256:aaa"}' ;;
   *inspect*) echo "{\"digest\":\"sha256:${COPY:-aaa}\"}" ;;
 esac
 STUB
-chmod +x "$TMP/gcloud" "$TMP/curl" "$TMP/docker"
+chmod +x "$TMP/gcloud" "$TMP/curl" "$TMP/docker" "$TMP/gh"
 
 OLD="$(printf 'a%.0s' {1..40})" NEW="$(printf 'b%.0s' {1..40})"
 # A service on which OLD is live.
 reset() {
-  jq -n --arg o "reg/api:$OLD" '{status: {url: "https://api.invalid", traffic: [{revisionName: "rev-old", percent: 100},
+  jq -n --arg o "r1-docker.pkg.dev/p1/images-prod/nekohoa-api:$OLD" '{spec: {template: {spec: {containers: [{image: $o}]}}}, status: {url: "https://api.invalid", traffic: [{revisionName: "rev-old", percent: 100},
     {tag: "live", revisionName: "rev-old", url: "https://live.invalid"}]}, images: {"rev-old": $o}}' >"$TMP/service"
 }
 # deploy MODE [VAR=value ...]
 deploy() {
   local mode="$1"; shift
   : >"$TMP/calls"; : >"$TMP/output"
-  env -i PATH="$TMP:$PATH" STUB_DIR="$TMP" GITHUB_OUTPUT="$TMP/output" GCP_REGION=r1 PROD_GCP_PROJECT_ID=p1 SHA="$NEW" \
+  env -i PATH="$TMP:$PATH" STUB_DIR="$TMP" GITHUB_OUTPUT="$TMP/output" GCP_REGION=r1 PROD_GCP_PROJECT_ID=p1 SHA="$NEW" REPO=o/r \
     POLL_SECONDS=0 WATCH_SECONDS=0 "$@" bash "$ROOT/scripts/prod-deploy.sh" "$mode" >"$TMP/out" 2>&1
   rc=$?
 }
@@ -94,14 +100,28 @@ CASE="US2-AS5: a commit that is already live"
 reset; deploy status SHA="$OLD"; passes; gives state=live; changed && bad "changed something" || ok
 CASE="a commit that isn't live yet"
 deploy status; passes; gives state=go; gives first=false
-CASE="the first promotion"
-jq 'del(.status.traffic[1])' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
+CASE="Production never goes back to an older commit"
+deploy status SHA="$(printf '0%.0s' {1..40})"; passes; gives state=older; changed && bad "changed something" || ok
+CASE="the first promotion: a placeholder has the traffic"
+jq 'del(.status.traffic[1]) | .images["rev-old"] = "us-docker.pkg.dev/cloudrun/container/hello"' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
 deploy status; gives state=go; gives first=true
+CASE="FR-008: a promotion that stopped after people got in isn't the first one any more"
+reset; jq 'del(.status.traffic[1])' "$TMP/service" >"$TMP/s" && mv "$TMP/s" "$TMP/service"
+deploy status; gives state=go; gives first=false
+CASE="a question that gets no answer stops the promotion"
+reset; deploy status NO_REVISION=1; [ "$rc" != 0 ] && ok || bad "exit 0"; grep -q 'state=' "$TMP/output" && bad "decided anyway" || ok
 
-CASE="FR-007: the image is copied, and has to be the same one"
-deploy image; passes
-grep -q "imagetools create .*r1-docker.pkg.dev/p1/images-prod/nekohoa-api:$NEW docker.io/sakurapatch/nekohoa-api:$NEW" "$TMP/calls" && ok || bad "not that image"
-deploy image COPY=bbb; fails "isn't the image that was scanned"
+CASE="a broken version that the last promotion left doesn't stop the next one"
+reset; deploy reset; passes; changed && bad "changed something" || ok
+deploy candidate HEALTHY_FOR=0
+deploy reset; passes; serving rev-old
+grep -q "run deploy nekohoa-api-prod --image r1-docker.pkg.dev/p1/images-prod/nekohoa-api:$OLD --platform managed --no-traffic" "$TMP/calls" && ok || bad "didn't bring back the old image"
+
+CASE="FR-007: the image is copied by its digest, and has to be the same one"
+deploy image DIGEST=sha256:aaa; passes
+grep -q "imagetools create .*r1-docker.pkg.dev/p1/images-prod/nekohoa-api:$NEW docker.io/sakurapatch/nekohoa-api@sha256:aaa" "$TMP/calls" && ok || bad "not that image"
+deploy image DIGEST=sha256:aaa COPY=bbb; fails "isn't the image that was scanned"
+deploy image; fails "DIGEST is required"
 
 CASE="US2-AS7: a version that doesn't become healthy gets no traffic"
 reset; deploy candidate HEALTHY_FOR=0; fails "didn't become healthy"; serving rev-old

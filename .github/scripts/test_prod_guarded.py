@@ -114,7 +114,7 @@ def position(steps, needle):
 def test_the_steps_are_in_order():
     steps = promotion()["promote"]["steps"]
     order = [position(steps, n) for n in (
-        "prod-deploy.sh config", "google-github-actions/auth@", "prod-deploy.sh status", "tofu apply",
+        "prod-deploy.sh config", "google-github-actions/auth@", "prod-deploy.sh status", "prod-deploy.sh reset", "tofu apply",
         "prod-deploy.sh image", "prod-backup.sh", "prod-deploy.sh candidate", "prod-deploy.sh traffic",
         "prod-deploy.sh watch", "prod-deploy.sh rollback", "cloudflare/wrangler-action@", "prod-deploy.sh admin",
         "prod-deploy.sh finish")]
@@ -176,3 +176,15 @@ def test_the_backup_gate(tmp_path, gate_exit, ref, expected_exit, expected_outpu
     done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path,
                           env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(out), "GITHUB_REF": ref})
     assert (done.returncode, out.read_text()) == (expected_exit, expected_output)
+
+
+def test_production_gets_the_digest_that_ci_recorded():
+    steps = yaml.safe_load((WORKFLOWS / "test.yml").read_text())["jobs"]["docker-push"]["steps"]
+    push = next(s for s in steps if s.get("id") == "push")
+    assert push["uses"].startswith("docker/build-push-action@") and push["with"]["push"] is True
+    record = steps[steps.index(push) + 1]
+    assert record["env"]["DIGEST"] == "${{ steps.push.outputs.digest }}"
+    assert steps[steps.index(push) + 2]["with"]["name"] == "image-digest"
+    jobs = promotion()
+    copy = jobs["promote"]["steps"][position(jobs["promote"]["steps"], "prod-deploy.sh image")]
+    assert copy["env"]["DIGEST"] == "${{ needs.gate.outputs.digest }}"

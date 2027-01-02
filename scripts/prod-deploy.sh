@@ -3,8 +3,9 @@
 # them in this order:
 #
 #   config     every setting is there; names the ones that aren't, and never shows a value
-#   status     state=go|live|rejected for SHA, and first=true before the first promotion has finished
-#   image      copies the scanned image to Production's registry, unchanged
+#   status     state=go|live|older|rejected for SHA, and first=true while the placeholder has the traffic
+#   reset      makes the version with the traffic the service's newest again, if the last promotion left another one
+#   image      copies the scanned image, by its DIGEST, to Production's registry
 #   candidate  starts the version without traffic, waits for its health, and checks that it is Production
 #   traffic    sends traffic to it; previous=the revision that had it
 #   watch      WATCH_MINUTES (15) of health and server errors; exit 1 if either is bad
@@ -13,7 +14,7 @@
 #   finish     marks the version as live
 #
 # What is live, and what was rejected, is kept in the service itself, as the traffic tags "live" and "rejected".
-# Env: SHA, GCP_REGION, PROD_GCP_PROJECT_ID, and a signed-in gcloud. Output goes to GITHUB_OUTPUT as well.
+# Env: SHA, GCP_REGION, PROD_GCP_PROJECT_ID, and a signed-in gcloud. "status" also needs REPO and GH_TOKEN. Output goes to GITHUB_OUTPUT as well.
 set -euo pipefail
 
 MODE="${1:-}"
@@ -28,9 +29,10 @@ need() { local v; for v in "$@"; do [ -n "${!v:-}" ] || fail "${v} is required f
 
 run_gcloud() { gcloud run "$@" --region "$GCP_REGION" --project "$PROD_GCP_PROJECT_ID" --quiet; }
 service() { run_gcloud services describe "$SERVICE" --format=json; }
-# revision_of TAG, and the commit of a revision: its image's tag.
+# revision_of TAG, and the revision with the traffic. image_of REVISION: its tag is the commit.
 revision_of() { service | jq -r --arg t "$1" '[.status.traffic[]? | select(.tag == $t) | .revisionName][0] // empty'; }
-commit_of() { run_gcloud revisions describe "$1" --format='value(spec.containers[0].image)' | sed 's/.*://'; }
+serving_revision() { service | jq -re '[.status.traffic[]? | select((.percent // 0) > 0)] | max_by(.percent) | .revisionName'; }
+image_of() { run_gcloud revisions describe "$1" --format='value(spec.containers[0].image)' | grep .; }
 image() { echo "${GCP_REGION}-docker.pkg.dev/${PROD_GCP_PROJECT_ID}/images-prod/nekohoa-api:${SHA}"; }
 
 case "$MODE" in
@@ -46,24 +48,49 @@ case "$MODE" in
     echo "Every setting is there." ;;
 
   status)
-    need SHA GCP_REGION PROD_GCP_PROJECT_ID
-    live="$(revision_of live)" rejected="$(revision_of rejected)"
-    if [ -z "$live" ]; then output "first=true"; else output "first=false"; fi
-    if [ -n "$live" ] && [ "$(commit_of "$live")" = "$SHA" ]; then output "state=live"
-    elif [ -n "$rejected" ] && [ "$(commit_of "$rejected")" = "$SHA" ]; then
+    need SHA GCP_REGION PROD_GCP_PROJECT_ID REPO
+    # Each answer in an assignment of its own: inside a condition a failed call would only look like "no".
+    live="$(revision_of live)"
+    rejected="$(revision_of rejected)"
+    serving="$(serving_revision)"
+    serving_image="$(image_of "$serving")"
+    case "$serving_image" in */images-prod/nekohoa-api:*) output "first=false" ;; *) output "first=true" ;; esac
+    relation=ahead # of what is live
+    if [ -n "$live" ]; then
+      live_image="$(image_of "$live")"
+      relation="$(gh api "repos/${REPO}/compare/${live_image##*:}...${SHA}" --jq .status)"
+    fi
+    rejected_image=""
+    if [ -n "$rejected" ]; then rejected_image="$(image_of "$rejected")"; fi
+    if [ "$relation" = identical ]; then output "state=live"
+    # Production never goes back to an older commit, whose version may not work on the newer tables.
+    elif [ "$relation" = behind ]; then echo "::notice::${SHA:0:12} is older than what is live."; output "state=older"
+    elif [ "$relation" != ahead ]; then fail "${SHA:0:12} doesn't follow what is live (${relation:-no answer})."
+    elif [ "${rejected_image##*:}" = "$SHA" ]; then
       echo "::notice::${SHA:0:12} was rolled back before, so it isn't tried again. A newer commit is."
       output "state=rejected"
     else output "state=go"; fi ;;
 
+  reset)
+    need GCP_REGION PROD_GCP_PROJECT_ID
+    # OpenTofu starts a new version of whatever image the service had last. If that one can't start, every apply
+    # would fail, also the one that brings the fix.
+    newest="$(service | jq -r '.spec.template.spec.containers[0].image')"
+    serving="$(serving_revision)"
+    serving_image="$(image_of "$serving")"
+    if [ "$newest" = "$serving_image" ]; then echo "The newest version is the one with the traffic."; exit 0; fi
+    run_gcloud deploy "$SERVICE" --image "$serving_image" --platform managed --no-traffic >/dev/null
+    echo "The last promotion left another version, so the one with the traffic is the newest again." ;;
+
   image)
-    need SHA GCP_REGION PROD_GCP_PROJECT_ID
-    source="docker.io/sakurapatch/nekohoa-api:${SHA}"
+    need SHA DIGEST GCP_REGION PROD_GCP_PROJECT_ID
     gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "https://${GCP_REGION}-docker.pkg.dev" >/dev/null 2>&1 \
       || fail "Couldn't sign in to Production's registry."
-    # A plain copy: by default a single image is wrapped in a new index, which has another digest.
-    docker buildx imagetools create --prefer-index=false --tag "$(image)" "$source" >/dev/null
-    digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -re .digest; }
-    [ "$(digest "$source")" = "$(digest "$(image)")" ] || fail "The copy isn't the image that was scanned."
+    # By digest, because a tag on Docker Hub can be overwritten. A plain copy: by default a single image is wrapped in
+    # a new index, which has another digest.
+    docker buildx imagetools create --prefer-index=false --tag "$(image)" "docker.io/sakurapatch/nekohoa-api@${DIGEST}" >/dev/null
+    copied="$(docker buildx imagetools inspect "$(image)" --format '{{json .Manifest}}' | jq -re .digest)"
+    [ "$copied" = "$DIGEST" ] || fail "The copy isn't the image that was scanned."
     echo "Production has the image of ${SHA:0:12}." ;;
 
   candidate)
@@ -81,8 +108,7 @@ case "$MODE" in
 
   traffic)
     need SHA GCP_REGION PROD_GCP_PROJECT_ID
-    previous="$(service | jq -r '[.status.traffic[]? | select((.percent // 0) > 0)] | max_by(.percent) | .revisionName // empty')"
-    [ -n "$previous" ] || fail "No version has traffic now, so there would be no way back."
+    previous="$(serving_revision)" || fail "No version has traffic now, so there would be no way back."
     output "previous=$previous" # before the change, so that the way back is known if this stops halfway
     run_gcloud services update-traffic "$SERVICE" --to-tags candidate=100 >/dev/null
     echo "${SHA:0:12} has the traffic." ;;
@@ -143,5 +169,5 @@ case "$MODE" in
     run_gcloud services update-traffic "$SERVICE" --update-tags "live=${revision}" >/dev/null
     echo "${SHA:0:12} is live." ;;
 
-  *) echo "::error::usage: $0 config|status|image|candidate|traffic|watch|rollback|admin|finish" >&2; exit 2 ;;
+  *) echo "::error::usage: $0 config|status|reset|image|candidate|traffic|watch|rollback|admin|finish" >&2; exit 2 ;;
 esac

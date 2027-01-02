@@ -16,7 +16,7 @@ Spec: [046](../specs/046-production-environment/spec.md). Finishes [#444](https:
 - **Only `prod-promote.yml` and `prod-backup.yml` may reach Production.** `.github/scripts/assert-prod-guarded.py` fails a pull request that adds another way.
 - **A migration must leave the version before it working.** A version that is rolled back runs on the new tables.
 - The promotion takes its 24 hours from Staging, which doesn't exist. nbon12 can name Dev with `PROD_SOAK_ENVIRONMENT`.
-- The names of the jobs "Deploy to Dev" and "Apply (dev)" are now read by the promotion, so rename them there too.
+- The promotion reads the names of the jobs "Deploy to Dev" and "Apply (dev)", and the artifact `image-digest` of the CI run on `main`, so change them there too. An image from before this merge has no digest and isn't promoted.
 
 **Open follow-ups**
 

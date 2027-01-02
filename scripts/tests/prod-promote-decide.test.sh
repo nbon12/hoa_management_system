@@ -19,6 +19,8 @@ page="$(grep -o '[?&]page=[0-9]*' <<<"$2" | cut -d= -f2)"
 case "$2" in
   */workflows/test.yml/runs*) if [ "$page" = 1 ]; then cat "$STUB_DIR/runs"; else echo '{"workflow_runs":[]}'; fi ;;
   */workflows/infra-apply.yml/runs*) cat "$STUB_DIR/applies" ;;
+  */actions/runs/*/artifacts*) id="${2#*/actions/runs/}"; if [ -n "${NO_DIGEST:-}" ]; then echo '{"artifacts":[]}'; else echo "{\"artifacts\":[{\"id\":${id%%/*}}]}"; fi ;;
+  */actions/artifacts/*/zip) cat "$STUB_DIR/digest.zip" ;;
   */actions/runs/*/jobs*) id="${2#*/actions/runs/}"; cat "$STUB_DIR/jobs-${id%%/*}" ;;
   *"issues?labels=ops-log"*) echo 296 ;;
   *"/issues/296/comments?"*) cat "$STUB_DIR/comments" ;;
@@ -28,12 +30,16 @@ esac
 STUB
 chmod +x "$TMP/gh"
 
+DIGEST="sha256:$(printf 'd%.0s' {1..64})"
+echo "$DIGEST" >"$TMP/image-digest"
+zip_digest() { python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w").write(sys.argv[2], "image-digest")' "$TMP/digest.zip" "$TMP/image-digest"; }
+zip_digest
 ago() { jq -rn --argjson h "$1" 'now - $h * 3600 | todate'; }
 sha_of() { printf '%040d' "$1"; }
 reset() { echo '{"workflow_runs":[]}' | tee "$TMP/runs" >"$TMP/applies"; echo '[]' >"$TMP/comments"; }
 # run_ FILE ID JOB CONCLUSION HOURS_AGO: adds a run. Add them newest first, as GitHub lists them.
 run_() {
-  jq --argjson id "$2" --arg s "$(sha_of "$2")" --arg c "$4" '.workflow_runs += [{id: $id, head_sha: $s, conclusion: $c}]' "$TMP/$1" >"$TMP/r" && mv "$TMP/r" "$TMP/$1"
+  jq --argjson id "$2" --arg s "$(sha_of "$2")" --arg c "$4" --arg u "$(ago "$5")" '.workflow_runs += [{id: $id, head_sha: $s, conclusion: $c, updated_at: $u}]' "$TMP/$1" >"$TMP/r" && mv "$TMP/r" "$TMP/$1"
   jq -n --arg n "$3" --arg c "$4" --arg e "$(ago "$5")" '{jobs: [{name: "Build & Test", status: "completed", conclusion: "success", completed_at: $e},
     {name: $n, status: "completed", conclusion: $c, completed_at: $e}]}' >"$TMP/jobs-$2"
 }
@@ -64,6 +70,12 @@ CASE="US2-AS1: of 2, 30 and 50 hours ago, the one from 30 hours ago"
 reset; deployed 2 success 2; deployed 30 success 30; deployed 50 success 50
 decide "${ON[@]}"; exit_is 0; go_is true; logged 0
 grep -qx "sha=$(sha_of 30)" "$TMP/output" && ok || bad "wrong commit: $(cat "$TMP/output")"
+grep -q '/actions/runs/30/artifacts' "$TMP/calls" && grep -qx "digest=$DIGEST" "$TMP/output" && ok || bad "not the digest of that commit's image"
+
+CASE="FR-007: without the digest of the scanned image, or with something else in its place, nothing is promoted"
+decide "${ON[@]}" NO_DIGEST=1; exit_is 1; go_is false; log_says "digest"
+echo "latest" >"$TMP/image-digest"; zip_digest; decide "${ON[@]}"; exit_is 1; go_is false
+echo "$DIGEST" >"$TMP/image-digest"; zip_digest; echo '[]' >"$TMP/comments"
 
 CASE="US2-AS2: a failed deployment after that is a refusal that names the gate"
 for how in failure timed_out; do
@@ -74,6 +86,10 @@ decide "${ON[@]}"; logged 1
 
 CASE="US2-AS2: so is a failed change of its infrastructure"
 reset; deployed 30 success 30; run_ applies 5 "Apply (dev)" failure 5
+decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
+
+CASE="US2-AS2: also of a run that started earlier and failed later"
+reset; deployed 30 success 30; deployed 31 failure 5
 decide "${ON[@]}"; exit_is 1; go_is false; log_says "Gate \`soak\`"
 
 CASE="a failure before that commit, a cancelled or a skipped deployment doesn't count"

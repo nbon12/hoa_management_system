@@ -12,7 +12,7 @@ if [ "$GATE" != success ]; then
   key="gate-broken" text="**The Production promotion is broken.** The job that decides whether to promote didn't finish, so nothing was changed."
 elif [ "${PROMOTE:-}" = success ]; then
   case "${STATE:-}" in
-    live | rejected) echo "Nothing new to promote."; exit 0 ;;
+    live | older | rejected) echo "Nothing new to promote."; exit 0 ;;
   esac
   key="live-$short" text="**Production is on ${short}** ([commit](https://github.com/${REPO}/commit/${SHA}))."
   [ "${ADMIN:-}" != skipped ] || text+=" Nobody was invited as the first Company Administrator: that takes the secret \`PROD_FIRST_ADMIN_EMAIL\` and the variable \`PROD_SES_FROM_EMAIL\`."

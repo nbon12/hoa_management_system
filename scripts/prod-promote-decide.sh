@@ -4,7 +4,7 @@
 #
 # Env: REPO, GH_TOKEN, RUN_URL, PROD_OPS_AUTOMATED, PROD_SOAK_ENVIRONMENT (default "staging"),
 # PROD_STRIPE_PUBLISHABLE_KEY, and the optional GITHUB_OUTPUT, GITHUB_REF, GITHUB_STEP_SUMMARY.
-# Output: go=true|false, sha, and reported=true if it said why not on the ops log. The switch being off is exit 0 with go=false. A refusal is exit 1. Both are on the
+# Output: go=true|false, sha, digest (of the image that was scanned), and reported=true if it said why not on the ops log. The switch being off is exit 0 with go=false. A refusal is exit 1. Both are on the
 # ops log, once per reason.
 set -euo pipefail
 
@@ -59,34 +59,51 @@ job_of() {
     | jq -r --arg n "$2" '[.jobs[] | select(.name == $n and .status == "completed")][0] // empty | "\(.conclusion) \(.completed_at)"'
 }
 
-# Newest first: the first deployment that succeeded before the cutoff is the candidate, and every failed one on
-# the way there counts against it.
-sha="" applied="" failures=0 page=1
-while [ -z "$sha" ]; do
-  gh api "repos/${REPO}/actions/workflows/test.yml/runs?branch=main&event=push&created=%3E%3D${oldest}&per_page=100&page=${page}" >"$tmp/runs"
-  [ "$(jq '.workflow_runs | length' "$tmp/runs")" -gt 0 ] || break
-  while read -r id head; do
-    read -r conclusion ended <<<"$(job_of "$id" "$deploy_job")" || true
-    case "${conclusion:-}" in
-      success) if [[ ! "$ended" > "$cutoff" ]]; then sha="$head" applied="$ended"; break; fi ;;
-      failure | timed_out) failures=$((failures + 1)) ;;
-    esac
-  done < <(jq -r '.workflow_runs[] | "\(.id) \(.head_sha)"' "$tmp/runs")
+# Every run in the window, newest first: id, commit, and when it last changed.
+: >"$tmp/runs"
+page=1
+while :; do
+  gh api "repos/${REPO}/actions/workflows/test.yml/runs?branch=main&event=push&created=%3E%3D${oldest}&per_page=100&page=${page}" >"$tmp/page"
+  jq -r '.workflow_runs[] | "\(.id) \(.head_sha) \(.updated_at)"' "$tmp/page" >>"$tmp/runs"
+  [ "$(jq '.workflow_runs | length' "$tmp/page")" = 100 ] || break
   page=$((page + 1))
 done
+
+# The candidate: the newest commit whose deployment succeeded before the cutoff.
+sha="" applied="" run=""
+while read -r id head _; do
+  read -r conclusion ended <<<"$(job_of "$id" "$deploy_job")" || true
+  if [ "${conclusion:-}" = success ] && [[ ! "$ended" > "$cutoff" ]]; then sha="$head" applied="$ended" run="$id"; break; fi
+done <"$tmp/runs"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "no-candidate-${soak}" "No commit reached ${soak^} between 24 hours and ${MAX_AGE_DAYS} days ago."
 
-# Changes of that environment's infrastructure count too.
-gh api "repos/${REPO}/actions/workflows/infra-apply.yml/runs?branch=main&created=%3E%3D${oldest}&per_page=100" >"$tmp/applies"
-while read -r id; do
-  read -r conclusion ended <<<"$(job_of "$id" "Apply (${soak})")" || true
+# Everything that failed after that counts against it: deployments, also of a run that started earlier or ran again,
+# and changes of that environment's infrastructure.
+gh api "repos/${REPO}/actions/workflows/infra-apply.yml/runs?branch=main&created=%3E%3D${oldest}&per_page=100" >"$tmp/page"
+failures=0
+while read -r id job; do
+  read -r conclusion ended <<<"$(job_of "$id" "$job")" || true
   case "${conclusion:-}" in failure | timed_out) if [[ "$ended" > "$applied" ]]; then failures=$((failures + 1)); fi ;; esac
-done < <(jq -r '.workflow_runs[] | select(.conclusion != "success") | .id' "$tmp/applies")
+done < <(
+  awk -v since="$applied" -v job="$deploy_job" '$3 > since { print $1, job }' "$tmp/runs"
+  jq -r --arg since "$applied" --arg job "Apply (${soak})" '.workflow_runs[] | select(.updated_at > $since) | "\(.id) \($job)"' "$tmp/page"
+)
 
 SHA="$sha" STAGING_APPLIED_AT="$applied" STAGING_FAILURES_SINCE="$failures" "$here/prod-promotion-gate.sh" soak || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"
 if [ "$rc" = 1 ]; then
   refuse "soak-${sha:0:12}" "Gate \`soak\`: a deployment to ${soak^}, or a change of its infrastructure, failed after ${sha:0:12} reached it."
 fi
+
+# The digest that the run recorded when it pushed the scanned image. A tag on Docker Hub can be overwritten; this can't.
+artifact="$(gh api "repos/${REPO}/actions/runs/${run}/artifacts?name=image-digest&per_page=1" | jq -r '.artifacts[0].id // empty')"
+digest=""
+if [ -n "$artifact" ]; then
+  gh api "repos/${REPO}/actions/artifacts/${artifact}/zip" >"$tmp/digest.zip"
+  digest="$(unzip -p "$tmp/digest.zip" image-digest)"
+fi
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || refuse "no-digest-${sha:0:12}" "The digest of the scanned image of ${sha:0:12} isn't there, so it can't be told from another one."
+
 output "sha=$sha"
+output "digest=$digest"
 output "go=true"
