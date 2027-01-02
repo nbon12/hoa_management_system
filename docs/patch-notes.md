@@ -6,6 +6,24 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
+## 2027-01-02 · Company and community settings, part 2: set-up list, people and residents (030) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+
+Spec: [030](../specs/030-company-administration/spec.md), FR-029 and FR-029a. Part of [#441](https://github.com/nbon12/hoa_management_system/issues/441). Design: [screens.mjs](../specs/030-company-administration/design/screens.mjs).
+
+**Behavior and contract changes**
+
+- While a community is Onboarding, its Profile starts with a set-up list. **Mark Active** is its last step, and no longer a button at the top of every section.
+- **Residents** is a settings section of its own (`…/settings/residents`), next to Homes. It was at the end of Managers and memberships.
+- The "Mark it Active" dialog says how many homes start being charged dues.
+
+**Shared pieces to reuse**
+
+- `CommunitySettingsContext.sectionPath('homes')` gives the address of a settings section in both areas.
+- Stories for these screens are now under `Screens/Community settings`, so the design checks open them at phone and desktop width.
+- M13: the list of homes in Residents is the table "Homes and their residents", and the buttons are "Mark Active" and "Appoint a manager", without the community's name.
+
+---
+
 ## 2027-01-02 · Company and community settings, part 1: what a community still needs, and a new portfolio (030) · [#506](https://github.com/nbon12/hoa_management_system/pull/506)
 
 Spec: [030](../specs/030-company-administration/spec.md), FR-029a and FR-034. Part of [#441](https://github.com/nbon12/hoa_management_system/issues/441). Contracts: [community-settings.md](../specs/030-company-administration/contracts/community-settings.md), [company.md](../specs/030-company-administration/contracts/company.md).
