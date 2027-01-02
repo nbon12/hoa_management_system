@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · The MVP's proof: a new HOA from sign-up to its first payment (045) · [#PRNUM](https://github.com/nbon12/hoa_management_system/pull/PRNUM)
+## 2027-01-02 · The MVP's proof: a new HOA from sign-up to its first payment (045) · [#515](https://github.com/nbon12/hoa_management_system/pull/515)
 
 Spec: [045](../specs/045-mvp-acceptance/spec.md). Part of [#443](https://github.com/nbon12/hoa_management_system/issues/443).
 
