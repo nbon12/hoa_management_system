@@ -4,7 +4,9 @@ import { Component, ElementRef, Input, OnInit, inject } from '@angular/core';
 @Component({ selector: 'story-fill', standalone: true, template: '<ng-content />' })
 export class FillComponent implements OnInit {
   @Input() values: Record<string, string> = {};
-  @Input() press = '';
+  @Input() press = false;
+  /** Which button it presses. */
+  @Input() button = 'button[type=submit]';
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnInit(): void {
@@ -15,7 +17,8 @@ export class FillComponent implements OnInit {
         input.value = value;
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      [...this.host.nativeElement.querySelectorAll('button')].find(b => b.textContent?.trim() === this.press)?.click();
+      // Later, as a person would, so that what was typed is rendered first.
+      setTimeout(() => this.press && this.host.nativeElement.querySelector<HTMLElement>(this.button)?.click(), 50);
     }, 50);
   }
 }

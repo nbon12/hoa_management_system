@@ -119,6 +119,21 @@ describe('ShellComponent — nav per role (025 T039)', () => {
 
     expect(findItem(el, 'My Communities')).toBeTruthy();
   });
+
+  // 042 FR-013
+  it('has one menu for the account, in place of the made-up bell and the separate "Sign out"', () => {
+    setUser([]);
+    const logout = spyOn(TestBed.inject(AuthService), 'logout');
+    const f = TestBed.createComponent(ShellComponent);
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.textContent).not.toContain('🔔');
+    expect([...el.querySelectorAll('button')].filter(b => b.textContent?.trim() === 'Sign out').length).toBe(0);
+    el.querySelector<HTMLButtonElement>('app-account-menu button')!.click();
+    f.detectChanges();
+    [...el.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find(b => b.textContent?.trim() === 'Sign out')!.click();
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
 });
 
 @Component({ standalone: true, template: '<h1>Page</h1>' })
@@ -346,6 +361,40 @@ describe('ShellComponent — company area (030 T069)', () => {
     companyButton()!.click();
     fixture.detectChanges();
     expect(el.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  // 042 US2-AS1: "Password" opens the page in the area the person is in.
+  it('042: the account menu offers Password and Sign out, and Password opens in the area the person is in', async () => {
+    async function openAccountMenu(): Promise<HTMLElement[]> {
+      el.querySelector<HTMLButtonElement>('app-account-menu button.amenu__btn')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return Array.from(el.querySelectorAll<HTMLElement>('app-account-menu [role="menuitem"]'));
+    }
+    async function choosePassword(): Promise<string> {
+      const items = await openAccountMenu();
+      expect(items.map(i => i.textContent!.trim())).toEqual(['Password', 'Sign out']);
+      items.find(i => i.textContent!.trim() === 'Password')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return TestBed.inject(Router).url;
+    }
+
+    // Company area.
+    signIn(ROBIN);
+    await at('/app/company/portfolio');
+    expect(await choosePassword()).toBe('/app/company/account/password');
+    expect(navLabels('Company area navigation').length).toBe(5);
+
+    // Board mode.
+    signIn(CASEY);
+    await at('/app/board/home');
+    expect(await choosePassword()).toBe('/app/account/password');
+
+    // Resident mode.
+    signIn({});
+    await at('/app/dashboard');
+    expect(await choosePassword()).toBe('/app/account/password');
   });
 
   it('names the board and resident navigation landmarks', async () => {

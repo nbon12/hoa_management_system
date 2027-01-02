@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { establishSession, loginAs } from './helpers/auth';
+import { establishSession, loginAs, signOut } from './helpers/auth';
 
 // Auth tests do NOT use the global storageState — they test the auth flow itself
 const NO_AUTH = { cookies: [], origins: [] } as const;
@@ -78,10 +78,10 @@ test.describe('Logout', () => {
   test('redirects to /login; protected routes redirect again', async ({ page }) => {
     await establishSession(page);
     await page.goto('/app/dashboard');
-    await expect(page.getByRole('button', { name: /Sign out/i })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: /your account$/ })).toBeVisible({ timeout: 10_000 });
     // The page moves to /login before the server has ended the session. Loading another page then would cancel that request.
     const ended = page.waitForResponse(r => r.url().endsWith('/auth/logout') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: /Sign out/i }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
     expect((await ended).status()).toBe(204);
 

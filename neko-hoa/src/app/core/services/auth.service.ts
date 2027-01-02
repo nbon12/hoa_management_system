@@ -171,6 +171,19 @@ export class AuthService {
     this.applySession(res);
   }
 
+  /**
+   * 042 FR-010: changes the password and adopts the new session that comes with it. The other tabs of
+   * this browser get it too, because their old one has ended. Call it through
+   * `SessionRefreshService.changePassword`, which keeps those tabs from renewing meanwhile.
+   */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const res = await firstValueFrom(
+      this.http.post<AuthSessionResponse>(`${this.base}/account/password`, { currentPassword, newPassword }, { withCredentials: true })
+    );
+    this.applySession(res);
+    this.tokens.broadcastToken(res.token);
+  }
+
   /** 042: the session ended on the server, so every tab of this browser drops it. Stays on the page. */
   endLocalSession(): void {
     if (!this.isLoggedIn() && !this.tokens.hasSessionHint()) return;
