@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Production safety, part 1: stored Stripe events without personal data (006) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+## 2027-01-02 · Production safety, part 1: stored Stripe events without personal data (006) · [#514](https://github.com/nbon12/hoa_management_system/pull/514)
 
 Spec: [006](../specs/006-stripe-payments/spec.md), FR-026 and FR-032a. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
 
