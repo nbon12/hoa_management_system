@@ -184,7 +184,7 @@ public class SetupStepRecoveryTests(TestDatabaseFixture fixture) : CompanyTestBa
     {
         using var scope = NewScope();
         return await scope.ServiceProvider.GetRequiredService<CompanyAdministratorService>()
-            .SetupAsync(email, recover, companyName, default);
+            .SetupAsync(email, recover, companyName, false, default);
     }
 
     private List<Serilog.Events.LogEvent> SetupEvents() => LogSink.Events

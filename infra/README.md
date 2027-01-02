@@ -92,6 +92,9 @@ dotnet HOAManagementCompany.dll --grant-company-admin <email> --recover
 | `1` | Failure, e.g. a database error or the invitation email couldn't be sent. Fix the cause and run it again; a re-run resends the same invitation with a new link. |
 | `2` | Bad arguments, e.g. a missing or invalid email or an empty `--company-name`. The reason is printed. |
 
+`--keep-invitation` leaves an invitation alone that was sent and hasn't expired. Production's promotion uses it, so
+there the step needs nobody: see [Production](#production-spec-046).
+
 **Deployed environments.** Run the step as a **Cloud Run job execution of the service image** with
 these arguments. The image's entrypoint is `dotnet HOAManagementCompany.dll`, so the arguments pass
 straight through. The job needs the same `ASPNETCORE_ENVIRONMENT`, Secret Manager references and

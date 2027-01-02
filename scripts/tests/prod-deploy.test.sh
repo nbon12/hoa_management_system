@@ -171,7 +171,7 @@ CASE="US3-AS3: the setup step gets the new image and the email, and the log name
 MAIL=(ADMIN_EMAIL=owner@example.com SES_FROM_EMAIL=no-reply@example.com)
 deploy admin "${MAIL[@]}"; passes; gives admin=done
 grep -q "jobs update nekohoa-admin-setup-prod --image r1-docker.pkg.dev/p1/images-prod/nekohoa-api:$NEW" "$TMP/calls" && ok || bad "another image"
-grep -q "jobs execute nekohoa-admin-setup-prod --args=--grant-company-admin,owner@example.com --wait" "$TMP/calls" && ok || bad "another command"
+grep -q "jobs execute nekohoa-admin-setup-prod --args=--grant-company-admin,owner@example.com,--keep-invitation --wait" "$TMP/calls" && ok || bad "another command"
 grep -qE 'owner@|Invitation' "$TMP/out" && bad "the log names the person" || ok
 CASE="a setup step that fails is a failure"
 deploy admin "${MAIL[@]}" SETUP_FAILS=1; fails "setup step"

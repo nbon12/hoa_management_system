@@ -114,7 +114,9 @@ if [ "$rc" = 1 ]; then
 fi
 
 # The digest that the run recorded when it pushed the scanned image. A tag on Docker Hub can be overwritten; this can't.
-artifact="$(gh api "repos/${REPO}/actions/runs/${run}/artifacts?name=image-digest&per_page=1" | jq -r '.artifacts[0].id // empty')"
+# A run that ran again has one per attempt, and the newest image is the one that was deployed.
+artifact="$(gh api "repos/${REPO}/actions/runs/${run}/artifacts?name=image-digest&per_page=100" \
+  | jq -r '.artifacts | max_by(.created_at) | .id // empty')"
 digest=""
 if [ -n "$artifact" ]; then
   gh api "repos/${REPO}/actions/artifacts/${artifact}/zip" >"$tmp/digest.zip"

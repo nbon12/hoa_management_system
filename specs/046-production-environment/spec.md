@@ -135,7 +135,7 @@ As a resident, I am limited by my own use and not by everyone's, in Dev and in P
 **The application in Production (US3)**
 
 - **FR-012**: In Production the API MUST apply migrations when it starts, and MUST NOT seed data, show API documentation or offer test tools, whatever its settings say. It MUST check every setting before it touches the database.
-- **FR-013**: The promotion MUST run spec 030's setup step with the email set for the first Company Administrator. It changes nothing once there is one.
+- **FR-013**: The promotion MUST run spec 030's setup step with the email set for the first Company Administrator. It changes nothing once there is one, or while an invitation that was sent can still be accepted.
 - **FR-014**: The API MUST refuse to start with a live Stripe key outside Production, or with a live and a test key together.
 - **FR-015**: The API in Production MUST be able to send email, with settings that come from the infrastructure code and the secret store.
 

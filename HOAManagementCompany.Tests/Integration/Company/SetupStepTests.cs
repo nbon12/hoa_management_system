@@ -226,6 +226,48 @@ public class SetupStepTests(TestDatabaseFixture fixture) : CompanyTestBase(fixtu
         Assert.Empty(Email.Sent);
     }
 
+    // 046 US3-AS3: a promotion runs the step every day, and must not end the link that the person already has.
+    [Fact]
+    public async Task KeepInvitation_LeavesASentInvitationAlone_UntilItExpires()
+    {
+        var email = $"owner-{Guid.NewGuid():N}@example.com";
+        Clock.UtcNow = new DateTimeOffset(2026, 10, 12, 11, 5, 0, TimeSpan.Zero);
+        string[] args = ["--grant-company-admin", email, "--keep-invitation"];
+        await RunCommandLineAsync(args);
+        var sent = await WithDbAsync(db => db.Invitations.AsNoTracking().SingleAsync());
+
+        Clock.UtcNow = Clock.UtcNow.AddHours(71);
+        var nextDay = await RunCommandLineAsync(args);
+
+        Assert.Equal(((int?)0, $"An invitation was sent before; it expires 2026-10-15 11:05 UTC. Nothing changed.{Environment.NewLine}", ""), nextDay);
+        Assert.Equal(sent.TokenHash, (await WithDbAsync(db => db.Invitations.AsNoTracking().SingleAsync())).TokenHash);
+        Assert.Single(Email.Sent);
+        Assert.Equal(["Invited", "NoChange"], SetupEvents().Select(e => Prop(e, "Change")));
+
+        Clock.UtcNow = Clock.UtcNow.AddHours(2);
+        var expired = await RunCommandLineAsync(args);
+
+        Assert.Equal(((int?)0, $"Invitation sent; it expires 2026-10-18 12:05 UTC.{Environment.NewLine}", ""), expired);
+        Assert.Equal(2, Email.Sent.Count);
+    }
+
+    // 046 US3-AS3: an invitation whose email failed was never received, so it is sent again.
+    [Fact]
+    public async Task KeepInvitation_SendsAgain_IfTheEmailFailed()
+    {
+        var email = $"owner-{Guid.NewGuid():N}@example.com";
+        string[] args = ["--grant-company-admin", email, "--keep-invitation"];
+        await RunCommandLineAsync(args);
+        await WithDbAsync(db => db.Invitations.ExecuteUpdateAsync(u => u.SetProperty(i => i.LastSendError, "send failed")));
+        Clock.UtcNow = Clock.UtcNow.AddHours(1);
+
+        var again = await RunCommandLineAsync(args);
+
+        Assert.Equal(0, again.ExitCode);
+        Assert.StartsWith("Invitation sent; it expires", again.Stdout);
+        Assert.Equal(2, Email.Sent.Count);
+    }
+
     // FR-038, from the command line: an unusable email exits 2 with the reason on stderr and writes nothing.
     [Theory]
     [InlineData(new[] { "--grant-company-admin", "not-an-email" }, "\"not-an-email\" isn't a valid email address.")]
@@ -269,7 +311,7 @@ public class SetupStepTests(TestDatabaseFixture fixture) : CompanyTestBase(fixtu
     {
         using var scope = NewScope();
         return await scope.ServiceProvider.GetRequiredService<CompanyAdministratorService>()
-            .SetupAsync(email, recover, companyName, default);
+            .SetupAsync(email, recover, companyName, false, default);
     }
 
     /// <summary>Runs the setup step's command-line entry point on this test's host and captures what it prints.</summary>

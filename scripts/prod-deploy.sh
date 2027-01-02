@@ -12,7 +12,8 @@
 #   watch      WATCH_MINUTES (15) of health and server errors; exit 1 if either is bad
 #   rollback   sends traffic back to PREVIOUS. With REJECT=true this commit isn't tried again; marked=false if
 #              that couldn't be recorded
-#   admin      spec 030's setup step for ADMIN_EMAIL; nothing if there is an administrator
+#   admin      spec 030's setup step for ADMIN_EMAIL; nothing if there is an administrator or a
+#              pending invitation
 #   finish     marks the version as live
 #
 # What is live, and what was rejected, is kept in the service itself, as the traffic tags "live" and "rejected".
@@ -186,7 +187,7 @@ case "$MODE" in
     [[ "$ADMIN_EMAIL" != *,* ]] || fail "PROD_FIRST_ADMIN_EMAIL must be one address."
     run_gcloud jobs update "$JOB" --image "$(image)" >/dev/null
     # What it printed is in the execution's own log, because it can name a person and this log is public.
-    run_gcloud jobs execute "$JOB" --args="--grant-company-admin,${ADMIN_EMAIL}" --wait >/dev/null 2>&1 \
+    run_gcloud jobs execute "$JOB" --args="--grant-company-admin,${ADMIN_EMAIL},--keep-invitation" --wait >/dev/null 2>&1 \
       || fail "The setup step for the first Company Administrator failed: see the executions of ${JOB} in Cloud Run."
     output "admin=done" ;;
 

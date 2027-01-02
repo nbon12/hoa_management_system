@@ -19,7 +19,8 @@ page="$(grep -o '[?&]page=[0-9]*' <<<"$2" | cut -d= -f2)"
 case "$2" in
   */workflows/test.yml/runs*) if [ "$page" = 1 ]; then cat "$STUB_DIR/runs"; else echo '{"workflow_runs":[]}'; fi ;;
   */workflows/infra-apply.yml/runs*) cat "$STUB_DIR/applies" ;;
-  */actions/runs/*/artifacts*) id="${2#*/actions/runs/}"; if [ -n "${NO_DIGEST:-}" ]; then echo '{"artifacts":[]}'; else echo "{\"artifacts\":[{\"id\":${id%%/*}}]}"; fi ;;
+  */actions/runs/*/artifacts*) id="${2#*/actions/runs/}"; if [ -n "${NO_DIGEST:-}" ]; then echo '{"artifacts":[]}'; else jq -n --argjson id "${id%%/*}" '{artifacts: [{id: 1, created_at: "2026-01-01T00:00:00Z"}, {id: $id, created_at: "2026-01-03T00:00:00Z"}, {id: 2, created_at: "2026-01-02T00:00:00Z"}]}'; fi ;;
+  */actions/artifacts/[12]/zip) echo "an older attempt's image" ;;
   */actions/artifacts/*/zip) cat "$STUB_DIR/digest.zip" ;;
   */actions/runs/*/jobs*) id="${2#*/actions/runs/}"; cat "$STUB_DIR/jobs-${id%%/*}" ;;
   *"issues?labels=ops-log"*) echo 296 ;;

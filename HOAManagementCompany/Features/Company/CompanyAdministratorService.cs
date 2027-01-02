@@ -12,10 +12,10 @@ namespace HOAManagementCompany.Features.Company;
 public sealed record SetupResult(int ExitCode, string Output);
 
 /// <summary>
-/// The parsed <c>--grant-company-admin &lt;email&gt; [--recover] [--company-name "&lt;name&gt;"]</c>
-/// verb (030 FR-038; contracts/company.md § Setup step). Never an HTTP route.
+/// The parsed <c>--grant-company-admin &lt;email&gt; [--recover] [--company-name "&lt;name&gt;"]
+/// [--keep-invitation]</c> verb (030 FR-038; contracts/company.md § Setup step). Never an HTTP route.
 /// </summary>
-public sealed record CompanyAdminSetupCommand(string Email, bool Recover, string? CompanyName)
+public sealed record CompanyAdminSetupCommand(string Email, bool Recover, string? CompanyName, bool KeepInvitation = false)
 {
     public const string Verb = "--grant-company-admin";
 
@@ -48,7 +48,7 @@ public sealed record CompanyAdminSetupCommand(string Email, bool Recover, string
                 return null;
             }
         }
-        return new CompanyAdminSetupCommand(email, args.Contains("--recover"), companyName);
+        return new CompanyAdminSetupCommand(email, args.Contains("--recover"), companyName, args.Contains("--keep-invitation"));
     }
 }
 
@@ -57,7 +57,9 @@ public sealed record CompanyAdminSetupCommand(string Email, bool Recover, string
 /// reads the deployment's single company. With no live grant, it grants the role to an existing
 /// account or emails a Company Administrator invitation from the setup step; once a grant exists
 /// it changes nothing, unless <c>--recover</c> is given: then it grants or invites anyway
-/// (<c>Source = Recovery</c>) and tells every current Company Administrator.
+/// (<c>Source = Recovery</c>) and tells every current Company Administrator. With
+/// <c>--keep-invitation</c> it leaves an invitation alone that was sent and can still be accepted, so that it
+/// can run after every promotion (046 FR-013).
 /// </summary>
 public sealed class CompanyAdministratorService(
     ApplicationDbContext db,
@@ -77,7 +79,7 @@ public sealed class CompanyAdministratorService(
         NeedsInvitation
     }
 
-    public async Task<SetupResult> SetupAsync(string email, bool recover, string? companyName, CancellationToken ct)
+    public async Task<SetupResult> SetupAsync(string email, bool recover, string? companyName, bool keepInvitation, CancellationToken ct)
     {
         if (!IsEmail(email))
             return new SetupResult(2, $"\"{email}\" isn't a valid email address.");
@@ -148,7 +150,7 @@ public sealed class CompanyAdministratorService(
             SetupStep.AlreadyExists => new SetupResult(0, "A Company Administrator already exists; nothing changed."),
             SetupStep.AlreadyAdministrator => new SetupResult(0, $"{email} is already a Company Administrator; nothing changed."),
             SetupStep.Granted => new SetupResult(0, $"Granted Company Administrator to {grantedUserId}."),
-            _ => await InviteAsync(companyId, email, current, ct),
+            _ => await InviteAsync(companyId, email, current, keepInvitation, ct),
         };
     }
 
@@ -167,8 +169,25 @@ public sealed class CompanyAdministratorService(
         }
     }
 
-    private async Task<SetupResult> InviteAsync(Guid companyId, string email, IReadOnlyList<Administrator> current, CancellationToken ct)
+    private async Task<SetupResult> InviteAsync(Guid companyId, string email, IReadOnlyList<Administrator> current, bool keepInvitation,
+        CancellationToken ct)
     {
+        if (keepInvitation)
+        {
+            // A resend would end the link in the email that the person already has.
+            var normalized = Invitation.Normalize(email);
+            var checkedAt = clock.GetUtcNow();
+            var pending = await db.Invitations.Where(i => i.CompanyId == companyId && i.Kind == InvitationKind.CompanyAdministrator
+                    && i.NormalizedEmail == normalized && i.State == InvitationState.Pending && i.SentAt != null
+                    && i.LastSendError == null && i.ExpiresAt > checkedAt)
+                .Select(i => new { i.Id, i.ExpiresAt }).FirstOrDefaultAsync(ct);
+            if (pending is not null)
+            {
+                CompanyLog.CompanyAdminChange(logger, SetupActor, companyId, null, pending.Id, "NoChange", checkedAt);
+                return new SetupResult(0, $"An invitation was sent before; it expires {pending.ExpiresAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm} UTC. Nothing changed.");
+            }
+        }
+
         Invitation invitation;
         try
         {
