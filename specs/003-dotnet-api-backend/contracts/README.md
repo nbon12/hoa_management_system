@@ -47,7 +47,7 @@ See [`auth-contract-additions.md`](./auth-contract-additions.md) for full schema
 |---|--------|------|------|-------------|
 | 1 | POST | `/auth/register` | None | Register new resident + link to property |
 | 2 | POST | `/auth/login` | None | Authenticate; returns token pair |
-| 3 | POST | `/auth/logout` | Bearer | Revoke refresh token |
+| 3 | POST | `/auth/logout` | None | Revoke refresh token. Without a live access token, it ends the session of the refresh cookie (042, PR #492) |
 | 4 | GET | `/auth/me` | Bearer | Return authenticated user profile + properties |
 | 5 | POST | `/auth/refresh` | None* | Exchange refresh token for new token pair |
 | 6 | POST | `/auth/switch-property` | Bearer | Re-scope token to a different property |

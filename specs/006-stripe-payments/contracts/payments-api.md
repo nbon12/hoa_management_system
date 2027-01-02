@@ -297,6 +297,8 @@ Updates alert opt-in preferences.
 
 **Auth**: Required
 
+**Query** (*added by 043, PR #503*): `homeId`, optional. The home whose alerts change. Left out: the selected home. An id that isn't a GUID → `422`; a home the caller isn't linked to, or that doesn't exist → `403 FORBIDDEN`.
+
 **Request**:
 ```json
 {
