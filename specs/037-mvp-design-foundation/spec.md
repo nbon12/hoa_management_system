@@ -11,7 +11,7 @@ Several sessions build the MVP's screens in parallel. Without a shared starting 
 
 - **where every MVP screen lives and who sees it**: [`design/inventory.md`](./design/inventory.md);
 - **the path a person takes through each MVP journey**: [`design/flows.md`](./design/flows.md);
-- **what each screen looks like**, drawn in the app's own styles: [`design/artboards/`](./design/artboards/);
+- **what each screen looks like**, drawn in the app's own styles: each screen's artboard is in the spec of the chunk that builds it, linked from the inventory;
 - **the pieces the screens are built from**, and the rules every screen follows: [`design/patterns.md`](./design/patterns.md).
 
 It extends the look already in `neko-hoa/`. It doesn't replace it, and it adds no page to the product by itself.

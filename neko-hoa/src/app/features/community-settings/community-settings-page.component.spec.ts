@@ -28,7 +28,8 @@ function settings(over: Partial<CommunitySettings> = {}, can: Partial<CommunityS
   return {
     id: 'c-kp', communityName: 'Keystone Park', legalName: 'Keystone Park HOA, Inc.', status: 'Onboarding',
     parent: null, noManager: true, missingRequiredFields: [],
-    sections: ['profile', 'managers-and-memberships', 'architectural-review'],
+    sections: ['profile', 'managers-and-memberships', 'homes', 'residents', 'dues', 'architectural-review'],
+    setup: { next: 'appoint-manager', done: [], homes: 0, ownersToInvite: 0, homesWithPeople: 0, homesCharged: 0, monthlyTotal: 0 },
     can: {
       editProfile: true, changeParent: true,
       activate: { allowed: false, reasonCode: 'NO_ACTIVE_MANAGER' },
@@ -166,6 +167,27 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
       expect(screen.getByRole('heading', { level: 2, name: 'Profile' })).toBeTruthy();
     });
 
+    it('shows all six sections, editable, with the status actions and the reset (US5-S1)', async () => {
+      const h = await open(URL, {
+        configure: svc => svc.getProfile.and.resolveTo({
+          legalName: 'Keystone Park HOA, Inc.', communityName: 'Keystone Park', county: 'Wake', formationDate: '2004-06-03',
+          managementStartDate: '2026-12-29', description: null, missingRequiredFields: [],
+        }),
+      });
+      const nav = screen.getByRole('navigation', { name: 'Community settings sections' });
+      expect(within(nav).getAllByRole('link').map(a => a.textContent!.trim()))
+        .toEqual(['Profile', 'Managers and memberships', 'Homes', 'Residents', 'Dues and late fees', 'Architectural review']);
+      expect((screen.getByLabelText('County') as HTMLInputElement).value).toBe('Wake');
+      expect(screen.getByRole('button', { name: 'Mark Active' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Archive Keystone Park' })).toBeTruthy();
+
+      fireEvent.click(within(nav).getByRole('link', { name: 'Architectural review' }));
+      await until(() => url().endsWith('/architectural-review'));
+      await settle(h);
+      expect(screen.getByRole('button', { name: 'Edit architectural review' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Reset architectural review to company defaults' })).toBeTruthy();
+    });
+
     it('opens the section the address names', async () => {
       await open('/app/company/communities/c-kp/settings/architectural-review');
       expect(screen.getByRole('heading', { level: 2, name: 'Architectural review' })).toBeTruthy();
@@ -180,9 +202,9 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
       expect(screen.getByRole('heading', { level: 2, name: 'Profile' })).toBeTruthy();
     });
 
-    it('shows Mark Active disabled with its reason, and Archive, for an Onboarding community (8.04.l)', async () => {
+    it('shows Mark Active disabled with its reason in the set-up list, and Archive, for an Onboarding community (US5-S11)', async () => {
       const h = await open(URL);
-      const mark = screen.getByRole('button', { name: 'Mark Keystone Park Active' });
+      const mark = screen.getByRole('button', { name: 'Mark Active' });
       expect(mark.getAttribute('aria-disabled')).toBe('true');
       const tip = document.getElementById(mark.getAttribute('aria-describedby')!.split(' ').pop()!)!;
       expect(tip.textContent!.trim()).toBe("Keystone Park can't be marked Active yet. It needs a Community Manager with no end date. A pending invitation doesn't count until it's accepted.");
@@ -196,7 +218,7 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
 
     it('shows Mark Active enabled when it is allowed', async () => {
       const h = await open(URL, { result: settings({ noManager: false }, { activate: { allowed: true, reasonCode: null } }) });
-      const mark = screen.getByRole('button', { name: 'Mark Keystone Park Active' });
+      const mark = screen.getByRole('button', { name: 'Mark Active' });
       expect(mark.hasAttribute('aria-disabled')).toBeFalse();
       fireEvent.click(mark);
       expect(context(h).lifecycleRequest()?.action).toBe('activate');
@@ -206,7 +228,7 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
     it('shows only Archive for an Active community', async () => {
       await open(URL, { result: settings({ status: 'Active', noManager: false }, { activate: NONE }) });
       expect(screen.getByRole('button', { name: 'Archive Keystone Park' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /Active$/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Mark Active' })).toBeNull();
     });
 
     it('shows the read-only banner and only Restore for an Archived community (8.04.p)', async () => {
@@ -221,11 +243,6 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
       expect(context(h).lifecycleRequest()?.action).toBe('restore');
       expect(context(h).readOnly()).toBeTrue();
       expect(context(h).audience()).toBe('companyAdmin');
-    });
-
-    it('does not show the Community Manager Onboarding notice to a Company Administrator', async () => {
-      await open(URL);
-      expect(screen.queryByText(/is being set up/)).toBeNull();
     });
 
     it('choosing a search result opens its section and focuses the setting (FR-029)', async () => {
@@ -287,23 +304,23 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
       });
       expect(svc.getSettings).toHaveBeenCalledOnceWith('c-kr');
       expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
-      expect(screen.queryByRole('button', { name: /Mark .* Active|^Archive|^Restore/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Mark Active|^Archive|^Restore/ })).toBeNull();
       expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('No manager');
       expect(context(h).audience()).toBe('staff');
       expect(screen.getByRole('link', { name: 'Architectural review' }).getAttribute('href')).toBe('/app/board/settings/architectural-review');
     });
 
-    it('shows the Onboarding notice on Profile only (FR-029, 8.04.f)', async () => {
+    it('says on Profile only that a Company Administrator marks it Active (FR-029, US5-S12)', async () => {
       const h = await open('/app/board/settings/profile', {
         signedIn: MANAGER, activeCommunity: 'c-kr',
         result: settings({ id: 'c-kr', communityName: 'Keystone Ridge', noManager: null }, MANAGER_CAN),
       });
-      expect(screen.getByText('Keystone Ridge is being set up. A Company Administrator must mark it Active. Resident invitations are sent then.')).toBeTruthy();
+      expect(screen.getByText('A Company Administrator does this. Resident invitations are sent then.')).toBeTruthy();
 
       fireEvent.click(screen.getByRole('link', { name: 'Architectural review' }));
       await until(() => url() === '/app/board/settings/architectural-review');
       await settle(h);
-      expect(screen.queryByText(/is being set up/)).toBeNull();
+      expect(screen.queryByText(/A Company Administrator does this/)).toBeNull();
     });
 
     it('uses the sole managed community when none is active', async () => {
@@ -412,9 +429,14 @@ describe('CommunitySettingsPageComponent (030 T067)', () => {
       await open('/app/company/communities/c-om/settings/managers-and-memberships', { result: ARCHIVED, configure: archivedData });
       expect(screen.getByRole('button', { name: /^End .*membership/ })).toBeTruthy();
       expect(screen.getByText('Revoked — community archived')).toBeTruthy();
-      // Left: "End membership", the property's address (it opens the read-only drawer) and the filters.
-      expect(buttons().filter(b => b !== 'End membership' && b !== '16 Old Mill Ln' && !b.includes('·'))).toEqual([]);
+      expect(buttons().filter(b => b !== 'End membership')).toEqual([]);
       expect(screen.queryByRole('button', { name: /Appoint|Invite|Resend|Revoke|Replace/ })).toBeNull();
+    });
+
+    it('Residents offers only the search, the filters and the read-only drawer', async () => {
+      await open('/app/company/communities/c-om/settings/residents', { result: ARCHIVED, configure: archivedData });
+      // Left: the home's address, which opens the drawer, and the filters.
+      expect(buttons().filter(b => b !== '16 Old Mill Ln' && !b.includes('·'))).toEqual([]);
       expect(screen.getByRole('searchbox', { name: 'Search residents' })).toBeTruthy();
     });
 

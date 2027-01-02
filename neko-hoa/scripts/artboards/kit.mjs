@@ -188,7 +188,7 @@ const PLACES = { resident: '12 Lantern Way · Willow Bend', board: 'Willow Bend'
 export const settings = (current, body, { title = 'Willow Bend', status = 'Active', crumbs = null, actions = [], intro = '' } = {}) => `${header(title, { crumbs, actions, intro })}
   <p>${pill(status, status === 'Active' ? 'ok' : '')}</p>
   <div class="ab-settings"><nav aria-label="Settings sections"><ul>${['Profile', 'Managers and memberships', 'Homes', 'Residents', 'Dues and late fees', 'Architectural review'].map(s =>
-    `<li><a class="shell__side-item${s === current ? ' shell__side-item--active' : ''}" href="#"${s === current ? ' aria-current="page"' : ''}>${s}</a></li>`).join('')}</ul></nav><div class="ab-settings__body">${body}</div></div>`;
+    `<li><a class="shell__side-item${s === current ? ' shell__side-item--active' : ''}" href="#"${s === current ? ' aria-current="page"' : ''}>${s}</a></li>`).join('')}</ul></nav><div class="ab-settings__body"><h2 class="section-title">${esc(current)}</h2>${body}</div></div>`;
 
 const ARTBOARD_CSS = `
 html,body{height:auto}

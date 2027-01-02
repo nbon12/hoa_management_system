@@ -128,7 +128,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
 
   /** A row's data cells in column order (the row header is not a cell), whitespace collapsed. */
   function cellTexts(row: HTMLElement): string[] {
-    return within(row).getAllByRole('cell').map(c => c.textContent!.replace(/\s+/g, ' ').trim());
+    return within(row).getAllByRole('cell').map(c => c.lastElementChild!.textContent!.replace(/\s+/g, ' ').trim());
   }
 
   async function openActions(r: Awaited<ReturnType<typeof setup>>, person: string) {
@@ -148,53 +148,49 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       await setup();
       expect(screen.getByRole('heading', { level: 2, name: 'Managers and memberships' })).toBeTruthy();
       expect(screen.getByText('A community always needs at least one Community Manager with no end date. Managers with an end date don\'t count toward this.')).toBeTruthy();
-      const managers = table('Community Managers of Sakura Heights');
+      const managers = table('Managers');
       const rows = within(managers).getAllByRole('row').slice(1);
       expect(rows[0].textContent).toContain('Jordan Blake (you)');
-      expect(rows[0].textContent).toContain('Open-ended');
       expect(rows[0].textContent).toContain('No end date');
       expect(rows[1].textContent).toContain('Taylor Grant');
       expect(rows[1].textContent).toContain('Ends Dec 31, 2026');
-      expect(rows[1].textContent).toContain("Doesn't count toward the rule above");
     });
 
-    it('lists board members and accountants, Board Members first, with ended rows under "Ended"', async () => {
+    it('lists board members and accountants, Board Members first, with ended rows last, marked "Ended"', async () => {
       await setup();
-      const board = table('Board members and accountants of Sakura Heights');
+      const board = table('Board members and accountants');
       const rows = within(board).getAllByRole('row').map(r => r.textContent!.replace(/\s+/g, ' ').trim());
       const lee = rows.findIndex(t => t.includes('Lee Morales'));
       const avery = rows.findIndex(t => t.includes('Avery Quinn'));
-      const ended = rows.findIndex(t => t === 'Ended');
       const dana = rows.findIndex(t => t.includes('Dana Fox'));
       expect(lee).toBeLessThan(avery);
       expect(rows[lee]).toContain('Board Member');
       expect(rows[lee]).toContain('Ends Dec 31, 2027');
       expect(rows[avery]).toContain('Accountant');
       expect(rows[avery]).toContain('No end date');
-      expect(ended).toBeGreaterThan(avery);
-      expect(dana).toBeGreaterThan(ended);
+      expect(dana).toBeGreaterThan(avery);
       expect(rows[dana]).toContain('Ended Jun 30, 2026');
-      expect(within(rowOf('Board members and accountants of Sakura Heights', 'Dana Fox')).queryByRole('button')).toBeNull();
+      expect(within(rowOf('Board members and accountants', 'Dana Fox')).queryByRole('button')).toBeNull();
     });
 
     // US5-S8: a pending Board Member invitation and an expired Community Manager invitation are both
     // listed with email, role, sent by, sent at and expires at, each with Resend and Revoke.
     it('lists role invitations with email, role, sender, times in the community zone and status, with Resend and Revoke', async () => {
       await setup();
-      const invitations = table('Role invitations for Sakura Heights');
+      const invitations = table('Invitations');
       expect(within(invitations).getAllByRole('columnheader').map(h => h.textContent!.trim()))
-        .toEqual(['Email', 'Role', 'Sent by', 'Sent', 'Expires', 'Status', 'Actions']);
-      // Cells are read by column (Role, Sent by, Sent, Expires, Status), so Sent and Expires can't be swapped.
+        .toEqual(['Email', 'Role', 'Sent', 'Status', 'Actions']);
+      // Cells are read by column (Role, Sent, Status), so the two times can't be swapped.
       // The term end is the role cell's second line, after a <br />, so its text runs straight on.
-      const pending = rowOf('Role invitations for Sakura Heights', 'new@example.com');
+      const pending = rowOf('Invitations', 'new@example.com');
       expect(within(pending).getByRole('rowheader').textContent!.trim()).toBe('new@example.com');
-      expect(cellTexts(pending).slice(0, 5)).toEqual([
-        'Board Member' + 'Term ends Dec 31, 2027', 'Jordan Blake', 'Oct 11, 2026, 10:30 AM EDT', 'Oct 14, 2026, 10:30 AM EDT', 'Pending',
+      expect(cellTexts(pending).slice(0, 3)).toEqual([
+        'Board Member' + 'Term ends Dec 31, 2027', 'Oct 11, 2026, 10:30 AM EDT' + 'by Jordan Blake', 'Pending' + 'until Oct 14, 2026, 10:30 AM EDT',
       ]);
-      const expired = rowOf('Role invitations for Sakura Heights', 'alex@example.com');
+      const expired = rowOf('Invitations', 'alex@example.com');
       expect(within(expired).getByRole('rowheader').textContent!.trim()).toBe('alex@example.com');
-      expect(cellTexts(expired).slice(0, 5)).toEqual([
-        'Community Manager', 'Jordan Blake', 'Oct 5, 2026, 11:00 AM EDT', 'Oct 8, 2026, 11:00 AM EDT', 'Expired',
+      expect(cellTexts(expired).slice(0, 3)).toEqual([
+        'Community Manager', 'Oct 5, 2026, 11:00 AM EDT' + 'by Jordan Blake', 'Expired' + 'on Oct 8, 2026, 11:00 AM EDT',
       ]);
       // Both rows offer a usable Resend (no disabled reason) and Revoke, and nothing else.
       for (const [row, email] of [[pending, 'new@example.com'], [expired, 'alex@example.com']] as const) {
@@ -202,7 +198,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
           .toEqual([`Resend invitation to ${email}`, `Revoke invitation to ${email}`]);
         expect(within(row).getByRole('button', { name: `Resend invitation to ${email}` }).getAttribute('aria-disabled')).toBeNull();
       }
-      const revoked = rowOf('Role invitations for Sakura Heights', 'books@example.com');
+      const revoked = rowOf('Invitations', 'books@example.com');
       expect(revoked.textContent).toContain('Revoked');
       expect(revoked.textContent).toContain("Sender's role ended");
       expect(within(revoked).queryByRole('button')).toBeNull();
@@ -215,8 +211,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
         memberships: [], invitations: [invitation({ id: 'i-pat', email: 'pat@example.com', role: 'CommunityManager' })],
       });
       expect(screen.getByText('Keystone Park has no Community Manager yet.')).toBeTruthy();
-      expect(screen.getByText("Keystone Park can't be marked Active until it has a Community Manager with no end date.")).toBeTruthy();
-      expect(screen.getByText("Invitation pending: pat@example.com. It doesn't count until it's accepted.")).toBeTruthy();
+      expect(screen.getByText("It can't be marked Active until it has a Community Manager with no end date. Invitation pending: pat@example.com. It doesn't count until it's accepted.")).toBeTruthy();
       expect(screen.getByText('No board members or accountants yet.')).toBeTruthy();
     });
 
@@ -229,7 +224,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       fireEvent.click(within(screen.getByText("Couldn't load invitations.").parentElement!).getByRole('button', { name: 'Try again' }));
       await until(() => svc.getInvitations.calls.count() === 2);
       await settle(r);
-      expect(table('Role invitations for Sakura Heights')).toBeTruthy();
+      expect(table('Invitations')).toBeTruthy();
     });
   });
 
@@ -455,7 +450,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
     it('appoints someone already in the community directly, from the people list', async () => {
       const r = await setup();
       svc.appoint.and.resolveTo(membership({ id: 'm-lee-cm', userId: 'u-lee', userDisplayName: 'Lee Morales', role: 'CommunityManager' }));
-      const dialog = await openAppoint(r, 'Appoint a Community Manager for Sakura Heights');
+      const dialog = await openAppoint(r, 'Appoint a manager');
       expect(within(dialog).getByRole('heading', { name: 'Appoint a Community Manager' })).toBeTruthy();
       expect((within(dialog).getByRole('radio', { name: /Choose someone already in Sakura Heights/ }) as HTMLInputElement).checked).toBeTrue();
       const picker = within(dialog).getByRole('combobox', { name: 'Person (required)' });
@@ -476,7 +471,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
 
     it('asks for a person on the direct path', async () => {
       const r = await setup();
-      const dialog = await openAppoint(r, 'Appoint a Community Manager for Sakura Heights');
+      const dialog = await openAppoint(r, 'Appoint a manager');
       fireEvent.click(within(dialog).getByRole('button', { name: /^Appoint/ }));
       await settle(r);
       expect(within(dialog).getByText('Choose a person.')).toBeTruthy();
@@ -486,7 +481,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
     it('invites by email, which shows only the email and "pending", never a name (FR-018)', async () => {
       const r = await setup();
       svc.appoint.and.resolveTo({ invitationId: 'i-pat', state: 'Pending', expiresAt: '2026-10-15T14:00:00Z' });
-      const dialog = await openAppoint(r, 'Appoint a board member or accountant for Sakura Heights');
+      const dialog = await openAppoint(r, 'Appoint a board member or accountant');
       fireEvent.click(within(dialog).getByRole('radio', { name: 'Accountant' }));
       fireEvent.click(within(dialog).getByRole('radio', { name: /Invite someone by email/ }));
       await settle(r);
@@ -509,7 +504,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       expect(svc.appoint).toHaveBeenCalledWith('c-sh', { role: 'Accountant', email: 'pat@example.com', endDate: '2099-12-31' });
       expect(toasts()).toEqual(['Invitation sent to pat@example.com.']);
       await settle(r);
-      const row = rowOf('Role invitations for Sakura Heights', 'pat@example.com');
+      const row = rowOf('Invitations', 'pat@example.com');
       expect(row.textContent).toContain('Pending');
       expect(row.textContent).not.toContain('Pat');
     });
@@ -518,7 +513,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       const r = await setup();
       svc.appoint.and.rejectWith(new HttpErrorResponse({ status: 409, error: { code: 'INVITATION_PENDING', message: 'x', invitationId: 'i-new' } }));
       svc.resendInvitation.and.resolveTo(NEW);
-      const dialog = await openAppoint(r, 'Appoint a board member or accountant for Sakura Heights');
+      const dialog = await openAppoint(r, 'Appoint a board member or accountant');
       fireEvent.click(within(dialog).getByRole('radio', { name: /Invite someone by email/ }));
       await settle(r);
       fireEvent.input(within(dialog).getByLabelText('Email address (required)'), { target: { value: 'new@example.com' } });
@@ -534,7 +529,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
 
     it('shows SELF_GRANT_NOT_ALLOWED and ALREADY_MEMBER under the email field', async () => {
       const r = await setup();
-      const dialog = await openAppoint(r, 'Appoint a Community Manager for Sakura Heights');
+      const dialog = await openAppoint(r, 'Appoint a manager');
       fireEvent.click(within(dialog).getByRole('radio', { name: /Invite someone by email/ }));
       await settle(r);
       fireEvent.input(within(dialog).getByLabelText('Email address (required)'), { target: { value: 'jordan@example.com' } });
@@ -552,14 +547,14 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
 
     it('allows a manager end date only while another open-ended manager exists (FR-020)', async () => {
       let r = await setup();
-      let dialog = await openAppoint(r, 'Appoint a Community Manager for Sakura Heights');
+      let dialog = await openAppoint(r, 'Appoint a manager');
       expect(within(dialog).getByLabelText('End date (optional)')).toBeTruthy();
       r.fixture.destroy();
       TestBed.resetTestingModule();
 
       r = await setup({ settings: settings({ communityName: 'Keystone Park', status: 'Onboarding' }), memberships: [] });
       svc.getPeople.and.resolveTo({ items: [], total: 0, limit: 25, offset: 0 });
-      dialog = await openAppoint(r, 'Appoint a Community Manager for Keystone Park');
+      dialog = await openAppoint(r, 'Appoint a manager');
       expect(within(dialog).queryByLabelText('End date (optional)')).toBeNull();
       expect(within(dialog).getByText("No end date. Keystone Park has no other Community Manager without an end date, so this one can't have one.")).toBeTruthy();
       expect(within(dialog).getByText('Keystone Park is Onboarding. Role invitations are still emailed now. Only resident invitations wait until it\'s marked Active.')).toBeTruthy();
@@ -568,7 +563,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
     it('offers only the email path when no one is in the community yet', async () => {
       const r = await setup({ settings: settings({ communityName: 'Keystone Park' }), memberships: [] });
       svc.getPeople.and.resolveTo({ items: [], total: 0, limit: 25, offset: 0 });
-      const dialog = await openAppoint(r, 'Appoint a Community Manager for Keystone Park');
+      const dialog = await openAppoint(r, 'Appoint a manager');
       await settle(r);
       const direct = within(dialog).getByRole('radio', { name: /Choose someone already in Keystone Park/ }) as HTMLInputElement;
       expect(direct.disabled).toBeTrue();
@@ -578,7 +573,7 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
 
     it('Cancel closes the dialog and sends nothing', async () => {
       const r = await setup();
-      const dialog = await openAppoint(r, 'Appoint a Community Manager for Sakura Heights');
+      const dialog = await openAppoint(r, 'Appoint a manager');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       await settle(r);
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -597,10 +592,10 @@ describe('ManagersMembershipsSectionComponent (030 T083)', () => {
       });
       expect(screen.queryByRole('button', { name: /^Appoint/ })).toBeNull();
       expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
-      expect(screen.getByRole('button', { name: "End Jordan Blake's Community Manager membership" })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'End membership, Jordan Blake, Community Manager' })).toBeTruthy();
       expect(screen.getByText(/The rule that a community needs a Community Manager with no end date doesn't apply while it's archived\./)).toBeTruthy();
       expect(screen.queryByText(/A community always needs at least one Community Manager/)).toBeNull();
-      expect(rowOf('Role invitations for Old Mill Commons', 'books@example.com').textContent).toContain('Revoked — community archived');
+      expect(rowOf('Invitations', 'books@example.com').textContent).toContain('Revoked — community archived');
       expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
     });
   });

@@ -28,7 +28,8 @@ Backs the "My Communities" nav item (FR-025).
 - **Auth**: authenticated (bearer).
 - **Request query**: `limit` (default 25, max 100), `offset` (default 0) — constitution §4 pagination standard.
 - **Response 200**: `{ items: [{ id, communityName, role, status }], total, limit, offset }` (`status` is the community's status; `role` joins the caller's active roles there with "/"; 030 FR-036b lists Onboarding communities and leaves out Archived ones) — only
-  communities where the caller holds an **active** membership; summary fields only, per the
+  communities where the caller holds an **active** membership in a role other than Resident
+  (*changed by 044, PR #499*); summary fields only, per the
   constitution's "My Communities" cross-community exception (spec.md, Constitution Requirements:
   Tenant boundary).
 - **Errors**: none beyond standard 401.

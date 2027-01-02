@@ -1,11 +1,11 @@
-import { ChangeDetectorRef, Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   CommunitySettingsService, PropertyInvitation, ResidentProperty, ResidentRow, ResidentsFilter, ResidentsPage,
 } from '../../../core/services/community-settings.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { PropertyDrawerComponent } from '../../../shared/property-drawer.component';
-import { PaginationComponent } from '../../../shared/pagination.component';
+import { ListCellDirective, ListColumn, ListFilter, ListTableComponent } from '../../../shared/patterns/list-table.component';
 import { DisabledReasonDirective } from '../../../shared/disabled-reason.directive';
 import { formatPlainDate } from '../../../shared/date-format';
 import { invitationStatusDetail, invitationStatusLabel, invitationTime, isOpenInvitation } from '../../../shared/invitation-display';
@@ -15,21 +15,8 @@ import { FixedProperty, InviteDone, InviteResidentDialogComponent } from './invi
 import { ResidentChange, ResidentChangeDialogComponent, ResidentChangeDone } from './resident-change-dialog.component';
 
 const LIMIT = 25;
-const SEARCH_DELAY_MS = 300;
 
 type FilterKey = ResidentsFilter | 'all';
-
-interface FilterButton {
-  key: FilterKey;
-  label: string;
-  count: number;
-}
-
-const FILTER_EMPTY: Record<ResidentsFilter, string> = {
-  noResident: 'Every property has a resident.',
-  invitationPending: 'No properties have a pending or scheduled invitation.',
-  invitationExpired: 'No properties have an expired invitation.',
-};
 
 /** "1 scheduled", "1 pending", "1 expired" (brief 06 §4.1); "None" when no invitation is open. */
 function summaryParts(row: ResidentRow): string[] {
@@ -49,101 +36,39 @@ function sortInvitations(list: PropertyInvitation[]): PropertyInvitation[] {
 }
 
 /**
- * 030 US8 / FR-024–FR-024g / brief 06: the Residents area of Managers and memberships, projected
- * into its "Residents" card. One row per property (address, residents, invitations in words), with
- * search, one filter at a time and pages. Every action is in the property drawer (owner decision
- * 2026-10-17): Remove, Resend, Revoke and "Invite resident". The header's "Invite a resident" asks
- * for the property. In an Archived community only search, filters, pages and the drawer remain.
+ * 030 US8 / FR-024–FR-024g: who can sign in for each home. Every action is in the drawer of a home
+ * (owner decision 2026-10-17): Remove, Resend, Revoke and "Invite a resident". The list's own "Invite
+ * a resident" asks for the home. In an Archived community only search, filters, pages and the drawer remain.
  */
 @Component({
   selector: 'app-residents-section',
   standalone: true,
-  imports: [RouterLink, PropertyDrawerComponent, PaginationComponent, DisabledReasonDirective, InviteResidentDialogComponent, ResidentChangeDialogComponent],
+  imports: [RouterLink, PropertyDrawerComponent, ListTableComponent, ListCellDirective, DisabledReasonDirective, InviteResidentDialogComponent, ResidentChangeDialogComponent],
   template: `
-    @if (loaded() && !propertiesLoaded()) {
-      <p>{{ name() }} has no homes yet.</p>
-      <p class="muted">Add them in <a class="link" [routerLink]="homesAddress()">Homes</a>, then invite their residents.</p>
-    } @else {
-      <div class="rs__head">
-        <p class="muted rs__helper">Every property in {{ name() }}, its residents and its resident invitations. Invitation links work for 72 hours. Times are in {{ name() }}' time zone. </p>
-        @if (canWrite() && loaded()) {
-          <button type="button" class="btn btn--primary rs__invite" [attr.aria-label]="'Invite a resident to a property in ' + name()"
-                  (click)="openInvite(null)">Invite a resident</button>
-        }
-      </div>
-      @if (onboarding()) {
-        <p class="muted">{{ name() }} is Onboarding. Resident invitations are saved as Scheduled and emailed when it is marked Active.</p>
-      }
-
-      <div class="rs__tools">
-        <div class="rs__search">
-          <label class="field-label" for="rs-search">Search residents</label>
-          <input class="field" id="rs-search" type="search" #searchBox placeholder="Search by address, resident name or email"
-                 maxlength="100" [value]="search()" (input)="onSearch($any($event.target).value)" />
-        </div>
-        <div class="rs__filters" role="group" aria-label="Filter properties">
-          @for (f of filterButtons(); track f.key) {
-            <button type="button" class="btn rs__filter" [class.rs__filter--on]="filter() === f.key"
-                    [attr.aria-pressed]="filter() === f.key" (click)="setFilter(f.key)">{{ f.label }} · {{ f.count }}</button>
-          }
-        </div>
-        @if (filter() === 'invitationPending') { <p class="field-help">Includes scheduled invitations.</p> }
-      </div>
-
+    <h2 class="section-title rs__title" tabindex="-1" data-section-heading>Residents</h2>
+    <p class="muted">Who can sign in for each home. Choose a home to invite or remove someone.</p>
+    @if (onboarding()) { <div class="alert alert--info">{{ name() }} is being set up. Invitations are saved as Scheduled and sent when it is marked Active.</div> }
       <div class="rs__layout">
-        <div class="rs__main">
-          @switch (state()) {
-            @case ('loading') {
-              <p class="sr-only" role="status">Loading residents…</p>
-              <div class="ph rs__ph" aria-hidden="true"></div>
-            }
-            @case ('error') {
-              <div role="alert" class="rs__error">
-                <p>Couldn't load residents.</p>
-                <button type="button" class="btn" (click)="reload()">Try again</button>
-              </div>
-            }
-            @default {
-              @if (rows().length) {
-                <div class="rs__table-wrap">
-                  <table class="table rs__table">
-                    <caption class="sr-only">Properties in {{ name() }}, with residents and invitations</caption>
-                    <thead><tr><th scope="col">Property</th><th scope="col">Residents</th><th scope="col">Invitations</th></tr></thead>
-                    <tbody>
-                      @for (r of rows(); track r.propertyId) {
-                        <tr class="rs__row" [class.rs__row--selected]="r.propertyId === selectedId()" (click)="openDrawer(r)">
-                          <th scope="row">
-                            <button type="button" class="link rs__address" [attr.data-property-id]="r.propertyId"
-                                    [attr.aria-expanded]="r.propertyId === selectedId()"
-                                    (click)="$event.stopPropagation(); openDrawer(r)">{{ r.address }}</button>
-                            @if (!r.residentNames.length) { <span class="pill pill--warn rs__chip">No resident</span> }
-                          </th>
-                          <td>
-                            {{ r.residentNames.join(', ') }}
-                            @if (r.matchedEmail) { <span class="muted rs__matched">{{ r.matchedEmail }}</span> }
-                          </td>
-                          <td>
-                            @for (part of parts(r); track part; let last = $last) {
-                              <span class="pill rs__chip">{{ part }}</span>@if (!last) {<span aria-hidden="true"> · </span>}
-                            } @empty { None }
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-                <app-pagination [totalItems]="total()" [limit]="limit" [offset]="offset()" noun="properties" (pageChange)="setOffset($event)" />
-              } @else if (search()) {
-                <p role="status">No properties match “{{ search() }}”.</p>
-                <button type="button" class="btn" (click)="clearSearch()">Clear search</button>
-              } @else if (filter() !== 'all') {
-                <p role="status">{{ filterEmpty() }}</p>
-              } @else {
-                <p role="status">No properties.</p>
-              }
-            }
-          }
-        </div>
+        <app-list-table class="rs__main" heading="Homes and their residents" noun="residents" [columns]="columns" [rows]="rows()" [rowKey]="rowKey" [state]="state()"
+                        [total]="total()" [offset]="offset()" [filters]="filterButtons()" [filter]="filter()" [search]="search()"
+                        [searchPlaceholder]="propertiesLoaded() ? 'Address, name or email' : ''"
+                        [emptyHeading]="name() + ' has no homes yet.'" emptyDetail="Add its homes first, then invite the people who live there."
+                        (filterChange)="ask({ filter: $event })" (searchChange)="ask({ search: $event })" (pageChange)="ask({ offset: $event })"
+                        (retry)="reload()" (cleared)="ask({ filter: 'all', search: '' })">
+          @if (canWrite() && loaded() && propertiesLoaded()) { <button type="button" list-actions class="btn btn--primary" (click)="openInvite(null)">Invite a resident</button> }
+          <ng-template appListCell="home" let-r>
+            <button type="button" class="link rs__address" [attr.data-property-id]="r.propertyId" [attr.aria-expanded]="r.propertyId === selectedId()"
+                    (click)="openDrawer(r)">{{ r.address }}</button>
+          </ng-template>
+          <ng-template appListCell="residents" let-r>
+            @if (r.residentNames.length) { {{ r.residentNames.join(', ') }} } @else { <span class="pill pill--warn">No resident</span> }
+            @if (r.matchedEmail) { <span class="muted rs__matched">{{ r.matchedEmail }}</span> }
+          </ng-template>
+          <ng-template appListCell="invitations" let-r>
+            <span class="rs__parts">@for (part of parts(r); track part) { <span class="pill">{{ part }}</span> } @empty { None }</span>
+          </ng-template>
+          @if (canWrite()) { <a list-empty class="btn btn--primary" [routerLink]="homesAddress()">Add homes</a> }
+        </app-list-table>
 
         @if (selected(); as sel) {
           <app-property-drawer [heading]="sel.address" [returnFocusTo]="addressButton(sel.propertyId)" (close)="closeDrawer()">
@@ -207,7 +132,7 @@ function sortInvitations(list: PropertyInvitation[]): PropertyInvitation[] {
 
                   @if (canWrite() && d.canInvite) {
                     <button type="button" class="btn btn--primary rs__drawer-invite" [attr.aria-label]="'Invite a resident to ' + d.address"
-                            (click)="openInvite({ propertyId: d.propertyId, address: d.address, residentCount: d.residents.length })">Invite resident</button>
+                            (click)="openInvite({ propertyId: d.propertyId, address: d.address, residentCount: d.residents.length })">Invite a resident</button>
                   }
                 }
               }
@@ -215,7 +140,6 @@ function sortInvitations(list: PropertyInvitation[]): PropertyInvitation[] {
           </app-property-drawer>
         }
       </div>
-    }
 
     @if (inviteFor(); as inv) {
       <app-invite-resident-dialog [communityId]="communityId()" [communityName]="name()" [onboarding]="onboarding()"
@@ -229,46 +153,37 @@ function sortInvitations(list: PropertyInvitation[]): PropertyInvitation[] {
   `,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 10px; }
-    .rs__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
-    .rs__helper { flex: 1 1 320px; }
-    .rs__invite { margin-left: auto; }
-    .rs__tools { display: flex; flex-direction: column; gap: 8px; }
-    .rs__search { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
-    .rs__filters { display: flex; flex-wrap: wrap; gap: 6px; }
-    .rs__filter--on { background: var(--lav-2); border-color: var(--ink); font-weight: 600; }
+    .rs__title { margin: 0; }
     .rs__layout { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
-    .rs__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+    .rs__main { flex: 1; min-width: 0; }
     .rs__ph { height: 160px; }
-    .rs__error { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-    .rs__table-wrap { overflow-x: auto; position: relative; }
-    .rs__row { cursor: pointer; }
-    .rs__row--selected { background: var(--lav); }
-    .rs__address { background: none; border: 0; padding: 0; font: inherit; text-align: left; }
+    .rs__address { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+    .rs__parts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
     .rs__chip { font-size: 10.5px; margin-left: 6px; }
     .rs__matched { display: block; }
     .rs__drawer-h { margin-top: 12px; }
     .rs__blocks { list-style: none; display: flex; flex-direction: column; gap: 10px; }
     .rs__block { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--paper); }
-    .rs__actions { display: flex; gap: 6px; margin-top: 4px; }
+    .rs__actions { display: flex; gap: 8px; margin-top: 4px; }
     .rs__action { min-height: 32px; }
-    .rs__drawer-invite { margin-top: 12px; }
+    .rs__drawer-invite { margin-top: 16px; }
   `],
 })
-export class ResidentsSectionComponent implements OnDestroy {
+export class ResidentsSectionComponent {
   private ctx = inject(CommunitySettingsContext);
   private svc = inject(CommunitySettingsService);
   private toasts = inject(ToastService);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private cdr = inject(ChangeDetectorRef);
 
-  readonly limit = LIMIT;
+  readonly columns: ListColumn[] = [{ key: 'home', label: 'Home' }, { key: 'residents', label: 'Residents' }, { key: 'invitations', label: 'Invitations' }];
+  readonly rowKey = (r: ResidentRow) => r.propertyId;
   readonly rateLimitedMessage = RATE_LIMITED_MESSAGE;
 
   readonly communityId = computed(() => this.ctx.communityId() ?? '');
   readonly name = computed(() => this.ctx.settings()?.communityName ?? '');
   /** 038: where homes are added. */
-  readonly homesAddress = computed(() => this.ctx.mode() === 'company'
-    ? ['/app/company/communities', this.ctx.communityId() ?? '', 'settings', 'homes'] : ['/app/board/settings/homes']);
+  readonly homesAddress = computed(() => this.ctx.sectionPath('homes'));
   readonly onboarding = computed(() => this.ctx.settings()?.status === 'Onboarding');
   readonly canWrite = computed(() => !this.ctx.readOnly() && this.ctx.settings()?.can.manageResidents === true);
 
@@ -282,13 +197,9 @@ export class ResidentsSectionComponent implements OnDestroy {
   readonly propertiesLoaded = computed(() => this.page()?.propertiesLoaded !== false);
   readonly rows = computed(() => this.page()?.items ?? []);
   readonly total = computed(() => this.page()?.total ?? 0);
-  readonly filterEmpty = computed(() => {
-    const f = this.filter();
-    return f === 'all' ? '' : FILTER_EMPTY[f];
-  });
-
-  readonly filterButtons = computed<FilterButton[]>(() => {
-    const c = this.page()?.counts ?? { all: 0, noResident: 0, invitationPending: 0, invitationExpired: 0 };
+  readonly filterButtons = computed<ListFilter[]>(() => {
+    const c = this.page()?.counts;
+    if (!c || !this.propertiesLoaded()) return [];
     return [
       { key: 'all', label: 'All', count: c.all },
       { key: 'noResident', label: 'No resident', count: c.noResident },
@@ -307,7 +218,6 @@ export class ResidentsSectionComponent implements OnDestroy {
   readonly inviteFor = signal<{ fixed: FixedProperty | null } | null>(null);
   readonly change = signal<ResidentChange | null>(null);
 
-  private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private loadSeq = 0;
   private drawerSeq = 0;
 
@@ -316,10 +226,6 @@ export class ResidentsSectionComponent implements OnDestroy {
       const id = this.ctx.communityId();
       untracked(() => { if (id) void this.reload(); });
     });
-  }
-
-  ngOnDestroy(): void {
-    if (this.searchTimer) clearTimeout(this.searchTimer);
   }
 
   parts(row: ResidentRow): string[] {
@@ -358,32 +264,11 @@ export class ResidentsSectionComponent implements OnDestroy {
     return this.host.nativeElement.querySelector<HTMLElement>(`.rs__address[data-property-id="${propertyId}"]`);
   }
 
-  onSearch(value: string): void {
-    this.search.set(value);
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => {
-      this.searchTimer = null;
-      this.offset.set(0);
-      void this.reload();
-    }, SEARCH_DELAY_MS);
-  }
-
-  clearSearch(): void {
-    this.search.set('');
-    this.offset.set(0);
-    void this.reload();
-    this.host.nativeElement.querySelector<HTMLInputElement>('#rs-search')?.focus();
-  }
-
-  setFilter(key: FilterKey): void {
-    if (this.filter() === key) return;
-    this.filter.set(key);
-    this.offset.set(0);
-    void this.reload();
-  }
-
-  setOffset(offset: number): void {
-    this.offset.set(offset);
+  /** What the list asked for. Anything but a new page starts again at the first one. */
+  ask(change: { filter?: string; search?: string; offset?: number }): void {
+    if (change.filter !== undefined) this.filter.set(change.filter as FilterKey);
+    if (change.search !== undefined) this.search.set(change.search);
+    this.offset.set(change.offset ?? 0);
     void this.reload();
   }
 
@@ -391,7 +276,7 @@ export class ResidentsSectionComponent implements OnDestroy {
     const id = this.ctx.communityId();
     if (!id) return;
     const seq = ++this.loadSeq;
-    if (!this.page()) this.state.set('loading');
+    this.state.set('loading');
     const filter = this.filter();
     try {
       const result = await this.svc.getResidents(id, {

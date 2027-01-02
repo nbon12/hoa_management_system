@@ -28,10 +28,10 @@ type LoadState = 'loading' | 'ready' | 'error';
 interface StatusAction {
   action: LifecycleAction;
   label: string;
-  /** The accessible name: "Mark Keystone Ridge Active", "Archive Keystone Ridge". */
+  /** The accessible name: "Archive Keystone Ridge". */
   name: string;
   primary: boolean;
-  /** Shown disabled with this reason (Mark Active with no open-ended manager, FR-010). */
+  /** Shown disabled with this reason. */
   reason: string | null;
 }
 
@@ -72,13 +72,13 @@ interface StatusAction {
               <nav aria-label="Breadcrumb">
                 <ol class="csp__crumbs">
                   <li><a class="link" routerLink="/app/company/portfolio">Portfolio</a></li>
-                  <li><span aria-hidden="true">›</span> <span aria-current="page">{{ s.communityName }}</span></li>
+                  <li><span aria-hidden="true">›</span>&ngsp;<span aria-current="page">{{ s.communityName }}</span></li>
                 </ol>
               </nav>
             }
             <div class="csp__title-row">
               <h1 class="page-title csp__title" id="csp-title" tabindex="-1">{{ s.communityName }}<span class="sr-only">, </span>
-                <span class="pill csp__chip">{{ s.status }}</span>
+                <span class="pill csp__chip" [class.pill--ok]="s.status === 'Active'">{{ s.status }}</span>
                 @if (s.noManager === true) {<span class="sr-only">, </span>
                   <span class="pill pill--warn csp__chip">No manager</span>}
               </h1>
@@ -101,17 +101,13 @@ interface StatusAction {
                                    (settingChosen)="focusSetting($event)" (sectionChosen)="focusSectionHeading()" />
             <div class="csp__section" #outlet>
               @if (s.status === 'Archived') {
-                <div class="card card--lav csp__banner">{{ archivedBanner() }}</div>
-              }
-              @if (onboardingNotice()) {
-                <div class="card card--lav csp__banner">{{ onboardingNotice() }}</div>
+                <div class="alert alert--info">{{ archivedBanner() }}</div>
               }
               @if (current(); as section) {
                 @switch (section.id) {
                   @case ('profile') { <app-profile-section /> }
-                  @case ('managers-and-memberships') {
-                    <app-managers-memberships-section><app-residents-section residents /></app-managers-memberships-section>
-                  }
+                  @case ('managers-and-memberships') { <app-managers-memberships-section /> }
+                  @case ('residents') { <app-residents-section /> }
                   @case ('homes') { <app-homes-section /> }
                   @case ('dues') { <app-dues-section /> }
                   @case ('architectural-review') { <app-architectural-review-section /> }
@@ -175,10 +171,7 @@ export class CommunitySettingsPageComponent implements AfterViewChecked {
     const reason = (c: { allowed: boolean; reasonCode: string | null }) =>
       c.allowed ? null : refusalMessage(c.reasonCode, { communityName: name, audience: this.ctx.audience() });
     const actions: StatusAction[] = [];
-    // brief 04 §4.1: Onboarding → Mark Active, Archive; Active → Archive; Archived → Restore.
-    if (s.status === 'Onboarding' && shown(s.can.activate)) {
-      actions.push({ action: 'activate', label: 'Mark Active', name: `Mark ${name} Active`, primary: true, reason: reason(s.can.activate) });
-    }
+    // Mark Active is the last step of the set-up list (FR-029a).
     if (s.status !== 'Archived' && shown(s.can.archive)) {
       actions.push({ action: 'archive', label: 'Archive', name: `Archive ${name}`, primary: false, reason: reason(s.can.archive) });
     }
@@ -197,13 +190,6 @@ export class CommunitySettingsPageComponent implements AfterViewChecked {
   readonly archivedBanner = computed(() => {
     const s = this.settings();
     return s ? `${s.communityName} is archived. The management company no longer manages it. Everything here is read-only. Nothing has been deleted.` : '';
-  });
-
-  /** FR-029: a Community Manager of an Onboarding community sees this at the top of Profile. */
-  readonly onboardingNotice = computed(() => {
-    const s = this.settings();
-    if (!s || this.mode !== 'board' || s.status !== 'Onboarding' || this.current()?.id !== 'profile') return null;
-    return `${s.communityName} is being set up. A Company Administrator must mark it Active. Resident invitations are sent then.`;
   });
 
   private pendingFocus: string | null = null;
