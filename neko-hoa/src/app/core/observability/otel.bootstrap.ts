@@ -34,6 +34,7 @@ export interface ObservabilityConfig {
 }
 
 let provider: WebTracerProvider | undefined;
+let stopInstrumenting: (() => void) | undefined;
 
 /** Attribute keys that hold a URL or part of one (`http.url`, `url.full`, `http.target`, `url.path`, …). */
 const URL_ATTRIBUTE_KEY = /url|uri|href|target|path|referr?er|location/i;
@@ -115,6 +116,11 @@ export function buildSpanProcessors(exporter: SpanExporter): SpanProcessor[] {
   return [new FragmentStrippingSpanProcessor(), new RequestTraceProcessor(), new BatchSpanProcessor(exporter)];
 }
 
+/** OpenTelemetry compares a text with the whole address of a request, so an origin has to become a pattern. */
+function everythingAt(origin: string): RegExp {
+  return new RegExp(`^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/|$)`);
+}
+
 /**
  * Initializes the Web Tracer once. Safe to call during app bootstrap: any failure is
  * logged and swallowed so telemetry can never prevent the app from starting (FR-030).
@@ -138,12 +144,13 @@ export function initObservability(config: ObservabilityConfig): WebTracerProvide
     // register() also installs the default W3C trace-context propagator.
     provider.register({ contextManager: new ZoneContextManager() });
 
-    registerInstrumentations({
+    stopInstrumenting = registerInstrumentations({
       tracerProvider: provider,
       instrumentations: [
         new DocumentLoadInstrumentation(),
         new XMLHttpRequestInstrumentation({
-          propagateTraceHeaderCorsUrls: config.propagateTraceHeaderCorsUrls ?? [],
+          propagateTraceHeaderCorsUrls: (config.propagateTraceHeaderCorsUrls ?? [])
+            .map(origin => (typeof origin === 'string' ? everythingAt(origin) : origin)),
         }),
       ],
     });
@@ -158,6 +165,8 @@ export function initObservability(config: ObservabilityConfig): WebTracerProvide
 
 /** Test hook: clears the singleton so initialization can be exercised repeatedly. */
 export function resetObservabilityForTesting(): void {
+  stopInstrumenting?.();
+  stopInstrumenting = undefined;
   provider = undefined;
   requestTraces.clear();
 }

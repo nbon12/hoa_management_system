@@ -133,6 +133,25 @@ describe('OpenTelemetry request traces', () => {
     expect(traceOfRequest('https://api/never')).toBeUndefined();
   });
 
+  // 005 FR-001: in every deployed environment the API has another origin than the app.
+  it('sends the same trace along with a request to the API’s origin, and to no other', () => {
+    initObservability({ telemetryUrl: '/api/v1/telemetry', propagateTraceHeaderCorsUrls: ['https://api.example.com'] });
+    const headers = spyOn(XMLHttpRequest.prototype, 'setRequestHeader').and.callThrough();
+    const request = (url: string) => {
+      headers.calls.reset();
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', url);
+      xhr.send();
+      xhr.abort();
+      return headers.calls.allArgs().filter(([name]) => name === 'traceparent').map(([, value]) => value);
+    };
+
+    const sent = request('https://api.example.com/api/v1/homes?page=1');
+    expect(sent.length).toBe(1);
+    expect(sent[0]).toContain(traceOfRequest('https://api.example.com/api/v1/homes?page=1')!.traceId);
+    expect(request('https://api.example.com.elsewhere.test/api/v1/homes')).toEqual([]);
+  });
+
   it('forgets the oldest, so it stays small', () => {
     start('https://api/first');
     for (let i = 0; i < 50; i++) start(`https://api/${i}`);

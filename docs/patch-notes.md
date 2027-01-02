@@ -13,6 +13,7 @@ Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-032. Part of [#4
 **Behavior and contract changes**
 
 - Errors in the app go to Sentry, without personal data. **It is off until the repository variable `SENTRY_WEB_DSN` is set**, which takes a Sentry project: see [#226](https://github.com/nbon12/hoa_management_system/issues/226).
+- The browser's trace now reaches the API in every deployed environment. The `traceparent` header was never sent there, because OpenTelemetry compared the API's origin with the whole address of a request.
 - `environment.*.ts` has `sentry`, and `neko-hoa/scripts/generate-build-id.mjs` also writes the commit and the DSN into `build-id.ts`.
 
 **Shared pieces to reuse**
