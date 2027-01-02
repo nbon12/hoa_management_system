@@ -6,7 +6,7 @@ What changed on `main`, written for the next agent or developer. **Newest first.
 
 ---
 
-## 2027-01-02 · Production safety, part 3: Sentry traces, and scrubbed browser telemetry (005) · [#PR](https://github.com/nbon12/hoa_management_system/pull/PR)
+## 2027-01-02 · Production safety, part 3: Sentry traces, and scrubbed browser telemetry (005) · [#519](https://github.com/nbon12/hoa_management_system/pull/519)
 
 Spec: [005](../specs/005-otel-aspire-observability/spec.md), FR-023 and FR-031. Part of [#442](https://github.com/nbon12/hoa_management_system/issues/442).
 
